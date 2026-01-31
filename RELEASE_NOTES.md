@@ -1,4 +1,11 @@
-## KL8 彩票时间序列预测 v1.0.0
+## KL8 彩票时间序列预测 v1.1.0
+
+### 🆕 新增功能
+
+- 🎲 **随机组合生成器**：新增 `Tools/random_combine.py`，基于预测号码生成多组随机组合
+  - 使用温度采样的softmax策略，平衡"差异性"与"随机性"
+  - 支持自定义组数、每组个数、候选数量、温度等参数
+  - 前期组合倾向于使用更多新数字，后期逐步放松约束
 
 ### 功能特性
 
@@ -20,7 +27,8 @@
 
 - `kl8Forecasting/kl8_forecasting.py` - 主预测脚本
 - `Tools/fetch_lottery_data.py` - 数据获取工具
-- `Data/kl8_data.csv` - 历史开奖数据（2020-10-28 至 2026-01-30）
+- `Tools/random_combine.py` - 随机组合生成工具
+- `Data/kl8_data.csv` - 历史开奖数据（2020-10-28 至 2026-01-31）
 
 ### 使用方法
 
@@ -30,4 +38,7 @@ python Tools/fetch_lottery_data.py
 
 # 运行预测
 python kl8Forecasting/kl8_forecasting.py
+
+# 生成随机组合（在random_combine.py中修改numbers参数）
+python Tools/random_combine.py
 ```
