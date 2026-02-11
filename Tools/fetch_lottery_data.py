@@ -1,6 +1,12 @@
-import urllib.request
 import os
 import csv
+import requests
+import urllib3
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
+
+# 禁用 SSL 不安全请求警告
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 def fetch_data(url):
     """从指定的 URL 获取数据"""
@@ -8,14 +14,50 @@ def fetch_data(url):
     headers = {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
     }
+    
+    # 配置重试策略
+    retry_strategy = Retry(
+        total=3,
+        backoff_factor=1,
+        status_forcelist=[429, 500, 502, 503, 504],
+    )
+    adapter = HTTPAdapter(max_retries=retry_strategy)
+    
+    session = requests.Session()
+    session.mount("https://", adapter)
+    session.mount("http://", adapter)
+    
+    # 禁用代理，直接连接（避免本地代理导致的 SSL 问题）
+    proxies = {
+        'http': None,
+        'https': None,
+    }
+    
+    # 尝试 HTTPS（禁用 SSL 验证和代理）
     try:
-        req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req) as response:
-            data = response.read().decode('utf-8')
-        return data
-    except Exception as e:
-        print(f"获取数据失败: {e}")
-        return None
+        response = session.get(url, headers=headers, timeout=30, verify=False, proxies=proxies)
+        response.raise_for_status()
+        response.encoding = 'utf-8'
+        print("成功获取数据")
+        return response.text
+    except requests.exceptions.RequestException as e:
+        print(f"HTTPS 请求失败: {e}")
+    
+    # 尝试 HTTP 作为备选
+    http_url = url.replace('https://', 'http://')
+    if http_url != url:
+        print(f"尝试使用 HTTP 协议: {http_url}")
+        try:
+            response = session.get(http_url, headers=headers, timeout=30, proxies=proxies)
+            response.raise_for_status()
+            response.encoding = 'utf-8'
+            print("使用 HTTP 协议成功获取数据")
+            return response.text
+        except requests.exceptions.RequestException as e:
+            print(f"HTTP 请求也失败: {e}")
+    
+    print("所有获取方式均失败")
+    return None
 
 def save_to_csv(data, output_path):
     """将文本数据解析并保存为 CSV"""

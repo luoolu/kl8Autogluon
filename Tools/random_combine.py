@@ -23,8 +23,8 @@ def generate_more_random_groups(
     - 组数 group_count
     - 每组个数 numbers_per_group
 
-    唯一“偏好”：越靠前的组，倾向于与历史组更不同（新数字更多 / 重叠更少）。
-    这是偏好不是硬约束：不会reject到死，也不会强制不重复。
+    保证：所有生成的组互不重复（作为集合比较）。
+    偏好：越靠前的组，与已有组的不同号码数量越多（新数字更多 / 重叠更少）。
     """
     rng = random.Random(seed)
     pool = sorted(set(numbers))
@@ -37,11 +37,18 @@ def generate_more_random_groups(
     groups: List[List[int]] = []
     prev_sets: List[Set[int]] = []
     used_union: Set[int] = set()
+    seen: set[frozenset[int]] = set()       # 已选组的指纹，保证不重复
+
+    # 理论最大组合数
+    max_possible = math.comb(U, N)
 
     for g in range(group_count):
+        if len(seen) >= max_possible:
+            break                           # 所有组合已穷尽
+
         progress = g / (group_count - 1) if group_count > 1 else 0.0
 
-        # 前期更强调“新数字”和“更不同”，后期逐步放松，让它更随机
+        # 前期更强调"新数字"和"更不同"，后期逐步放松，让它更随机
         w_new = 6.0 * (1.0 - progress)          # 新数字权重：前强后弱
         w_min = 3.5 * (1.0 - progress) + 0.4    # 最小距离权重：前强后弱但不为0
         w_avg = 0.8                              # 平均距离权重：适中即可
@@ -52,6 +59,10 @@ def generate_more_random_groups(
         scored = []
         for _ in range(M):
             cand = rng.sample(pool, N)
+            cand_key = frozenset(cand)
+            if cand_key in seen:
+                continue                    # 跳过已生成的重复组
+
             cand_set = set(cand)
 
             if prev_sets:
@@ -64,31 +75,57 @@ def generate_more_random_groups(
 
             new_cnt = len(cand_set - used_union)
 
-            # 分数越大越好；加入少量噪声避免过于“机械最优”
+            # 分数越大越好；加入少量噪声避免过于"机械最优"
             score = (w_new * new_cnt) + (w_min * min_d) + (w_avg * avg_d) + (rng.random() * 0.35)
 
-            scored.append((score, sorted(cand)))
+            scored.append((score, sorted(cand), cand_key))
+
+        # 如果候选全部重复，继续补充采样直到找到至少一个不重复的
+        retry = 0
+        while not scored and retry < 5000:
+            cand = rng.sample(pool, N)
+            cand_key = frozenset(cand)
+            retry += 1
+            if cand_key in seen:
+                continue
+            cand_set = set(cand)
+            if prev_sets:
+                dists = [group_distance(cand_set, ps) for ps in prev_sets]
+                min_d = min(dists)
+                avg_d = sum(dists) / len(dists)
+            else:
+                min_d = 2 * N
+                avg_d = 2 * N
+            new_cnt = len(cand_set - used_union)
+            score = (w_new * new_cnt) + (w_min * min_d) + (w_avg * avg_d)
+            scored.append((score, sorted(cand), cand_key))
+
+        if not scored:
+            break                           # 实在找不到不重复的组了
 
         scored.sort(key=lambda x: x[0], reverse=True)
 
-        # 从 top_k 里用 softmax 按温度随机选一个（既“更不同”又“更随机”）
+        # 从 top_k 里用 softmax 按温度随机选一个（既"更不同"又"更随机"）
         k = min(top_k, len(scored))
         top = scored[:k]
 
         mx = top[0][0]
         tau = max(1e-9, temperature)
-        ws = [math.exp((s - mx) / tau) for s, _ in top]
+        ws = [math.exp((s - mx) / tau) for s, _, _ in top]
         total = sum(ws)
         r = rng.random() * total
         cum = 0.0
         chosen = top[-1][1]
-        for (s, cand), w in zip(top, ws):
+        chosen_key = top[-1][2]
+        for (s, cand, ck), w in zip(top, ws):
             cum += w
             if cum >= r:
                 chosen = cand
+                chosen_key = ck
                 break
 
         groups.append(chosen)
+        seen.add(chosen_key)
         cs = set(chosen)
         prev_sets.append(cs)
         used_union |= cs
@@ -99,9 +136,10 @@ def generate_more_random_groups(
 # ===== 示例：直接用你的 numbers / 组数 / 每组个数 =====
 if __name__ == "__main__":
     numbers = [
-        2,6,9,11,14,17,22,25,27,33,36,39,43,47,51,56,59,64,67,71
+        5,9,13,18,22,26,30,34,39,43,47,51,54,58,62,66,69,73,76,79,
+        4,8,12,16,20,24,28,32,37,41,45,49,52,56,61,64,68,72,76,79
 ]
-    group_count = 7
+    group_count = 30
     numbers_per_group = 10
     seed = 2025
 

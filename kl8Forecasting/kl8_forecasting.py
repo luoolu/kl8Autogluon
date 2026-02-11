@@ -108,7 +108,8 @@ def run_forecasting(data_path, output_base_dir, preset='high_quality', predictio
     predictor.fit(
         train_data=ts_data,
         presets=preset,
-        time_limit=None
+        time_limit=None,
+        excluded_model_types=['AutoETS', 'DynamicOptimizedTheta'],
     )
     
     # 获取预测结果
