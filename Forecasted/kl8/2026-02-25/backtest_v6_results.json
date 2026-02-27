@@ -1,0 +1,1045 @@
+{
+  "backtest_dates": [
+    "2026-01-02",
+    "2026-01-03",
+    "2026-01-04",
+    "2026-01-05",
+    "2026-01-06",
+    "2026-01-07",
+    "2026-01-08",
+    "2026-01-09",
+    "2026-01-10",
+    "2026-01-11",
+    "2026-01-12",
+    "2026-01-13",
+    "2026-01-14",
+    "2026-01-15",
+    "2026-01-16",
+    "2026-01-17",
+    "2026-01-18",
+    "2026-01-19",
+    "2026-01-20",
+    "2026-01-21",
+    "2026-01-22",
+    "2026-01-23",
+    "2026-01-24",
+    "2026-01-25",
+    "2026-01-26",
+    "2026-01-27",
+    "2026-01-28",
+    "2026-01-29",
+    "2026-01-30",
+    "2026-01-31",
+    "2026-02-01",
+    "2026-02-02",
+    "2026-02-03",
+    "2026-02-04",
+    "2026-02-05",
+    "2026-02-06",
+    "2026-02-07",
+    "2026-02-08",
+    "2026-02-09",
+    "2026-02-10",
+    "2026-02-11",
+    "2026-02-12",
+    "2026-02-13",
+    "2026-02-24"
+  ],
+  "n_days": 44,
+  "fix_applied": "removed_ffill_fake_data",
+  "single_significant": [
+    {
+      "model": "RecursiveTabular",
+      "quantile": "0.9",
+      "n_days": 44,
+      "avg_hits": 4.82,
+      "avg_pool": 17.0,
+      "hit_rate": 0.2838,
+      "p_value": 0.019262,
+      "significant": true,
+      "density": 1.135,
+      "recent7_rate": 0.287,
+      "momentum": 0.011,
+      "max_hits": 8,
+      "min_hits": 1
+    },
+    {
+      "model": "DirectTabular",
+      "quantile": "0.6",
+      "n_days": 44,
+      "avg_hits": 5.55,
+      "avg_pool": 20.0,
+      "hit_rate": 0.2773,
+      "p_value": 0.034749,
+      "significant": true,
+      "density": 1.109,
+      "recent7_rate": 0.3357,
+      "momentum": 0.211,
+      "max_hits": 9,
+      "min_hits": 4
+    },
+    {
+      "model": "RecursiveTabular",
+      "quantile": "0.3",
+      "n_days": 44,
+      "avg_hits": 5.23,
+      "avg_pool": 18.9,
+      "hit_rate": 0.2771,
+      "p_value": 0.040034,
+      "significant": true,
+      "density": 1.108,
+      "recent7_rate": 0.2913,
+      "momentum": 0.051,
+      "max_hits": 9,
+      "min_hits": 2
+    },
+    {
+      "model": "ChronosWithRegressor[bolt_small]",
+      "quantile": "0.5",
+      "n_days": 44,
+      "avg_hits": 5.52,
+      "avg_pool": 20.0,
+      "hit_rate": 0.2761,
+      "p_value": 0.041018,
+      "significant": true,
+      "density": 1.105,
+      "recent7_rate": 0.2571,
+      "momentum": -0.069,
+      "max_hits": 9,
+      "min_hits": 2
+    }
+  ],
+  "combo_significant": [
+    {
+      "model": "TemporalFusionTransformer",
+      "combo": "0.2∩0.3",
+      "type": "intersect",
+      "n_days": 24,
+      "avg_hits": 0.92,
+      "avg_pool": 2.5,
+      "hit_rate": 0.3729,
+      "p_value": 0.024527,
+      "significant": true,
+      "total_hits": 22
+    },
+    {
+      "model": "RecursiveTabular",
+      "combo": "0.3∩0.9",
+      "type": "intersect",
+      "n_days": 44,
+      "avg_hits": 1.64,
+      "avg_pool": 4.6,
+      "hit_rate": 0.3547,
+      "p_value": 0.000578,
+      "significant": true,
+      "total_hits": 72
+    },
+    {
+      "model": "ChronosWithRegressor[bolt_small]",
+      "combo": "0.3∩0.5",
+      "type": "intersect",
+      "n_days": 41,
+      "avg_hits": 1.24,
+      "avg_pool": 3.6,
+      "hit_rate": 0.3493,
+      "p_value": 0.004728,
+      "significant": true,
+      "total_hits": 51
+    },
+    {
+      "model": "RecursiveTabular",
+      "combo": "0.1∩0.9",
+      "type": "intersect",
+      "n_days": 44,
+      "avg_hits": 1.23,
+      "avg_pool": 3.7,
+      "hit_rate": 0.3293,
+      "p_value": 0.013832,
+      "significant": true,
+      "total_hits": 54
+    },
+    {
+      "model": "DeepAR",
+      "combo": "0.3∩0.7",
+      "type": "intersect",
+      "n_days": 44,
+      "avg_hits": 1.45,
+      "avg_pool": 4.5,
+      "hit_rate": 0.3249,
+      "p_value": 0.01096,
+      "significant": true,
+      "total_hits": 64
+    },
+    {
+      "model": "RecursiveTabular",
+      "combo": "0.3∩0.7",
+      "type": "intersect",
+      "n_days": 44,
+      "avg_hits": 1.68,
+      "avg_pool": 5.2,
+      "hit_rate": 0.3246,
+      "p_value": 0.006855,
+      "significant": true,
+      "total_hits": 74
+    },
+    {
+      "model": "RecursiveTabular",
+      "combo": "0.4∩0.7",
+      "type": "intersect",
+      "n_days": 44,
+      "avg_hits": 1.7,
+      "avg_pool": 5.3,
+      "hit_rate": 0.3205,
+      "p_value": 0.009067,
+      "significant": true,
+      "total_hits": 75
+    },
+    {
+      "model": "TemporalFusionTransformer",
+      "combo": "0.2∩0.8",
+      "type": "intersect",
+      "n_days": 44,
+      "avg_hits": 1.43,
+      "avg_pool": 4.5,
+      "hit_rate": 0.3198,
+      "p_value": 0.016355,
+      "significant": true,
+      "total_hits": 63
+    },
+    {
+      "model": "RecursiveTabular",
+      "combo": "0.3∩0.5",
+      "type": "intersect",
+      "n_days": 44,
+      "avg_hits": 1.84,
+      "avg_pool": 5.8,
+      "hit_rate": 0.3189,
+      "p_value": 0.007971,
+      "significant": true,
+      "total_hits": 81
+    },
+    {
+      "model": "RecursiveTabular",
+      "combo": "0.5∩0.9",
+      "type": "intersect",
+      "n_days": 44,
+      "avg_hits": 1.64,
+      "avg_pool": 5.2,
+      "hit_rate": 0.3144,
+      "p_value": 0.016452,
+      "significant": true,
+      "total_hits": 72
+    },
+    {
+      "model": "RecursiveTabular",
+      "combo": "0.6∩0.9",
+      "type": "intersect",
+      "n_days": 44,
+      "avg_hits": 1.45,
+      "avg_pool": 4.6,
+      "hit_rate": 0.3137,
+      "p_value": 0.023582,
+      "significant": true,
+      "total_hits": 64
+    },
+    {
+      "model": "RecursiveTabular",
+      "combo": "0.5∩0.7",
+      "type": "intersect",
+      "n_days": 44,
+      "avg_hits": 1.64,
+      "avg_pool": 5.2,
+      "hit_rate": 0.3117,
+      "p_value": 0.020091,
+      "significant": true,
+      "total_hits": 72
+    },
+    {
+      "model": "RecursiveTabular",
+      "combo": "0.6∩0.7",
+      "type": "intersect",
+      "n_days": 44,
+      "avg_hits": 2.11,
+      "avg_pool": 6.9,
+      "hit_rate": 0.3069,
+      "p_value": 0.014495,
+      "significant": true,
+      "total_hits": 93
+    },
+    {
+      "model": "RecursiveTabular",
+      "combo": "0.7∩0.9",
+      "type": "intersect",
+      "n_days": 43,
+      "avg_hits": 1.51,
+      "avg_pool": 5.0,
+      "hit_rate": 0.3052,
+      "p_value": 0.039641,
+      "significant": true,
+      "total_hits": 65
+    },
+    {
+      "model": "TemporalFusionTransformer",
+      "combo": "0.1∩0.5",
+      "type": "intersect",
+      "n_days": 44,
+      "avg_hits": 1.5,
+      "avg_pool": 4.9,
+      "hit_rate": 0.3041,
+      "p_value": 0.040996,
+      "significant": true,
+      "total_hits": 66
+    },
+    {
+      "model": "RecursiveTabular",
+      "combo": "0.4∩0.6",
+      "type": "intersect",
+      "n_days": 44,
+      "avg_hits": 1.8,
+      "avg_pool": 5.9,
+      "hit_rate": 0.3027,
+      "p_value": 0.030979,
+      "significant": true,
+      "total_hits": 79
+    },
+    {
+      "model": "RecursiveTabular",
+      "combo": "0.3∩0.4",
+      "type": "intersect",
+      "n_days": 44,
+      "avg_hits": 2.05,
+      "avg_pool": 6.8,
+      "hit_rate": 0.302,
+      "p_value": 0.024047,
+      "significant": true,
+      "total_hits": 90
+    },
+    {
+      "model": "RecursiveTabular",
+      "combo": "0.5∩0.6",
+      "type": "intersect",
+      "n_days": 44,
+      "avg_hits": 2.25,
+      "avg_pool": 7.5,
+      "hit_rate": 0.2991,
+      "p_value": 0.024377,
+      "significant": true,
+      "total_hits": 99
+    },
+    {
+      "model": "DirectTabular",
+      "combo": "0.3+0.6",
+      "type": "union",
+      "n_days": 44,
+      "avg_hits": 9.59,
+      "avg_pool": 35.2,
+      "hit_rate": 0.2726,
+      "p_value": 0.022183,
+      "significant": true,
+      "total_hits": 422
+    },
+    {
+      "model": "RecursiveTabular",
+      "combo": "0.7+0.9",
+      "type": "union",
+      "n_days": 44,
+      "avg_hits": 8.32,
+      "avg_pool": 30.6,
+      "hit_rate": 0.2719,
+      "p_value": 0.034851,
+      "significant": true,
+      "total_hits": 366
+    },
+    {
+      "model": "ChronosWithRegressor[bolt_small]",
+      "combo": "0.5+0.6",
+      "type": "union",
+      "n_days": 44,
+      "avg_hits": 10.59,
+      "avg_pool": 39.0,
+      "hit_rate": 0.2714,
+      "p_value": 0.022391,
+      "significant": true,
+      "total_hits": 466
+    },
+    {
+      "model": "RecursiveTabular",
+      "combo": "0.3+0.6",
+      "type": "union",
+      "n_days": 44,
+      "avg_hits": 8.77,
+      "avg_pool": 32.3,
+      "hit_rate": 0.2714,
+      "p_value": 0.033946,
+      "significant": true,
+      "total_hits": 386
+    },
+    {
+      "model": "RecursiveTabular",
+      "combo": "0.6+0.9",
+      "type": "union",
+      "n_days": 44,
+      "avg_hits": 8.5,
+      "avg_pool": 31.5,
+      "hit_rate": 0.27,
+      "p_value": 0.046302,
+      "significant": true,
+      "total_hits": 374
+    }
+  ],
+  "cross_significant": [
+    {
+      "model1": "RecursiveTabular",
+      "q1": "0.3",
+      "model2": "Chronos2SmallFineTuned",
+      "q2": "0.4",
+      "n_days": 19,
+      "avg_hits": 9.79,
+      "avg_pool": 34.4,
+      "hit_rate": 0.2844,
+      "p_value": 0.02464,
+      "significant": true,
+      "recent7_rate": 0.2743
+    },
+    {
+      "model1": "Chronos2",
+      "q1": "0.3",
+      "model2": "Chronos2SmallFineTuned",
+      "q2": "0.4",
+      "n_days": 19,
+      "avg_hits": 10.95,
+      "avg_pool": 38.7,
+      "hit_rate": 0.283,
+      "p_value": 0.022605,
+      "significant": true,
+      "recent7_rate": 0.2778
+    },
+    {
+      "model1": "RecursiveTabular",
+      "q1": "0.9",
+      "model2": "Chronos2SmallFineTuned",
+      "q2": "0.5",
+      "n_days": 19,
+      "avg_hits": 9.21,
+      "avg_pool": 32.7,
+      "hit_rate": 0.2814,
+      "p_value": 0.040551,
+      "significant": true,
+      "recent7_rate": 0.262
+    },
+    {
+      "model1": "TemporalFusionTransformer",
+      "q1": "0.9",
+      "model2": "Chronos2SmallFineTuned",
+      "q2": "0.4",
+      "n_days": 19,
+      "avg_hits": 9.95,
+      "avg_pool": 35.4,
+      "hit_rate": 0.2808,
+      "p_value": 0.036959,
+      "significant": true,
+      "recent7_rate": 0.249
+    },
+    {
+      "model1": "RecursiveTabular",
+      "q1": "0.5",
+      "model2": "Chronos2SmallFineTuned",
+      "q2": "0.4",
+      "n_days": 19,
+      "avg_hits": 9.79,
+      "avg_pool": 34.9,
+      "hit_rate": 0.2805,
+      "p_value": 0.039503,
+      "significant": true,
+      "recent7_rate": 0.2591
+    },
+    {
+      "model1": "TemporalFusionTransformer",
+      "q1": "0.3",
+      "model2": "Chronos2SmallFineTuned",
+      "q2": "0.4",
+      "n_days": 19,
+      "avg_hits": 9.74,
+      "avg_pool": 34.8,
+      "hit_rate": 0.2799,
+      "p_value": 0.04315,
+      "significant": true,
+      "recent7_rate": 0.2542
+    },
+    {
+      "model1": "RecursiveTabular",
+      "q1": "0.4",
+      "model2": "Chronos2SmallFineTuned",
+      "q2": "0.4",
+      "n_days": 19,
+      "avg_hits": 9.47,
+      "avg_pool": 33.9,
+      "hit_rate": 0.2795,
+      "p_value": 0.047402,
+      "significant": true,
+      "recent7_rate": 0.2554
+    },
+    {
+      "model1": "RecursiveTabular",
+      "q1": "0.9",
+      "model2": "DirectTabular",
+      "q2": "0.6",
+      "n_days": 44,
+      "avg_hits": 9.09,
+      "avg_pool": 32.5,
+      "hit_rate": 0.2793,
+      "p_value": 0.006091,
+      "significant": true,
+      "recent7_rate": 0.3184
+    },
+    {
+      "model1": "DirectTabular",
+      "q1": "0.6",
+      "model2": "Chronos2SmallFineTuned",
+      "q2": "0.4",
+      "n_days": 19,
+      "avg_hits": 10.58,
+      "avg_pool": 37.9,
+      "hit_rate": 0.2792,
+      "p_value": 0.040043,
+      "significant": true,
+      "recent7_rate": 0.2812
+    },
+    {
+      "model1": "DeepAR",
+      "q1": "0.8",
+      "model2": "Chronos2SmallFineTuned",
+      "q2": "0.4",
+      "n_days": 19,
+      "avg_hits": 9.79,
+      "avg_pool": 35.1,
+      "hit_rate": 0.2789,
+      "p_value": 0.048054,
+      "significant": true,
+      "recent7_rate": 0.2705
+    },
+    {
+      "model1": "RecursiveTabular",
+      "q1": "0.3",
+      "model2": "DirectTabular",
+      "q2": "0.6",
+      "n_days": 44,
+      "avg_hits": 9.43,
+      "avg_pool": 34.0,
+      "hit_rate": 0.2776,
+      "p_value": 0.007958,
+      "significant": true,
+      "recent7_rate": 0.2931
+    },
+    {
+      "model1": "RecursiveTabular",
+      "q1": "0.9",
+      "model2": "SeasonalNaive",
+      "q2": "0.5",
+      "n_days": 44,
+      "avg_hits": 8.77,
+      "avg_pool": 31.9,
+      "hit_rate": 0.2753,
+      "p_value": 0.01614,
+      "significant": true,
+      "recent7_rate": 0.2534
+    },
+    {
+      "model1": "WeightedEnsemble",
+      "q1": "0.6",
+      "model2": "RecursiveTabular",
+      "q2": "0.7",
+      "n_days": 44,
+      "avg_hits": 9.11,
+      "avg_pool": 33.1,
+      "hit_rate": 0.2752,
+      "p_value": 0.014814,
+      "significant": true,
+      "recent7_rate": 0.2412
+    },
+    {
+      "model1": "RecursiveTabular",
+      "q1": "0.9",
+      "model2": "DeepAR",
+      "q2": "0.7",
+      "n_days": 44,
+      "avg_hits": 8.93,
+      "avg_pool": 32.5,
+      "hit_rate": 0.2752,
+      "p_value": 0.015712,
+      "significant": true,
+      "recent7_rate": 0.2838
+    },
+    {
+      "model1": "DirectTabular",
+      "q1": "0.6",
+      "model2": "DeepAR",
+      "q2": "0.8",
+      "n_days": 44,
+      "avg_hits": 9.48,
+      "avg_pool": 34.7,
+      "hit_rate": 0.2734,
+      "p_value": 0.019275,
+      "significant": true,
+      "recent7_rate": 0.3222
+    },
+    {
+      "model1": "WeightedEnsemble",
+      "q1": "0.6",
+      "model2": "RecursiveTabular",
+      "q2": "0.9",
+      "n_days": 44,
+      "avg_hits": 8.89,
+      "avg_pool": 32.5,
+      "hit_rate": 0.273,
+      "p_value": 0.024463,
+      "significant": true,
+      "recent7_rate": 0.2707
+    },
+    {
+      "model1": "RecursiveTabular",
+      "q1": "0.3",
+      "model2": "Chronos2",
+      "q2": "0.6",
+      "n_days": 44,
+      "avg_hits": 9.34,
+      "avg_pool": 34.2,
+      "hit_rate": 0.2727,
+      "p_value": 0.023103,
+      "significant": true,
+      "recent7_rate": 0.2961
+    },
+    {
+      "model1": "DirectTabular",
+      "q1": "0.3",
+      "model2": "SeasonalNaive",
+      "q2": "0.5",
+      "n_days": 44,
+      "avg_hits": 9.48,
+      "avg_pool": 34.8,
+      "hit_rate": 0.2725,
+      "p_value": 0.023118,
+      "significant": true,
+      "recent7_rate": 0.2769
+    },
+    {
+      "model1": "DirectTabular",
+      "q1": "0.3",
+      "model2": "DeepAR",
+      "q2": "0.8",
+      "n_days": 44,
+      "avg_hits": 9.48,
+      "avg_pool": 34.8,
+      "hit_rate": 0.2724,
+      "p_value": 0.023959,
+      "significant": true,
+      "recent7_rate": 0.3115
+    },
+    {
+      "model1": "DirectTabular",
+      "q1": "0.6",
+      "model2": "DeepAR",
+      "q2": "0.3",
+      "n_days": 44,
+      "avg_hits": 9.61,
+      "avg_pool": 35.3,
+      "hit_rate": 0.2724,
+      "p_value": 0.023127,
+      "significant": true,
+      "recent7_rate": 0.2776
+    },
+    {
+      "model1": "RecursiveTabular",
+      "q1": "0.9",
+      "model2": "TemporalFusionTransformer",
+      "q2": "0.1",
+      "n_days": 44,
+      "avg_hits": 8.7,
+      "avg_pool": 32.0,
+      "hit_rate": 0.2722,
+      "p_value": 0.030013,
+      "significant": true,
+      "recent7_rate": 0.2634
+    },
+    {
+      "model1": "WeightedEnsemble",
+      "q1": "0.2",
+      "model2": "RecursiveTabular",
+      "q2": "0.9",
+      "n_days": 44,
+      "avg_hits": 8.89,
+      "avg_pool": 32.7,
+      "hit_rate": 0.2721,
+      "p_value": 0.029303,
+      "significant": true,
+      "recent7_rate": 0.2632
+    },
+    {
+      "model1": "WeightedEnsemble",
+      "q1": "0.6",
+      "model2": "DirectTabular",
+      "q2": "0.6",
+      "n_days": 44,
+      "avg_hits": 8.82,
+      "avg_pool": 32.4,
+      "hit_rate": 0.2721,
+      "p_value": 0.029832,
+      "significant": true,
+      "recent7_rate": 0.2996
+    },
+    {
+      "model1": "RecursiveTabular",
+      "q1": "0.9",
+      "model2": "DirectTabular",
+      "q2": "0.3",
+      "n_days": 44,
+      "avg_hits": 8.75,
+      "avg_pool": 32.2,
+      "hit_rate": 0.2715,
+      "p_value": 0.033756,
+      "significant": true,
+      "recent7_rate": 0.2857
+    },
+    {
+      "model1": "DirectTabular",
+      "q1": "0.6",
+      "model2": "SeasonalNaive",
+      "q2": "0.5",
+      "n_days": 44,
+      "avg_hits": 9.5,
+      "avg_pool": 35.1,
+      "hit_rate": 0.2709,
+      "p_value": 0.031795,
+      "significant": true,
+      "recent7_rate": 0.2869
+    },
+    {
+      "model1": "RecursiveTabular",
+      "q1": "0.3",
+      "model2": "DeepAR",
+      "q2": "0.8",
+      "n_days": 44,
+      "avg_hits": 9.27,
+      "avg_pool": 34.2,
+      "hit_rate": 0.2707,
+      "p_value": 0.034515,
+      "significant": true,
+      "recent7_rate": 0.2991
+    },
+    {
+      "model1": "DirectTabular",
+      "q1": "0.6",
+      "model2": "TemporalFusionTransformer",
+      "q2": "0.1",
+      "n_days": 44,
+      "avg_hits": 9.27,
+      "avg_pool": 34.2,
+      "hit_rate": 0.2707,
+      "p_value": 0.034515,
+      "significant": true,
+      "recent7_rate": 0.2692
+    },
+    {
+      "model1": "WeightedEnsemble",
+      "q1": "0.6",
+      "model2": "SeasonalNaive",
+      "q2": "0.5",
+      "n_days": 44,
+      "avg_hits": 9.39,
+      "avg_pool": 34.7,
+      "hit_rate": 0.2706,
+      "p_value": 0.034259,
+      "significant": true,
+      "recent7_rate": 0.2591
+    },
+    {
+      "model1": "RecursiveTabular",
+      "q1": "0.3",
+      "model2": "Chronos2",
+      "q2": "0.3",
+      "n_days": 44,
+      "avg_hits": 9.2,
+      "avg_pool": 34.0,
+      "hit_rate": 0.2705,
+      "p_value": 0.036339,
+      "significant": true,
+      "recent7_rate": 0.312
+    },
+    {
+      "model1": "RecursiveTabular",
+      "q1": "0.3",
+      "model2": "TemporalFusionTransformer",
+      "q2": "0.8",
+      "n_days": 44,
+      "avg_hits": 9.18,
+      "avg_pool": 34.0,
+      "hit_rate": 0.2702,
+      "p_value": 0.038642,
+      "significant": true,
+      "recent7_rate": 0.25
+    }
+  ],
+  "scheme_a": [
+    4,
+    8,
+    11,
+    14,
+    16,
+    18,
+    22,
+    24,
+    25,
+    28,
+    34,
+    43,
+    47,
+    58,
+    60,
+    61,
+    62,
+    64,
+    68,
+    73
+  ],
+  "scheme_b": [
+    4,
+    11,
+    15,
+    16,
+    19,
+    22,
+    26,
+    28,
+    30,
+    34,
+    37,
+    47,
+    51,
+    56,
+    59,
+    62,
+    66,
+    71,
+    75,
+    78
+  ],
+  "scheme_c": [
+    7,
+    11,
+    14,
+    15,
+    16,
+    18,
+    22,
+    30,
+    33,
+    34,
+    37,
+    43,
+    47,
+    58,
+    60,
+    61,
+    62,
+    66,
+    68,
+    73
+  ],
+  "tier1_numbers": [
+    11,
+    16,
+    22,
+    34,
+    47,
+    62
+  ],
+  "top30_numbers": [
+    [
+      43,
+      12
+    ],
+    [
+      60,
+      10
+    ],
+    [
+      14,
+      9
+    ],
+    [
+      44,
+      9
+    ],
+    [
+      30,
+      9
+    ],
+    [
+      47,
+      8
+    ],
+    [
+      7,
+      8
+    ],
+    [
+      11,
+      8
+    ],
+    [
+      18,
+      8
+    ],
+    [
+      16,
+      7
+    ],
+    [
+      42,
+      7
+    ],
+    [
+      70,
+      7
+    ],
+    [
+      22,
+      7
+    ],
+    [
+      66,
+      7
+    ],
+    [
+      20,
+      7
+    ],
+    [
+      37,
+      6
+    ],
+    [
+      68,
+      6
+    ],
+    [
+      73,
+      6
+    ],
+    [
+      78,
+      6
+    ],
+    [
+      4,
+      6
+    ],
+    [
+      15,
+      6
+    ],
+    [
+      34,
+      6
+    ],
+    [
+      75,
+      6
+    ],
+    [
+      58,
+      6
+    ],
+    [
+      8,
+      5
+    ],
+    [
+      33,
+      5
+    ],
+    [
+      61,
+      5
+    ],
+    [
+      56,
+      5
+    ],
+    [
+      59,
+      5
+    ],
+    [
+      38,
+      5
+    ]
+  ],
+  "conformal_top15": [
+    [
+      62,
+      1.745
+    ],
+    [
+      28,
+      1.682
+    ],
+    [
+      16,
+      1.507
+    ],
+    [
+      76,
+      1.404
+    ],
+    [
+      64,
+      1.342
+    ],
+    [
+      43,
+      1.333
+    ],
+    [
+      68,
+      1.304
+    ],
+    [
+      73,
+      1.298
+    ],
+    [
+      25,
+      1.286
+    ],
+    [
+      52,
+      1.264
+    ],
+    [
+      34,
+      1.249
+    ],
+    [
+      3,
+      1.246
+    ],
+    [
+      32,
+      1.228
+    ],
+    [
+      19,
+      1.218
+    ],
+    [
+      8,
+      1.213
+    ]
+  ],
+  "we28_core": [
+    40,
+    52,
+    66
+  ]
+}

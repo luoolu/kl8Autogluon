@@ -15,50 +15,73 @@ from autogluon.timeseries import TimeSeriesDataFrame, TimeSeriesPredictor
 
 def load_and_preprocess_data(data_path):
     """
-    加载数据并处理节假日造成的缺失数据问题
+    加载数据并处理节假日造成的缺失数据问题。
+
+    关键设计决策：不使用 ffill 填充休市日期。
+    原因：ffill 会在春节（~10天）和国庆（~4天）休市期间生成大量
+    完全相同的假数据行，导致：
+      1. RecursiveTabular 等基于滞后特征的模型学到"序列几乎不变"，
+         分位回归方差坍缩，round() 后各分位输出相同整数。
+      2. SeasonalNaive 的季节性周期被假数据扭曲。
+      3. 历史共约80天假数据（占总数据4%），系统性污染训练集。
+
+    正确做法：只保留实际开奖日，用连续整数索引（期号）作为时间轴，
+    让模型按"每期"而非"每天"建模。对于不规则时间序列，AutoGluon
+    支持自定义频率或无频率模式。
     """
     df = pd.read_csv(data_path)
     df['date'] = pd.to_datetime(df['date'])
-    
+
     # 只保留需要的列：date 和 num_1 到 num_20
     target_cols = [f'num_{i}' for i in range(1, 21)]
     df = df[['date'] + target_cols].copy()
-    
+
     # 将 num 列转换为数值类型
     for col in target_cols:
         df[col] = pd.to_numeric(df[col], errors='coerce')
-    
-    # 创建完整的日期范围并填充缺失日期
-    full_date_range = pd.date_range(start=df['date'].min(), end=df['date'].max(), freq='D')
-    df_full = pd.DataFrame({'date': full_date_range})
-    df_full = df_full.merge(df, on='date', how='left')
-    
-    # 使用前向填充处理节假日缺失数据
-    df_full[target_cols] = df_full[target_cols].ffill()
-    
-    # 如果开头有缺失，使用后向填充
-    df_full[target_cols] = df_full[target_cols].bfill()
-    
-    return df_full, target_cols
+
+    # 丢弃全为 NaN 的行（如有）
+    df = df.dropna(subset=target_cols, how='all').reset_index(drop=True)
+
+    # 按日期排序并去重（同一天只保留最后一条）
+    df = df.sort_values('date').drop_duplicates(subset='date', keep='last').reset_index(drop=True)
+
+    # 不填充休市日期——直接用实际开奖日作为时间索引
+    # 为每行分配连续的期号索引，作为等间隔"时间戳"供 AutoGluon 使用
+    # 这样模型看到的是"每期"之间的变化，而非被假数据污染的"每天"
+    base_date = pd.Timestamp('2000-01-01')
+    df['_ts_index'] = [base_date + pd.Timedelta(days=i) for i in range(len(df))]
+
+    # 诊断信息
+    date_gaps = df['date'].diff().dt.days
+    big_gaps = date_gaps[date_gaps > 2]
+    if len(big_gaps) > 0:
+        print(f"  检测到 {len(big_gaps)} 个休市间隔（>2天），最大间隔 {int(big_gaps.max())} 天")
+        print(f"  使用期号索引（不填充假数据），共 {len(df)} 期实际数据")
+
+    return df, target_cols
 
 
 def prepare_timeseries_data(df, target_cols):
     """
     准备 AutoGluon 时间序列数据格式
     将宽格式转换为长格式（每个目标列作为一个独立的时间序列）
+
+    使用 _ts_index（连续等间隔期号）作为时间戳，而非真实日期。
+    这样 AutoGluon 看到的是等间隔序列，不受休市间隔影响。
     """
     records = []
     for col in target_cols:
         for _, row in df.iterrows():
             records.append({
                 'item_id': col,
-                'timestamp': row['date'],
+                'timestamp': row['_ts_index'],
                 'target': row[col]
             })
-    
+
     ts_df = pd.DataFrame(records)
     ts_df = ts_df.sort_values(['item_id', 'timestamp']).reset_index(drop=True)
-    
+
     return TimeSeriesDataFrame.from_data_frame(
         ts_df,
         id_column='item_id',
@@ -78,11 +101,11 @@ def run_forecasting(data_path, output_base_dir, preset='high_quality', predictio
     print("\n[1/4] 加载和预处理数据...")
     df, target_cols = load_and_preprocess_data(data_path)
     print(f"数据范围: {df['date'].min()} 到 {df['date'].max()}")
-    print(f"总记录数: {len(df)}")
-    
-    # 计算预测日期
-    last_date = df['date'].max()
-    forecast_date = last_date + timedelta(days=1)
+    print(f"实际开奖期数: {len(df)}")
+
+    # 计算预测日期（基于真实日期，而非合成索引）
+    last_real_date = df['date'].max()
+    forecast_date = last_real_date + timedelta(days=1)
     print(f"预测日期: {forecast_date.strftime('%Y-%m-%d')}")
     
     # 准备时间序列数据
@@ -109,6 +132,7 @@ def run_forecasting(data_path, output_base_dir, preset='high_quality', predictio
         train_data=ts_data,
         presets=preset,
         time_limit=None,
+        num_val_windows=2,
         excluded_model_types=['AutoETS', 'DynamicOptimizedTheta'],
     )
     
