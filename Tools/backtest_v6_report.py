@@ -4,9 +4,10 @@
 KL8 回测分析 + 综合报告 v6.0
 - 修复ffill后的重新回测
 - 综合共形预测/负选择/校准消除
-- 生成最终 2026-02-25 报告
+- 自动检测最新预测目录，无需手动改日期
 """
 
+import sys
 import pandas as pd
 import numpy as np
 from pathlib import Path
@@ -20,7 +21,24 @@ warnings.filterwarnings('ignore')
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
-OUT_DIR = PRED_DIR / "2026-02-27"
+
+
+def _resolve_out_dir(cli_date=None):
+    """自动确定输出目录：命令行参数 > 最新预测目录"""
+    if cli_date:
+        return PRED_DIR / cli_date
+    # 扫描所有有 predictions.csv 的日期目录，取最新
+    candidates = sorted([
+        d.name for d in PRED_DIR.iterdir()
+        if d.is_dir() and d.name.startswith('2')
+        and ((d / 'predictions.csv').exists() or (d / 'predictions_v2.csv').exists())
+    ])
+    if not candidates:
+        raise RuntimeError("未找到任何预测目录")
+    return PRED_DIR / candidates[-1]
+
+
+OUT_DIR = _resolve_out_dir(sys.argv[1] if len(sys.argv) > 1 else None)
 
 TOTAL = 80
 WIN = 20
@@ -329,9 +347,16 @@ def conformal_analysis(draws, dates, bt_dates, date2draw):
               f"predicted={c['predicted']} hits={c['hits']}")
 
     # Elimination: recent freq vs pred freq
-    preds_0227 = load_preds('2026-02-27')
-    if not preds_0227:
-        preds_0227 = load_preds('2026-02-26')
+    # 动态获取最新的预测日期（用于计算消除分）
+    target_date = OUT_DIR.name
+    preds_latest = load_preds(target_date)
+    if not preds_latest:
+        # 回退到回测日期列表中最后一天
+        for fallback in reversed(bt_dates):
+            preds_latest = load_preds(fallback)
+            if preds_latest:
+                break
+    preds_0227 = preds_latest
     recent_30 = draws[-30:]
     recent_freq = Counter()
     for d in recent_30:
@@ -379,14 +404,15 @@ def conformal_analysis(draws, dates, bt_dates, date2draw):
     return conformal, elim
 
 # ============================================================
-# APPLY TO 0225
+# APPLY TO TODAY
 # ============================================================
 def apply_to_today(single_stats, combo_results, cross_results, conformal, elim):
+    target_date = OUT_DIR.name
     print("\n" + "="*70)
-    print("PHASE 5: Apply to 2026-02-27")
+    print(f"PHASE 5: Apply to {target_date}")
     print("="*70)
 
-    preds = load_preds('2026-02-27')
+    preds = load_preds(target_date)
     draws, dates = load_draws()
     last_draw = draws[-1]
 
@@ -460,7 +486,8 @@ def apply_to_today(single_stats, combo_results, cross_results, conformal, elim):
 # ============================================================
 def generate_report(single_stats, combo_results, cross_results, conformal, elim,
                     all_sig, pools, freq, bt_dates):
-    preds = load_preds('2026-02-27')
+    target_date = OUT_DIR.name
+    preds = load_preds(target_date)
     draws, dates = load_draws()
     last_draw = draws[-1]
 
@@ -539,7 +566,8 @@ def generate_report(single_stats, combo_results, cross_results, conformal, elim,
     def w(s=''):
         report_lines.append(s)
 
-    w("# KL8 回测分析综合报告 v6.0 — 2026-02-27")
+    target_date = OUT_DIR.name
+    w(f"# KL8 回测分析综合报告 v6.0 — {target_date}")
     w()
     w(f"**回测期**: {len(bt_dates)}天 ({bt_dates[0]} ~ {bt_dates[-1]})")
     w(f"**数据修复**: 移除ffill假数据（原80行→0行），使用期号索引")
@@ -673,13 +701,14 @@ def generate_report(single_stats, combo_results, cross_results, conformal, elim,
     # === Part 4: Recommendations ===
     w("---")
     w()
-    w("## 第四部分：2026-02-27 最终推荐")
+    w(f"## 第四部分：{target_date} 最终推荐")
     w()
     w("### 4.1 环境研判")
     w()
     w("| 因素 | 分析 |")
     w("|------|------|")
-    w(f"| 上期开奖(02-26) | `{sorted(last_draw)}` |")
+    last_draw_date = dates[-1] if dates else "未知"
+    w(f"| 上期开奖({last_draw_date}) | `{sorted(last_draw)}` |")
     last_zones = [0,0,0,0]
     for n in last_draw:
         last_zones[(n-1)//20] += 1
@@ -856,7 +885,7 @@ def generate_report(single_stats, combo_results, cross_results, conformal, elim,
     w()
     w(f"*引擎: backtest_v6_report.py*")
     w(f"*修复: 移除ffill假数据，使用期号索引*")
-    w(f"*报告日期: 2026-02-27*")
+    w(f"*报告日期: {target_date}*")
     w()
     w("> **免责声明**: 本报告仅供研究分析使用，不构成任何投注建议。彩票开奖为随机事件，历史数据分析和模型预测不能保证未来结果。请理性对待。")
 

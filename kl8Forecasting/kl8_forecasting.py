@@ -131,7 +131,7 @@ def run_forecasting(data_path, output_base_dir, preset='high_quality', predictio
     predictor.fit(
         train_data=ts_data,
         presets=preset,
-        time_limit=None,
+        time_limit=1800,
         num_val_windows=2,
         excluded_model_types=['AutoETS', 'DynamicOptimizedTheta'],
     )

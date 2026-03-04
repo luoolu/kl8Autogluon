@@ -1,0 +1,625 @@
+{
+  "backtest_dates": [
+    "2026-01-02",
+    "2026-01-03",
+    "2026-01-04",
+    "2026-01-05",
+    "2026-01-06",
+    "2026-01-07",
+    "2026-01-08",
+    "2026-01-09",
+    "2026-01-10",
+    "2026-01-11",
+    "2026-01-12",
+    "2026-01-13",
+    "2026-01-14",
+    "2026-01-15",
+    "2026-01-16",
+    "2026-01-17",
+    "2026-01-18",
+    "2026-01-19",
+    "2026-01-20",
+    "2026-01-21",
+    "2026-01-22",
+    "2026-01-23",
+    "2026-01-24",
+    "2026-01-25",
+    "2026-01-26",
+    "2026-01-27",
+    "2026-01-28",
+    "2026-01-29",
+    "2026-01-30",
+    "2026-01-31",
+    "2026-02-01",
+    "2026-02-02",
+    "2026-02-03",
+    "2026-02-04",
+    "2026-02-05",
+    "2026-02-06",
+    "2026-02-07",
+    "2026-02-08",
+    "2026-02-09",
+    "2026-02-10",
+    "2026-02-11",
+    "2026-02-12",
+    "2026-02-13",
+    "2026-02-24",
+    "2026-02-25",
+    "2026-02-26",
+    "2026-02-27",
+    "2026-02-28",
+    "2026-03-01"
+  ],
+  "n_days": 49,
+  "fix_applied": "removed_ffill_fake_data",
+  "single_significant": [
+    {
+      "model": "RecursiveTabular",
+      "quantile": "0.9",
+      "n_days": 49,
+      "avg_hits": 4.78,
+      "avg_pool": 17.0,
+      "hit_rate": 0.2806,
+      "p_value": 0.023821,
+      "significant": true,
+      "density": 1.122,
+      "recent7_rate": 0.2833,
+      "momentum": 0.01,
+      "max_hits": 9,
+      "min_hits": 1
+    }
+  ],
+  "combo_significant": [
+    {
+      "model": "RecursiveTabular",
+      "combo": "0.3∩0.9",
+      "type": "intersect",
+      "n_days": 48,
+      "avg_hits": 1.52,
+      "avg_pool": 4.2,
+      "hit_rate": 0.365,
+      "p_value": 0.000202,
+      "significant": true,
+      "total_hits": 73
+    },
+    {
+      "model": "TemporalFusionTransformer",
+      "combo": "0.4∩0.7",
+      "type": "intersect",
+      "n_days": 48,
+      "avg_hits": 1.04,
+      "avg_pool": 3.2,
+      "hit_rate": 0.3205,
+      "p_value": 0.028409,
+      "significant": true,
+      "total_hits": 50
+    },
+    {
+      "model": "DeepAR",
+      "combo": "0.7∩0.9",
+      "type": "intersect",
+      "n_days": 49,
+      "avg_hits": 1.59,
+      "avg_pool": 5.0,
+      "hit_rate": 0.3184,
+      "p_value": 0.009467,
+      "significant": true,
+      "total_hits": 78
+    },
+    {
+      "model": "DirectTabular",
+      "combo": "0.7∩0.8",
+      "type": "intersect",
+      "n_days": 47,
+      "avg_hits": 1.34,
+      "avg_pool": 4.2,
+      "hit_rate": 0.3182,
+      "p_value": 0.018244,
+      "significant": true,
+      "total_hits": 63
+    },
+    {
+      "model": "RecursiveTabular",
+      "combo": "0.1∩0.9",
+      "type": "intersect",
+      "n_days": 49,
+      "avg_hits": 1.24,
+      "avg_pool": 4.0,
+      "hit_rate": 0.3112,
+      "p_value": 0.031041,
+      "significant": true,
+      "total_hits": 61
+    },
+    {
+      "model": "RecursiveTabular",
+      "combo": "0.3∩0.8",
+      "type": "intersect",
+      "n_days": 49,
+      "avg_hits": 1.53,
+      "avg_pool": 5.0,
+      "hit_rate": 0.3036,
+      "p_value": 0.032432,
+      "significant": true,
+      "total_hits": 75
+    },
+    {
+      "model": "SeasonalNaive",
+      "combo": "0.4∩0.5",
+      "type": "intersect",
+      "n_days": 49,
+      "avg_hits": 1.35,
+      "avg_pool": 4.4,
+      "hit_rate": 0.3028,
+      "p_value": 0.044768,
+      "significant": true,
+      "total_hits": 66
+    },
+    {
+      "model": "DeepAR",
+      "combo": "0.4∩0.8",
+      "type": "intersect",
+      "n_days": 49,
+      "avg_hits": 1.35,
+      "avg_pool": 4.5,
+      "hit_rate": 0.3014,
+      "p_value": 0.0488,
+      "significant": true,
+      "total_hits": 66
+    },
+    {
+      "model": "RecursiveTabular",
+      "combo": "0.3∩0.7",
+      "type": "intersect",
+      "n_days": 49,
+      "avg_hits": 1.43,
+      "avg_pool": 4.8,
+      "hit_rate": 0.3004,
+      "p_value": 0.046408,
+      "significant": true,
+      "total_hits": 70
+    },
+    {
+      "model": "RecursiveTabular",
+      "combo": "0.8∩0.9",
+      "type": "intersect",
+      "n_days": 49,
+      "avg_hits": 1.73,
+      "avg_pool": 5.9,
+      "hit_rate": 0.2941,
+      "p_value": 0.049878,
+      "significant": true,
+      "total_hits": 85
+    },
+    {
+      "model": "RecursiveTabular",
+      "combo": "0.7+0.9",
+      "type": "union",
+      "n_days": 49,
+      "avg_hits": 8.41,
+      "avg_pool": 31.0,
+      "hit_rate": 0.2714,
+      "p_value": 0.029746,
+      "significant": true,
+      "total_hits": 412
+    },
+    {
+      "model": "TemporalFusionTransformer",
+      "combo": "0.5+0.7",
+      "type": "union",
+      "n_days": 49,
+      "avg_hits": 8.65,
+      "avg_pool": 31.9,
+      "hit_rate": 0.2713,
+      "p_value": 0.028668,
+      "significant": true,
+      "total_hits": 424
+    }
+  ],
+  "cross_significant": [
+    {
+      "model1": "RecursiveTabular",
+      "q1": "0.9",
+      "model2": "SeasonalNaive",
+      "q2": "0.5",
+      "n_days": 49,
+      "avg_hits": 8.88,
+      "avg_pool": 32.4,
+      "hit_rate": 0.2739,
+      "p_value": 0.015535,
+      "significant": true,
+      "recent7_rate": 0.2652
+    },
+    {
+      "model1": "RecursiveTabular",
+      "q1": "0.9",
+      "model2": "Chronos2",
+      "q2": "0.6",
+      "n_days": 49,
+      "avg_hits": 8.9,
+      "avg_pool": 32.5,
+      "hit_rate": 0.2735,
+      "p_value": 0.016842,
+      "significant": true,
+      "recent7_rate": 0.2895
+    },
+    {
+      "model1": "RecursiveTabular",
+      "q1": "0.9",
+      "model2": "TemporalFusionTransformer",
+      "q2": "0.7",
+      "n_days": 49,
+      "avg_hits": 9.02,
+      "avg_pool": 33.0,
+      "hit_rate": 0.2732,
+      "p_value": 0.017502,
+      "significant": true,
+      "recent7_rate": 0.2739
+    },
+    {
+      "model1": "RecursiveTabular",
+      "q1": "0.9",
+      "model2": "DeepAR",
+      "q2": "0.9",
+      "n_days": 49,
+      "avg_hits": 8.67,
+      "avg_pool": 31.9,
+      "hit_rate": 0.2723,
+      "p_value": 0.023404,
+      "significant": true,
+      "recent7_rate": 0.271
+    },
+    {
+      "model1": "WeightedEnsemble",
+      "q1": "0.3",
+      "model2": "RecursiveTabular",
+      "q2": "0.9",
+      "n_days": 49,
+      "avg_hits": 8.86,
+      "avg_pool": 32.8,
+      "hit_rate": 0.2702,
+      "p_value": 0.033396,
+      "significant": true,
+      "recent7_rate": 0.2814
+    },
+    {
+      "model1": "WeightedEnsemble",
+      "q1": "0.3",
+      "model2": "RecursiveTabular",
+      "q2": "0.8",
+      "n_days": 49,
+      "avg_hits": 8.96,
+      "avg_pool": 33.3,
+      "hit_rate": 0.2692,
+      "p_value": 0.040157,
+      "significant": true,
+      "recent7_rate": 0.2739
+    },
+    {
+      "model1": "RecursiveTabular",
+      "q1": "0.9",
+      "model2": "Chronos2",
+      "q2": "0.5",
+      "n_days": 49,
+      "avg_hits": 8.76,
+      "avg_pool": 32.6,
+      "hit_rate": 0.2686,
+      "p_value": 0.046306,
+      "significant": true,
+      "recent7_rate": 0.262
+    },
+    {
+      "model1": "RecursiveTabular",
+      "q1": "0.9",
+      "model2": "Chronos2",
+      "q2": "0.7",
+      "n_days": 49,
+      "avg_hits": 8.76,
+      "avg_pool": 32.6,
+      "hit_rate": 0.2685,
+      "p_value": 0.047753,
+      "significant": true,
+      "recent7_rate": 0.2434
+    },
+    {
+      "model1": "RecursiveTabular",
+      "q1": "0.9",
+      "model2": "DirectTabular",
+      "q2": "0.7",
+      "n_days": 49,
+      "avg_hits": 8.67,
+      "avg_pool": 32.3,
+      "hit_rate": 0.2683,
+      "p_value": 0.049912,
+      "significant": true,
+      "recent7_rate": 0.2443
+    },
+    {
+      "model1": "DirectTabular",
+      "q1": "0.7",
+      "model2": "TemporalFusionTransformer",
+      "q2": "0.7",
+      "n_days": 49,
+      "avg_hits": 9.37,
+      "avg_pool": 34.9,
+      "hit_rate": 0.2681,
+      "p_value": 0.045143,
+      "significant": true,
+      "recent7_rate": 0.2716
+    },
+    {
+      "model1": "DeepAR",
+      "q1": "0.4",
+      "model2": "SeasonalNaive",
+      "q2": "0.5",
+      "n_days": 49,
+      "avg_hits": 9.37,
+      "avg_pool": 35.0,
+      "hit_rate": 0.2678,
+      "p_value": 0.047912,
+      "significant": true,
+      "recent7_rate": 0.2661
+    }
+  ],
+  "scheme_a": [
+    9,
+    13,
+    16,
+    17,
+    25,
+    28,
+    32,
+    34,
+    35,
+    43,
+    49,
+    50,
+    51,
+    60,
+    62,
+    64,
+    65,
+    67,
+    68,
+    76
+  ],
+  "scheme_b": [
+    4,
+    8,
+    11,
+    15,
+    16,
+    19,
+    23,
+    27,
+    28,
+    35,
+    49,
+    53,
+    56,
+    60,
+    62,
+    64,
+    68,
+    72,
+    77,
+    79
+  ],
+  "scheme_c": [
+    9,
+    11,
+    16,
+    17,
+    25,
+    27,
+    28,
+    32,
+    36,
+    43,
+    48,
+    49,
+    50,
+    60,
+    62,
+    65,
+    67,
+    68,
+    69,
+    76
+  ],
+  "tier1_numbers": [
+    16,
+    28,
+    49,
+    60,
+    62,
+    68
+  ],
+  "top30_numbers": [
+    [
+      67,
+      8
+    ],
+    [
+      27,
+      5
+    ],
+    [
+      9,
+      4
+    ],
+    [
+      16,
+      4
+    ],
+    [
+      76,
+      4
+    ],
+    [
+      17,
+      4
+    ],
+    [
+      59,
+      4
+    ],
+    [
+      18,
+      3
+    ],
+    [
+      22,
+      3
+    ],
+    [
+      36,
+      3
+    ],
+    [
+      39,
+      3
+    ],
+    [
+      49,
+      3
+    ],
+    [
+      50,
+      3
+    ],
+    [
+      60,
+      3
+    ],
+    [
+      70,
+      3
+    ],
+    [
+      48,
+      3
+    ],
+    [
+      65,
+      3
+    ],
+    [
+      73,
+      3
+    ],
+    [
+      69,
+      3
+    ],
+    [
+      32,
+      3
+    ],
+    [
+      30,
+      2
+    ],
+    [
+      38,
+      2
+    ],
+    [
+      42,
+      2
+    ],
+    [
+      45,
+      2
+    ],
+    [
+      53,
+      2
+    ],
+    [
+      11,
+      2
+    ],
+    [
+      26,
+      2
+    ],
+    [
+      35,
+      2
+    ],
+    [
+      77,
+      2
+    ],
+    [
+      40,
+      2
+    ]
+  ],
+  "conformal_top15": [
+    [
+      62,
+      1.78
+    ],
+    [
+      28,
+      1.742
+    ],
+    [
+      16,
+      1.552
+    ],
+    [
+      43,
+      1.413
+    ],
+    [
+      76,
+      1.398
+    ],
+    [
+      60,
+      1.382
+    ],
+    [
+      64,
+      1.372
+    ],
+    [
+      68,
+      1.32
+    ],
+    [
+      25,
+      1.313
+    ],
+    [
+      34,
+      1.294
+    ],
+    [
+      61,
+      1.242
+    ],
+    [
+      80,
+      1.219
+    ],
+    [
+      17,
+      1.199
+    ],
+    [
+      52,
+      1.193
+    ],
+    [
+      14,
+      1.193
+    ]
+  ],
+  "we28_core": [
+    29,
+    36
+  ]
+}

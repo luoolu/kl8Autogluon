@@ -824,10 +824,10 @@ def analysis_10_zone_analysis(dates, actual):
 # ================================================================
 def analysis_11_today_application(dates, actual, mq_data, best_same_q, best_combos):
     print("\n" + "=" * 90)
-    print("分析11: 2026-02-28 今日综合应用")
+    print("分析11: 2026-03-01 今日综合应用")
     print("=" * 90)
 
-    today = '2026-02-28'
+    today = '2026-03-01'
     df = load_predictions(today)
     if df is None:
         print("ERROR: 无今日预测!")

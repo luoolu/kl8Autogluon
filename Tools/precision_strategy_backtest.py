@@ -694,8 +694,8 @@ def analyze_results(strategy_results, logic_results, momentum_results, tracking_
 # ============================================================
 
 def apply_to_today(pred_dates_valid, actual_draws):
-    """将最优策略应用到2026-02-28的预测"""
-    today = '2026-02-28'
+    """将最优策略应用到2026-03-01的预测"""
+    today = '2026-03-01'
     df = load_predictions(today)
     if df is None:
         print("ERROR: No predictions for today!")
@@ -704,11 +704,11 @@ def apply_to_today(pred_dates_valid, actual_draws):
     preds = parse_predictions(df)
 
     # 昨日实际开奖
-    yesterday = '2026-02-27'
+    yesterday = '2026-02-28'
     yesterday_actual = actual_draws.get(yesterday, set())
 
     # 前日实际开奖
-    day_before = '2026-02-26'
+    day_before = '2026-02-27'
     day_before_actual = actual_draws.get(day_before, set())
 
     # 计算所有号码特征
@@ -802,7 +802,7 @@ def main():
     # 今日应用
     # ==========================================
     print("\n" + "=" * 100)
-    print("2026-02-28 今日策略应用")
+    print("2026-03-01 今日策略应用")
     print("=" * 100)
 
     today_result = apply_to_today(pred_dates_valid, actual_draws)
