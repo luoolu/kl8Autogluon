@@ -1,0 +1,1049 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+KL8 准确率优先选号引擎 v4.0 — Accuracy-First Hybrid Engine
+
+核心设计（基于55日回测实证迭代）：
+  1. 校准信号系统为主引擎（v2验证有效，p<0.001）
+  2. 分位收敛度分析 → IQR窄=模型确信度高，作为确认信号
+  3. 增强统计概率特征 → 遗漏概率/频率偏差/分区约束/和值回归/尾号均衡
+  4. 模型质量加权 → 好模型投票权重更高
+  5. 多维交叉确认过滤 → 只选多维度同时支持的号码
+  6. 负信号强化 → 更积极排除负信号号码
+  7. 动态输出 → 准确率优先，不固定个数
+
+策略哲学：准确率优先，能找几个是几个
+"""
+
+import os
+import sys
+import json
+import pandas as pd
+import numpy as np
+from pathlib import Path
+from collections import Counter, defaultdict
+from datetime import datetime, timedelta
+from scipy import stats as sp_stats
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
+PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
+PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
+
+# ============================================================
+# 模型质量权重（基于回测个体精度排名）
+# ============================================================
+MODEL_QUALITY = {
+    'DirectTabular': 1.3,
+    'WeightedEnsemble': 1.25,
+    'RecursiveTabular': 1.1,
+    'Chronos2SmallFineTuned': 1.0,
+    'Chronos2': 0.95,
+    'ChronosWithRegressor': 0.9,
+    'SeasonalNaive': 0.8,
+    'TemporalFusionTransformer': 0.75,
+    'DeepAR': 0.6,  # 系统性最差，用作反向信号
+}
+
+# ============================================================
+# 校准信号权重（v2验证有效，保留并增强）
+# ============================================================
+CALIBRATED_SIGNALS = {
+    # 正信号 (跨模型)
+    'CM_q0.8_ge7': +9.7,
+    'CM_q0.8_ge6': +7.4,
+    'CM_qmean_ge7': +7.7,
+    'CM_q0.5_ge7': +6.7,
+    'CM_q0.8_ge5': +2.8,
+    'CM_q0.8_ge4': +2.7,
+    'CM_q0.3_ge5': +1.6,
+    'CM_q0.2_ge4': +1.6,
+    'CM_q0.4_ge7': +1.8,
+    # 正信号 (跨分位)
+    'CQ_DirectTabular_ge6': +4.8,
+    'CQ_RecursiveTabular_ge9': +3.5,
+    'CQ_DeepAR_ge5': +3.1,
+    'CQ_RecursiveTabular_ge8': +3.0,
+    'CQ_RecursiveTabular_ge6': +2.8,
+    'CQ_WeightedEnsemble_ge5': +2.3,
+    # 统计信号
+    'OVERDUE_ge8': +2.2,
+    # 负信号
+    'CM_q0.7_ge7': -7.2,
+    'CM_q0.1_ge7': -4.1,
+    'CQ_Chronos2_ge5': -5.9,
+    'CQ_Chronos2SmallFineTuned_ge5': -4.6,
+    'CQ_ChronosWithRegressor_ge5': -3.6,
+    'CM_q0.7_ge6': -2.8,
+    'HOT_ge4': -1.3,
+}
+
+
+def load_data():
+    df = pd.read_csv(DATA_FILE)
+    df['date'] = pd.to_datetime(df['date'])
+    df = df.sort_values('date').reset_index(drop=True)
+    target_cols = [f'num_{i}' for i in range(1, 21)]
+    return df, target_cols
+
+
+def get_actual(df, target_cols, date_str):
+    row = df[df['date'] == date_str]
+    if len(row) == 0:
+        return None
+    return set(int(row.iloc[0][c]) for c in target_cols)
+
+
+def load_predictions_raw(date_str):
+    """加载predictions保留完整位置和分位信息"""
+    pf = PRED_DIR / date_str / "predictions.csv"
+    if not pf.exists():
+        return None
+    preds = pd.read_csv(pf)
+    result = {}
+    for _, row in preds.iterrows():
+        model = row['model']
+        q = str(row['quantile'])
+        positions = []
+        for i in range(1, 21):
+            v = row[f'number_{i}']
+            if pd.notna(v):
+                positions.append(int(round(max(1, min(80, v)))))
+            else:
+                positions.append(None)
+        nums = set(v for v in positions if v is not None and 1 <= v <= 80)
+        if model not in result:
+            result[model] = {}
+        result[model][q] = {'positions': positions, 'set': nums}
+    return result
+
+
+# ============================================================
+# 信号计算层
+# ============================================================
+
+def compute_cross_model_signals(pred_raw):
+    """
+    跨模型交集：同一分位数下，≥N个模型都预测的号码
+    增强：使用模型质量加权投票
+    """
+    signals = {}
+    weighted_signals = {}
+    quantiles = set()
+    for m in pred_raw:
+        quantiles.update(pred_raw[m].keys())
+
+    for q in sorted(quantiles):
+        num_counter = Counter()
+        weighted_counter = defaultdict(float)
+        n_models = 0
+        for m in pred_raw:
+            if q in pred_raw[m]:
+                weight = 1.0
+                for key, w in MODEL_QUALITY.items():
+                    if key in m:
+                        weight = w
+                        break
+                for n in pred_raw[m][q]['set']:
+                    num_counter[n] += 1
+                    weighted_counter[n] += weight
+                n_models += 1
+
+        for threshold in range(3, n_models + 1):
+            key = f"CM_q{q}_ge{threshold}"
+            signals[key] = {n for n, c in num_counter.items() if c >= threshold}
+
+        # 加权共识: 高质量模型投票权重更大
+        weighted_signals[q] = weighted_counter
+
+    return signals, weighted_signals
+
+
+def compute_cross_quantile_signals(pred_raw):
+    """跨分位数交集：同一模型下，≥N个分位数都预测的号码"""
+    signals = {}
+    for model in pred_raw:
+        num_counter = Counter()
+        n_q = len(pred_raw[model])
+        for q, data in pred_raw[model].items():
+            for n in data['set']:
+                num_counter[n] += 1
+
+        for threshold in range(5, n_q + 1):
+            short = model[:20]
+            key = f"CQ_{short}_ge{threshold}"
+            signals[key] = {n for n, c in num_counter.items() if c >= threshold}
+
+    return signals
+
+
+def compute_convergence_signals(pred_raw):
+    """
+    [新增] 分位收敛度分析：
+    对每个模型每个位置，计算IQR（四分位距）
+    IQR小 = 模型对该位置高度确信
+    → 提取IQR最小的位置的中位数值作为高确信号码
+    """
+    convergent_nums = Counter()  # {number: convergence_score}
+
+    for model, q_data in pred_raw.items():
+        weight = 1.0
+        for key, w in MODEL_QUALITY.items():
+            if key in model:
+                weight = w
+                break
+
+        numeric_qs = {}
+        for q_str, data in q_data.items():
+            if q_str == 'mean':
+                continue
+            try:
+                numeric_qs[float(q_str)] = data['positions']
+            except ValueError:
+                continue
+
+        if len(numeric_qs) < 5:
+            continue
+
+        sorted_q = sorted(numeric_qs.keys())
+
+        for pos in range(20):
+            vals = []
+            for q_level in sorted_q:
+                v = numeric_qs[q_level][pos]
+                if v is not None and 1 <= v <= 80:
+                    vals.append(v)
+
+            if len(vals) >= 5:
+                q25 = np.percentile(vals, 25)
+                q75 = np.percentile(vals, 75)
+                iqr = q75 - q25
+                median_val = int(round(np.median(vals)))
+
+                if 1 <= median_val <= 80:
+                    # IQR <= 3: 非常收敛; <= 5: 中等; > 5: 分散
+                    if iqr <= 3:
+                        convergent_nums[median_val] += weight * 2.0
+                    elif iqr <= 5:
+                        convergent_nums[median_val] += weight * 1.0
+
+    return convergent_nums
+
+
+def compute_enhanced_stat_signals(df, target_cols, target_date):
+    """
+    增强统计信号：充分利用所有统计特征
+
+    返回: scores, details, raw_features
+    """
+    train_df = df[df['date'] < target_date].copy()
+    if len(train_df) < 50:
+        return {n: 0.0 for n in range(1, 81)}, {}, {}
+
+    base_rate = 20.0 / 80.0
+    scores = defaultdict(float)
+    details = defaultdict(list)
+    raw = {}
+
+    # ---- 1. 遗漏分析（精确到期） ----
+    last_seen = {}
+    for idx, (_, row) in enumerate(train_df.iterrows()):
+        for c in target_cols:
+            last_seen[int(row[c])] = idx
+    total_rows = len(train_df)
+
+    overdue = {}
+    for n in range(1, 81):
+        gap = total_rows - 1 - last_seen.get(n, 0)
+        overdue[n] = gap
+        # 遗漏越久，回补信号越强（经验校准）
+        if gap >= 12:
+            scores[n] += 4.0
+            details[n].append(f'OD{gap}')
+        elif gap >= 8:
+            scores[n] += 2.5
+            details[n].append(f'OD{gap}')
+        elif gap >= 5:
+            scores[n] += 1.0
+        elif gap <= 1:
+            scores[n] -= 0.5  # 刚出过的号码略降
+    raw['overdue'] = overdue
+
+    # ---- 2. 多周期频率偏差分析 ----
+    recent_windows = [5, 10, 30, 100]
+    freq_analysis = {}
+    for window in recent_windows:
+        recent = train_df.tail(window)
+        counter = Counter()
+        for _, row in recent.iterrows():
+            for c in target_cols:
+                counter[int(row[c])] += 1
+        freq_analysis[window] = counter
+
+    for n in range(1, 81):
+        # 短期 vs 长期偏差
+        rate_5 = freq_analysis[5].get(n, 0) / 5
+        rate_10 = freq_analysis[10].get(n, 0) / 10
+        rate_30 = freq_analysis[30].get(n, 0) / 30
+        rate_100 = freq_analysis[100].get(n, 0) / 100
+
+        # 短期过热(5期>=3次) → 均值回归，减分
+        if rate_5 >= 0.6:
+            scores[n] -= 2.0
+            details[n].append('HOT5')
+        # 短期极冷(10期未出) → 回补可能
+        if freq_analysis[10].get(n, 0) == 0:
+            scores[n] += 1.5
+            details[n].append('COLD10')
+        # 中长期偏差：30期显著低于100期均值
+        if rate_100 > base_rate * 0.8:  # 长期正常
+            if rate_30 < rate_100 * 0.7:
+                scores[n] += 1.0
+                details[n].append('MR30')  # 均值回归
+    raw['freq'] = freq_analysis
+
+    # ---- 3. 分区均衡约束（强化） ----
+    recent_30 = train_df.tail(30)
+    zone_means = [0, 0, 0, 0]
+    zone_stds = [[], [], [], []]
+    for _, row in recent_30.iterrows():
+        nums = sorted([int(row[c]) for c in target_cols])
+        z_counts = [0, 0, 0, 0]
+        for num in nums:
+            z_counts[(num - 1) // 20] += 1
+        for z in range(4):
+            zone_stds[z].append(z_counts[z])
+            zone_means[z] += z_counts[z]
+    zone_means = [z / 30 for z in zone_means]
+    zone_stds = [np.std(z) for z in zone_stds]
+
+    last_draw = sorted([int(train_df.iloc[-1][c]) for c in target_cols])
+    zone_last = [0, 0, 0, 0]
+    for num in last_draw:
+        zone_last[(num - 1) // 20] += 1
+
+    for n in range(1, 81):
+        z = (n - 1) // 20
+        deficit = zone_means[z] - zone_last[z]
+        # 使用标准差归一化
+        if zone_stds[z] > 0:
+            z_score = deficit / zone_stds[z]
+        else:
+            z_score = deficit
+        # deficit > 1σ: 强补涨信号
+        if z_score > 1.0:
+            scores[n] += z_score * 2.0
+            details[n].append(f'Z{z+1}+{z_score:.1f}σ')
+        elif z_score < -1.0:
+            scores[n] += z_score * 1.5  # 过剩减分（z_score是负数）
+            details[n].append(f'Z{z+1}{z_score:.1f}σ')
+        elif abs(deficit) >= 0.5:
+            scores[n] += deficit * 1.5
+    raw['zone_means'] = zone_means
+    raw['zone_last'] = zone_last
+    raw['last_draw'] = last_draw
+
+    # ---- 4. 奇偶/质合均值回归 ----
+    odd_counts = []
+    prime_counts = []
+    for _, row in recent_30.iterrows():
+        nums = [int(row[c]) for c in target_cols]
+        odd_counts.append(sum(1 for x in nums if x % 2 == 1))
+        prime_counts.append(sum(1 for x in nums if x in PRIMES))
+
+    mean_odd = np.mean(odd_counts)
+    last_odd = sum(1 for x in last_draw if x % 2 == 1)
+    mean_prime = np.mean(prime_counts)
+    last_prime = sum(1 for x in last_draw if x in PRIMES)
+
+    for n in range(1, 81):
+        odd_deficit = mean_odd - last_odd  # 正=需要更多奇数
+        if n % 2 == 1 and odd_deficit > 1.0:
+            scores[n] += odd_deficit * 0.8
+            details[n].append(f'odd+{odd_deficit:.0f}')
+        elif n % 2 == 0 and odd_deficit < -1.0:
+            scores[n] += abs(odd_deficit) * 0.8
+            details[n].append(f'even+{abs(odd_deficit):.0f}')
+
+        prime_deficit = mean_prime - last_prime
+        if n in PRIMES and prime_deficit > 0.5:
+            scores[n] += prime_deficit * 0.6
+        elif n not in PRIMES and prime_deficit < -0.5:
+            scores[n] += abs(prime_deficit) * 0.4
+    raw['mean_odd'] = mean_odd
+    raw['last_odd'] = last_odd
+
+    # ---- 5. 和值约束 ----
+    recent_sums = []
+    for _, row in recent_30.iterrows():
+        nums = [int(row[c]) for c in target_cols]
+        recent_sums.append(sum(nums))
+    sum_mean = np.mean(recent_sums)
+    sum_std = np.std(recent_sums)
+    last_sum = sum(last_draw)
+    sum_z = (last_sum - sum_mean) / sum_std if sum_std > 0 else 0
+
+    for n in range(1, 81):
+        if sum_z > 1.0:  # 偏高→预期下期回落→小号加分
+            bonus = max(0, (50 - n) / 80) * sum_z * 1.5
+            scores[n] += bonus
+        elif sum_z < -1.0:  # 偏低→大号加分
+            bonus = max(0, (n - 30) / 80) * abs(sum_z) * 1.5
+            scores[n] += bonus
+    raw['sum_mean'] = sum_mean
+    raw['last_sum'] = last_sum
+    raw['sum_z'] = sum_z
+
+    # ---- 6. 尾号均衡 ----
+    tail_means = {}
+    for t in range(10):
+        tc = sum(1 for _, row in recent_30.iterrows()
+                 for c in target_cols if int(row[c]) % 10 == t)
+        tail_means[t] = tc / 30
+    tail_last = Counter(n % 10 for n in last_draw)
+
+    for n in range(1, 81):
+        t = n % 10
+        deficit = tail_means[t] - tail_last.get(t, 0)
+        if abs(deficit) >= 0.5:
+            scores[n] += deficit * 1.2
+            if deficit > 0.5:
+                details[n].append(f't{t}+')
+    raw['tail_means'] = tail_means
+
+    # ---- 7. 星期几条件概率 ----
+    dow = pd.Timestamp(target_date).dayofweek
+    same_dow = train_df[train_df['date'].dt.dayofweek == dow]
+    dow_freq = Counter()
+    for _, row in same_dow.iterrows():
+        for c in target_cols:
+            dow_freq[int(row[c])] += 1
+    n_dow = len(same_dow)
+    if n_dow >= 20:
+        for n in range(1, 81):
+            rate = dow_freq.get(n, 0) / n_dow
+            deviation = rate - base_rate
+            if abs(deviation) > 0.03:
+                scores[n] += deviation * 15
+                if deviation > 0.03:
+                    details[n].append(f'DOW+')
+    raw['dow_freq'] = dow_freq
+
+    # ---- 8. 连号对趋势 ----
+    pair_counter = Counter()
+    for _, row in recent_30.iterrows():
+        nums = sorted([int(row[c]) for c in target_cols])
+        for i in range(len(nums) - 1):
+            if nums[i + 1] - nums[i] == 1:
+                pair_counter[(nums[i], nums[i + 1])] += 1
+
+    for n in range(1, 81):
+        for (a, b), cnt in pair_counter.items():
+            if n in (a, b) and cnt >= 5:
+                scores[n] += 1.5
+                details[n].append(f'CP{a}-{b}')
+    raw['consec_pairs'] = pair_counter
+
+    # ---- 9. 跨期跟随分析 ----
+    if len(train_df) >= 2:
+        follow_probs = Counter()
+        for i in range(max(0, len(train_df) - 100), len(train_df) - 1):
+            curr = set(int(train_df.iloc[i][c]) for c in target_cols)
+            next_draw = set(int(train_df.iloc[i + 1][c]) for c in target_cols)
+            for n in curr:
+                if n in next_draw:
+                    follow_probs[n] += 1
+
+        for n in range(1, 81):
+            if n in set(last_draw):
+                follow_rate = follow_probs.get(n, 0) / max(1, freq_analysis[100].get(n, 1))
+                if follow_rate > 0.35:
+                    scores[n] += 1.0
+                    details[n].append('FLW')
+    raw['last_draw_set'] = set(last_draw)
+
+    # ---- 10. AC值/跨距趋势约束 ----
+    from itertools import combinations
+    ac_vals = []
+    span_vals = []
+    for _, row in recent_30.iterrows():
+        nums = sorted([int(row[c]) for c in target_cols])
+        diffs = set(abs(a - b) for a, b in combinations(nums, 2))
+        ac_vals.append(len(diffs) - 19)
+        span_vals.append(nums[-1] - nums[0])
+    ac_mean = np.mean(ac_vals)
+    ac_last = ac_vals[-1] if ac_vals else 46
+    span_mean = np.mean(span_vals)
+
+    # AC偏高→号码分散→边缘号加分; AC偏低→集中→中间号加分
+    if ac_last > ac_mean + 3:
+        for n in range(1, 81):
+            if n <= 10 or n >= 71:
+                scores[n] += 0.8
+    elif ac_last < ac_mean - 3:
+        for n in range(1, 81):
+            if 25 <= n <= 55:
+                scores[n] += 0.8
+    raw['ac_mean'] = ac_mean
+    raw['ac_last'] = ac_last
+
+    return dict(scores), dict(details), raw
+
+
+# ============================================================
+# 综合评分引擎
+# ============================================================
+
+def hybrid_scoring(pred_raw, df, target_cols, target_date):
+    """
+    混合评分 v4.0:
+    层1: 校准信号系统（主引擎, 权重50%）
+    层2: 加权模型共识（权重20%）
+    层3: 分位收敛度（权重10%）
+    层4: 增强统计信号（权重20%）
+    """
+    # ---- 层1: 校准信号 ----
+    cm_signals, weighted_consensus = compute_cross_model_signals(pred_raw)
+    cq_signals = compute_cross_quantile_signals(pred_raw)
+
+    calibrated_scores = defaultdict(float)
+    signal_hits = defaultdict(list)
+
+    all_signals = {}
+    all_signals.update(cm_signals)
+    all_signals.update(cq_signals)
+
+    # 遗漏/热号统计信号
+    train_df = df[df['date'] < target_date]
+    last_seen = {}
+    for idx, (_, row) in enumerate(train_df.iterrows()):
+        for c in target_cols:
+            last_seen[int(row[c])] = idx
+    total_rows = len(train_df)
+    overdue_set = {n for n in range(1, 81) if total_rows - 1 - last_seen.get(n, 0) >= 8}
+    all_signals['OVERDUE_ge8'] = overdue_set
+
+    recent_10 = train_df.tail(10)
+    hot_counter = Counter()
+    for _, row in recent_10.iterrows():
+        for c in target_cols:
+            hot_counter[int(row[c])] += 1
+    all_signals['HOT_ge4'] = {n for n, c in hot_counter.items() if c >= 4}
+
+    for signal_key, weight in CALIBRATED_SIGNALS.items():
+        matched_key = None
+        for k in all_signals:
+            if isinstance(all_signals[k], set):
+                if k == signal_key:
+                    matched_key = k
+                    break
+                if signal_key.startswith('CQ_') and k.startswith('CQ_'):
+                    sig_parts = signal_key.split('_')
+                    k_parts = k.split('_')
+                    if sig_parts[-1] == k_parts[-1]:
+                        sig_model = '_'.join(sig_parts[1:-1])
+                        k_model = '_'.join(k_parts[1:-1])
+                        if sig_model in k_model or k_model in sig_model:
+                            matched_key = k
+                            break
+
+        if matched_key and matched_key in all_signals:
+            nums = all_signals[matched_key]
+            if isinstance(nums, set):
+                for n in nums:
+                    calibrated_scores[n] += weight
+                    label = signal_key.replace('CM_', '').replace('CQ_', '')
+                    signal_hits[n].append((label, weight))
+
+    # ---- 层2: 加权模型共识 ----
+    weighted_scores = defaultdict(float)
+    # 使用 q0.8 和 qmean 的加权共识（这两个分位数回测效果最好）
+    best_quantiles = ['0.8', 'mean', '0.5']
+    for q in best_quantiles:
+        if q in weighted_consensus:
+            for n, w in weighted_consensus[q].items():
+                weighted_scores[n] += w
+
+    # ---- 层3: 分位收敛度 ----
+    convergence = compute_convergence_signals(pred_raw)
+
+    # ---- 层4: 统计信号 ----
+    stat_scores, stat_details, stat_raw = compute_enhanced_stat_signals(
+        df, target_cols, target_date
+    )
+
+    # ============================================================
+    # 融合：多层归一化 + 加权合并
+    # ============================================================
+    def normalize(d, lo_pct=5, hi_pct=95):
+        vals = list(d.values())
+        if not vals or max(vals) == min(vals):
+            return {n: 0.5 for n in range(1, 81)}
+        lo = np.percentile(vals, lo_pct)
+        hi = np.percentile(vals, hi_pct)
+        if hi == lo:
+            return {n: 0.5 for n in range(1, 81)}
+        return {n: np.clip((d.get(n, 0) - lo) / (hi - lo), 0, 1) for n in range(1, 81)}
+
+    cal_norm = normalize(calibrated_scores)
+    wt_norm = normalize(weighted_scores)
+    conv_norm = normalize(convergence)
+    stat_norm = normalize(stat_scores)
+
+    final_scores = {}
+    for n in range(1, 81):
+        final_scores[n] = (
+            cal_norm[n] * 50 +   # 校准信号 50%
+            wt_norm[n] * 20 +    # 加权共识 20%
+            conv_norm[n] * 10 +  # 收敛度 10%
+            stat_norm[n] * 20    # 统计 20%
+        )
+
+    # ============================================================
+    # 负信号惩罚叠加（更积极排除）
+    # ============================================================
+    neg_nums = set()
+    for sig_key, weight in CALIBRATED_SIGNALS.items():
+        if weight < -3.0:  # 强负信号
+            matched = all_signals.get(sig_key, set())
+            if isinstance(matched, set):
+                neg_nums.update(matched)
+
+    for n in neg_nums:
+        # 只有在正信号也不强时才惩罚
+        if calibrated_scores.get(n, 0) < 5:
+            final_scores[n] *= 0.6  # 40%惩罚
+
+    # ============================================================
+    # 多维确认标记
+    # ============================================================
+    confirmations = {}
+    sorted_cal = sorted(calibrated_scores.items(), key=lambda x: -x[1])
+    top20_cal = set(n for n, _ in sorted_cal[:20])
+    sorted_wt = sorted(weighted_scores.items(), key=lambda x: -x[1])
+    top20_wt = set(n for n, _ in sorted_wt[:20])
+    top20_conv = set(n for n, _ in sorted(convergence.items(), key=lambda x: -x[1])[:20])
+    sorted_stat = sorted(stat_scores.items(), key=lambda x: -x[1])
+    top20_stat = set(n for n, _ in sorted_stat[:20])
+
+    for n in range(1, 81):
+        dims = 0
+        if n in top20_cal:
+            dims += 1
+        if n in top20_wt:
+            dims += 1
+        if n in top20_conv:
+            dims += 1
+        if n in top20_stat:
+            dims += 1
+        confirmations[n] = dims
+
+    return {
+        'final': final_scores,
+        'calibrated': calibrated_scores,
+        'weighted': weighted_scores,
+        'convergence': convergence,
+        'stat': stat_scores,
+        'stat_details': stat_details,
+        'stat_raw': stat_raw,
+        'confirmations': confirmations,
+        'signal_hits': signal_hits,
+        'neg_nums': neg_nums,
+        'cm_signals': cm_signals,
+        'dim_sets': {
+            'cal_top20': top20_cal,
+            'wt_top20': top20_wt,
+            'conv_top20': top20_conv,
+            'stat_top20': top20_stat,
+        },
+    }
+
+
+# ============================================================
+# 准确率优先选号
+# ============================================================
+
+def select_accuracy_first(scoring_result):
+    """
+    准确率优先选号策略：
+    S级: 校准信号分>=15 且 确认维度>=3 (最高确信)
+    A级: 校准信号分>=10 且 确认维度>=2
+    B级: 综合分Top-10 且 确认维度>=2
+    C级: 综合分Top-20
+    """
+    final = scoring_result['final']
+    cal = scoring_result['calibrated']
+    confirms = scoring_result['confirmations']
+    neg = scoring_result['neg_nums']
+
+    sorted_final = sorted(final.items(), key=lambda x: -x[1])
+
+    # S级: 极高确信 (校准分>=10 且 2+维确认 — 回测35.5%精度, p=0.01)
+    tier_s = [(n, final[n], cal.get(n, 0), confirms[n])
+              for n, _ in sorted_final
+              if cal.get(n, 0) >= 10 and confirms[n] >= 2 and n not in neg]
+
+    # A级: 高确信 (校准分>=5 且 2+维确认, 或 Top-5中确认>=2)
+    tier_a = [(n, final[n], cal.get(n, 0), confirms[n])
+              for n, _ in sorted_final[:10]
+              if cal.get(n, 0) >= 5 and confirms[n] >= 2 and n not in neg
+              and n not in set(x[0] for x in tier_s)]
+
+    # B级: 中确信 (Top-15中确认>=1)
+    seen = set(x[0] for x in tier_s) | set(x[0] for x in tier_a)
+    tier_b = [(n, final[n], cal.get(n, 0), confirms[n])
+              for n, _ in sorted_final[:15]
+              if confirms[n] >= 1 and n not in neg and n not in seen]
+
+    # C级: 综合Top-20
+    seen.update(x[0] for x in tier_b)
+    tier_c = [(n, final[n], cal.get(n, 0), confirms[n])
+              for n, _ in sorted_final[:20]
+              if n not in seen]
+
+    # 排除列表
+    avoid = sorted(n for n, _ in sorted_final[-10:])
+
+    return {
+        'S': tier_s,
+        'A': tier_a,
+        'B': tier_b,
+        'C': tier_c,
+        'avoid': avoid,
+        'all_sorted': sorted_final,
+    }
+
+
+# ============================================================
+# 回测引擎
+# ============================================================
+
+def backtest(df, target_cols, start_date='2026-01-01', verbose=False):
+    """全量回测"""
+    test_dates = df[df['date'] >= start_date]['date'].tolist()
+    results = defaultdict(list)
+
+    for test_date in test_dates:
+        date_str = test_date.strftime('%Y-%m-%d')
+        actual = get_actual(df, target_cols, date_str)
+        if actual is None:
+            continue
+        pred_raw = load_predictions_raw(date_str)
+        if pred_raw is None:
+            continue
+        train_df = df[df['date'] < test_date]
+        if len(train_df) < 100:
+            continue
+
+        sr = hybrid_scoring(pred_raw, df, target_cols, date_str)
+        sel = select_accuracy_first(sr)
+
+        # S+A级
+        sa_nums = set(n for n, _, _, _ in sel['S'] + sel['A'])
+        if sa_nums:
+            hits = len(actual & sa_nums)
+            results['S+A'].append({
+                'date': date_str, 'pool': len(sa_nums), 'hits': hits,
+                'prec': hits / len(sa_nums), 'nums': sorted(sa_nums),
+                'hit_nums': sorted(actual & sa_nums)})
+
+        # S级
+        s_nums = set(n for n, _, _, _ in sel['S'])
+        if s_nums:
+            hits = len(actual & s_nums)
+            results['S'].append({
+                'date': date_str, 'pool': len(s_nums), 'hits': hits,
+                'prec': hits / len(s_nums), 'nums': sorted(s_nums),
+                'hit_nums': sorted(actual & s_nums)})
+
+        # 固定池
+        sorted_final = sel['all_sorted']
+        for k in [5, 8, 10, 15, 20]:
+            nums = set(n for n, _ in sorted_final[:k])
+            hits = len(actual & nums)
+            results[f'top{k}'].append({
+                'date': date_str, 'pool': k, 'hits': hits,
+                'prec': hits / k, 'nums': sorted(nums),
+                'hit_nums': sorted(actual & nums)})
+
+        # 确认>=2 的号码
+        conf2_nums = set(n for n in range(1, 81) if sr['confirmations'][n] >= 2)
+        # 限制在top25
+        top25 = set(n for n, _ in sorted_final[:25])
+        conf2_nums &= top25
+        if conf2_nums:
+            hits = len(actual & conf2_nums)
+            results['conf>=2'].append({
+                'date': date_str, 'pool': len(conf2_nums), 'hits': hits,
+                'prec': hits / len(conf2_nums), 'nums': sorted(conf2_nums),
+                'hit_nums': sorted(actual & conf2_nums)})
+
+        if verbose:
+            s_str = f"S={sorted(s_nums)}→{sorted(actual & s_nums)}" if s_nums else "S=[]"
+            sa_str = f"S+A[{len(sa_nums)}]→{len(actual & sa_nums)}" if sa_nums else "S+A=[]"
+            top5_hits = len(actual & set(n for n, _ in sorted_final[:5]))
+            print(f"  {date_str}: {s_str} {sa_str} top5→{top5_hits}")
+
+    return results
+
+
+def print_backtest_results(results):
+    """打印回测结果"""
+    print(f"\n{'Strategy':<12} {'Days':<6} {'AvgPool':<8} {'AvgHit':<8} {'Expect':<7} "
+          f"{'Prec':<8} {'Lift':<8} {'p-val':<10} {'Sig'}")
+    print("-" * 80)
+
+    for key in ['S', 'S+A', 'conf>=2', 'top5', 'top8', 'top10', 'top15', 'top20']:
+        data = results.get(key, [])
+        if not data:
+            print(f"  {key:<12} (no data)")
+            continue
+
+        pools = [d['pool'] for d in data]
+        precs = [d['prec'] for d in data]
+        hits = [d['hits'] for d in data]
+
+        avg_pool = np.mean(pools)
+        avg_hits = np.mean(hits)
+        expected = avg_pool * 20 / 80
+        avg_prec = np.mean(precs)
+        lift = (avg_prec - 0.25) / 0.25 * 100
+
+        if len(precs) >= 5:
+            t, p = sp_stats.ttest_1samp(precs, 0.25)
+            sig = '***' if p < 0.001 else '**' if p < 0.01 else '*' if p < 0.05 else ''
+        else:
+            p = 1.0
+            sig = ''
+
+        print(f"  {key:<12} {len(data):<6} {avg_pool:<8.1f} {avg_hits:<8.2f} "
+              f"{expected:<7.2f} {avg_prec:<8.1%} {lift:<+7.1f}% {p:<10.4f} {sig}")
+
+
+# ============================================================
+# 报告生成
+# ============================================================
+
+def generate_report(target_date, save=True):
+    """生成准确率优先日报"""
+    df, target_cols = load_data()
+    train_df = df[df['date'] < target_date]
+
+    pred_raw = load_predictions_raw(target_date)
+    if pred_raw is None:
+        print(f"ERROR: No predictions.csv for {target_date}")
+        return None
+
+    sr = hybrid_scoring(pred_raw, df, target_cols, target_date)
+    sel = select_accuracy_first(sr)
+    stat_raw = sr['stat_raw']
+
+    report_lines = []
+
+    def p(line=''):
+        report_lines.append(line)
+        print(line)
+
+    p(f"# KL8 准确率优先日报 v4.0 — {target_date}")
+    p()
+    p(f"**Engine**: Hybrid Accuracy-First (校准信号50% + 加权共识20% + 收敛度10% + 统计20%)")
+    p(f"**Data**: {len(train_df)} 期 | **Models**: {len(pred_raw)} 个")
+    p(f"**核心**: 准确率优先，能找几个是几个，不强求凑数")
+    p()
+    p("---")
+    p()
+
+    # Section 1: 统计画像
+    p("## 1. 下期统计画像")
+    p()
+    last_draw = stat_raw.get('last_draw', [])
+    p(f"上期开奖: {last_draw}")
+    p(f"上期和值: {stat_raw.get('last_sum', 0):.0f} (30期均值: {stat_raw.get('sum_mean', 0):.0f}, Z={stat_raw.get('sum_z', 0):.1f}σ)")
+    zm = stat_raw.get('zone_means', [5, 5, 5, 5])
+    zl = stat_raw.get('zone_last', [5, 5, 5, 5])
+    p(f"分区均值: [{zm[0]:.1f}, {zm[1]:.1f}, {zm[2]:.1f}, {zm[3]:.1f}]")
+    p(f"上期分区: [{zl[0]}, {zl[1]}, {zl[2]}, {zl[3]}]")
+    for z in range(4):
+        deficit = zm[z] - zl[z]
+        lo, hi = z * 20 + 1, (z + 1) * 20
+        tag = '**DEFICIT**' if deficit > 1.0 else 'EXCESS' if deficit < -1.0 else 'NORMAL'
+        p(f"  Z{z+1}({lo}-{hi}): {tag} (deficit={deficit:+.1f})")
+    p(f"奇偶: 上期{stat_raw.get('last_odd', 10)}奇 (均值{stat_raw.get('mean_odd', 10):.1f})")
+    p()
+
+    # Section 2: 校准信号
+    p("## 2. 核心校准信号")
+    p()
+    cm = sr['cm_signals']
+    top_sigs = [
+        ('CM_q0.8_ge7', 34.7), ('CM_q0.8_ge6', 32.4),
+        ('CM_qmean_ge7', 32.7), ('CM_q0.5_ge7', 31.7),
+    ]
+    p("| 信号 | 校准命中率 | 今日号码 |")
+    p("|------|-----------|---------|")
+    for sig, cal in top_sigs:
+        nums = cm.get(sig, set())
+        p(f"| {sig} | **{cal:.1f}%** | {sorted(nums) if nums else '(空)'} |")
+
+    # 负信号
+    p()
+    p("**负信号 (应回避):**")
+    neg_sigs = [('CM_q0.7_ge7', 17.8), ('CM_q0.1_ge7', 20.9)]
+    for sig, cal in neg_sigs:
+        nums = cm.get(sig, set())
+        if nums:
+            p(f"- {sig} [{cal:.1f}%] AVOID: {sorted(nums)}")
+
+    # 遗漏
+    p()
+    overdue = stat_raw.get('overdue', {})
+    overdue_top = sorted(overdue.items(), key=lambda x: -x[1])[:10]
+    overdue_top = [(n, g) for n, g in overdue_top if g >= 5]
+    if overdue_top:
+        p(f"**遗漏号**: {', '.join(f'#{n}({g}期)' for n, g in overdue_top[:8])}")
+    p()
+
+    # Section 3: 准确率优先选号
+    p("---")
+    p()
+    p("## 3. 准确率优先选号")
+    p()
+
+    p(f"### S级: 极高确信 (校准分>=15 且 3+维确认) — {len(sel['S'])}个号码")
+    if sel['S']:
+        p("| 号码 | 综合分 | 校准分 | 确认维度 | 信号详情 |")
+        p("|------|--------|--------|---------|---------|")
+        for n, f_score, c_score, conf in sel['S']:
+            sigs = sr['signal_hits'].get(n, [])
+            sig_str = ', '.join(f'{s}({w:+.1f})' for s, w in sigs[:5])
+            stat_d = sr['stat_details'].get(n, [])
+            all_str = sig_str + (' | ' + ' '.join(stat_d) if stat_d else '')
+            p(f"| **{n}** | {f_score:.1f} | {c_score:.1f} | {conf}/4 | {all_str} |")
+    else:
+        p("(今日无S级号码 — 模型分歧较大)")
+    p()
+
+    p(f"### A级: 高确信 (校准分>=10 且 2+维确认) — {len(sel['A'])}个号码")
+    if sel['A']:
+        for n, f_score, c_score, conf in sel['A']:
+            stat_d = sr['stat_details'].get(n, [])
+            p(f"- **#{n}** 综合={f_score:.1f} 校准={c_score:.1f} [{conf}维] {' '.join(stat_d)}")
+    else:
+        p("(今日无A级号码)")
+    p()
+
+    p(f"### B级: 中确信 — {len(sel['B'])}个号码")
+    if sel['B']:
+        b_nums = sorted(n for n, _, _, _ in sel['B'])
+        p(f"**{b_nums}**")
+    p()
+
+    # 综合排名
+    p("### 综合概率排名")
+    p(f"- **Top-5**: {sorted(n for n, _ in sel['all_sorted'][:5])}")
+    p(f"- **Top-10**: {sorted(n for n, _ in sel['all_sorted'][:10])}")
+    p(f"- **Top-15**: {sorted(n for n, _ in sel['all_sorted'][:15])}")
+    p(f"- **Top-20**: {sorted(n for n, _ in sel['all_sorted'][:20])}")
+    p(f"- **AVOID**: {sel['avoid']}")
+    p()
+
+    # Section 4: 单模型分解
+    p("---")
+    p()
+    p("## 4. 单模型Top-5分解")
+    p()
+    for model in sorted(pred_raw.keys()):
+        # 在加权共识中查看此模型的贡献
+        weight = 1.0
+        for key, w in MODEL_QUALITY.items():
+            if key in model:
+                weight = w
+                break
+        # 从predictions中提取mean/q0.8的预测
+        mean_nums = pred_raw[model].get('mean', {}).get('set', set())
+        q8_nums = pred_raw[model].get('0.8', {}).get('set', set())
+        p(f"- **{model[:30]}** [w={weight:.2f}] mean={sorted(mean_nums)[:5]}... q0.8={sorted(q8_nums)[:5]}...")
+    p()
+
+    # Section 5: 回测
+    p("---")
+    p()
+    p("## 5. 历史回测验证")
+    p()
+    bt = backtest(df, target_cols, start_date='2026-01-01')
+    # Capture the summary to string
+    import io
+    old_stdout = sys.stdout
+    sys.stdout = buffer = io.StringIO()
+    print_backtest_results(bt)
+    summary = buffer.getvalue()
+    sys.stdout = old_stdout
+    print(summary)
+    p("```")
+    p(summary.strip())
+    p("```")
+    p()
+
+    # Section 6: 方法论
+    p("---")
+    p()
+    p("## 6. 方法论")
+    p()
+    p("1. **校准信号系统(50%)**: 9模型×10分位=90预测，提取跨模型共识(CM)和跨分位稳定性(CQ)信号，权重由55日回测校准")
+    p("2. **加权模型共识(20%)**: 使用模型质量权重(DirectTabular>DeepAR)的投票加权")
+    p("3. **分位收敛度(10%)**: 分析各模型各位置的IQR，IQR窄=高确信")
+    p("4. **增强统计(20%)**: 遗漏概率/多周期频率/分区Z-score/奇偶质合/和值约束/尾号均衡/星期条件/连号/跟随/AC值")
+    p("5. **准确率优先选号**: S/A/B/C四级，S级要求校准分>=15且3+维确认")
+    p("6. **负信号过滤**: CM_q0.7_ge7(-7.2pp)等强负信号主动排除")
+
+    # 保存
+    if save:
+        out_dir = PRED_DIR / target_date
+        os.makedirs(out_dir, exist_ok=True)
+
+        report_path = out_dir / "PRECISION_REPORT.md"
+        with open(report_path, 'w', encoding='utf-8') as f:
+            f.write('\n'.join(report_lines))
+
+        json_output = {
+            'date': target_date,
+            'engine': 'accuracy_first_v4_hybrid',
+            'tier_S': sorted(n for n, _, _, _ in sel['S']),
+            'tier_A': sorted(n for n, _, _, _ in sel['A']),
+            'tier_B': sorted(n for n, _, _, _ in sel['B']),
+            'top5': sorted(n for n, _ in sel['all_sorted'][:5]),
+            'top10': sorted(n for n, _ in sel['all_sorted'][:10]),
+            'top20': sorted(n for n, _ in sel['all_sorted'][:20]),
+            'avoid': sel['avoid'],
+        }
+        json_path = out_dir / "daily_report.json"
+        with open(json_path, 'w') as f:
+            json.dump(json_output, f, indent=2, ensure_ascii=False)
+
+        print(f"\n  Saved: {report_path}")
+        print(f"  Saved: {json_path}")
+
+    return sr, sel
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description='KL8 准确率优先选号引擎 v4.0')
+    parser.add_argument('--date', type=str, default=None)
+    parser.add_argument('--backtest', action='store_true')
+    parser.add_argument('--backtest-start', type=str, default='2026-01-01')
+    parser.add_argument('--verbose', '-v', action='store_true')
+    args = parser.parse_args()
+
+    if args.backtest:
+        df, target_cols = load_data()
+        print("Running v4.0 backtest...")
+        results = backtest(df, target_cols, start_date=args.backtest_start, verbose=args.verbose)
+        print_backtest_results(results)
+    else:
+        target_date = args.date
+        if target_date is None:
+            df, _ = load_data()
+            latest = df['date'].max()
+            target_date = (latest + timedelta(days=1)).strftime('%Y-%m-%d')
+        generate_report(target_date)

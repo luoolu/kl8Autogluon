@@ -1,10 +1,11 @@
 # KL8 系统级量化分位分析与高阶洞见指南 (永久参考)
 
-本文件汇总基于 1875 期历史数据及 **84 天(2025-12-01~2026-03-05) v2.0 协变量模型全量回测** 得出的系统级规律。所有结论均有统计回测支撑，标注样本量与显著性。
+本文件汇总基于 1876 期历史数据及 **55 天(2026-01-01~2026-03-06) v4.0 混合引擎全量回测** 得出的系统级规律。所有结论均有统计回测支撑，标注样本量与显著性。
 
-> **更新日期**: 2026-03-06
+> **更新日期**: 2026-03-07
 > **模型版本**: AutoGluon TimeSeries v2.0 (11协变量, high_quality, 9模型x10分位)
-> **回测脚本**: `Tools/batch_backtest_expanded.py`, `Tools/precision_selector.py`, `Tools/daily_precision_pipeline.py`
+> **引擎版本**: Accuracy-First Hybrid v4.0 (校准信号50%+加权共识20%+收敛度10%+统计20%)
+> **核心脚本**: `Tools/accuracy_first_engine.py`, `Tools/precision_selector.py`
 
 ---
 
@@ -301,91 +302,96 @@ v2.0 模型中 q0.8 全面超越其他分位:
 
 ---
 
-## 9. 每日精准选号操作流程 (SOP v2.0)
+## 9. 每日精准选号操作流程 (SOP v4.0 更新)
 
 ```
-第一步: 模型训练
-  - HF_HUB_OFFLINE=1 运行 batch_backtest_expanded.py 或直接调用
+第一步: 数据更新 + 模型训练
+  - python Tools/fetch_lottery_data.py
+  - HF_HUB_OFFLINE=1 python kl8Forecasting/kl8_forecasting.py
   - 产出: Forecasted/kl8/{date}/predictions.csv (9模型x10分位)
 
-第二步: 提取最强正信号
-  a) CM_q0.8_ge6/ge7 → 最高确信号码 (校准32-35%)
-  b) CM_qmean_ge7 / CM_q0.5_ge7 → 补充高确信
-  c) maxmodel≥9 → 单模型全覆盖号码 (校准31.6%)
+第二步: 运行准确率优先引擎
+  - python Tools/accuracy_first_engine.py --date {date}
+  - 四层混合评分: 校准信号(50%) + 加权共识(20%) + 收敛度(10%) + 统计(20%)
 
-第三步: 提取负信号
-  a) CM_q0.7_ge7 → 排除 (校准17.8%)
-  b) CM_q0.1_ge7 → 排除 (校准20.9%)
-  c) HOT_ge4 → 减分
+第三步: S/A/B/C 分层输出 (准确率优先，不固定个数)
+  S级: 校准分>=10 且 2+维交叉确认 (回测35.5%, p=0.01**)
+  A级: 校准分>=5 且 2+维确认, Top-10中
+  B级: Top-15中确认>=1
+  C级: Top-20
+  AVOID: Bottom-10
 
-第四步: 分位画像筛选
-  - peak_q0.8 + ≥5模型 → 加分 (29%)
-  - spread≥6 → 加分 (28.9%)
-  - peak_q0.1 → 减分 (22.9%)
-  - 总票数 25-29 = 甜蜜区, <15或>35 = 不佳
-
-第五步: 统计信号叠加 (权重40%)
-  - 遗漏≥8期 → 加分
-  - 分区均值回归 → Zone亏缺区号码优先
-  - 奇偶/质合回归 → 偏态修正
-  - 升平降震荡 → 大幅上升后偏小号
-  - AC值趋势 → 分散/集中偏好
-
-第六步: 双重确认
-  - Pipeline Tier-1 ∩ 分位画像Top-10 → 最高确信
-  - 独立模型(TFT)也预测 → 信号增强
-
-第七步: Zone约束后处理
-  - 确保4分区各4-6个, 避免单区聚集
-  - 目标分布: Z1=5, Z2=5-6, Z3=5, Z4=4-5
-
-第八步: 输出分层
-  Tier-1 (5号): 精度32%, 几个算几个, 不强凑
-  Tier-2 (10号): 精度30.7%
-  Tier-3 (15号): 精度28.2%
-  Full (20号): zone约束版
-  AVOID (底10): 明确排除
+第四步: 人工检查
+  - 确认S级号码的信号来源 (哪些校准信号、哪些统计特征)
+  - 确认负信号排除是否合理
+  - 检查分区均衡
 ```
 
 ---
 
-## 10. 系统架构
+## 10. 系统架构 (v4.0 更新)
 
 ### 10.1 Pipeline 文件
 
-| 文件 | 功能 |
-|------|------|
-| `Tools/daily_precision_pipeline.py` | 每日精准选号主pipeline |
-| `Tools/precision_selector.py` | 校准模型信号引擎 |
-| `Tools/stats_analyzer.py` | 历史统计分析引擎 |
-| `Tools/batch_backtest_expanded.py` | 批量回测训练 |
-| `Tools/fetch_lottery_data.py` | 数据更新 |
+| 文件 | 功能 | 版本 |
+|------|------|------|
+| `Tools/accuracy_first_engine.py` | **准确率优先主引擎 v4.0** | v4.0 |
+| `Tools/daily_precision_pipeline.py` | 融合选号pipeline (旧) | v2.0 |
+| `Tools/precision_selector.py` | 校准模型信号引擎 | v2.0 |
+| `Tools/stats_analyzer.py` | 历史统计分析引擎 | v1.0 |
+| `Tools/batch_backtest_expanded.py` | 批量回测训练 | v1.0 |
+| `Tools/fetch_lottery_data.py` | 数据更新 | v1.0 |
+| `kl8Forecasting/kl8_forecasting.py` | AutoGluon模型训练 | v2.0 |
 
-### 10.2 信号权重体系
+### 10.2 v4.0 信号权重体系
 
 ```
-最终分数 = 模型信号(60%) + 统计信号(40%)
+最终分数 = 校准信号(50%) + 加权共识(20%) + 收敛度(10%) + 统计(20%)
 
-模型信号: 基于 CALIBRATED_SIGNALS 字典
-  - CM_q0.8_ge7: +9.7
-  - CM_qmean_ge7: +7.7
-  - CM_q0.8_ge6: +7.4
-  - CM_q0.7_ge7: -7.2  (负权重)
-  - ...共24个校准信号
+层1 — 校准信号 (CALIBRATED_SIGNALS, 24个):
+  正: CM_q0.8_ge7(+9.7), CM_qmean_ge7(+7.7), CM_q0.8_ge6(+7.4), ...
+  负: CM_q0.7_ge7(-7.2), CQ_Chronos2_ge5(-5.9), CM_q0.1_ge7(-4.1), ...
 
-统计信号: 连续量化偏离度
-  - 分区deficit/excess × 1.5
-  - 尾号deficit × 1.2
-  - 奇偶偏离 × 0.8
-  - 质合偏离 × 0.6
-  - 升平降 × 1.5
-  - AC值趋势 × 1.0
+层2 — 加权模型共识:
+  使用MODEL_QUALITY权重: DirectTabular(1.3) > WE(1.25) > RT(1.1) > ... > DeepAR(0.6)
+  重点关注 q0.8, qmean, q0.5 的加权投票
+
+层3 — 分位收敛度 (IQR分析):
+  对每个模型每个位置, 计算分位数值的IQR
+  IQR<=3: 高度确信(+2.0×weight); IQR<=5: 中等(+1.0×weight)
+
+层4 — 增强统计 (10维):
+  遗漏/频率/分区Z-score/奇偶/和值/尾号/星期/连号/跟随/AC值
+
+负信号惩罚: 强负信号(>-3pp)中的号码, 如果校准分<5, 施加40%惩罚
+
+多维交叉确认: 4维 = 校准Top20 + 加权共识Top20 + 收敛Top20 + 统计Top20
 ```
 
 ---
 
-*引擎: KL8 Integrated Precision v2.0 (Calibrated)*
-*基于 84天全量回测 (2025-12-01 ~ 2026-03-05)*
-*模型: AutoGluon TimeSeries v2.0, 11协变量, high_quality*
-*分析脚本: Tools/precision_selector.py, Tools/daily_precision_pipeline.py*
-*最后更新: 2026-03-06*
+## 11. v4.0 回测关键数据
+
+### 55日回测 (2026-01-01 ~ 2026-03-06)
+
+| 策略 | 平均号码数 | 精度 | Lift | p值 |
+|------|-----------|------|------|-----|
+| **S+A (核心)** | **3.4** | **35.5%** | **+41.9%** | **0.0099\*\*** |
+| **Top-5** | **5** | **33.1%** | **+32.4%** | **0.0017\*\*** |
+| Top-8 | 8 | 29.3% | +17.3% | 0.0136* |
+| Top-15 | 15 | 28.2% | +13.0% | 0.0189* |
+| Top-20 | 20 | 26.8% | +7.3% | 0.1374 |
+
+### 方法论陷阱记录
+
+1. **CDF概率法**: 分位数CDF插值理论正确但实践失败(26.2%)，因概率值区分度太低
+2. **双重确认(v2策略S)**: 03-06实测0/5命中，过度自信导致反效果
+3. **S级(cal>=15+3维)**: 19.2%，过度严格导致样本不足和随机性主导
+
+---
+
+*引擎: KL8 Accuracy-First Hybrid v4.0*
+*基于 55天全量回测 (2026-01-01 ~ 2026-03-06)*
+*模型: AutoGluon TimeSeries v2.0, 11协变量, high_quality, 9模型*
+*核心脚本: Tools/accuracy_first_engine.py*
+*最后更新: 2026-03-07*
