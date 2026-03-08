@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v4.0 — Accuracy-First Hybrid Engine
+KL8 准确率优先选号引擎 v4.1.1 — Accuracy-First Hybrid Engine
 
-核心设计（基于55日回测实证迭代）：
+核心设计（基于历史回测实证迭代）：
   1. 校准信号系统为主引擎（v2验证有效，p<0.001）
   2. 分位收敛度分析 → IQR窄=模型确信度高，作为确认信号
   3. 增强统计概率特征 → 遗漏概率/频率偏差/分区约束/和值回归/尾号均衡
@@ -29,6 +29,38 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
+ENGINE_VERSION = "v4.1.1"
+ENGINE_NAME = "Hybrid Accuracy-First"
+ENGINE_ID = "accuracy_first_v4_1_1_hybrid"
+DEFAULT_BACKTEST_START = "2025-12-01"
+BACKTEST_BASELINE_HIT_RATE = 0.25
+BEST_CONSENSUS_QUANTILES = ["0.8", "mean", "0.5"]
+TIER_RULES = {
+    "S": {
+        "label": "极高确信",
+        "min_calibrated": 10,
+        "min_confirmations": 2,
+        "top_limit": None,
+    },
+    "A": {
+        "label": "高确信",
+        "min_calibrated": 5,
+        "min_confirmations": 2,
+        "top_limit": 10,
+    },
+    "B": {
+        "label": "中确信",
+        "min_calibrated": None,
+        "min_confirmations": 1,
+        "top_limit": 15,
+    },
+    "C": {
+        "label": "综合Top-20",
+        "min_calibrated": None,
+        "min_confirmations": None,
+        "top_limit": 20,
+    },
+}
 
 # ============================================================
 # 模型质量权重（基于回测个体精度排名）
@@ -77,6 +109,115 @@ CALIBRATED_SIGNALS = {
     'CM_q0.7_ge6': -2.8,
     'HOT_ge4': -1.3,
 }
+
+
+def get_model_weight(model_name):
+    """Return the calibrated quality weight for a model name."""
+    for key, weight in MODEL_QUALITY.items():
+        if key in model_name:
+            return weight
+    return 1.0
+
+
+def find_signal_match(signal_key, all_signals):
+    """Find a matching signal name with exact match first and CQ fuzzy fallback."""
+    if signal_key in all_signals and isinstance(all_signals[signal_key], set):
+        return signal_key
+
+    if signal_key.startswith("CQ_"):
+        sig_suffix = signal_key.split("_")[-1]
+        sig_model = "_".join(signal_key.split("_")[1:-1])
+        for key, value in all_signals.items():
+            if not key.startswith("CQ_") or not isinstance(value, set):
+                continue
+            key_suffix = key.split("_")[-1]
+            key_model = "_".join(key.split("_")[1:-1])
+            if sig_suffix == key_suffix and (sig_model in key_model or key_model in sig_model):
+                return key
+    return None
+
+
+def describe_tier_rule(tier_name):
+    """Render the public-facing rule text from the shared tier config."""
+    rule = TIER_RULES[tier_name]
+    parts = []
+    if rule["min_calibrated"] is not None:
+        parts.append(f"校准分>={rule['min_calibrated']}")
+    if rule["min_confirmations"] is not None:
+        parts.append(f"{rule['min_confirmations']}+维确认")
+    return " 且 ".join(parts) if parts else "综合排序"
+
+
+def normalize_rank_scores(score_map):
+    """Rank-based normalization that is stable for negative/positive mixed scores."""
+    if not score_map:
+        return {n: 0.5 for n in range(1, 81)}
+
+    sorted_items = sorted(score_map.items(), key=lambda item: item[1])
+    item_count = len(sorted_items)
+    if item_count <= 1:
+        return {n: 0.5 for n in range(1, 81)}
+
+    rank_scores = {}
+    for rank, (num, _) in enumerate(sorted_items):
+        rank_scores[num] = rank / (item_count - 1)
+    return {n: rank_scores.get(n, 0.5) for n in range(1, 81)}
+
+
+def compute_exact_hit_p_value(records):
+    """
+    Exact upper-tail p-value under the null where each day's selected pool is random.
+
+    Each day follows Hypergeometric(N=80, K=20, n=pool_size). We convolve the daily
+    pmfs to obtain the exact distribution of the total hit count across all active days.
+    """
+    active_records = [record for record in records if record.get("pool", 0) > 0]
+    if not active_records:
+        return 1.0
+
+    total_hits = sum(record["hits"] for record in active_records)
+    distribution = np.array([1.0])
+    for record in active_records:
+        pool_size = int(record["pool"])
+        support = np.arange(0, pool_size + 1)
+        pmf = sp_stats.hypergeom.pmf(support, 80, 20, pool_size)
+        distribution = np.convolve(distribution, pmf)
+
+    return float(np.clip(distribution[int(total_hits):].sum(), 0.0, 1.0))
+
+
+def summarize_strategy_results(records, eligible_days):
+    """Summarize a strategy with both coverage and exact null significance."""
+    active_days = len(records)
+    pools = [record["pool"] for record in records]
+    hits = [record["hits"] for record in records]
+    daily_precs = [record["prec"] for record in records]
+    total_pool = int(sum(pools))
+    total_hits = int(sum(hits))
+    selection_precision = total_hits / total_pool if total_pool else 0.0
+    avg_pool = float(np.mean(pools)) if pools else 0.0
+    avg_hits = float(np.mean(hits)) if hits else 0.0
+    avg_daily_precision = float(np.mean(daily_precs)) if daily_precs else 0.0
+    expected_hits = total_pool * BACKTEST_BASELINE_HIT_RATE
+    lift = (
+        (selection_precision - BACKTEST_BASELINE_HIT_RATE) / BACKTEST_BASELINE_HIT_RATE * 100
+        if total_pool else 0.0
+    )
+
+    return {
+        "days": active_days,
+        "eligible_days": eligible_days,
+        "coverage": active_days / eligible_days if eligible_days else 0.0,
+        "avg_pool": avg_pool,
+        "avg_hits": avg_hits,
+        "avg_daily_precision": avg_daily_precision,
+        "selection_precision": selection_precision,
+        "total_hits": total_hits,
+        "total_pool": total_pool,
+        "expected_hits": expected_hits,
+        "lift": lift,
+        "p_value_exact": compute_exact_hit_p_value(records),
+    }
 
 
 def load_data():
@@ -139,11 +280,7 @@ def compute_cross_model_signals(pred_raw):
         n_models = 0
         for m in pred_raw:
             if q in pred_raw[m]:
-                weight = 1.0
-                for key, w in MODEL_QUALITY.items():
-                    if key in m:
-                        weight = w
-                        break
+                weight = get_model_weight(m)
                 for n in pred_raw[m][q]['set']:
                     num_counter[n] += 1
                     weighted_counter[n] += weight
@@ -179,7 +316,7 @@ def compute_cross_quantile_signals(pred_raw):
 
 def compute_convergence_signals(pred_raw):
     """
-    [v4.1修正] 分位收敛度分析：
+    [v4.1.1延续] 分位收敛度分析：
     对每个模型每个位置(1-20)，从9个分位值计算IQR
     IQR小 = 模型对该位置预测值高度确信
     → 提取IQR最小位置的中位数值作为高确信号码
@@ -190,11 +327,7 @@ def compute_convergence_signals(pred_raw):
     convergent_nums = Counter()  # {number: convergence_score}
 
     for model, q_data in pred_raw.items():
-        weight = 1.0
-        for key, w in MODEL_QUALITY.items():
-            if key in model:
-                weight = w
-                break
+        weight = get_model_weight(model)
 
         numeric_qs = {}
         for q_str, data in q_data.items():
@@ -500,7 +633,7 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
 
 def hybrid_scoring(pred_raw, df, target_cols, target_date):
     """
-    混合评分 v4.0:
+    混合评分 v4.1.1:
     层1: 校准信号系统（主引擎, 权重50%）
     层2: 加权模型共识（权重20%）
     层3: 分位收敛度（权重10%）
@@ -534,25 +667,6 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
             hot_counter[int(row[c])] += 1
     all_signals['HOT_ge4'] = {n for n, c in hot_counter.items() if c >= 4}
 
-    # [BUG FIX v4.1] 改进信号匹配：精确匹配 + 鲁棒模糊匹配
-    def find_signal_match(signal_key, all_sigs):
-        """精确匹配优先，模糊匹配回退"""
-        # 精确匹配
-        if signal_key in all_sigs and isinstance(all_sigs[signal_key], set):
-            return signal_key
-        # CQ_ 信号模糊匹配（模型名截断问题）
-        if signal_key.startswith('CQ_'):
-            sig_suffix = signal_key.split('_')[-1]  # e.g. "ge6"
-            sig_model = '_'.join(signal_key.split('_')[1:-1])  # e.g. "DirectTabular"
-            for k in all_sigs:
-                if not k.startswith('CQ_') or not isinstance(all_sigs[k], set):
-                    continue
-                k_suffix = k.split('_')[-1]
-                k_model = '_'.join(k.split('_')[1:-1])
-                if sig_suffix == k_suffix and (sig_model in k_model or k_model in sig_model):
-                    return k
-        return None
-
     for signal_key, weight in CALIBRATED_SIGNALS.items():
         matched_key = find_signal_match(signal_key, all_signals)
         if matched_key:
@@ -565,9 +679,8 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
 
     # ---- 层2: 加权模型共识 ----
     weighted_scores = defaultdict(float)
-    # 使用 q0.8 和 qmean 的加权共识（这两个分位数回测效果最好）
-    best_quantiles = ['0.8', 'mean', '0.5']
-    for q in best_quantiles:
+    # 使用效果最佳的共识分位组合
+    for q in BEST_CONSENSUS_QUANTILES:
         if q in weighted_consensus:
             for n, w in weighted_consensus[q].items():
                 weighted_scores[n] += w
@@ -583,25 +696,10 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     # ============================================================
     # 融合：多层归一化 + 加权合并
     # ============================================================
-    # [BUG FIX v4.1] 改进归一化: 使用rank-based避免方向反转
-    def normalize(d):
-        """Rank-based归一化：避免负值域导致方向反转"""
-        if not d:
-            return {n: 0.5 for n in range(1, 81)}
-        sorted_items = sorted(d.items(), key=lambda x: x[1])
-        n_items = len(sorted_items)
-        if n_items <= 1:
-            return {n: 0.5 for n in range(1, 81)}
-        rank_scores = {}
-        for rank, (num, _) in enumerate(sorted_items):
-            rank_scores[num] = rank / (n_items - 1)  # 0到1
-        # 对不在d中的号码给0.5
-        return {n: rank_scores.get(n, 0.5) for n in range(1, 81)}
-
-    cal_norm = normalize(calibrated_scores)
-    wt_norm = normalize(weighted_scores)
-    conv_norm = normalize(convergence)
-    stat_norm = normalize(stat_scores)
+    cal_norm = normalize_rank_scores(calibrated_scores)
+    wt_norm = normalize_rank_scores(weighted_scores)
+    conv_norm = normalize_rank_scores(convergence)
+    stat_norm = normalize_rank_scores(stat_scores)
 
     final_scores = {}
     for n in range(1, 81):
@@ -683,8 +781,8 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
 
 def select_accuracy_first(scoring_result):
     """
-    准确率优先选号策略 v4.1：
-    S级: 校准信号分>=10 且 确认维度>=2 (回测35.5%, p=0.01)
+    准确率优先选号策略 v4.1.1：
+    S级: 校准分>=10 且 2+维确认
     A级: 校准分>=5 且 2+维确认, 限Top-10
     B级: Top-15中确认>=1
     C级: Top-20中剩余
@@ -693,30 +791,38 @@ def select_accuracy_first(scoring_result):
     cal = scoring_result['calibrated']
     confirms = scoring_result['confirmations']
     neg = scoring_result['neg_nums']
+    s_rule = TIER_RULES["S"]
+    a_rule = TIER_RULES["A"]
+    b_rule = TIER_RULES["B"]
+    c_rule = TIER_RULES["C"]
 
     sorted_final = sorted(final.items(), key=lambda x: -x[1])
 
-    # S级: 极高确信 (校准分>=10 且 2+维确认 — 回测35.5%精度, p=0.01)
+    # S级: 极高确信
     tier_s = [(n, final[n], cal.get(n, 0), confirms[n])
               for n, _ in sorted_final
-              if cal.get(n, 0) >= 10 and confirms[n] >= 2 and n not in neg]
+              if cal.get(n, 0) >= s_rule["min_calibrated"]
+              and confirms[n] >= s_rule["min_confirmations"]
+              and n not in neg]
 
-    # A级: 高确信 (校准分>=5 且 2+维确认, 或 Top-5中确认>=2)
+    # A级: 高确信
     tier_a = [(n, final[n], cal.get(n, 0), confirms[n])
-              for n, _ in sorted_final[:10]
-              if cal.get(n, 0) >= 5 and confirms[n] >= 2 and n not in neg
+              for n, _ in sorted_final[:a_rule["top_limit"]]
+              if cal.get(n, 0) >= a_rule["min_calibrated"]
+              and confirms[n] >= a_rule["min_confirmations"]
+              and n not in neg
               and n not in set(x[0] for x in tier_s)]
 
     # B级: 中确信 (Top-15中确认>=1)
     seen = set(x[0] for x in tier_s) | set(x[0] for x in tier_a)
     tier_b = [(n, final[n], cal.get(n, 0), confirms[n])
-              for n, _ in sorted_final[:15]
-              if confirms[n] >= 1 and n not in neg and n not in seen]
+              for n, _ in sorted_final[:b_rule["top_limit"]]
+              if confirms[n] >= b_rule["min_confirmations"] and n not in neg and n not in seen]
 
     # C级: 综合Top-20
     seen.update(x[0] for x in tier_b)
     tier_c = [(n, final[n], cal.get(n, 0), confirms[n])
-              for n, _ in sorted_final[:20]
+              for n, _ in sorted_final[:c_rule["top_limit"]]
               if n not in seen]
 
     # 排除列表
@@ -736,10 +842,11 @@ def select_accuracy_first(scoring_result):
 # 回测引擎
 # ============================================================
 
-def backtest(df, target_cols, start_date='2026-01-01', verbose=False):
+def backtest(df, target_cols, start_date=DEFAULT_BACKTEST_START, verbose=False):
     """全量回测"""
     test_dates = df[df['date'] >= start_date]['date'].tolist()
     results = defaultdict(list)
+    eligible_days = 0
 
     for test_date in test_dates:
         date_str = test_date.strftime('%Y-%m-%d')
@@ -752,6 +859,7 @@ def backtest(df, target_cols, start_date='2026-01-01', verbose=False):
         train_df = df[df['date'] < test_date]
         if len(train_df) < 100:
             continue
+        eligible_days += 1
 
         sr = hybrid_scoring(pred_raw, df, target_cols, date_str)
         sel = select_accuracy_first(sr)
@@ -802,40 +910,33 @@ def backtest(df, target_cols, start_date='2026-01-01', verbose=False):
             top5_hits = len(actual & set(n for n, _ in sorted_final[:5]))
             print(f"  {date_str}: {s_str} {sa_str} top5→{top5_hits}")
 
+    results['_meta'] = {'eligible_days': eligible_days, 'start_date': start_date}
     return results
 
 
 def print_backtest_results(results):
     """打印回测结果"""
-    print(f"\n{'Strategy':<12} {'Days':<6} {'AvgPool':<8} {'AvgHit':<8} {'Expect':<7} "
-          f"{'Prec':<8} {'Lift':<8} {'p-val':<10} {'Sig'}")
-    print("-" * 80)
+    meta = results.get('_meta', {})
+    eligible_days = meta.get('eligible_days', 0)
+    print(f"\n{'Strategy':<12} {'Active':<6} {'Elig':<6} {'Cover':<8} {'AvgPool':<8} "
+          f"{'SelPrec':<9} {'Lift':<8} {'p-exact':<10} {'Sig'}")
+    print("-" * 92)
 
     for key in ['S', 'S+A', 'conf>=2', 'top5', 'top8', 'top10', 'top15', 'top20']:
         data = results.get(key, [])
         if not data:
-            print(f"  {key:<12} (no data)")
+            print(f"  {key:<12} {0:<6} {eligible_days:<6} {0:<8.1%} {0:<8.1f} "
+                  f"{0:<9.1%} {0:+6.1f}% {1.0:<10.4f} ")
             continue
 
-        pools = [d['pool'] for d in data]
-        precs = [d['prec'] for d in data]
-        hits = [d['hits'] for d in data]
+        summary = summarize_strategy_results(data, eligible_days=eligible_days)
+        p_value = summary['p_value_exact']
+        sig = '***' if p_value < 0.001 else '**' if p_value < 0.01 else '*' if p_value < 0.05 else ''
 
-        avg_pool = np.mean(pools)
-        avg_hits = np.mean(hits)
-        expected = avg_pool * 20 / 80
-        avg_prec = np.mean(precs)
-        lift = (avg_prec - 0.25) / 0.25 * 100
-
-        if len(precs) >= 5:
-            t, p = sp_stats.ttest_1samp(precs, 0.25)
-            sig = '***' if p < 0.001 else '**' if p < 0.01 else '*' if p < 0.05 else ''
-        else:
-            p = 1.0
-            sig = ''
-
-        print(f"  {key:<12} {len(data):<6} {avg_pool:<8.1f} {avg_hits:<8.2f} "
-              f"{expected:<7.2f} {avg_prec:<8.1%} {lift:<+7.1f}% {p:<10.4f} {sig}")
+        print(f"  {key:<12} {summary['days']:<6} {summary['eligible_days']:<6} "
+              f"{summary['coverage']:<8.1%} {summary['avg_pool']:<8.1f} "
+              f"{summary['selection_precision']:<9.1%} {summary['lift']:+6.1f}% "
+              f"{p_value:<10.4f} {sig}")
 
 
 # ============================================================
@@ -862,9 +963,9 @@ def generate_report(target_date, save=True):
         report_lines.append(line)
         print(line)
 
-    p(f"# KL8 准确率优先日报 v4.0 — {target_date}")
+    p(f"# KL8 准确率优先日报 {ENGINE_VERSION} — {target_date}")
     p()
-    p(f"**Engine**: Hybrid Accuracy-First (校准信号50% + 加权共识20% + 收敛度10% + 统计20%)")
+    p(f"**Engine**: {ENGINE_NAME} (校准信号50% + 加权共识20% + 收敛度10% + 统计20%)")
     p(f"**Data**: {len(train_df)} 期 | **Models**: {len(pred_raw)} 个")
     p(f"**核心**: 准确率优先，能找几个是几个，不强求凑数")
     p()
@@ -927,7 +1028,7 @@ def generate_report(target_date, save=True):
     p("## 3. 准确率优先选号")
     p()
 
-    p(f"### S级: 极高确信 (校准分>=15 且 3+维确认) — {len(sel['S'])}个号码")
+    p(f"### S级: {TIER_RULES['S']['label']} ({describe_tier_rule('S')}) — {len(sel['S'])}个号码")
     if sel['S']:
         p("| 号码 | 综合分 | 校准分 | 确认维度 | 信号详情 |")
         p("|------|--------|--------|---------|---------|")
@@ -941,7 +1042,7 @@ def generate_report(target_date, save=True):
         p("(今日无S级号码 — 模型分歧较大)")
     p()
 
-    p(f"### A级: 高确信 (校准分>=10 且 2+维确认) — {len(sel['A'])}个号码")
+    p(f"### A级: {TIER_RULES['A']['label']} ({describe_tier_rule('A')}) — {len(sel['A'])}个号码")
     if sel['A']:
         for n, f_score, c_score, conf in sel['A']:
             stat_d = sr['stat_details'].get(n, [])
@@ -972,11 +1073,7 @@ def generate_report(target_date, save=True):
     p()
     for model in sorted(pred_raw.keys()):
         # 在加权共识中查看此模型的贡献
-        weight = 1.0
-        for key, w in MODEL_QUALITY.items():
-            if key in model:
-                weight = w
-                break
+        weight = get_model_weight(model)
         # 从predictions中提取mean/q0.8的预测
         mean_nums = pred_raw[model].get('mean', {}).get('set', set())
         q8_nums = pred_raw[model].get('0.8', {}).get('set', set())
@@ -988,7 +1085,9 @@ def generate_report(target_date, save=True):
     p()
     p("## 5. 历史回测验证")
     p()
-    bt = backtest(df, target_cols, start_date='2026-01-01')
+    p(f"回测窗口: {DEFAULT_BACKTEST_START} 起 | p值: 基于总命中数的精确超几何卷积上尾检验")
+    p()
+    bt = backtest(df, target_cols, start_date=DEFAULT_BACKTEST_START)
     # Capture the summary to string
     import io
     old_stdout = sys.stdout
@@ -996,7 +1095,6 @@ def generate_report(target_date, save=True):
     print_backtest_results(bt)
     summary = buffer.getvalue()
     sys.stdout = old_stdout
-    print(summary)
     p("```")
     p(summary.strip())
     p("```")
@@ -1007,12 +1105,13 @@ def generate_report(target_date, save=True):
     p()
     p("## 6. 方法论")
     p()
-    p("1. **校准信号系统(50%)**: 9模型×10分位=90预测，提取跨模型共识(CM)和跨分位稳定性(CQ)信号，权重由55日回测校准")
+    p("1. **校准信号系统(50%)**: 9模型×10分位=90预测，提取跨模型共识(CM)和跨分位稳定性(CQ)信号，权重由历史回测校准")
     p("2. **加权模型共识(20%)**: 使用模型质量权重(DirectTabular>DeepAR)的投票加权")
     p("3. **分位收敛度(10%)**: 分析各模型各位置的IQR，IQR窄=高确信")
     p("4. **增强统计(20%)**: 遗漏概率/多周期频率/分区Z-score/奇偶质合/和值约束/尾号均衡/星期条件/连号/跟随/AC值")
-    p("5. **准确率优先选号**: S/A/B/C四级，S级要求校准分>=15且3+维确认")
+    p(f"5. **准确率优先选号**: S/A/B/C四级，S级要求{describe_tier_rule('S')}，A级要求{describe_tier_rule('A')}")
     p("6. **负信号过滤**: CM_q0.7_ge7(-7.2pp)等强负信号主动排除")
+    p("7. **统计验证**: 回测同时报告覆盖率(Active/Eligible)与基于总命中数的精确上尾p值")
 
     # 保存
     if save:
@@ -1025,7 +1124,8 @@ def generate_report(target_date, save=True):
 
         json_output = {
             'date': target_date,
-            'engine': 'accuracy_first_v4_hybrid',
+            'engine': ENGINE_ID,
+            'version': ENGINE_VERSION,
             'tier_S': sorted(n for n, _, _, _ in sel['S']),
             'tier_A': sorted(n for n, _, _, _ in sel['A']),
             'tier_B': sorted(n for n, _, _, _ in sel['B']),
@@ -1033,6 +1133,11 @@ def generate_report(target_date, save=True):
             'top10': sorted(n for n, _ in sel['all_sorted'][:10]),
             'top20': sorted(n for n, _ in sel['all_sorted'][:20]),
             'avoid': sel['avoid'],
+            'tier_rules': {
+                'S': describe_tier_rule('S'),
+                'A': describe_tier_rule('A'),
+            },
+            'backtest_start': DEFAULT_BACKTEST_START,
         }
         json_path = out_dir / "daily_report.json"
         with open(json_path, 'w') as f:
@@ -1046,16 +1151,16 @@ def generate_report(target_date, save=True):
 
 if __name__ == "__main__":
     import argparse
-    parser = argparse.ArgumentParser(description='KL8 准确率优先选号引擎 v4.0')
+    parser = argparse.ArgumentParser(description=f'KL8 准确率优先选号引擎 {ENGINE_VERSION}')
     parser.add_argument('--date', type=str, default=None)
     parser.add_argument('--backtest', action='store_true')
-    parser.add_argument('--backtest-start', type=str, default='2026-01-01')
+    parser.add_argument('--backtest-start', type=str, default=DEFAULT_BACKTEST_START)
     parser.add_argument('--verbose', '-v', action='store_true')
     args = parser.parse_args()
 
     if args.backtest:
         df, target_cols = load_data()
-        print("Running v4.0 backtest...")
+        print(f"Running {ENGINE_VERSION} backtest...")
         results = backtest(df, target_cols, start_date=args.backtest_start, verbose=args.verbose)
         print_backtest_results(results)
     else:

@@ -4,7 +4,14 @@ from pathlib import Path
 
 
 def load_prediction_analysis_module():
-    module_path = Path(__file__).resolve().parents[1] / "Tools" / "prediction_analysis_v2.py"
+    repo_root = Path(__file__).resolve().parents[1]
+    candidate_paths = [
+        repo_root / "Tools" / "prediction_analysis_v2.py",
+        repo_root / "_archive" / "legacy_tools" / "prediction_analysis_v2.py",
+    ]
+    module_path = next((path for path in candidate_paths if path.exists()), None)
+    if module_path is None:
+        raise FileNotFoundError("prediction_analysis_v2.py not found in Tools/ or _archive/legacy_tools/")
     spec = importlib.util.spec_from_file_location("prediction_analysis_v2", module_path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

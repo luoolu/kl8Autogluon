@@ -1,3 +1,59 @@
+## KL8 彩票时间序列预测 v4.1.1
+
+### Accuracy-First Consistency Repair + Exact Significance + Test Baseline Restore (2026-03-08)
+
+#### 核心修复
+
+- **选号规则单一真值**: `Tools/accuracy_first_engine.py` 新增共享 `TIER_RULES` / `describe_tier_rule()`，消除“代码阈值”和“日报阈值”漂移
+  - S级统一为 `cal>=10 && 2+维确认`
+  - A级统一为 `cal>=5 && 2+维确认`
+- **回测窗口统一**: 日报、CLI、JSON 输出统一使用 `2025-12-01` 作为默认回测起点
+- **版本口径统一**: 引擎、日报、JSON、项目元数据统一升级到 `v4.1.1`
+
+#### 统计验证升级
+
+- **旧问题**: 之前日报里展示的是 56 日窗口，并使用逐日 precision 的 t-test；对动态池策略偏乐观
+- **新方法**: 基于每日池大小的超几何分布，按天卷积，计算“总命中数”的**精确上尾 p 值**
+- **新增指标**:
+  - `Active / Eligible` 覆盖率
+  - `SelPrec` 聚合选号精度 (`total_hits / total_pool`)
+  - `p-exact` 精确显著性
+
+#### v4.1.1 回测结果 (87日, 2025-12-01 ~ 2026-03-07)
+
+| 策略 | Active/Eligible | SelPrec | Lift | p-exact | 显著性 |
+|------|-----------------|---------|------|---------|--------|
+| **S级** | **84/87** | **34.5%** | **+38.0%** | **0.0002** | **\*\*\*** |
+| **S+A** | **87/87** | **34.2%** | **+36.9%** | **<0.0001** | **\*\*\*** |
+| **Top-10** | **87/87** | **31.4%** | **+25.5%** | **<0.0001** | **\*\*\*** |
+| Top-20 | 87/87 | 27.8% | +11.0% | 0.0014 | ** |
+
+#### 自动化质量修复
+
+- **新增 `accuracy_first_engine` 回归测试**
+  - CQ 信号模糊匹配
+  - 分层规则集中配置
+  - 回测汇总 exact p-value / eligible-day 统计
+- **恢复旧测试可执行性**
+  - `test_prediction_analysis_v2_*` 兼容 `_archive/legacy_tools/prediction_analysis_v2.py`
+  - `python -m unittest discover -s tests -v` 重新恢复全绿
+
+#### 核心文件
+
+| 文件 | 功能 | 版本 |
+|------|------|------|
+| `Tools/accuracy_first_engine.py` | 准确率优先主引擎 | v4.1.1 |
+| `tests/test_accuracy_first_engine.py` | 引擎回归测试 | v1.0 |
+| `Tools/precision_selector.py` | 校准模型信号 | v2.0 |
+| `Tools/stats_analyzer.py` | 统计分析引擎 | v1.0 |
+| `Tools/daily_precision_pipeline.py` | 融合选号 pipeline | v2.0 |
+| `Tools/fetch_lottery_data.py` | 数据更新 | v1.0 |
+| `Tools/run_daily.py` | 流水线编排 | v1.0 |
+| `Tools/batch_backtest_expanded.py` | 批量回测 | v1.0 |
+| `kl8Forecasting/kl8_forecasting.py` | AutoGluon 模型训练 | v2.0 |
+
+---
+
 ## KL8 彩票时间序列预测 v4.1.0
 
 ### Accuracy-First Hybrid Engine + Bug修复 + 87日回测 (2026-03-08)
@@ -111,7 +167,7 @@ python Tools/fetch_lottery_data.py
 # 运行预测
 python kl8Forecasting/kl8_forecasting.py
 
-# 准确率优先日报 (v4.1)
+# 准确率优先日报 (v4.1.1)
 python Tools/accuracy_first_engine.py --date 2026-03-08
 
 # 回测验证
