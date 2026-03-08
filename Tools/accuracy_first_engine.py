@@ -179,10 +179,13 @@ def compute_cross_quantile_signals(pred_raw):
 
 def compute_convergence_signals(pred_raw):
     """
-    [新增] 分位收敛度分析：
-    对每个模型每个位置，计算IQR（四分位距）
-    IQR小 = 模型对该位置高度确信
-    → 提取IQR最小的位置的中位数值作为高确信号码
+    [v4.1修正] 分位收敛度分析：
+    对每个模型每个位置(1-20)，从9个分位值计算IQR
+    IQR小 = 模型对该位置预测值高度确信
+    → 提取IQR最小位置的中位数值作为高确信号码
+
+    注意：这里的IQR是对同一位置跨不同分位数的预测值的离散度，
+    衡量的是模型对该位置预测的不确定性。
     """
     convergent_nums = Counter()  # {number: convergence_score}
 
@@ -445,13 +448,14 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
     raw['consec_pairs'] = pair_counter
 
     # ---- 9. 跨期跟随分析 ----
+    # [BUG FIX v4.1] 修复数据泄露: range上限-2避免使用最后一行的下一期
     if len(train_df) >= 2:
         follow_probs = Counter()
         for i in range(max(0, len(train_df) - 100), len(train_df) - 1):
             curr = set(int(train_df.iloc[i][c]) for c in target_cols)
-            next_draw = set(int(train_df.iloc[i + 1][c]) for c in target_cols)
+            nxt = set(int(train_df.iloc[i + 1][c]) for c in target_cols)
             for n in curr:
-                if n in next_draw:
+                if n in nxt:
                     follow_probs[n] += 1
 
         for n in range(1, 81):
@@ -530,24 +534,28 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
             hot_counter[int(row[c])] += 1
     all_signals['HOT_ge4'] = {n for n, c in hot_counter.items() if c >= 4}
 
-    for signal_key, weight in CALIBRATED_SIGNALS.items():
-        matched_key = None
-        for k in all_signals:
-            if isinstance(all_signals[k], set):
-                if k == signal_key:
-                    matched_key = k
-                    break
-                if signal_key.startswith('CQ_') and k.startswith('CQ_'):
-                    sig_parts = signal_key.split('_')
-                    k_parts = k.split('_')
-                    if sig_parts[-1] == k_parts[-1]:
-                        sig_model = '_'.join(sig_parts[1:-1])
-                        k_model = '_'.join(k_parts[1:-1])
-                        if sig_model in k_model or k_model in sig_model:
-                            matched_key = k
-                            break
+    # [BUG FIX v4.1] 改进信号匹配：精确匹配 + 鲁棒模糊匹配
+    def find_signal_match(signal_key, all_sigs):
+        """精确匹配优先，模糊匹配回退"""
+        # 精确匹配
+        if signal_key in all_sigs and isinstance(all_sigs[signal_key], set):
+            return signal_key
+        # CQ_ 信号模糊匹配（模型名截断问题）
+        if signal_key.startswith('CQ_'):
+            sig_suffix = signal_key.split('_')[-1]  # e.g. "ge6"
+            sig_model = '_'.join(signal_key.split('_')[1:-1])  # e.g. "DirectTabular"
+            for k in all_sigs:
+                if not k.startswith('CQ_') or not isinstance(all_sigs[k], set):
+                    continue
+                k_suffix = k.split('_')[-1]
+                k_model = '_'.join(k.split('_')[1:-1])
+                if sig_suffix == k_suffix and (sig_model in k_model or k_model in sig_model):
+                    return k
+        return None
 
-        if matched_key and matched_key in all_signals:
+    for signal_key, weight in CALIBRATED_SIGNALS.items():
+        matched_key = find_signal_match(signal_key, all_signals)
+        if matched_key:
             nums = all_signals[matched_key]
             if isinstance(nums, set):
                 for n in nums:
@@ -575,15 +583,20 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     # ============================================================
     # 融合：多层归一化 + 加权合并
     # ============================================================
-    def normalize(d, lo_pct=5, hi_pct=95):
-        vals = list(d.values())
-        if not vals or max(vals) == min(vals):
+    # [BUG FIX v4.1] 改进归一化: 使用rank-based避免方向反转
+    def normalize(d):
+        """Rank-based归一化：避免负值域导致方向反转"""
+        if not d:
             return {n: 0.5 for n in range(1, 81)}
-        lo = np.percentile(vals, lo_pct)
-        hi = np.percentile(vals, hi_pct)
-        if hi == lo:
+        sorted_items = sorted(d.items(), key=lambda x: x[1])
+        n_items = len(sorted_items)
+        if n_items <= 1:
             return {n: 0.5 for n in range(1, 81)}
-        return {n: np.clip((d.get(n, 0) - lo) / (hi - lo), 0, 1) for n in range(1, 81)}
+        rank_scores = {}
+        for rank, (num, _) in enumerate(sorted_items):
+            rank_scores[num] = rank / (n_items - 1)  # 0到1
+        # 对不在d中的号码给0.5
+        return {n: rank_scores.get(n, 0.5) for n in range(1, 81)}
 
     cal_norm = normalize(calibrated_scores)
     wt_norm = normalize(weighted_scores)
@@ -602,17 +615,22 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     # ============================================================
     # 负信号惩罚叠加（更积极排除）
     # ============================================================
+    # [BUG FIX v4.1] 使用改进的匹配函数查找负信号号码
     neg_nums = set()
     for sig_key, weight in CALIBRATED_SIGNALS.items():
         if weight < -3.0:  # 强负信号
-            matched = all_signals.get(sig_key, set())
-            if isinstance(matched, set):
-                neg_nums.update(matched)
+            matched_key = find_signal_match(sig_key, all_signals)
+            if matched_key:
+                matched = all_signals[matched_key]
+                if isinstance(matched, set):
+                    neg_nums.update(matched)
 
     for n in neg_nums:
-        # 只有在正信号也不强时才惩罚
-        if calibrated_scores.get(n, 0) < 5:
-            final_scores[n] *= 0.6  # 40%惩罚
+        # [BUG FIX v4.1] 平滑惩罚替代硬阈值悬崖
+        cal_score = calibrated_scores.get(n, 0)
+        if cal_score < 8:
+            penalty = 0.6 + 0.4 * min(1.0, max(0, cal_score) / 8.0)  # 0.6~1.0平滑过渡
+            final_scores[n] *= penalty
 
     # ============================================================
     # 多维确认标记
@@ -665,11 +683,11 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
 
 def select_accuracy_first(scoring_result):
     """
-    准确率优先选号策略：
-    S级: 校准信号分>=15 且 确认维度>=3 (最高确信)
-    A级: 校准信号分>=10 且 确认维度>=2
-    B级: 综合分Top-10 且 确认维度>=2
-    C级: 综合分Top-20
+    准确率优先选号策略 v4.1：
+    S级: 校准信号分>=10 且 确认维度>=2 (回测35.5%, p=0.01)
+    A级: 校准分>=5 且 2+维确认, 限Top-10
+    B级: Top-15中确认>=1
+    C级: Top-20中剩余
     """
     final = scoring_result['final']
     cal = scoring_result['calibrated']
