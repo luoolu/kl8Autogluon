@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 KL8 扩展回测脚本 v3.0
-- 扩展至 2025-12-01 起的完整回测（84+ 日期）
+- 扩展至最近 100 期的完整回测
 - 分层策略：近期 high_quality，远期 medium_quality
 - 断点续跑 + 进度监控
 """
@@ -19,10 +19,15 @@ import traceback
 from collections import Counter
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from kl8Forecasting.backtest_window import (
+    DEFAULT_BACKTEST_PERIODS,
+    load_backtest_dates_from_csv,
+)
+
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
-
-sys.path.insert(0, str(PROJECT_ROOT))
 
 
 def compute_features(df, target_cols):
@@ -258,20 +263,18 @@ def worker(args):
     return run_single_forecast(*args)
 
 
-def generate_all_lottery_dates(data_path, start_date='2025-12-01'):
+def generate_all_lottery_dates(data_path, start_date=None, periods=DEFAULT_BACKTEST_PERIODS):
     """从数据中提取所有可回测日期"""
-    df = pd.read_csv(data_path)
-    df['date'] = pd.to_datetime(df['date'])
-    df = df.sort_values('date')
-    mask = df['date'] >= start_date
-    return [d.strftime('%Y-%m-%d') for d in df.loc[mask, 'date']]
+    return load_backtest_dates_from_csv(data_path, start_date=start_date, periods=periods)
 
 
 def main():
     import argparse
     parser = argparse.ArgumentParser(description='Expanded backtest v3')
-    parser.add_argument('--start-date', type=str, default='2025-12-01',
-                        help='Backtest start date')
+    parser.add_argument('--start-date', type=str, default=None,
+                        help='Backtest start date; if omitted, use the latest rolling window')
+    parser.add_argument('--periods', type=int, default=DEFAULT_BACKTEST_PERIODS,
+                        help='Number of most recent draw dates to include when start date is omitted')
     parser.add_argument('--workers', type=int, default=2, help='Parallel workers')
     parser.add_argument('--force', action='store_true', help='Force re-run all')
     parser.add_argument('--time-limit', type=int, default=300,
@@ -281,14 +284,14 @@ def main():
     args = parser.parse_args()
 
     # 生成完整回测日期列表
-    all_dates = generate_all_lottery_dates(str(DATA_FILE), args.start_date)
+    all_dates = generate_all_lottery_dates(str(DATA_FILE), args.start_date, args.periods)
 
     # 排除最后一天（03-04）之后的日期（没有实际结果无法验证）
     # 但保留 03-05（今天的预测）
     print(f"{'='*60}")
     print(f"KL8 扩展回测 v3.0")
     print(f"{'='*60}")
-    print(f"回测范围: {args.start_date} ~ 最新")
+    print(f"回测起点: {all_dates[0]} | 总窗口: {len(all_dates)}期")
     print(f"总日期: {len(all_dates)}")
     print(f"预设: {args.preset}, 时限: {args.time_limit}s")
     print(f"并行数: {args.workers}")

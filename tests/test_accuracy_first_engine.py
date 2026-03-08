@@ -2,6 +2,8 @@ import importlib.util
 import unittest
 from pathlib import Path
 
+import pandas as pd
+
 
 def load_accuracy_first_module():
     module_path = Path(__file__).resolve().parents[1] / "Tools" / "accuracy_first_engine.py"
@@ -27,7 +29,11 @@ class TestAccuracyFirstEngine(unittest.TestCase):
         self.assertEqual(matched, "CQ_ChronosWithRegressor[bolt_small]_ge5")
 
     def test_tier_rule_descriptions_are_centralized(self):
-        self.assertEqual(self.mod.DEFAULT_BACKTEST_START, "2025-12-01")
+        dates = pd.date_range("2025-01-01", periods=120, freq="D")
+        df = pd.DataFrame({"date": dates})
+
+        self.assertEqual(self.mod.DEFAULT_BACKTEST_PERIODS, 100)
+        self.assertEqual(self.mod.resolve_backtest_start_date(df, periods=100), "2025-01-21")
         self.assertEqual(self.mod.TIER_RULES["S"]["min_calibrated"], 10)
         self.assertEqual(self.mod.TIER_RULES["S"]["min_confirmations"], 2)
         self.assertEqual(self.mod.describe_tier_rule("S"), "校准分>=10 且 2+维确认")

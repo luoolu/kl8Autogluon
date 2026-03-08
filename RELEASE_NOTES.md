@@ -1,3 +1,48 @@
+## KL8 彩票时间序列预测 v4.1.2
+
+### Rolling 100-Period Backtest Refresh + Pipeline Output Isolation (2026-03-08)
+
+#### 核心更新
+
+- **回测窗口扩展到最近 100 期**: 新增 `kl8Forecasting/backtest_window.py`，统一 CLI、日报、JSON、批量补数脚本的窗口解析逻辑
+  - 默认窗口从固定 `2025-12-01` 改为“最近 100 期”
+  - 当前真实窗口为 `2025-11-18 ~ 2026-03-07`
+- **历史预测补齐**: 补生成 `2025-11-18` 至 `2025-11-30` 共 13 个预测目录，每天 9 模型 × 10 分位 = 90 行预测
+- **pipeline 默认日期去硬编码**: `precision_selector.py` 与 `daily_precision_pipeline.py` 不再默认回落到过期的 `2026-03-06`
+- **产物隔离**: `daily_precision_pipeline.py` 改为输出 `integrated_daily_report.json`，不再覆盖 Accuracy-First 的 `daily_report.json`
+- **版本升级**: 引擎与项目元数据统一到 `v4.1.2`
+
+#### v4.1.2 Accuracy-First 回测结果 (100期, 2025-11-18 ~ 2026-03-07)
+
+| 策略 | Active/Eligible | SelPrec | Lift | p-exact | 显著性 |
+|------|-----------------|---------|------|---------|--------|
+| **S级** | **96/100** | **33.6%** | **+34.6%** | **0.0002** | **\*\*\*** |
+| **S+A** | **100/100** | **34.1%** | **+36.2%** | **<0.0001** | **\*\*\*** |
+| **Top-10** | **100/100** | **31.7%** | **+26.8%** | **<0.0001** | **\*\*\*** |
+| Top-20 | 100/100 | 27.9% | +11.6% | 0.0004 | **\*\*\*** |
+
+#### 其它 pipeline 100期同步结果
+
+- **Precision Selector v2**
+  - Tier-1(5号): 31.8%
+  - Tier-2(10号): 29.4%
+  - Full(20号): 29.1%
+- **Integrated Precision v2**
+  - Tier-1(5号): 31.0%
+  - Tier-2(10号): 29.8%
+  - Full(20号): 26.6%
+
+#### 验证
+
+- `python -m unittest discover -s tests -v`
+- `python Tools/batch_backtest_expanded.py --periods 100 --workers 2 --preset high_quality --time-limit 300`
+- `python Tools/accuracy_first_engine.py --backtest --backtest-periods 100`
+- `python Tools/accuracy_first_engine.py --date 2026-03-08`
+- `python Tools/precision_selector.py --date 2026-03-08`
+- `python Tools/daily_precision_pipeline.py --date 2026-03-08`
+
+---
+
 ## KL8 彩票时间序列预测 v4.1.1
 
 ### Accuracy-First Consistency Repair + Exact Significance + Test Baseline Restore (2026-03-08)

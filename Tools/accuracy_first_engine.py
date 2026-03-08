@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v4.1.1 — Accuracy-First Hybrid Engine
+KL8 准确率优先选号引擎 v4.1.2 — Accuracy-First Hybrid Engine
 
 核心设计（基于历史回测实证迭代）：
   1. 校准信号系统为主引擎（v2验证有效，p<0.001）
@@ -26,13 +26,22 @@ from datetime import datetime, timedelta
 from scipy import stats as sp_stats
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from kl8Forecasting.backtest_window import (
+    DEFAULT_BACKTEST_PERIODS,
+    describe_backtest_window,
+    resolve_backtest_dates,
+    resolve_backtest_start_date,
+)
+
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v4.1.1"
+ENGINE_VERSION = "v4.1.2"
 ENGINE_NAME = "Hybrid Accuracy-First"
-ENGINE_ID = "accuracy_first_v4_1_1_hybrid"
-DEFAULT_BACKTEST_START = "2025-12-01"
+ENGINE_ID = "accuracy_first_v4_1_2_hybrid"
+BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 BACKTEST_BASELINE_HIT_RATE = 0.25
 BEST_CONSENSUS_QUANTILES = ["0.8", "mean", "0.5"]
 TIER_RULES = {
@@ -316,7 +325,7 @@ def compute_cross_quantile_signals(pred_raw):
 
 def compute_convergence_signals(pred_raw):
     """
-    [v4.1.1延续] 分位收敛度分析：
+    [v4.1.2延续] 分位收敛度分析：
     对每个模型每个位置(1-20)，从9个分位值计算IQR
     IQR小 = 模型对该位置预测值高度确信
     → 提取IQR最小位置的中位数值作为高确信号码
@@ -633,7 +642,7 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
 
 def hybrid_scoring(pred_raw, df, target_cols, target_date):
     """
-    混合评分 v4.1.1:
+    混合评分 v4.1.2:
     层1: 校准信号系统（主引擎, 权重50%）
     层2: 加权模型共识（权重20%）
     层3: 分位收敛度（权重10%）
@@ -781,7 +790,7 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
 
 def select_accuracy_first(scoring_result):
     """
-    准确率优先选号策略 v4.1.1：
+    准确率优先选号策略 v4.1.2：
     S级: 校准分>=10 且 2+维确认
     A级: 校准分>=5 且 2+维确认, 限Top-10
     B级: Top-15中确认>=1
@@ -842,21 +851,20 @@ def select_accuracy_first(scoring_result):
 # 回测引擎
 # ============================================================
 
-def backtest(df, target_cols, start_date=DEFAULT_BACKTEST_START, verbose=False):
+def backtest(df, target_cols, start_date=None, periods=BACKTEST_WINDOW_PERIODS, verbose=False):
     """全量回测"""
-    test_dates = df[df['date'] >= start_date]['date'].tolist()
+    test_dates = resolve_backtest_dates(df[['date']], start_date=start_date, periods=periods)
     results = defaultdict(list)
     eligible_days = 0
 
-    for test_date in test_dates:
-        date_str = test_date.strftime('%Y-%m-%d')
+    for date_str in test_dates:
         actual = get_actual(df, target_cols, date_str)
         if actual is None:
             continue
         pred_raw = load_predictions_raw(date_str)
         if pred_raw is None:
             continue
-        train_df = df[df['date'] < test_date]
+        train_df = df[df['date'] < pd.Timestamp(date_str)]
         if len(train_df) < 100:
             continue
         eligible_days += 1
@@ -910,7 +918,13 @@ def backtest(df, target_cols, start_date=DEFAULT_BACKTEST_START, verbose=False):
             top5_hits = len(actual & set(n for n, _ in sorted_final[:5]))
             print(f"  {date_str}: {s_str} {sa_str} top5→{top5_hits}")
 
-    results['_meta'] = {'eligible_days': eligible_days, 'start_date': start_date}
+    resolved_window = describe_backtest_window(df[['date']], start_date=start_date, periods=periods)
+    results['_meta'] = {
+        'eligible_days': eligible_days,
+        'start_date': resolved_window['start_date'],
+        'end_date': resolved_window['end_date'],
+        'periods': resolved_window['periods'],
+    }
     return results
 
 
@@ -1085,9 +1099,14 @@ def generate_report(target_date, save=True):
     p()
     p("## 5. 历史回测验证")
     p()
-    p(f"回测窗口: {DEFAULT_BACKTEST_START} 起 | p值: 基于总命中数的精确超几何卷积上尾检验")
+    backtest_window = describe_backtest_window(train_df[['date']], periods=BACKTEST_WINDOW_PERIODS)
+    p(
+        f"回测窗口: 最近{backtest_window['periods']}期 "
+        f"({backtest_window['start_date']} ~ {backtest_window['end_date']})"
+        " | p值: 基于总命中数的精确超几何卷积上尾检验"
+    )
     p()
-    bt = backtest(df, target_cols, start_date=DEFAULT_BACKTEST_START)
+    bt = backtest(df, target_cols, periods=BACKTEST_WINDOW_PERIODS)
     # Capture the summary to string
     import io
     old_stdout = sys.stdout
@@ -1137,7 +1156,9 @@ def generate_report(target_date, save=True):
                 'S': describe_tier_rule('S'),
                 'A': describe_tier_rule('A'),
             },
-            'backtest_start': DEFAULT_BACKTEST_START,
+            'backtest_periods': BACKTEST_WINDOW_PERIODS,
+            'backtest_start': backtest_window['start_date'],
+            'backtest_end': backtest_window['end_date'],
         }
         json_path = out_dir / "daily_report.json"
         with open(json_path, 'w') as f:
@@ -1154,14 +1175,21 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=f'KL8 准确率优先选号引擎 {ENGINE_VERSION}')
     parser.add_argument('--date', type=str, default=None)
     parser.add_argument('--backtest', action='store_true')
-    parser.add_argument('--backtest-start', type=str, default=DEFAULT_BACKTEST_START)
+    parser.add_argument('--backtest-start', type=str, default=None)
+    parser.add_argument('--backtest-periods', type=int, default=BACKTEST_WINDOW_PERIODS)
     parser.add_argument('--verbose', '-v', action='store_true')
     args = parser.parse_args()
 
     if args.backtest:
         df, target_cols = load_data()
         print(f"Running {ENGINE_VERSION} backtest...")
-        results = backtest(df, target_cols, start_date=args.backtest_start, verbose=args.verbose)
+        results = backtest(
+            df,
+            target_cols,
+            start_date=args.backtest_start,
+            periods=args.backtest_periods,
+            verbose=args.verbose,
+        )
         print_backtest_results(results)
     else:
         target_date = args.date

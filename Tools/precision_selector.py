@@ -3,7 +3,7 @@
 """
 KL8 精准选号引擎 v2.0 — Calibrated Precision Selector
 
-核心发现（84日回测校准）：
+核心发现（历史滚动回测校准）：
   - CM_q0.8_ge7 (q0.8分位 ≥7模型共识): 34.7% 命中率 (+9.7pp)
   - CM_q0.8_ge6: 32.4% (+7.4pp)
   - CM_qmean_ge7: 32.7% (+7.7pp)
@@ -23,11 +23,20 @@ import pandas as pd
 import numpy as np
 from pathlib import Path
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import datetime, timedelta
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from kl8Forecasting.backtest_window import (
+    DEFAULT_BACKTEST_PERIODS,
+    describe_backtest_window,
+    resolve_backtest_dates,
+)
+
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
+BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 
 
 def load_data():
@@ -274,20 +283,19 @@ def precision_score_v2(pred_dict, df, target_cols, target_date):
     return scores, signal_details, all_signals
 
 
-def backtest_v2(df, target_cols, start_date='2025-12-01'):
+def backtest_v2(df, target_cols, start_date=None, periods=BACKTEST_WINDOW_PERIODS):
     """回验精准引擎 v2 的历史精度"""
-    test_dates = df[df['date'] >= start_date]['date'].tolist()
+    test_dates = resolve_backtest_dates(df[['date']], start_date=start_date, periods=periods)
     tier_results = defaultdict(list)
 
-    for test_date in test_dates:
-        date_str = test_date.strftime('%Y-%m-%d')
+    for date_str in test_dates:
         actual = get_actual(df, target_cols, date_str)
         if actual is None:
             continue
         pred_dict = load_predictions(date_str)
         if pred_dict is None:
             continue
-        train_df = df[df['date'] < test_date]
+        train_df = df[df['date'] < pd.Timestamp(date_str)]
         if len(train_df) < 100:
             continue
 
@@ -308,7 +316,11 @@ def backtest_v2(df, target_cols, start_date='2025-12-01'):
     return tier_results
 
 
-def run_pipeline(target_date='2026-03-06'):
+def run_pipeline(target_date=None):
+    if target_date is None:
+        latest = load_data()[0]['date'].max()
+        target_date = (latest + timedelta(days=1)).strftime('%Y-%m-%d')
+
     df, target_cols = load_data()
     train_df = df[df['date'] < target_date]
 
@@ -441,7 +453,9 @@ def run_pipeline(target_date='2026-03-06'):
     print("=" * 70)
     print("BACKTEST: v2 校准引擎 历史精度")
     print("=" * 70)
-    tier_results = backtest_v2(df, target_cols, start_date='2025-12-01')
+    window = describe_backtest_window(df[['date']], periods=BACKTEST_WINDOW_PERIODS)
+    print(f"窗口: 最近{window['periods']}期 ({window['start_date']} ~ {window['end_date']})")
+    tier_results = backtest_v2(df, target_cols, periods=BACKTEST_WINDOW_PERIODS)
 
     from scipy import stats
     print(f"{'Tier':>6} {'Pool':>5} {'AvgHits':>8} {'Expect':>7} {'Precision':>10} {'HitRate':>8} {'Lift':>7} {'p-val':>8}")
@@ -494,6 +508,11 @@ def run_pipeline(target_date='2026-03-06'):
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
-    parser.add_argument('--date', type=str, default='2026-03-06')
+    parser.add_argument('--date', type=str, default=None)
     args = parser.parse_args()
-    run_pipeline(args.date)
+    target_date = args.date
+    if target_date is None:
+        df, _ = load_data()
+        latest = df['date'].max()
+        target_date = (latest + timedelta(days=1)).strftime('%Y-%m-%d')
+    run_pipeline(target_date)

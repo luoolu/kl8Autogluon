@@ -13,7 +13,7 @@
 - **概率预测**：输出多个分位数（0.1-0.9）的预测结果
 - **评估指标**：使用 WQL（Weighted Quantile Loss）作为评估指标
 - **Accuracy-First 引擎**：融合校准信号、模型质量共识、分位收敛度和统计特征生成分层选号
-- **历史回测验证**：支持 87 日窗口回测、覆盖率统计和精确显著性检验
+- **历史回测验证**：支持最近 100 期滚动回测、覆盖率统计和精确显著性检验
 
 ## 项目结构
 
@@ -59,6 +59,8 @@ python kl8Forecasting/kl8_forecasting.py
 ```
 
 预测结果将保存到 `Forecasted/kl8/YYYY-MM-DD/` 目录。
+其中 Accuracy-First 日报输出为 `daily_report.json` / `PRECISION_REPORT.md`，
+融合 pipeline 输出为 `integrated_daily_report.json`，避免报告互相覆盖。
 
 ### 3. 生成 Accuracy-First 日报
 
@@ -69,7 +71,7 @@ python Tools/accuracy_first_engine.py --date 2026-03-08
 ### 4. 运行 Accuracy-First 回测
 
 ```bash
-python Tools/accuracy_first_engine.py --backtest --backtest-start 2025-12-01
+python Tools/accuracy_first_engine.py --backtest --backtest-periods 100
 ```
 
 ## 预测配置

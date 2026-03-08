@@ -17,9 +17,17 @@ import pandas as pd
 import numpy as np
 from pathlib import Path
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import datetime, timedelta
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from kl8Forecasting.backtest_window import (
+    DEFAULT_BACKTEST_PERIODS,
+    describe_backtest_window,
+    resolve_backtest_dates,
+)
+
 sys.path.insert(0, str(PROJECT_ROOT / "Tools"))
 
 from precision_selector import (
@@ -35,6 +43,7 @@ from stats_analyzer import (
 )
 
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
+BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 
 
 def integrated_score(pred_dict, df, target_cols, target_date):
@@ -86,20 +95,19 @@ def integrated_score(pred_dict, df, target_cols, target_date):
     return final_scores, final_details, model_scores, stat_scores, predictions, feat_df
 
 
-def backtest_integrated(df, target_cols, start_date='2025-12-01'):
+def backtest_integrated(df, target_cols, start_date=None, periods=BACKTEST_WINDOW_PERIODS):
     """回验整合策略"""
-    test_dates = df[df['date'] >= start_date]['date'].tolist()
+    test_dates = resolve_backtest_dates(df[['date']], start_date=start_date, periods=periods)
     tier_results = defaultdict(list)
 
-    for test_date in test_dates:
-        date_str = test_date.strftime('%Y-%m-%d')
+    for date_str in test_dates:
         actual = get_actual(df, target_cols, date_str)
         if actual is None:
             continue
         pred_dict = load_predictions(date_str)
         if pred_dict is None:
             continue
-        train_df = df[df['date'] < test_date]
+        train_df = df[df['date'] < pd.Timestamp(date_str)]
         if len(train_df) < 100:
             continue
 
@@ -120,7 +128,11 @@ def backtest_integrated(df, target_cols, start_date='2025-12-01'):
     return tier_results
 
 
-def generate_report(target_date='2026-03-06'):
+def generate_report(target_date=None):
+    if target_date is None:
+        latest = load_data()[0]['date'].max()
+        target_date = (latest + timedelta(days=1)).strftime('%Y-%m-%d')
+
     df, target_cols = load_data()
     train_df = df[df['date'] < target_date]
 
@@ -266,10 +278,12 @@ def generate_report(target_date='2026-03-06'):
     # Section 4: 回验
     # ============================================================
     print(f"\n{'='*72}")
-    print(f"  Section 4: 历史回验 (84 dates)")
+    print(f"  Section 4: 历史回验")
     print(f"{'='*72}")
 
-    tier_results = backtest_integrated(df, target_cols, start_date='2025-12-01')
+    window = describe_backtest_window(df[['date']], periods=BACKTEST_WINDOW_PERIODS)
+    print(f"  窗口: 最近{window['periods']}期 ({window['start_date']} ~ {window['end_date']})")
+    tier_results = backtest_integrated(df, target_cols, periods=BACKTEST_WINDOW_PERIODS)
 
     from scipy import stats as sp_stats
     print(f"  {'Tier':>6} {'Pool':>5} {'AvgHits':>8} {'Expect':>7} {'Precision':>10} {'Lift':>7} {'p-val':>8}")
@@ -320,7 +334,7 @@ def generate_report(target_date='2026-03-06'):
             'prime': predictions.get('prime', {}).get('mean', 5.5),
         }
     }
-    out_path = PRED_DIR / target_date / "daily_report.json"
+    out_path = PRED_DIR / target_date / "integrated_daily_report.json"
     os.makedirs(PRED_DIR / target_date, exist_ok=True)
     with open(out_path, 'w') as f:
         json.dump(output, f, indent=2, ensure_ascii=False)
@@ -333,6 +347,11 @@ def generate_report(target_date='2026-03-06'):
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
-    parser.add_argument('--date', type=str, default='2026-03-06')
+    parser.add_argument('--date', type=str, default=None)
     args = parser.parse_args()
-    generate_report(args.date)
+    target_date = args.date
+    if target_date is None:
+        df, _ = load_data()
+        latest = df['date'].max()
+        target_date = (latest + timedelta(days=1)).strftime('%Y-%m-%d')
+    generate_report(target_date)
