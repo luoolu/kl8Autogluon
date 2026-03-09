@@ -47,9 +47,9 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v4.2.1"
+ENGINE_VERSION = "v4.2.2"
 ENGINE_NAME = "Hybrid Accuracy-First"
-ENGINE_ID = "accuracy_first_v4_2_1_hybrid"
+ENGINE_ID = "accuracy_first_v4_2_2_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 BACKTEST_BASELINE_HIT_RATE = 0.25
 BEST_CONSENSUS_QUANTILES = ["0.8", "mean", "0.5"]
@@ -1020,6 +1020,71 @@ def compute_day_delta_signals(target_date):
 
 
 # ============================================================
+# 分位画像分析 (来自 KL8_QUANTILE_SYSTEM_INSIGHTS.md Section 2)
+# ============================================================
+
+def compute_quantile_profile(pred_raw, numbers):
+    """
+    计算号码的分位画像: 总票数, 峰值分位, spread (跨分位宽度)
+    对应 INSIGHTS Section 2 的校准维度:
+    - 总票数甜蜜区: 25-29票 (27.1%, +2.1pp)
+    - 峰值分位两端效应: peak_q0.3/q0.8最优
+    - Spread≥6: 28.9% (+3.9pp)
+    """
+    profiles = {}
+    for n in numbers:
+        total_votes = 0
+        q_votes = defaultdict(int)
+        for m in pred_raw:
+            for q_str, data in pred_raw[m].items():
+                if n in data['set']:
+                    total_votes += 1
+                    q_votes[q_str] += 1
+
+        # Peak quantile: 最多模型预测该号码的分位数
+        peak_q = max(q_votes, key=q_votes.get) if q_votes else 'N/A'
+        # Spread: 至少3个模型预测的分位数个数
+        spread = sum(1 for q, cnt in q_votes.items() if cnt >= 3)
+
+        # 评价
+        vote_tag = '甜蜜区' if 25 <= total_votes <= 29 else '过度共识' if total_votes >= 30 else '偏低' if total_votes <= 10 else ''
+        peak_tag = '最优' if peak_q in ('0.3', '0.8') else ''
+        spread_tag = '强' if spread >= 6 else '中' if spread >= 4 else ''
+
+        profiles[n] = {
+            'total_votes': total_votes,
+            'peak_q': peak_q,
+            'spread': spread,
+            'vote_tag': vote_tag,
+            'peak_tag': peak_tag,
+            'spread_tag': spread_tag,
+        }
+    return profiles
+
+
+def verify_yesterday(df, target_cols, target_date):
+    """
+    验证昨日预测结果 (来自 findings.md Section 6 的方法论)
+    """
+    from datetime import datetime as dt_cls, timedelta as td_cls
+    target_dt = dt_cls.strptime(target_date, '%Y-%m-%d')
+
+    # 寻找有预测且有实际开奖的最近日期
+    for days_back in range(1, 5):
+        candidate = (target_dt - td_cls(days=days_back)).strftime('%Y-%m-%d')
+        pred_raw = load_predictions_raw(candidate)
+        actual = get_actual(df, target_cols, candidate)
+        if pred_raw is not None and actual is not None:
+            # Load yesterday's report.json
+            json_path = PRED_DIR / candidate / "daily_report.json"
+            if json_path.exists():
+                with open(json_path) as f:
+                    report_data = json.load(f)
+                return candidate, report_data, actual
+    return None, None, None
+
+
+# ============================================================
 # 报告生成
 # ============================================================
 
@@ -1131,6 +1196,23 @@ def generate_report(target_date, save=True):
         p("(今日无A级号码)")
     p()
 
+    # Quantile profile for S/A numbers
+    sa_nums_profile = [n for n, _, _, _ in sel['S'] + sel['A']]
+    if sa_nums_profile:
+        profiles = compute_quantile_profile(pred_raw, sa_nums_profile)
+        p("### S/A级号码分位画像 (来自量化分位系统洞见)")
+        p()
+        p("| 号码 | 总票数 | 峰值分位 | Spread | 画像评价 |")
+        p("|------|--------|---------|--------|---------|")
+        for n in sa_nums_profile:
+            pf = profiles[n]
+            tags = [t for t in [pf['vote_tag'], pf['peak_tag'], pf['spread_tag']] if t]
+            tag_str = ', '.join(tags) if tags else '中性'
+            p(f"| {n} | {pf['total_votes']} | {pf['peak_q']} | {pf['spread']} | {tag_str} |")
+        p()
+        p("> 甜蜜区=25-29票(27.1%), 峰值q0.3/q0.8最优, Spread≥6=28.9%")
+        p()
+
     p(f"### B级: 中确信 — {len(sel['B'])}个号码")
     if sel['B']:
         b_nums = sorted(n for n, _, _, _ in sel['B'])
@@ -1143,7 +1225,7 @@ def generate_report(target_date, save=True):
     p(f"- **Top-10**: {sorted(n for n, _ in sel['all_sorted'][:10])}")
     p(f"- **Top-15**: {sorted(n for n, _ in sel['all_sorted'][:15])}")
     p(f"- **Top-20**: {sorted(n for n, _ in sel['all_sorted'][:20])}")
-    p(f"- **AVOID**: {sel['avoid']}")
+    p(f"- **AVOID**: {sel['avoid']} *(注意: 回测实测误判率约50%, 仅供参考)*")
     p()
 
     # Section 4: 单模型分解
@@ -1185,12 +1267,45 @@ def generate_report(target_date, save=True):
     p("```")
     p()
 
-    # Section 6: 日间变动信号
+    # Section 6: 前日预测验证
+    p("---")
+    p()
+    verify_date, verify_data, verify_actual = verify_yesterday(df, target_cols, target_date)
+    if verify_date and verify_data and verify_actual:
+        p(f"## 6. 前日预测验证 ({verify_date})")
+        p()
+        p(f"实际开奖: {sorted(verify_actual)}")
+        p()
+        p("| 策略 | 预测 | 命中 | 精度 | 评价 |")
+        p("|------|------|------|------|------|")
+        for strategy, key in [('S级', 'tier_S'), ('A级', 'tier_A'), ('Top-5', 'top5'), ('Top-10', 'top10'), ('Top-20', 'top20')]:
+            nums = verify_data.get(key, [])
+            if not nums:
+                continue
+            num_set = set(nums)
+            hits = verify_actual & num_set
+            prec = len(hits) / len(num_set) * 100 if num_set else 0
+            eval_str = '出色' if prec >= 35 else '符合预期' if prec >= 28 else '基线' if prec >= 24 else '偏低'
+            p(f"| {strategy} | {len(nums)}个 | {len(hits)}({sorted(hits) if hits else '-'}) | {prec:.1f}% | {eval_str} |")
+        # AVOID verification
+        avoid_nums = verify_data.get('avoid', [])
+        if avoid_nums:
+            avoid_set = set(avoid_nums)
+            avoid_hits = verify_actual & avoid_set
+            p(f"| AVOID | {len(avoid_nums)}个 | {len(avoid_hits)}个误判 | {len(avoid_hits)/len(avoid_set)*100:.0f}%失败 | {'需保守' if len(avoid_hits) >= 4 else '可接受'} |")
+        p()
+    else:
+        p("## 6. 前日预测验证")
+        p()
+        p("(无可验证的前日数据)")
+        p()
+
+    # Section 7: 日间变动信号
     delta_scores, prev_date = compute_day_delta_signals(target_date)
     if delta_scores and prev_date:
         p("---")
         p()
-        p(f"## 6. 日间分位变动信号 ({prev_date} → {target_date})")
+        p(f"## 7. 日间分位变动信号 ({prev_date} → {target_date})")
         p()
         p("回测验证: Delta Top-8精度30.0%, p=0.0004(***) — 独立有效信号")
         p()
@@ -1227,15 +1342,40 @@ def generate_report(target_date, save=True):
     else:
         p("---")
         p()
-        p("## 6. 日间分位变动信号")
+        p("## 7. 日间分位变动信号")
         p()
         p("(无前日预测数据，无法计算日间变动)")
         p()
 
-    # Section 7: 方法论
+    # Section 8: 关键研究结论 (来自findings.md + INSIGHTS)
     p("---")
     p()
-    p("## 7. 方法论")
+    p("## 8. 关键研究结论与风险提示")
+    p()
+    p("**已验证有效** (来自100期回测):")
+    p("- q0.8是最强分位数; 跨模型高门槛共识(≥6-7模型)是最强正信号")
+    p("- 日间共识变动是独立有效信号(Delta Top-8: 30%, p=0.0004)")
+    p("- 总票数甜蜜区25-29票(27.1%); Spread≥6=28.9%")
+    p("- S级精度34.1%, 小池精选 >> 大池撒网")
+    p()
+    p("**已证伪/应避免:**")
+    p("- 9模型全覆盖共识=25%(等同随机)")
+    p("- 热号追涨(HOT_ge4=23.7%, 负信号)")
+    p("- CM_q0.7_ge7=17.8%(强负信号)")
+    p("- IQR收敛单独无效(23%); 逆向策略无效(23.4%)")
+    p("- AVOID名单实测50%误判率, 不宜过度依赖")
+    p()
+    p("**风险提示:**")
+    p("- 偏差幅度仅5-10pp, 单次仍高度不确定")
+    p("- S级日均3.4个号码, 约50%概率单日完全未命中")
+    p("- 回测不等于实盘, 存在过拟合风险")
+    p("- 仅供分析参考, 不构成投注建议")
+    p()
+
+    # Section 9: 方法论
+    p("---")
+    p()
+    p("## 9. 方法论")
     p()
     p("1. **校准信号系统(50%)**: 9模型×10分位=90预测，提取跨模型共识(CM)和跨分位稳定性(CQ)信号，权重由历史回测校准")
     p("2. **加权模型共识(20%)**: 使用模型质量权重(DirectTabular>DeepAR)的投票加权")
@@ -1243,7 +1383,10 @@ def generate_report(target_date, save=True):
     p("4. **增强统计(20%)**: 遗漏概率/多周期频率/分区Z-score/奇偶质合/和值约束/尾号均衡/星期条件/连号/跟随/AC值")
     p(f"5. **准确率优先选号**: S/A/B/C四级，S级要求{describe_tier_rule('S')}，A级要求{describe_tier_rule('A')}")
     p("6. **负信号过滤**: CM_q0.7_ge7(-7.2pp)等强负信号主动排除")
-    p("7. **统计验证**: 回测同时报告覆盖率(Active/Eligible)与基于总命中数的精确上尾p值")
+    p("7. **日间变动过滤**: S/A中正向Delta号码优先(+2.2pp), 负向Delta号码降级")
+    p("8. **统计验证**: 回测同时报告覆盖率(Active/Eligible)与基于总命中数的精确上尾p值")
+    p()
+    p("> 详细研究分析见: findings.md, KL8_QUANTILE_SYSTEM_INSIGHTS.md")
 
     # 保存
     if save:

@@ -5,7 +5,7 @@
 **数据覆盖**: 100 期滚动回测 (覆盖 1800+ 期完整数据链路)
 **分析模型**: WeightedEnsemble, Chronos2, DeepAR, DirectTabular, RecursiveTabular 等 9 模型
 **分位范围**: 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9 + mean
-**引擎版本**: Accuracy-First Hybrid v4.2.0
+**引擎版本**: Accuracy-First Hybrid v4.2.2
 
 ---
 
@@ -271,7 +271,7 @@ KL8由摇奖机机械结构决定，虽然设计目标是均匀随机，但任�
 
 ---
 
-*引擎: KL8 Accuracy-First Hybrid v4.2.0*
+*引擎: KL8 Accuracy-First Hybrid v4.2.2*
 *基于 100期全量回测 (2025-11-19 ~ 2026-03-08)*
 *模型: AutoGluon TimeSeries v2.0, 11协变量, high_quality, 9模型*
 *核心脚本: Tools/accuracy_first_engine.py*

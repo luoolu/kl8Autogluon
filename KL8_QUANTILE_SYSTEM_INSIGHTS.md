@@ -370,7 +370,7 @@ q0.8 和 q0.3 占据 Top-5 的 4 席, 印证"两端效应"。
 
 ---
 
-*引擎: KL8 Accuracy-First Hybrid v4.2.0*
+*引擎: KL8 Accuracy-First Hybrid v4.2.2*
 *基于 100天全量回测 (2025-11-19 ~ 2026-03-08)*
 *模型: AutoGluon TimeSeries v2.0, 11协变量, high_quality, 9模型*
 *最后更新: 2026-03-09*
