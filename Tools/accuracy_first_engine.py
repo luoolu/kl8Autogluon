@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v4.1.2 — Accuracy-First Hybrid Engine
+KL8 准确率优先选号引擎 v4.1.3 — Accuracy-First Hybrid Engine
 
 核心设计（基于历史回测实证迭代）：
   1. 校准信号系统为主引擎（v2验证有效，p<0.001）
@@ -38,9 +38,9 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v4.1.2"
+ENGINE_VERSION = "v4.1.3"
 ENGINE_NAME = "Hybrid Accuracy-First"
-ENGINE_ID = "accuracy_first_v4_1_2_hybrid"
+ENGINE_ID = "accuracy_first_v4_1_3_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 BACKTEST_BASELINE_HIT_RATE = 0.25
 BEST_CONSENSUS_QUANTILES = ["0.8", "mean", "0.5"]
@@ -325,7 +325,7 @@ def compute_cross_quantile_signals(pred_raw):
 
 def compute_convergence_signals(pred_raw):
     """
-    [v4.1.2延续] 分位收敛度分析：
+    [v4.1.3延续] 分位收敛度分析：
     对每个模型每个位置(1-20)，从9个分位值计算IQR
     IQR小 = 模型对该位置预测值高度确信
     → 提取IQR最小位置的中位数值作为高确信号码
@@ -642,7 +642,7 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
 
 def hybrid_scoring(pred_raw, df, target_cols, target_date):
     """
-    混合评分 v4.1.2:
+    混合评分 v4.1.3:
     层1: 校准信号系统（主引擎, 权重50%）
     层2: 加权模型共识（权重20%）
     层3: 分位收敛度（权重10%）
@@ -790,7 +790,7 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
 
 def select_accuracy_first(scoring_result):
     """
-    准确率优先选号策略 v4.1.2：
+    准确率优先选号策略 v4.1.3：
     S级: 校准分>=10 且 2+维确认
     A级: 校准分>=5 且 2+维确认, 限Top-10
     B级: Top-15中确认>=1
