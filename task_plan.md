@@ -1,48 +1,60 @@
-# Task Plan: KL8 扩展回测与策略优化 (2026-03-05)
+# Task Plan: 扩展回测到100期并更新 Pipeline (2026-03-08)
 
 ## Goal
-执行从 2025-12-01 开始的 84 天全量扩展回测，验证模型在长期样本下的统计显著性，并通过 UltimateSelector v2.0 提供基于 LOO-CV 的最优选号推荐。
+将当前以 87 期为主的回测与报告链路扩展到 100 期，并同步更新生成/分析 pipeline、默认窗口、测试与产出文件。
 
 ## Current Phase
-Complete
+Phase 1
 
 ## Phases
 
-### Phase 1: 扩展回测执行
-- [x] 编写并运行 `Tools/batch_backtest_expanded.py`
-- [x] 解决离线模式下的模型加载问题 (HF_HUB_OFFLINE=1)
-- [x] 完成 84 个日期的 high_quality 预设模型训练
+### Phase 1: 现状确认与范围界定
+- [x] 确认 100 期窗口对应的真实起点
+- [x] 确认现有预测文件覆盖范围
+- [x] 定位 pipeline 中写死的回测起点与样本口径
 - **Status:** complete
 
-### Phase 2: 深度命中率分析
-- [x] 运行 `Tools/prediction_analysis_v2.py` 生成 84 天分析报告
-- [x] 验证 WeightedEnsemble 等核心模型的分位显著性 (p < 0.05)
-- [x] 识别跨模型最优组合 (WE 0.3 + DeepAR 0.5)
-- **Status:** complete
+### Phase 2: 测试先行
+- [ ] 为“动态 100 期窗口”添加失败测试
+- [ ] 为 pipeline 默认窗口/报告文案添加失败测试
+- [ ] 验证测试因缺少实现而失败
+- **Status:** in_progress
 
-### Phase 3: 策略优化与推荐
-- [x] 运行 `Tools/ultimate_selector.py` 利用 84 天回测数据更新权重
-- [x] 生成 2026-03-05 的核心 8 码及 20 码推荐池
-- [x] 更新 `findings.md` 和 `RELEASE_NOTES.md`
-- **Status:** complete
+### Phase 3: 实现与数据补齐
+- [ ] 将核心回测逻辑改为默认使用 100 期窗口
+- [ ] 同步更新 `accuracy_first_engine.py`、`precision_selector.py`、`daily_precision_pipeline.py`、`batch_backtest_expanded.py`
+- [ ] 补齐 `2025-11-18` ~ `2025-11-30` 缺失预测数据
+- **Status:** pending
+
+### Phase 4: 产出更新
+- [ ] 重跑关键回测与日报
+- [ ] 更新 release notes / README / 相关产物
+- [ ] 必要时更新版本号
+- **Status:** pending
+
+### Phase 5: 验证与交付
+- [ ] 跑全量测试
+- [ ] 复核 100 期结果与默认窗口一致
+- [ ] 总结变更与风险
+- **Status:** pending
 
 ## Key Questions
-1. 84 天样本量是否足以证明模型有效性？ (是，p=0.0031 具有极强统计学意义)
-2. 哪些模型分位最值得信赖？ (WE 0.3, WE 0.8, RT 0.9)
+1. 默认窗口应写死成 `2025-11-18`，还是按“最新可用 100 期”动态计算？
+2. 现有 pipeline 是否只需切换默认窗口，还是必须重算历史预测样本？
+3. 哪些文档/报告必须更新到 100 期口径，才能避免再次口径漂移？
 
 ## Decisions Made
 | Decision | Rationale |
 |----------|-----------|
-| 排除 AutoETS/Theta | 保证 80+ 序列并行训练的稳定性和效率 |
-| 引入 LOO-CV 权重 | 自动适应模型近期波动，提升 Pool-20 稳定性 |
-| 使用 HF 离线模式 | 绕过网络代理限制，确保模型顺利加载 |
+| 100 期起点以数据动态倒推，而不是手工记忆 | 当前最新开奖为 2026-03-07，对应 100 期起点为 2025-11-18；动态计算更稳妥 |
+| 必须补齐 `2025-11-18` ~ `2025-11-30` 的预测数据 | 现有 `Forecasted/kl8` 目录从 2025-12-01 才开始，无法直接声称 100 期回测 |
+| 先改测试，再改实现 | 遵循 TDD，避免再次引入口径回归 |
 
 ## Errors Encountered
 | Error | Attempt | Resolution |
 |-------|---------|------------|
-| HF 下载超时 | 1 | 设置 HF_HUB_OFFLINE=1 和 NO_PROXY |
-| search_replace 失败 | 1 | 使用 bash 脚本直接覆写 findings.md |
+|       | 1       |            |
 
 ## Notes
-- 84 天回测数据已全部入库并保存在 Forecasted/kl8 对应日期目录下。
-- 最新生成的 ULTIMATE_SELECTOR_REPORT.md 为当前最高优先级参考。
+- 现有 `accuracy_first_engine.py` 默认窗口仍是 `2025-12-01`。
+- `precision_selector.py`、`daily_precision_pipeline.py`、`batch_backtest_expanded.py` 也存在同样的硬编码起点。

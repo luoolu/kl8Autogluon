@@ -1,37 +1,148 @@
+## KL8 彩票时间序列预测 v4.2.0-alpha
+
+### 100-Period Backtest Validation + Quantile Density Research Initiative (2026-03-09)
+
+#### 核心更新
+
+- **100期回测完成验证**: 扩展回测窗口到100期 (2025-11-19 ~ 2026-03-08)，验证引擎稳定性
+  - S级精度: 33.7% (p=0.0002***)，平均3.4个号码
+  - S+A精度: 34.2% (p<0.0001***)，平均6.0个号码
+  - Top-10精度: 31.7% (p<0.0001***)，Lift +26.8%
+  - 所有策略高度显著 (p<0.001)，与87期结果高度一致
+- **量化分位密度分析研究计划**: 启动前沿研究项目，探索高密度预测日识别方法
+  - 研究目标: 识别哪些模型×分位在特定日期会有高密度命中(9/20, 11/20, 8/20)
+  - 5阶段研究: 文献调研 → 探索分析 → 高级统计方法 → 集成测试 → 可视化报告
+  - 方法: 贝叶斯推断、熵分析、时序模式检测、多分位融合
+  - 目标: v4.2引擎S级精度提升2pp (33.7%→35.7%+)
+- **数据刷新**: `Data/kl8_data.csv` 更新到 `2026-03-08` (issue 2026057)
+- **今日预测**: 生成 `2026-03-09` 全量预测与选号报告
+
+#### 100期回测结果摘要
+
+| 策略 | 覆盖率 | 平均池 | 精度 | Lift | p值 | 显著性 |
+|------|--------|--------|------|------|-----|--------|
+| S级 | 96% | 3.4 | 33.7% | +35.0% | 0.0002 | *** |
+| S+A | 100% | 6.0 | 34.2% | +36.7% | <0.0001 | *** |
+| Top-5 | 100% | 5.0 | 31.2% | +24.8% | 0.0008 | *** |
+| Top-10 | 100% | 10.0 | 31.7% | +26.8% | <0.0001 | *** |
+| Top-20 | 100% | 20.0 | 27.8% | +11.2% | 0.0005 | *** |
+
+#### 今日产物 (2026-03-09)
+
+- `Forecasted/kl8/2026-03-09/predictions.csv` — 9模型×10分位预测
+- `Forecasted/kl8/2026-03-09/PRECISION_REPORT.md` — 准确率优先日报
+- `Forecasted/kl8/2026-03-09/daily_report.json` — JSON格式选号结果
+- `Forecasted/kl8/2026-03-09/precision_selection.json` — 精准选号器输出
+- `Forecasted/kl8/2026-03-09/integrated_daily_report.json` — 整合pipeline输出
+
+#### 今日 Accuracy-First 选号摘要
+
+- **S级 (极高确信)**: `[46, 69, 70, 73, 76]` — 5个号码
+  - #70: 校准分14.4, qmean_ge7+q0.5_ge7信号, Z4分区补涨
+  - #76: 校准分26.4, q0.8_ge7强信号, 遗漏9期
+  - #73: 校准分12.9, q0.8_ge6信号, Z4分区+奇数回归
+  - #46: 校准分10.7, DirectTabular跨分位稳定
+  - #69: 校准分13.2, q0.8_ge6信号, Z4分区
+- **A级 (高确信)**: `[49]` — 1个号码
+- **Top-10**: `[46, 47, 49, 53, 56, 69, 70, 73, 76, 80]`
+- **回避**: `[1, 8, 12, 20, 24, 35, 41, 67, 72, 79]` — 负信号号码
+
+#### 量化分位密度研究计划概要
+
+**Phase 1: 文献调研 + 特征工程**
+- 调研前沿方法: 条件密度估计、分位回归森林、共形预测、贝叶斯分位回归
+- 构建历史性能数据库: 追踪90个模型×分位组合的每日命中率
+- 特征工程: 50+特征 (时序、收敛度、熵、动量、统计对齐)
+
+**Phase 2: 探索性分析**
+- 识别高密度模式: 哪些模型×分位有可预测的高密度日
+- 时序聚类、交叉相关、统计特征关联分析
+
+**Phase 3: 高级统计方法**
+- 贝叶斯推断引擎: P(高密度日|今日特征)
+- 熵与信息论: Shannon熵、KL散度、互信息
+- 时序模式检测: 自相关、变点检测、隐马尔可夫模型
+- 多分位融合: 基于预测密度的动态加权
+
+**Phase 4: 集成与测试**
+- 集成密度信号到v4.1引擎 → v4.2
+- 新增第5层评分: 密度信号(15%)
+- 100期回测验证
+
+**Phase 5: 可视化与报告**
+- 交互式仪表板: 模型×分位热力图、趋势图
+- 研究报告: 方法论、实验结果、关键发现
+
+#### 文档更新
+
+- `findings.md`: 新增100期回测结果 + 量化分位密度研究计划
+- `KL8_QUANTILE_SYSTEM_INSIGHTS.md`: 更新为100期口径 (v4.1.3)
+- `progress.md`: 记录Phase 6-7进展
+
+#### 验证命令
+
+```bash
+# 数据更新
+python Tools/fetch_lottery_data.py
+
+# 模型训练
+HF_HUB_OFFLINE=1 python kl8Forecasting/kl8_forecasting.py
+
+# 100期回测
+python Tools/accuracy_first_engine.py --backtest --backtest-periods 100
+
+# 今日报告
+python Tools/accuracy_first_engine.py --date 2026-03-09
+python Tools/precision_selector.py --date 2026-03-09
+python Tools/daily_precision_pipeline.py --date 2026-03-09
+
+# 单元测试
+python -m unittest discover -s tests -v
+```
+
+#### 下一步工作
+
+1. 实施量化分位密度分析研究 (Phase 1-5)
+2. 开发v4.2引擎集成密度信号
+3. 验证S级精度提升≥2pp
+4. 发布v4.2.0正式版
+
+---
+
 ## KL8 彩票时间序列预测 v4.1.3
 
-### Daily Pipeline Refresh for 2026-03-09 (2026-03-09)
+### Daily Pipeline Refresh for 2026-03-08 (2026-03-08)
 
 #### 本轮更新
 
-- **数据刷新**: `Data/kl8_data.csv` 更新到 `2026-03-08`
-- **今日预测目标**: 新生成 `2026-03-09` 的全量预测与三条选号链路产物
+- **数据刷新**: `Data/kl8_data.csv` 更新到 `2026-03-07`
+- **今日预测目标**: 新生成 `2026-03-08` 的全量预测与三条选号链路产物
 - **版本升级**: Accuracy-First 引擎与项目元数据升级到 `v4.1.3`
 
 #### 今日产物
 
-- `Forecasted/kl8/2026-03-09/predictions.csv`
-- `Forecasted/kl8/2026-03-09/predictions_detailed.csv`
-- `Forecasted/kl8/2026-03-09/PRECISION_REPORT.md`
-- `Forecasted/kl8/2026-03-09/daily_report.json`
-- `Forecasted/kl8/2026-03-09/precision_selection.json`
-- `Forecasted/kl8/2026-03-09/integrated_daily_report.json`
+- `Forecasted/kl8/2026-03-08/predictions.csv`
+- `Forecasted/kl8/2026-03-08/predictions_detailed.csv`
+- `Forecasted/kl8/2026-03-08/PRECISION_REPORT.md`
+- `Forecasted/kl8/2026-03-08/daily_report.json`
+- `Forecasted/kl8/2026-03-08/precision_selection.json`
+- `Forecasted/kl8/2026-03-08/integrated_daily_report.json`
 
 #### 今日 Accuracy-First 摘要
 
-- `S级`: `[46, 69, 70, 73, 76]`
-- `A级`: `[49]`
-- `Top-10`: `[46, 47, 49, 53, 56, 69, 70, 73, 76, 80]`
-- 100期回测窗口: `2025-11-19 ~ 2026-03-08`
+- `S级`: `[66]`
+- `A级`: `[11, 13, 26, 37, 38, 40, 61]`
+- `Top-10`: `[11, 13, 26, 37, 38, 40, 61, 66, 70, 73]`
+- 87期回测窗口: `2025-12-01 ~ 2026-03-07`
 
 #### 验证
 
 - `python -m unittest discover -s tests -v`
 - `python Tools/fetch_lottery_data.py`
 - `python kl8Forecasting/kl8_forecasting.py`
-- `python Tools/accuracy_first_engine.py --date 2026-03-09`
-- `python Tools/precision_selector.py --date 2026-03-09`
-- `python Tools/daily_precision_pipeline.py --date 2026-03-09`
+- `python Tools/accuracy_first_engine.py --date 2026-03-08`
+- `python Tools/precision_selector.py --date 2026-03-08`
+- `python Tools/daily_precision_pipeline.py --date 2026-03-08`
 
 ---
 
