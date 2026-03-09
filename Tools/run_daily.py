@@ -93,12 +93,12 @@ def step2_train():
 
 
 def step3_report(target_date=None):
-    """步骤3: 运行回测并生成报告"""
-    cmd = [sys.executable, str(TOOLS_DIR / "backtest_v6_report.py")]
+    """步骤3: 运行准确率优先引擎生成报告"""
+    cmd = [sys.executable, str(TOOLS_DIR / "accuracy_first_engine.py")]
     if target_date:
-        cmd.append(target_date)
+        cmd.extend(["--date", target_date])
     return run_step(
-        f"回测分析 + 生成报告 (backtest_v6_report.py{' → ' + target_date if target_date else ''})",
+        f"准确率优先引擎报告 (accuracy_first_engine.py{' → ' + target_date if target_date else ''})",
         cmd,
     )
 
@@ -167,8 +167,8 @@ def main():
         sys.exit(1)
 
     # ── 汇总 ──
-    report_file = pred_dir / "REPORT_v7.md"
-    json_file = pred_dir / "backtest_v6_results.json"
+    report_file = pred_dir / "PRECISION_REPORT.md"
+    json_file = pred_dir / "daily_report.json"
 
     print()
     print("=" * 60)

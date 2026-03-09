@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v4.1.3 — Accuracy-First Hybrid Engine
+KL8 准确率优先选号引擎 v4.2.0 — Accuracy-First Hybrid Engine
 
 核心设计（基于历史回测实证迭代）：
   1. 校准信号系统为主引擎（v2验证有效，p<0.001）
@@ -11,6 +11,15 @@ KL8 准确率优先选号引擎 v4.1.3 — Accuracy-First Hybrid Engine
   5. 多维交叉确认过滤 → 只选多维度同时支持的号码
   6. 负信号强化 → 更积极排除负信号号码
   7. 动态输出 → 准确率优先，不固定个数
+
+v4.2.0 修复：
+  - CRITICAL: 回测消除前瞻性偏差（传入截断df而非完整df）
+  - CRITICAL: p值卷积浮点精度归一化
+  - HIGH: CQ信号使用完整模型名（不再截断20字符）
+  - HIGH: A级选号先按校准分筛选再按综合分排序
+  - HIGH: 遗漏计算对从未出现号码使用-1而非0
+  - HIGH: 信号冲突检测（高校准+强负信号号码施加0.9惩罚）
+  - MEDIUM: 星期条件概率提高阈值(50样本+5%偏差)减少噪声
 
 策略哲学：准确率优先，能找几个是几个
 """
@@ -38,9 +47,9 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v4.1.3"
+ENGINE_VERSION = "v4.2.0"
 ENGINE_NAME = "Hybrid Accuracy-First"
-ENGINE_ID = "accuracy_first_v4_1_3_hybrid"
+ENGINE_ID = "accuracy_first_v4_2_0_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 BACKTEST_BASELINE_HIT_RATE = 0.25
 BEST_CONSENSUS_QUANTILES = ["0.8", "mean", "0.5"]
@@ -190,6 +199,7 @@ def compute_exact_hit_p_value(records):
         pool_size = int(record["pool"])
         support = np.arange(0, pool_size + 1)
         pmf = sp_stats.hypergeom.pmf(support, 80, 20, pool_size)
+        pmf = pmf / pmf.sum()  # normalize to avoid floating-point drift
         distribution = np.convolve(distribution, pmf)
 
     return float(np.clip(distribution[int(total_hits):].sum(), 0.0, 1.0))
@@ -316,8 +326,7 @@ def compute_cross_quantile_signals(pred_raw):
                 num_counter[n] += 1
 
         for threshold in range(5, n_q + 1):
-            short = model[:20]
-            key = f"CQ_{short}_ge{threshold}"
+            key = f"CQ_{model}_ge{threshold}"
             signals[key] = {n for n, c in num_counter.items() if c >= threshold}
 
     return signals
@@ -399,7 +408,7 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
 
     overdue = {}
     for n in range(1, 81):
-        gap = total_rows - 1 - last_seen.get(n, 0)
+        gap = total_rows - 1 - last_seen.get(n, -1)  # -1 for never-seen numbers
         overdue[n] = gap
         # 遗漏越久，回补信号越强（经验校准）
         if gap >= 12:
@@ -564,12 +573,12 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
         for c in target_cols:
             dow_freq[int(row[c])] += 1
     n_dow = len(same_dow)
-    if n_dow >= 20:
+    if n_dow >= 50:
         for n in range(1, 81):
             rate = dow_freq.get(n, 0) / n_dow
             deviation = rate - base_rate
-            if abs(deviation) > 0.03:
-                scores[n] += deviation * 15
+            if abs(deviation) > 0.05:
+                scores[n] += deviation * 12
                 if deviation > 0.03:
                     details[n].append(f'DOW+')
     raw['dow_freq'] = dow_freq
@@ -666,7 +675,7 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
         for c in target_cols:
             last_seen[int(row[c])] = idx
     total_rows = len(train_df)
-    overdue_set = {n for n in range(1, 81) if total_rows - 1 - last_seen.get(n, 0) >= 8}
+    overdue_set = {n for n in range(1, 81) if total_rows - 1 - last_seen.get(n, -1) >= 8}
     all_signals['OVERDUE_ge8'] = overdue_set
 
     recent_10 = train_df.tail(10)
@@ -733,11 +742,14 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
                     neg_nums.update(matched)
 
     for n in neg_nums:
-        # [BUG FIX v4.1] 平滑惩罚替代硬阈值悬崖
+        # [v4.2] Smooth penalty — also apply reduced penalty for high-cal conflicting numbers
         cal_score = calibrated_scores.get(n, 0)
         if cal_score < 8:
-            penalty = 0.6 + 0.4 * min(1.0, max(0, cal_score) / 8.0)  # 0.6~1.0平滑过渡
+            penalty = 0.6 + 0.4 * min(1.0, max(0, cal_score) / 8.0)  # 0.6~1.0
             final_scores[n] *= penalty
+        else:
+            # High cal + strong negative = conflicting signal → mild penalty
+            final_scores[n] *= 0.9
 
     # ============================================================
     # 多维确认标记
@@ -814,16 +826,18 @@ def select_accuracy_first(scoring_result):
               and confirms[n] >= s_rule["min_confirmations"]
               and n not in neg]
 
-    # A级: 高确信
-    tier_a = [(n, final[n], cal.get(n, 0), confirms[n])
-              for n, _ in sorted_final[:a_rule["top_limit"]]
-              if cal.get(n, 0) >= a_rule["min_calibrated"]
-              and confirms[n] >= a_rule["min_confirmations"]
-              and n not in neg
-              and n not in set(x[0] for x in tier_s)]
+    # A级: 高确信 — filter by calibrated score first, then rank by final score
+    s_set = set(x[0] for x in tier_s)
+    tier_a_candidates = [(n, final[n], cal.get(n, 0), confirms[n])
+                         for n in range(1, 81)
+                         if cal.get(n, 0) >= a_rule["min_calibrated"]
+                         and confirms[n] >= a_rule["min_confirmations"]
+                         and n not in neg
+                         and n not in s_set]
+    tier_a = sorted(tier_a_candidates, key=lambda x: -x[1])[:a_rule["top_limit"]]
 
     # B级: 中确信 (Top-15中确认>=1)
-    seen = set(x[0] for x in tier_s) | set(x[0] for x in tier_a)
+    seen = s_set | set(x[0] for x in tier_a)
     tier_b = [(n, final[n], cal.get(n, 0), confirms[n])
               for n, _ in sorted_final[:b_rule["top_limit"]]
               if confirms[n] >= b_rule["min_confirmations"] and n not in neg and n not in seen]
@@ -869,7 +883,8 @@ def backtest(df, target_cols, start_date=None, periods=BACKTEST_WINDOW_PERIODS, 
             continue
         eligible_days += 1
 
-        sr = hybrid_scoring(pred_raw, df, target_cols, date_str)
+        # Pass truncated df to prevent look-ahead bias
+        sr = hybrid_scoring(pred_raw, train_df, target_cols, date_str)
         sel = select_accuracy_first(sr)
 
         # S+A级
