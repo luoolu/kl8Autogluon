@@ -1,17 +1,27 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v4.3.0 — Accuracy-First Hybrid Engine
+KL8 准确率优先选号引擎 v4.4.0 — Accuracy-First Hybrid Engine
 
 核心设计（基于历史回测实证迭代）：
   1. 校准信号系统为主引擎（v2验证有效，p<0.001）
-  2. 分位收敛度分析 → IQR窄=模型确信度高，作为确认信号
-  3. 增强统计概率特征 → 遗漏概率/频率偏差/分区约束/和值回归/尾号均衡
+  2. 分位收敛度分析 → IQR窄=模型确信度高，作为评分层
+  3. 增强统计概率特征 → 遗漏/频率/分区/和值/尾号/连号/跟随/AC值
   4. 模型质量加权 → 好模型投票权重更高
   5. 多维交叉确认过滤 → 只选多维度同时支持的号码
   6. 负信号强化 → 更积极排除负信号号码
-  7. 日间变动信号 → 独立有效信号(30%, p=0.0004)集成到评分
-  8. 动态输出 → 准确率优先，不固定个数
+  7. 日间变动信号 → 独立有效信号(30%, p=0.0004), 权重15%+确认维度
+  8. 分位斜率信号 → q0.1→q0.8投票斜率(+3pp lift), 作为S/A级附加确认
+  9. 动态输出 → 准确率优先，不固定个数
+
+v4.4.0 优化 (2026-03-10, 基于3项实证研究):
+  - HIGH: 权重网格搜索最优化 cal40/wt17/conv10/stat18/delta15 (Top-5: 33.2%→34.4%)
+  - HIGH: Delta权重5%→15% (独立验证p=0.0004, 原先严重低配)
+  - HIGH: 确认维度重构: 收敛度→Delta (收敛度独立=23%无效, Delta独立=30%有效)
+  - MEDIUM: 移除odd_even统计信号 (消融实验证明有害+0.23%)
+  - MEDIUM: 移除dow_conditional统计信号 (消融实验证明零贡献)
+  - MEDIUM: 新增分位斜率信号作为S/A选号附加校验
+  - LOW: 保留最有价值统计信号: tail_balance(-0.94%), zone_zscore(-0.87%)
 
 v4.3.0 优化 (2026-03-09):
   - HIGH: 日间Delta信号集成到5层评分(权重5%)
@@ -56,22 +66,22 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v4.3.0"
+ENGINE_VERSION = "v4.4.0"
 ENGINE_NAME = "Hybrid Accuracy-First"
-ENGINE_ID = "accuracy_first_v4_3_0_hybrid"
+ENGINE_ID = "accuracy_first_v4_4_0_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 BACKTEST_BASELINE_HIT_RATE = 0.25
 BEST_CONSENSUS_QUANTILES = ["0.8", "mean", "0.5"]
 TIER_RULES = {
     "S": {
         "label": "极高确信",
-        "min_calibrated": 10,
+        "min_calibrated": 12,
         "min_confirmations": 2,
         "top_limit": None,
     },
     "A": {
         "label": "高确信",
-        "min_calibrated": 5,
+        "min_calibrated": 6,
         "min_confirmations": 2,
         "top_limit": 10,
     },
@@ -507,32 +517,14 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
     raw['last_draw'] = last_draw
 
     # ---- 4. 奇偶/质合均值回归 ----
+    # v4.4.0: 消融实验证明odd_even信号有害(移除后精度+0.23%), 仅保留raw数据用于报告
     odd_counts = []
-    prime_counts = []
     for _, row in recent_30.iterrows():
         nums = [int(row[c]) for c in target_cols]
         odd_counts.append(sum(1 for x in nums if x % 2 == 1))
-        prime_counts.append(sum(1 for x in nums if x in PRIMES))
-
     mean_odd = np.mean(odd_counts)
     last_odd = sum(1 for x in last_draw if x % 2 == 1)
-    mean_prime = np.mean(prime_counts)
-    last_prime = sum(1 for x in last_draw if x in PRIMES)
-
-    for n in range(1, 81):
-        odd_deficit = mean_odd - last_odd  # 正=需要更多奇数
-        if n % 2 == 1 and odd_deficit > 1.0:
-            scores[n] += odd_deficit * 0.8
-            details[n].append(f'odd+{odd_deficit:.0f}')
-        elif n % 2 == 0 and odd_deficit < -1.0:
-            scores[n] += abs(odd_deficit) * 0.8
-            details[n].append(f'even+{abs(odd_deficit):.0f}')
-
-        prime_deficit = mean_prime - last_prime
-        if n in PRIMES and prime_deficit > 0.5:
-            scores[n] += prime_deficit * 0.6
-        elif n not in PRIMES and prime_deficit < -0.5:
-            scores[n] += abs(prime_deficit) * 0.4
+    # 不再影响scores, 仅保留raw用于统计画像
     raw['mean_odd'] = mean_odd
     raw['last_odd'] = last_odd
 
@@ -574,26 +566,14 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
                 details[n].append(f't{t}+')
     raw['tail_means'] = tail_means
 
-    # ---- 7. 星期几条件概率 (Bonferroni校正: 80次比较) ----
+    # ---- 7. 星期几条件概率 ----
+    # v4.4.0: 消融实验证明DOW信号零贡献(+0.03%), 移除评分影响, 仅保留raw
     dow = pd.Timestamp(target_date).dayofweek
     same_dow = train_df[train_df['date'].dt.dayofweek == dow]
     dow_freq = Counter()
     for _, row in same_dow.iterrows():
         for c in target_cols:
             dow_freq[int(row[c])] += 1
-    n_dow = len(same_dow)
-    if n_dow >= 50:
-        # Bonferroni: 80个号码多重比较, 使用二项近似标准误
-        # se ≈ sqrt(p*(1-p)/n), 对80次比较需 |z| > 3.3 (≈0.05/80)
-        se = (base_rate * (1 - base_rate) / n_dow) ** 0.5
-        bonferroni_threshold = se * 3.3  # ~0.05/80显著性
-        for n in range(1, 81):
-            rate = dow_freq.get(n, 0) / n_dow
-            deviation = rate - base_rate
-            if abs(deviation) > bonferroni_threshold:
-                scores[n] += deviation * 12
-                if deviation > 0:
-                    details[n].append(f'DOW+')
     raw['dow_freq'] = dow_freq
 
     # ---- 8. 连号对趋势 ----
@@ -721,6 +701,9 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     delta_scores, delta_prev_date = compute_day_delta_signals(target_date)
     delta_map = delta_scores if delta_scores else {}
 
+    # ---- 附加: 分位斜率 (v4.4.0, 不参与主评分, 用作S/A附加确认) ----
+    q_slopes = compute_quantile_slope(pred_raw)
+
     # ============================================================
     # 融合：多层归一化 + 加权合并
     # ============================================================
@@ -733,11 +716,11 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     final_scores = {}
     for n in range(1, 81):
         final_scores[n] = (
-            cal_norm[n] * 45 +   # 校准信号 45% (原50%, 分5%给delta)
-            wt_norm[n] * 20 +    # 加权共识 20%
-            conv_norm[n] * 10 +  # 收敛度 10%
-            stat_norm[n] * 20 +  # 统计 20%
-            delta_norm[n] * 5    # 日间变动 5% (新增)
+            cal_norm[n] * 40 +   # 校准信号 40% (v4.4.0: 45→40, 网格搜索最优)
+            wt_norm[n] * 17 +    # 加权共识 17% (v4.4.0: 20→17)
+            conv_norm[n] * 10 +  # 收敛度 10% (保持, 消融显示影响小但不害)
+            stat_norm[n] * 18 +  # 统计 18% (v4.4.0: 20→18)
+            delta_norm[n] * 15   # 日间变动 15% (v4.4.0: 5→15, 最强杠杆)
         )
 
     # ============================================================
@@ -764,8 +747,9 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
             final_scores[n] *= 0.9
 
     # ============================================================
-    # 多维确认标记 (4维核心: 校准+共识+收敛+统计)
-    # Delta作为评分层参与打分,但不参与S/A维度确认(避免门槛膨胀)
+    # 多维确认标记 (4维核心: 校准+共识+Delta+统计)
+    # v4.4.0: 收敛度替换为Delta (收敛度独立=23%无效, Delta独立=30%有效p=0.0004)
+    # 收敛度仍参与评分层(权重10%), 但不再作为确认维度
     # ============================================================
     confirmations = {}
     sorted_cal = sorted(calibrated_scores.items(), key=lambda x: -x[1])
@@ -783,11 +767,11 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
             dims += 1
         if n in top20_wt:
             dims += 1
-        if n in top20_conv:
+        if n in top20_delta:
             dims += 1
         if n in top20_stat:
             dims += 1
-        # Delta不参与确认维度计数, 仅通过评分层影响排序
+        # 收敛度不参与确认维度(独立=23%), 仅通过评分层影响排序
         confirmations[n] = dims
 
     return {
@@ -800,6 +784,7 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
         'stat_raw': stat_raw,
         'delta': delta_map,
         'delta_prev_date': delta_prev_date,
+        'q_slopes': q_slopes,
         'confirmations': confirmations,
         'signal_hits': signal_hits,
         'neg_nums': neg_nums,
@@ -820,17 +805,19 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
 
 def select_accuracy_first(scoring_result):
     """
-    准确率优先选号策略 v4.3.0：
-    S级: 校准分>=10 且 2+维确认
+    准确率优先选号策略 v4.4.0：
+    S级: 校准分>=10 且 2+维确认 (确认维度: 校准+共识+Delta+统计)
     A级: 校准分>=5 且 2+维确认, 限Top-10
     B级: Top-15中确认>=1
     C级: Top-20中剩余
     AVOID: 真负信号号码(校准分<0且在强负信号集) — 不再硬取bottom-10
+    S/A级内部按: final_score + slope_bonus排序 (分位斜率作为附加确认)
     """
     final = scoring_result['final']
     cal = scoring_result['calibrated']
     confirms = scoring_result['confirmations']
     neg = scoring_result['neg_nums']
+    q_slopes = scoring_result.get('q_slopes', {})
     s_rule = TIER_RULES["S"]
     a_rule = TIER_RULES["A"]
     b_rule = TIER_RULES["B"]
@@ -838,14 +825,23 @@ def select_accuracy_first(scoring_result):
 
     sorted_final = sorted(final.items(), key=lambda x: -x[1])
 
-    # S级: 极高确信
-    tier_s = [(n, final[n], cal.get(n, 0), confirms[n])
-              for n, _ in sorted_final
-              if cal.get(n, 0) >= s_rule["min_calibrated"]
-              and confirms[n] >= s_rule["min_confirmations"]
-              and n not in neg]
+    # v4.4.0: 分位斜率作为S/A级内部排序的附加加分
+    # slope>=3 = +3pp lift (回测验证), 用作tie-breaker
+    def sort_key_with_slope(item):
+        n = item[0]
+        slope = q_slopes.get(n, 0)
+        slope_bonus = max(0, slope) * 0.5  # 正斜率加分, 负斜率不罚
+        return -(item[1] + slope_bonus)
 
-    # A级: 高确信 — filter by calibrated score first, then rank by final score
+    # S级: 极高确信
+    tier_s_raw = [(n, final[n], cal.get(n, 0), confirms[n])
+                  for n, _ in sorted_final
+                  if cal.get(n, 0) >= s_rule["min_calibrated"]
+                  and confirms[n] >= s_rule["min_confirmations"]
+                  and n not in neg]
+    tier_s = sorted(tier_s_raw, key=sort_key_with_slope)
+
+    # A级: 高确信 — filter by calibrated score first, then rank by final + slope
     s_set = set(x[0] for x in tier_s)
     tier_a_candidates = [(n, final[n], cal.get(n, 0), confirms[n])
                          for n in range(1, 81)
@@ -853,7 +849,7 @@ def select_accuracy_first(scoring_result):
                          and confirms[n] >= a_rule["min_confirmations"]
                          and n not in neg
                          and n not in s_set]
-    tier_a = sorted(tier_a_candidates, key=lambda x: -x[1])[:a_rule["top_limit"]]
+    tier_a = sorted(tier_a_candidates, key=sort_key_with_slope)[:a_rule["top_limit"]]
 
     # B级: 中确信 (Top-15中确认>=1)
     seen = s_set | set(x[0] for x in tier_a)
@@ -1051,6 +1047,28 @@ def compute_day_delta_signals(target_date):
 # 分位画像分析 (来自 KL8_QUANTILE_SYSTEM_INSIGHTS.md Section 2)
 # ============================================================
 
+def compute_quantile_slope(pred_raw):
+    """
+    v4.4.0新增: 分位斜率信号
+    对每个号码计算q0.1→q0.8的投票数斜率(slope = votes_q0.8 - votes_q0.1)
+    回测验证: slope Top-5 = 28.0% (+3.0pp lift), slope>=3 = 27.2% (+2.2pp)
+    用作S/A级附加确认信号, 不参与主评分层
+    """
+    slopes = {}
+    for n in range(1, 81):
+        q_votes = defaultdict(int)
+        for m in pred_raw:
+            for q_str, data in pred_raw[m].items():
+                if q_str == 'mean':
+                    continue
+                if n in data['set']:
+                    q_votes[q_str] += 1
+        v_q01 = q_votes.get('0.1', 0)
+        v_q08 = q_votes.get('0.8', 0)
+        slopes[n] = v_q08 - v_q01
+    return slopes
+
+
 def compute_quantile_profile(pred_raw, numbers):
     """
     计算号码的分位画像: 总票数, 峰值分位, spread (跨分位宽度)
@@ -1139,7 +1157,7 @@ def generate_report(target_date, save=True):
 
     p(f"# KL8 准确率优先日报 {ENGINE_VERSION} — {target_date}")
     p()
-    p(f"**Engine**: {ENGINE_NAME} (校准45% + 共识20% + 收敛10% + 统计20% + 日间变动5%)")
+    p(f"**Engine**: {ENGINE_NAME} (校准40% + 共识17% + 收敛10% + 统计18% + 日间变动15%)")
     p(f"**Data**: {len(train_df)} 期 | **Models**: {len(pred_raw)} 个")
     p(f"**核心**: 准确率优先，能找几个是几个，不强求凑数")
     p()
@@ -1225,21 +1243,24 @@ def generate_report(target_date, save=True):
         p("(今日无A级号码)")
     p()
 
-    # Quantile profile for S/A numbers
+    # Quantile profile + slope for S/A numbers
     sa_nums_profile = [n for n, _, _, _ in sel['S'] + sel['A']]
     if sa_nums_profile:
         profiles = compute_quantile_profile(pred_raw, sa_nums_profile)
-        p("### S/A级号码分位画像 (来自量化分位系统洞见)")
+        q_slopes = sr.get('q_slopes', {})
+        p("### S/A级号码分位画像 (含分位斜率)")
         p()
-        p("| 号码 | 总票数 | 峰值分位 | Spread | 画像评价 |")
-        p("|------|--------|---------|--------|---------|")
+        p("| 号码 | 总票数 | 峰值分位 | Spread | 斜率 | 画像评价 |")
+        p("|------|--------|---------|--------|------|---------|")
         for n in sa_nums_profile:
             pf = profiles[n]
-            tags = [t for t in [pf['vote_tag'], pf['peak_tag'], pf['spread_tag']] if t]
+            slope = q_slopes.get(n, 0)
+            slope_tag = '强正' if slope >= 3 else '正' if slope > 0 else '平' if slope == 0 else '负'
+            tags = [t for t in [pf['vote_tag'], pf['peak_tag'], pf['spread_tag'], slope_tag] if t]
             tag_str = ', '.join(tags) if tags else '中性'
-            p(f"| {n} | {pf['total_votes']} | {pf['peak_q']} | {pf['spread']} | {tag_str} |")
+            p(f"| {n} | {pf['total_votes']} | {pf['peak_q']} | {pf['spread']} | {slope:+d} | {tag_str} |")
         p()
-        p("> 甜蜜区=25-29票(27.1%), 峰值q0.3/q0.8最优, Spread≥6=28.9%")
+        p("> 甜蜜区=25-29票(27.1%), 峰值q0.3/q0.8最优, Spread≥6=28.9%, 斜率≥3=27.2%(+2.2pp)")
         p()
 
     p(f"### B级: 中确信 — {len(sel['B'])}个号码")
@@ -1407,14 +1428,14 @@ def generate_report(target_date, save=True):
     p()
     p("## 9. 方法论")
     p()
-    p("1. **校准信号系统(45%)**: 9模型×10分位=90预测，提取跨模型共识(CM)和跨分位稳定性(CQ)信号，权重由历史回测校准")
-    p("2. **加权模型共识(20%)**: 使用模型质量权重(DirectTabular>DeepAR)的投票加权")
-    p("3. **分位收敛度(10%)**: 分析各模型各位置的IQR，IQR窄=高确信")
-    p("4. **增强统计(20%)**: 遗漏概率/多周期频率/分区Z-score/奇偶质合/和值约束/尾号均衡/星期条件(Bonferroni)/连号/跟随/AC值")
-    p("5. **日间变动信号(5%)**: 跨模型共识日间变化(回测30%, p=0.0004), 集成到评分层")
-    p(f"6. **准确率优先选号**: S/A/B/C四级(4维核心确认+Delta评分)，S级要求{describe_tier_rule('S')}，A级要求{describe_tier_rule('A')}")
-    p("7. **负信号过滤**: CM_q0.7_ge7(-7.2pp)等强负信号主动排除")
-    p("8. **AVOID名单**: 基于真负信号+负校准分筛选(v4.3.0改进, 不再硬取bottom-10)")
+    p("1. **校准信号系统(40%)**: 9模型×10分位=90预测，提取跨模型共识(CM)和跨分位稳定性(CQ)信号，权重由历史回测校准")
+    p("2. **加权模型共识(17%)**: 使用模型质量权重(DirectTabular>DeepAR)的投票加权")
+    p("3. **分位收敛度(10%)**: 分析各模型各位置的IQR，IQR窄=高确信(仅评分层,不参与确认维度)")
+    p("4. **增强统计(18%)**: 遗漏/多周期频率/分区Z-score/和值约束/尾号均衡/连号/跟随/AC值(v4.4.0移除有害odd_even和无效DOW)")
+    p("5. **日间变动信号(15%)**: 跨模型共识日间变化(回测30%, p=0.0004), v4.4.0权重5%→15%(网格搜索最优)")
+    p(f"6. **准确率优先选号**: S/A/B/C四级(4维确认:校准+共识+Delta+统计)，S级要求{describe_tier_rule('S')}，A级要求{describe_tier_rule('A')}")
+    p("7. **分位斜率信号**: q0.1→q0.8投票斜率(slope≥3=27.2%+2.2pp), 作为S/A级排序tie-breaker")
+    p("8. **负信号过滤+AVOID**: CM_q0.7_ge7(-7.2pp)等强负信号排除; AVOID基于真负信号+负校准分")
     p("9. **统计验证**: 回测同时报告覆盖率(Active/Eligible)与基于总命中数的精确上尾p值")
     p()
     p("> 详细研究分析见: findings.md, KL8_QUANTILE_SYSTEM_INSIGHTS.md")

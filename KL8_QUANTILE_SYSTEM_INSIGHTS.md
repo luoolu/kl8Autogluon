@@ -4,7 +4,7 @@
 
 > **更新日期**: 2026-03-10
 > **模型版本**: AutoGluon TimeSeries v2.0 (11协变量, high_quality, 9模型x10分位)
-> **引擎版本**: Accuracy-First Hybrid v4.2.0 (校准信号50%+加权共识20%+收敛度10%+统计20%)
+> **引擎版本**: Accuracy-First Hybrid v4.4.0 (校准40%+共识17%+收敛10%+统计18%+Delta15%)
 > **核心脚本**: `Tools/accuracy_first_engine.py`, `Tools/quantile_day_comparison.py`
 > **回测窗口**: 100期动态窗口 (使用 `kl8Forecasting.backtest_window` 模块)
 
