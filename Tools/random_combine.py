@@ -136,9 +136,9 @@ def generate_more_random_groups(
 # ===== 示例：直接用你的 numbers / 组数 / 每组个数 =====
 if __name__ == "__main__":
     numbers = [
-        5,9,13,17,21,24,28,32,36,39,44,47,51,55,59,63,68,72,76,80,
+        46, 69, 69,70, 73, 76,1, 41, 66, 74, 79,21,23,32,39,45
 ]
-    group_count = 10
+    group_count = 5
     numbers_per_group = 10
     seed = 2025
 

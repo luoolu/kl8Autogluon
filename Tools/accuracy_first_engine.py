@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v4.2.1 — Accuracy-First Hybrid Engine
+KL8 准确率优先选号引擎 v4.3.0 — Accuracy-First Hybrid Engine
 
 核心设计（基于历史回测实证迭代）：
   1. 校准信号系统为主引擎（v2验证有效，p<0.001）
@@ -10,7 +10,16 @@ KL8 准确率优先选号引擎 v4.2.1 — Accuracy-First Hybrid Engine
   4. 模型质量加权 → 好模型投票权重更高
   5. 多维交叉确认过滤 → 只选多维度同时支持的号码
   6. 负信号强化 → 更积极排除负信号号码
-  7. 动态输出 → 准确率优先，不固定个数
+  7. 日间变动信号 → 独立有效信号(30%, p=0.0004)集成到评分
+  8. 动态输出 → 准确率优先，不固定个数
+
+v4.3.0 优化 (2026-03-09):
+  - HIGH: 日间Delta信号集成到5层评分(权重5%)
+  - HIGH: AVOID名单改用真负信号+低校准分筛选(不再硬取bottom-10)
+  - HIGH: 消除overdue/hot重复计算(hybrid_scoring复用stat层结果)
+  - MEDIUM: DOW信号增加Bonferroni校正(80次比较→0.05/80阈值)
+  - MEDIUM: 尾号/连号循环优化
+  - MEDIUM: generate_report传train_df而非full df(鲁棒性)
 
 v4.2.0 修复：
   - CRITICAL: 回测消除前瞻性偏差（传入截断df而非完整df）
@@ -47,9 +56,9 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v4.2.2"
+ENGINE_VERSION = "v4.3.0"
 ENGINE_NAME = "Hybrid Accuracy-First"
-ENGINE_ID = "accuracy_first_v4_2_2_hybrid"
+ENGINE_ID = "accuracy_first_v4_3_0_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 BACKTEST_BASELINE_HIT_RATE = 0.25
 BEST_CONSENSUS_QUANTILES = ["0.8", "mean", "0.5"]
@@ -549,11 +558,11 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
     raw['sum_z'] = sum_z
 
     # ---- 6. 尾号均衡 ----
-    tail_means = {}
-    for t in range(10):
-        tc = sum(1 for _, row in recent_30.iterrows()
-                 for c in target_cols if int(row[c]) % 10 == t)
-        tail_means[t] = tc / 30
+    tail_means = {t: 0 for t in range(10)}
+    for _, row in recent_30.iterrows():
+        for c in target_cols:
+            tail_means[int(row[c]) % 10] += 1
+    tail_means = {t: v / 30 for t, v in tail_means.items()}
     tail_last = Counter(n % 10 for n in last_draw)
 
     for n in range(1, 81):
@@ -565,7 +574,7 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
                 details[n].append(f't{t}+')
     raw['tail_means'] = tail_means
 
-    # ---- 7. 星期几条件概率 ----
+    # ---- 7. 星期几条件概率 (Bonferroni校正: 80次比较) ----
     dow = pd.Timestamp(target_date).dayofweek
     same_dow = train_df[train_df['date'].dt.dayofweek == dow]
     dow_freq = Counter()
@@ -574,12 +583,16 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
             dow_freq[int(row[c])] += 1
     n_dow = len(same_dow)
     if n_dow >= 50:
+        # Bonferroni: 80个号码多重比较, 使用二项近似标准误
+        # se ≈ sqrt(p*(1-p)/n), 对80次比较需 |z| > 3.3 (≈0.05/80)
+        se = (base_rate * (1 - base_rate) / n_dow) ** 0.5
+        bonferroni_threshold = se * 3.3  # ~0.05/80显著性
         for n in range(1, 81):
             rate = dow_freq.get(n, 0) / n_dow
             deviation = rate - base_rate
-            if abs(deviation) > 0.05:
+            if abs(deviation) > bonferroni_threshold:
                 scores[n] += deviation * 12
-                if deviation > 0.03:
+                if deviation > 0:
                     details[n].append(f'DOW+')
     raw['dow_freq'] = dow_freq
 
@@ -591,11 +604,12 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
             if nums[i + 1] - nums[i] == 1:
                 pair_counter[(nums[i], nums[i + 1])] += 1
 
-    for n in range(1, 81):
-        for (a, b), cnt in pair_counter.items():
-            if n in (a, b) and cnt >= 5:
-                scores[n] += 1.5
-                details[n].append(f'CP{a}-{b}')
+    for (a, b), cnt in pair_counter.items():
+        if cnt >= 5:
+            scores[a] += 1.5
+            details[a].append(f'CP{a}-{b}')
+            scores[b] += 1.5
+            details[b].append(f'CP{a}-{b}')
     raw['consec_pairs'] = pair_counter
 
     # ---- 9. 跨期跟随分析 ----
@@ -651,11 +665,12 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
 
 def hybrid_scoring(pred_raw, df, target_cols, target_date):
     """
-    混合评分 v4.1.3:
-    层1: 校准信号系统（主引擎, 权重50%）
+    混合评分 v4.3.0:
+    层1: 校准信号系统（主引擎, 权重45%）
     层2: 加权模型共识（权重20%）
     层3: 分位收敛度（权重10%）
     层4: 增强统计信号（权重20%）
+    层5: 日间变动信号（独立有效, 权重5%）
     """
     # ---- 层1: 校准信号 ----
     cm_signals, weighted_consensus = compute_cross_model_signals(pred_raw)
@@ -668,22 +683,19 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     all_signals.update(cm_signals)
     all_signals.update(cq_signals)
 
-    # 遗漏/热号统计信号
-    train_df = df[df['date'] < target_date]
-    last_seen = {}
-    for idx, (_, row) in enumerate(train_df.iterrows()):
-        for c in target_cols:
-            last_seen[int(row[c])] = idx
-    total_rows = len(train_df)
-    overdue_set = {n for n in range(1, 81) if total_rows - 1 - last_seen.get(n, -1) >= 8}
+    # ---- 层4 先行计算(复用overdue/hot, 消除重复) ----
+    stat_scores, stat_details, stat_raw = compute_enhanced_stat_signals(
+        df, target_cols, target_date
+    )
+
+    # 从stat_raw提取overdue/hot信号, 不再重复计算
+    overdue = stat_raw.get('overdue', {})
+    overdue_set = {n for n, gap in overdue.items() if gap >= 8}
     all_signals['OVERDUE_ge8'] = overdue_set
 
-    recent_10 = train_df.tail(10)
-    hot_counter = Counter()
-    for _, row in recent_10.iterrows():
-        for c in target_cols:
-            hot_counter[int(row[c])] += 1
-    all_signals['HOT_ge4'] = {n for n, c in hot_counter.items() if c >= 4}
+    freq = stat_raw.get('freq', {})
+    hot_10 = freq.get(10, Counter())
+    all_signals['HOT_ge4'] = {n for n, c in hot_10.items() if c >= 4}
 
     for signal_key, weight in CALIBRATED_SIGNALS.items():
         matched_key = find_signal_match(signal_key, all_signals)
@@ -697,7 +709,6 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
 
     # ---- 层2: 加权模型共识 ----
     weighted_scores = defaultdict(float)
-    # 使用效果最佳的共识分位组合
     for q in BEST_CONSENSUS_QUANTILES:
         if q in weighted_consensus:
             for n, w in weighted_consensus[q].items():
@@ -706,10 +717,9 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     # ---- 层3: 分位收敛度 ----
     convergence = compute_convergence_signals(pred_raw)
 
-    # ---- 层4: 统计信号 ----
-    stat_scores, stat_details, stat_raw = compute_enhanced_stat_signals(
-        df, target_cols, target_date
-    )
+    # ---- 层5: 日间变动信号 (回测30%, p=0.0004) ----
+    delta_scores, delta_prev_date = compute_day_delta_signals(target_date)
+    delta_map = delta_scores if delta_scores else {}
 
     # ============================================================
     # 融合：多层归一化 + 加权合并
@@ -718,14 +728,16 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     wt_norm = normalize_rank_scores(weighted_scores)
     conv_norm = normalize_rank_scores(convergence)
     stat_norm = normalize_rank_scores(stat_scores)
+    delta_norm = normalize_rank_scores(delta_map)
 
     final_scores = {}
     for n in range(1, 81):
         final_scores[n] = (
-            cal_norm[n] * 50 +   # 校准信号 50%
+            cal_norm[n] * 45 +   # 校准信号 45% (原50%, 分5%给delta)
             wt_norm[n] * 20 +    # 加权共识 20%
             conv_norm[n] * 10 +  # 收敛度 10%
-            stat_norm[n] * 20    # 统计 20%
+            stat_norm[n] * 20 +  # 统计 20%
+            delta_norm[n] * 5    # 日间变动 5% (新增)
         )
 
     # ============================================================
@@ -752,7 +764,8 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
             final_scores[n] *= 0.9
 
     # ============================================================
-    # 多维确认标记
+    # 多维确认标记 (4维核心: 校准+共识+收敛+统计)
+    # Delta作为评分层参与打分,但不参与S/A维度确认(避免门槛膨胀)
     # ============================================================
     confirmations = {}
     sorted_cal = sorted(calibrated_scores.items(), key=lambda x: -x[1])
@@ -762,6 +775,7 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     top20_conv = set(n for n, _ in sorted(convergence.items(), key=lambda x: -x[1])[:20])
     sorted_stat = sorted(stat_scores.items(), key=lambda x: -x[1])
     top20_stat = set(n for n, _ in sorted_stat[:20])
+    top20_delta = set(n for n, _ in sorted(delta_map.items(), key=lambda x: -x[1])[:20]) if delta_map else set()
 
     for n in range(1, 81):
         dims = 0
@@ -773,6 +787,7 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
             dims += 1
         if n in top20_stat:
             dims += 1
+        # Delta不参与确认维度计数, 仅通过评分层影响排序
         confirmations[n] = dims
 
     return {
@@ -783,6 +798,8 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
         'stat': stat_scores,
         'stat_details': stat_details,
         'stat_raw': stat_raw,
+        'delta': delta_map,
+        'delta_prev_date': delta_prev_date,
         'confirmations': confirmations,
         'signal_hits': signal_hits,
         'neg_nums': neg_nums,
@@ -792,6 +809,7 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
             'wt_top20': top20_wt,
             'conv_top20': top20_conv,
             'stat_top20': top20_stat,
+            'delta_top20': top20_delta,
         },
     }
 
@@ -802,11 +820,12 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
 
 def select_accuracy_first(scoring_result):
     """
-    准确率优先选号策略 v4.1.3：
+    准确率优先选号策略 v4.3.0：
     S级: 校准分>=10 且 2+维确认
     A级: 校准分>=5 且 2+维确认, 限Top-10
     B级: Top-15中确认>=1
     C级: Top-20中剩余
+    AVOID: 真负信号号码(校准分<0且在强负信号集) — 不再硬取bottom-10
     """
     final = scoring_result['final']
     cal = scoring_result['calibrated']
@@ -848,8 +867,17 @@ def select_accuracy_first(scoring_result):
               for n, _ in sorted_final[:c_rule["top_limit"]]
               if n not in seen]
 
-    # 排除列表
-    avoid = sorted(n for n, _ in sorted_final[-10:])
+    # 排除列表: 真负信号号码(在强负信号集且校准分为负), 而非硬取bottom-10
+    # 原bottom-10方式导致50%误判率
+    avoid_candidates = sorted(
+        [(n, cal.get(n, 0)) for n in neg if cal.get(n, 0) < 0],
+        key=lambda x: x[1]  # 校准分最低的排前面
+    )
+    avoid = sorted(n for n, _ in avoid_candidates[:10])
+    # 若负信号不足10个, 补充bottom排名(限校准分<=0)
+    if len(avoid) < 5:
+        bottom = [n for n, _ in sorted_final[-15:] if cal.get(n, 0) <= 0 and n not in avoid]
+        avoid = sorted(set(avoid) | set(bottom[:10 - len(avoid)]))
 
     return {
         'S': tier_s,
@@ -1098,7 +1126,8 @@ def generate_report(target_date, save=True):
         print(f"ERROR: No predictions.csv for {target_date}")
         return None
 
-    sr = hybrid_scoring(pred_raw, df, target_cols, target_date)
+    # v4.3.0: 传train_df确保不可能泄露未来数据(鲁棒性)
+    sr = hybrid_scoring(pred_raw, train_df, target_cols, target_date)
     sel = select_accuracy_first(sr)
     stat_raw = sr['stat_raw']
 
@@ -1110,7 +1139,7 @@ def generate_report(target_date, save=True):
 
     p(f"# KL8 准确率优先日报 {ENGINE_VERSION} — {target_date}")
     p()
-    p(f"**Engine**: {ENGINE_NAME} (校准信号50% + 加权共识20% + 收敛度10% + 统计20%)")
+    p(f"**Engine**: {ENGINE_NAME} (校准45% + 共识20% + 收敛10% + 统计20% + 日间变动5%)")
     p(f"**Data**: {len(train_df)} 期 | **Models**: {len(pred_raw)} 个")
     p(f"**核心**: 准确率优先，能找几个是几个，不强求凑数")
     p()
@@ -1300,8 +1329,9 @@ def generate_report(target_date, save=True):
         p("(无可验证的前日数据)")
         p()
 
-    # Section 7: 日间变动信号
-    delta_scores, prev_date = compute_day_delta_signals(target_date)
+    # Section 7: 日间变动信号 (从hybrid_scoring结果中获取, 不再重复计算)
+    delta_scores = sr.get('delta', {})
+    prev_date = sr.get('delta_prev_date')
     if delta_scores and prev_date:
         p("---")
         p()
@@ -1377,14 +1407,15 @@ def generate_report(target_date, save=True):
     p()
     p("## 9. 方法论")
     p()
-    p("1. **校准信号系统(50%)**: 9模型×10分位=90预测，提取跨模型共识(CM)和跨分位稳定性(CQ)信号，权重由历史回测校准")
+    p("1. **校准信号系统(45%)**: 9模型×10分位=90预测，提取跨模型共识(CM)和跨分位稳定性(CQ)信号，权重由历史回测校准")
     p("2. **加权模型共识(20%)**: 使用模型质量权重(DirectTabular>DeepAR)的投票加权")
     p("3. **分位收敛度(10%)**: 分析各模型各位置的IQR，IQR窄=高确信")
-    p("4. **增强统计(20%)**: 遗漏概率/多周期频率/分区Z-score/奇偶质合/和值约束/尾号均衡/星期条件/连号/跟随/AC值")
-    p(f"5. **准确率优先选号**: S/A/B/C四级，S级要求{describe_tier_rule('S')}，A级要求{describe_tier_rule('A')}")
-    p("6. **负信号过滤**: CM_q0.7_ge7(-7.2pp)等强负信号主动排除")
-    p("7. **日间变动过滤**: S/A中正向Delta号码优先(+2.2pp), 负向Delta号码降级")
-    p("8. **统计验证**: 回测同时报告覆盖率(Active/Eligible)与基于总命中数的精确上尾p值")
+    p("4. **增强统计(20%)**: 遗漏概率/多周期频率/分区Z-score/奇偶质合/和值约束/尾号均衡/星期条件(Bonferroni)/连号/跟随/AC值")
+    p("5. **日间变动信号(5%)**: 跨模型共识日间变化(回测30%, p=0.0004), 集成到评分层")
+    p(f"6. **准确率优先选号**: S/A/B/C四级(4维核心确认+Delta评分)，S级要求{describe_tier_rule('S')}，A级要求{describe_tier_rule('A')}")
+    p("7. **负信号过滤**: CM_q0.7_ge7(-7.2pp)等强负信号主动排除")
+    p("8. **AVOID名单**: 基于真负信号+负校准分筛选(v4.3.0改进, 不再硬取bottom-10)")
+    p("9. **统计验证**: 回测同时报告覆盖率(Active/Eligible)与基于总命中数的精确上尾p值")
     p()
     p("> 详细研究分析见: findings.md, KL8_QUANTILE_SYSTEM_INSIGHTS.md")
 

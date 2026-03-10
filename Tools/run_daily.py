@@ -103,6 +103,28 @@ def step3_report(target_date=None):
     )
 
 
+def step4_day_comparison(target_date):
+    """步骤4: 日间分位对比分析 (可选, 失败不阻塞)"""
+    comparison_script = TOOLS_DIR / "quantile_day_comparison.py"
+    if not comparison_script.exists():
+        log("quantile_day_comparison.py 不存在, 跳过", "SKIP")
+        return True
+    # 自动计算前一天
+    from datetime import datetime, timedelta
+    target_dt = datetime.strptime(target_date, "%Y-%m-%d")
+    for days_back in range(1, 5):
+        yesterday = (target_dt - timedelta(days=days_back)).strftime("%Y-%m-%d")
+        if (PRED_BASE / yesterday / "predictions.csv").exists():
+            cmd = [sys.executable, str(comparison_script),
+                   "--today", target_date, "--yesterday", yesterday]
+            return run_step(
+                f"日间分位对比 ({yesterday} → {target_date})",
+                cmd,
+            )
+    log("无前日预测数据, 跳过日间对比", "SKIP")
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description="KL8 每日一键运行")
     parser.add_argument("--skip-fetch", action="store_true", help="跳过数据抓取")
@@ -165,6 +187,9 @@ def main():
     if not step3_report(target_date):
         log("报告生成失败", "ERROR")
         sys.exit(1)
+
+    # ── 步骤 4: 日间分位对比 (可选) ──
+    step4_day_comparison(target_date)
 
     # ── 汇总 ──
     report_file = pred_dir / "PRECISION_REPORT.md"
