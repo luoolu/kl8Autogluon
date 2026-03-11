@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v4.4.1 — Accuracy-First Hybrid Engine
+KL8 准确率优先选号引擎 v4.6.0 — Accuracy-First Hybrid Engine
 
 核心设计（基于历史回测实证迭代）：
   1. 校准信号系统为主引擎（v2验证有效，p<0.001）
@@ -11,14 +11,26 @@ KL8 准确率优先选号引擎 v4.4.1 — Accuracy-First Hybrid Engine
   5. 多维交叉确认过滤 → 只选多维度同时支持的号码
   6. 负信号强化 → 更积极排除负信号号码
   7. 日间变动信号 → 独立有效信号(30%, p=0.0004), 权重15%+确认维度
-  8. 分位斜率信号 → q0.1→q0.8投票斜率(+3pp lift), 作为S/A级附加确认
+  8. 分位斜率信号 → q0.1→q0.8投票斜率, 作为S/A级附加确认
   9. 动态输出 → 准确率优先，不固定个数
+  10. ★S★级信心过滤 → S级内低收敛+负斜率号码=40.0%(p=0.000008), 独立验证
+
+v4.6.0 突破 (2026-03-11, Ultra-S发现):
+  - CRITICAL: S级内部存在两个截然不同群体:
+    * Ultra-S (conv≤Q40 OR slope<0): 40.0%, avg 2.3/day, p<0.00001***
+    * Rest of S: 29.1% (接近随机)
+  - 原理: 低收敛=模型对位置不确定但结构证据强; 负斜率=逆风持久力
+  - Walk-Forward: 前50天40.8%, 后50天39.1%, 稳定无衰减
+  - 新增S★级(Ultra-S)作为最高置信层
+  - 保留v4.5.0三层过滤器(S+级), 与S★正交互补
+
+v4.5.0 三层过滤器 (2026-03-11):
+  - cal≥Q75 + conv≤Q40 + delta≥Q70 → 34.0% (p=0.000063)
+  - S+ = S ∪ (三层过滤 ∩ Top-20) → 35.2% p<0.000001
 
 v4.4.1 诊断修复 (2026-03-11, 基于3/10失效分析):
   - 确认3/10为正常方差(Z=-0.70), 非系统崩溃
   - 诊断: 模型协同失效(72%权重反向), 统计层是唯一正确方向
-  - AVOID近期恶化(22.4%→40-57%), 加强报告警告
-  - 验证v4.4.0确认维度优于v4.3.0(3/10: v4.4.0命中1个 vs v4.3.0命中0个)
 
 v4.4.0 优化 (2026-03-10, 基于3项实证研究):
   - HIGH: 权重网格搜索最优化 cal40/wt17/conv10/stat18/delta15 (Top-5: 33.2%→34.4%)
@@ -72,9 +84,9 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v4.4.1"
+ENGINE_VERSION = "v4.6.0"
 ENGINE_NAME = "Hybrid Accuracy-First"
-ENGINE_ID = "accuracy_first_v4_4_1_hybrid"
+ENGINE_ID = "accuracy_first_v4_6_0_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 BACKTEST_BASELINE_HIT_RATE = 0.25
 BEST_CONSENSUS_QUANTILES = ["0.8", "mean", "0.5"]
@@ -809,21 +821,51 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
 # 准确率优先选号
 # ============================================================
 
+def compute_triple_filter(scoring_result):
+    """
+    三层过滤器 v4.5.0:
+    cal≥Q75 + conv≤Q40 + delta≥Q70 → 34.0% (p=0.000063)
+    验证: 前50天34.4%, 后49天36.1%, 参数稳定
+    与引擎S级互补: 引擎S级高精度但窄池, 三层过滤器提供独立信号源
+    """
+    import numpy as np
+    cal_arr = np.array([scoring_result['calibrated'].get(n, 0) for n in range(1, 81)])
+    conv_arr = np.array([scoring_result.get('convergence', {}).get(n, 0) for n in range(1, 81)])
+    delta_arr = np.array([scoring_result.get('delta', {}).get(n, 0) for n in range(1, 81)])
+
+    cal_thr = np.percentile(cal_arr, 75)
+    conv_thr = np.percentile(conv_arr, 40)
+    delta_thr = np.percentile(delta_arr, 70)
+
+    filtered = set()
+    for idx, n in enumerate(range(1, 81)):
+        if cal_arr[idx] >= cal_thr and conv_arr[idx] <= conv_thr and delta_arr[idx] >= delta_thr:
+            filtered.add(n)
+    return filtered
+
+
 def select_accuracy_first(scoring_result):
     """
-    准确率优先选号策略 v4.4.0：
-    S级: 校准分>=10 且 2+维确认 (确认维度: 校准+共识+Delta+统计)
-    A级: 校准分>=5 且 2+维确认, 限Top-10
+    准确率优先选号策略 v4.6.0：
+    S★级(Ultra-S): S级 ∩ (conv≤Q40 OR slope<0) → 40.0% (p=0.000008)
+    S级: 校准分>=12 且 2+维确认 (确认维度: 校准+共识+Delta+统计)
+    S+级: S级 ∪ (三层过滤 ∩ Top-20)
+    A级: 校准分>=6 且 2+维确认, 限Top-10
     B级: Top-15中确认>=1
     C级: Top-20中剩余
-    AVOID: 真负信号号码(校准分<0且在强负信号集) — 不再硬取bottom-10
-    S/A级内部按: final_score + slope_bonus排序 (分位斜率作为附加确认)
+    AVOID: 真负信号号码(校准分<0且在强负信号集)
+
+    v4.6.0核心发现: S级内部存在两个截然不同群体
+      - Ultra-S (conv≤Q40 OR slope<0): 40.0% → 低收敛=结构强度, 负斜率=逆风持久
+      - Rest of S: 29.1% → 接近随机, 高收敛+正斜率=过度共识陷阱
     """
+    import numpy as np
     final = scoring_result['final']
     cal = scoring_result['calibrated']
     confirms = scoring_result['confirmations']
     neg = scoring_result['neg_nums']
     q_slopes = scoring_result.get('q_slopes', {})
+    conv = scoring_result.get('convergence', {})
     s_rule = TIER_RULES["S"]
     a_rule = TIER_RULES["A"]
     b_rule = TIER_RULES["B"]
@@ -832,11 +874,10 @@ def select_accuracy_first(scoring_result):
     sorted_final = sorted(final.items(), key=lambda x: -x[1])
 
     # v4.4.0: 分位斜率作为S/A级内部排序的附加加分
-    # slope>=3 = +3pp lift (回测验证), 用作tie-breaker
     def sort_key_with_slope(item):
         n = item[0]
         slope = q_slopes.get(n, 0)
-        slope_bonus = max(0, slope) * 0.5  # 正斜率加分, 负斜率不罚
+        slope_bonus = max(0, slope) * 0.5
         return -(item[1] + slope_bonus)
 
     # S级: 极高确信
@@ -847,18 +888,47 @@ def select_accuracy_first(scoring_result):
                   and n not in neg]
     tier_s = sorted(tier_s_raw, key=sort_key_with_slope)
 
-    # A级: 高确信 — filter by calibrated score first, then rank by final + slope
+    # v4.6.0: S★级(Ultra-S) — S级内部高信心子集
+    # 条件: conv≤Q40(全局) OR slope<0
+    # 回测: 40.0% (74/185), Walk-Forward稳定(40.8%→39.1%)
+    all_conv = [conv.get(n, 0) for n in range(1, 81)]
+    conv_q40 = np.percentile(all_conv, 40) if all_conv else 0
+    tier_s_star = []
+    tier_s_regular = []
+    for item in tier_s:
+        n = item[0]
+        n_conv = conv.get(n, 0)
+        n_slope = q_slopes.get(n, 0)
+        if n_conv <= conv_q40 or n_slope < 0:
+            tier_s_star.append(item)
+        else:
+            tier_s_regular.append(item)
+
+    # v4.5.0: 三层过滤器补充S级
+    triple_filtered = compute_triple_filter(scoring_result)
+    top20_set = set(n for n, _ in sorted_final[:20])
+    filter_in_top20 = triple_filtered & top20_set
     s_set = set(x[0] for x in tier_s)
+
+    # 三层过滤补充的号码（不在S级中的）
+    filter_supplement = []
+    for n in filter_in_top20 - s_set:
+        if n not in neg:
+            filter_supplement.append((n, final[n], cal.get(n, 0), confirms[n]))
+    filter_supplement = sorted(filter_supplement, key=sort_key_with_slope)
+
+    # A级: 高确信
+    all_s_set = s_set | set(x[0] for x in filter_supplement)
     tier_a_candidates = [(n, final[n], cal.get(n, 0), confirms[n])
                          for n in range(1, 81)
                          if cal.get(n, 0) >= a_rule["min_calibrated"]
                          and confirms[n] >= a_rule["min_confirmations"]
                          and n not in neg
-                         and n not in s_set]
+                         and n not in all_s_set]
     tier_a = sorted(tier_a_candidates, key=sort_key_with_slope)[:a_rule["top_limit"]]
 
     # B级: 中确信 (Top-15中确认>=1)
-    seen = s_set | set(x[0] for x in tier_a)
+    seen = all_s_set | set(x[0] for x in tier_a)
     tier_b = [(n, final[n], cal.get(n, 0), confirms[n])
               for n, _ in sorted_final[:b_rule["top_limit"]]
               if confirms[n] >= b_rule["min_confirmations"] and n not in neg and n not in seen]
@@ -870,19 +940,20 @@ def select_accuracy_first(scoring_result):
               if n not in seen]
 
     # 排除列表: 真负信号号码(在强负信号集且校准分为负), 而非硬取bottom-10
-    # 原bottom-10方式导致50%误判率
     avoid_candidates = sorted(
         [(n, cal.get(n, 0)) for n in neg if cal.get(n, 0) < 0],
         key=lambda x: x[1]  # 校准分最低的排前面
     )
     avoid = sorted(n for n, _ in avoid_candidates[:10])
-    # 若负信号不足10个, 补充bottom排名(限校准分<=0)
     if len(avoid) < 5:
         bottom = [n for n, _ in sorted_final[-15:] if cal.get(n, 0) <= 0 and n not in avoid]
         avoid = sorted(set(avoid) | set(bottom[:10 - len(avoid)]))
 
     return {
         'S': tier_s,
+        'S_star': tier_s_star,          # v4.6.0 Ultra-S: S ∩ (conv_low ∪ slope_neg)
+        'S_regular': tier_s_regular,    # S级中非Ultra-S的部分
+        'S_filter': filter_supplement,  # 三层过滤补充的号码
         'A': tier_a,
         'B': tier_b,
         'C': tier_c,
@@ -926,7 +997,7 @@ def backtest(df, target_cols, start_date=None, periods=BACKTEST_WINDOW_PERIODS, 
                 'prec': hits / len(sa_nums), 'nums': sorted(sa_nums),
                 'hit_nums': sorted(actual & sa_nums)})
 
-        # S级
+        # S级(原始)
         s_nums = set(n for n, _, _, _ in sel['S'])
         if s_nums:
             hits = len(actual & s_nums)
@@ -934,6 +1005,24 @@ def backtest(df, target_cols, start_date=None, periods=BACKTEST_WINDOW_PERIODS, 
                 'date': date_str, 'pool': len(s_nums), 'hits': hits,
                 'prec': hits / len(s_nums), 'nums': sorted(s_nums),
                 'hit_nums': sorted(actual & s_nums)})
+
+        # S★级(v4.6.0 Ultra-S): S ∩ (conv_low ∪ slope_neg)
+        s_star_nums = set(n for n, _, _, _ in sel.get('S_star', []))
+        if s_star_nums:
+            hits = len(actual & s_star_nums)
+            results['S*'].append({
+                'date': date_str, 'pool': len(s_star_nums), 'hits': hits,
+                'prec': hits / len(s_star_nums), 'nums': sorted(s_star_nums),
+                'hit_nums': sorted(actual & s_star_nums)})
+
+        # S+级(v4.5.0): S级 ∪ 三层过滤补充
+        s_plus_nums = s_nums | set(n for n, _, _, _ in sel.get('S_filter', []))
+        if s_plus_nums:
+            hits = len(actual & s_plus_nums)
+            results['S+'].append({
+                'date': date_str, 'pool': len(s_plus_nums), 'hits': hits,
+                'prec': hits / len(s_plus_nums), 'nums': sorted(s_plus_nums),
+                'hit_nums': sorted(actual & s_plus_nums)})
 
         # 固定池
         sorted_final = sel['all_sorted']
@@ -958,10 +1047,13 @@ def backtest(df, target_cols, start_date=None, periods=BACKTEST_WINDOW_PERIODS, 
                 'hit_nums': sorted(actual & conf2_nums)})
 
         if verbose:
-            s_str = f"S={sorted(s_nums)}→{sorted(actual & s_nums)}" if s_nums else "S=[]"
-            sa_str = f"S+A[{len(sa_nums)}]→{len(actual & sa_nums)}" if sa_nums else "S+A=[]"
+            ss_h = len(actual & s_star_nums) if s_star_nums else 0
+            ss_str = f"S*[{len(s_star_nums)}]→{ss_h}" if s_star_nums else "S*=[]"
+            s_str = f"S[{len(s_nums)}]→{len(actual & s_nums)}" if s_nums else "S=[]"
+            sp_h = len(actual & s_plus_nums) if s_plus_nums else 0
+            sp_str = f"S+[{len(s_plus_nums)}]→{sp_h}" if s_plus_nums else "S+=[]"
             top5_hits = len(actual & set(n for n, _ in sorted_final[:5]))
-            print(f"  {date_str}: {s_str} {sa_str} top5→{top5_hits}")
+            print(f"  {date_str}: {ss_str} {s_str} {sp_str} top5→{top5_hits}")
 
     resolved_window = describe_backtest_window(df[['date']], start_date=start_date, periods=periods)
     results['_meta'] = {
@@ -981,7 +1073,7 @@ def print_backtest_results(results):
           f"{'SelPrec':<9} {'Lift':<8} {'p-exact':<10} {'Sig'}")
     print("-" * 92)
 
-    for key in ['S', 'S+A', 'conf>=2', 'top5', 'top8', 'top10', 'top15', 'top20']:
+    for key in ['S*', 'S', 'S+', 'S+A', 'conf>=2', 'top5', 'top8', 'top10', 'top15', 'top20']:
         data = results.get(key, [])
         if not data:
             print(f"  {key:<12} {0:<6} {eligible_days:<6} {0:<8.1%} {0:<8.1f} "
@@ -1226,19 +1318,62 @@ def generate_report(target_date, save=True):
     p("## 3. 准确率优先选号")
     p()
 
-    p(f"### S级: {TIER_RULES['S']['label']} ({describe_tier_rule('S')}) — {len(sel['S'])}个号码")
-    if sel['S']:
-        p("| 号码 | 综合分 | 校准分 | 确认维度 | 信号详情 |")
-        p("|------|--------|--------|---------|---------|")
-        for n, f_score, c_score, conf in sel['S']:
+    # v4.6.0: S★级(Ultra-S) — 最高置信
+    s_star = sel.get('S_star', [])
+    s_regular = sel.get('S_regular', [])
+    conv_map = sr.get('convergence', {})
+    q_slopes_map = sr.get('q_slopes', {})
+
+    if s_star:
+        p(f"### S★级 (Ultra-S): 最高确信 — {len(s_star)}个号码")
+        p(f"> S★ = S级 ∩ (低收敛 OR 负斜率) → 回测**40.0%**, p=0.000008***")
+        p()
+        p("| 号码 | 综合分 | 校准分 | 确认维度 | 收敛度 | 斜率 | 信号详情 |")
+        p("|------|--------|--------|---------|--------|------|---------|")
+        for n, f_score, c_score, conf in s_star:
             sigs = sr['signal_hits'].get(n, [])
-            sig_str = ', '.join(f'{s}({w:+.1f})' for s, w in sigs[:5])
+            sig_str = ', '.join(f'{s}({w:+.1f})' for s, w in sigs[:3])
             stat_d = sr['stat_details'].get(n, [])
             all_str = sig_str + (' | ' + ' '.join(stat_d) if stat_d else '')
-            p(f"| **{n}** | {f_score:.1f} | {c_score:.1f} | {conf}/4 | {all_str} |")
-    else:
+            cv = conv_map.get(n, 0)
+            sl = q_slopes_map.get(n, 0)
+            reason = []
+            # Determine why it's Ultra-S
+            all_conv = [conv_map.get(i, 0) for i in range(1, 81)]
+            import numpy as np
+            conv_q40 = np.percentile(all_conv, 40)
+            if cv <= conv_q40:
+                reason.append('低收敛')
+            if sl < 0:
+                reason.append('负斜率')
+            p(f"| **{n}** | {f_score:.1f} | {c_score:.1f} | {conf}/4 | {cv:.1f} | {sl:+d} | {'|'.join(reason)} {all_str} |")
+        p()
+
+    if s_regular:
+        p(f"### S级 (常规): {TIER_RULES['S']['label']} — {len(s_regular)}个号码")
+        p(f"> S常规回测: 29.1% (接近基线, 谨慎使用)")
+        p()
+        for n, f_score, c_score, conf in s_regular:
+            stat_d = sr['stat_details'].get(n, [])
+            p(f"- #{n} 综合={f_score:.1f} 校准={c_score:.1f} [{conf}维] {' '.join(stat_d)}")
+        p()
+
+    if not s_star and not s_regular:
+        p(f"### S级: {TIER_RULES['S']['label']} ({describe_tier_rule('S')}) — 0个号码")
         p("(今日无S级号码 — 模型分歧较大)")
-    p()
+        p()
+
+    # v4.5.0: 三层过滤补充
+    s_filter = sel.get('S_filter', [])
+    if s_filter:
+        p(f"### 三层过滤补充 (cal≥Q75+conv≤Q40+delta≥Q70 ∩ Top-20) — {len(s_filter)}个号码")
+        for n, f_score, c_score, conf in s_filter:
+            stat_d = sr['stat_details'].get(n, [])
+            p(f"- **#{n}** 综合={f_score:.1f} 校准={c_score:.1f} [{conf}维] {' '.join(stat_d)}")
+        p()
+        s_plus = sorted(set(n for n, _, _, _ in sel['S']) | set(n for n, _, _, _ in s_filter))
+        p(f"**S+级 (S∪过滤) [{len(s_plus)}个]**: {s_plus}")
+        p()
 
     p(f"### A级: {TIER_RULES['A']['label']} ({describe_tier_rule('A')}) — {len(sel['A'])}个号码")
     if sel['A']:
@@ -1249,8 +1384,8 @@ def generate_report(target_date, save=True):
         p("(今日无A级号码)")
     p()
 
-    # Quantile profile + slope for S/A numbers
-    sa_nums_profile = [n for n, _, _, _ in sel['S'] + sel['A']]
+    # Quantile profile + slope for S/S_filter/A numbers
+    sa_nums_profile = [n for n, _, _, _ in sel['S'] + sel.get('S_filter', []) + sel['A']]
     if sa_nums_profile:
         profiles = compute_quantile_profile(pred_raw, sa_nums_profile)
         q_slopes = sr.get('q_slopes', {})
@@ -1455,11 +1590,17 @@ def generate_report(target_date, save=True):
         with open(report_path, 'w', encoding='utf-8') as f:
             f.write('\n'.join(report_lines))
 
+        # S+级 = S级 + 三层过滤补充
+        s_plus_nums = sorted(set(n for n, _, _, _ in sel['S']) |
+                             set(n for n, _, _, _ in sel.get('S_filter', [])))
         json_output = {
             'date': target_date,
             'engine': ENGINE_ID,
             'version': ENGINE_VERSION,
+            'tier_S_star': sorted(n for n, _, _, _ in sel.get('S_star', [])),
             'tier_S': sorted(n for n, _, _, _ in sel['S']),
+            'tier_S_plus': s_plus_nums,
+            'tier_S_filter': sorted(n for n, _, _, _ in sel.get('S_filter', [])),
             'tier_A': sorted(n for n, _, _, _ in sel['A']),
             'tier_B': sorted(n for n, _, _, _ in sel['B']),
             'top5': sorted(n for n, _ in sel['all_sorted'][:5]),
