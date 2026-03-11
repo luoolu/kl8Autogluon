@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v4.4.0 — Accuracy-First Hybrid Engine
+KL8 准确率优先选号引擎 v4.4.1 — Accuracy-First Hybrid Engine
 
 核心设计（基于历史回测实证迭代）：
   1. 校准信号系统为主引擎（v2验证有效，p<0.001）
@@ -13,6 +13,12 @@ KL8 准确率优先选号引擎 v4.4.0 — Accuracy-First Hybrid Engine
   7. 日间变动信号 → 独立有效信号(30%, p=0.0004), 权重15%+确认维度
   8. 分位斜率信号 → q0.1→q0.8投票斜率(+3pp lift), 作为S/A级附加确认
   9. 动态输出 → 准确率优先，不固定个数
+
+v4.4.1 诊断修复 (2026-03-11, 基于3/10失效分析):
+  - 确认3/10为正常方差(Z=-0.70), 非系统崩溃
+  - 诊断: 模型协同失效(72%权重反向), 统计层是唯一正确方向
+  - AVOID近期恶化(22.4%→40-57%), 加强报告警告
+  - 验证v4.4.0确认维度优于v4.3.0(3/10: v4.4.0命中1个 vs v4.3.0命中0个)
 
 v4.4.0 优化 (2026-03-10, 基于3项实证研究):
   - HIGH: 权重网格搜索最优化 cal40/wt17/conv10/stat18/delta15 (Top-5: 33.2%→34.4%)
@@ -66,9 +72,9 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v4.4.0"
+ENGINE_VERSION = "v4.4.1"
 ENGINE_NAME = "Hybrid Accuracy-First"
-ENGINE_ID = "accuracy_first_v4_4_0_hybrid"
+ENGINE_ID = "accuracy_first_v4_4_1_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 BACKTEST_BASELINE_HIT_RATE = 0.25
 BEST_CONSENSUS_QUANTILES = ["0.8", "mean", "0.5"]
@@ -716,11 +722,11 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     final_scores = {}
     for n in range(1, 81):
         final_scores[n] = (
-            cal_norm[n] * 40 +   # 校准信号 40% (v4.4.0: 45→40, 网格搜索最优)
-            wt_norm[n] * 17 +    # 加权共识 17% (v4.4.0: 20→17)
-            conv_norm[n] * 10 +  # 收敛度 10% (保持, 消融显示影响小但不害)
-            stat_norm[n] * 18 +  # 统计 18% (v4.4.0: 20→18)
-            delta_norm[n] * 15   # 日间变动 15% (v4.4.0: 5→15, 最强杠杆)
+            cal_norm[n] * 40 +   # 校准信号 40%
+            wt_norm[n] * 17 +    # 加权共识 17%
+            conv_norm[n] * 10 +  # 收敛度 10%
+            stat_norm[n] * 18 +  # 统计 18%
+            delta_norm[n] * 15   # 日间变动 15%
         )
 
     # ============================================================
@@ -1157,7 +1163,7 @@ def generate_report(target_date, save=True):
 
     p(f"# KL8 准确率优先日报 {ENGINE_VERSION} — {target_date}")
     p()
-    p(f"**Engine**: {ENGINE_NAME} (校准40% + 共识17% + 收敛10% + 统计18% + 日间变动15%)")
+    p(f"**Engine**: {ENGINE_NAME} {ENGINE_VERSION} (校准40% + 共识17% + 收敛10% + 统计18% + 日间变动15%)")
     p(f"**Data**: {len(train_df)} 期 | **Models**: {len(pred_raw)} 个")
     p(f"**核心**: 准确率优先，能找几个是几个，不强求凑数")
     p()
@@ -1275,7 +1281,7 @@ def generate_report(target_date, save=True):
     p(f"- **Top-10**: {sorted(n for n, _ in sel['all_sorted'][:10])}")
     p(f"- **Top-15**: {sorted(n for n, _ in sel['all_sorted'][:15])}")
     p(f"- **Top-20**: {sorted(n for n, _ in sel['all_sorted'][:20])}")
-    p(f"- **AVOID**: {sel['avoid']} *(注意: 回测实测误判率约50%, 仅供参考)*")
+    p(f"- **AVOID**: {sel['avoid']} *(注意: 回测命中率22.4%仅略低于基线25%, 近期恶化至40-57%, 极不可靠)*")
     p()
 
     # Section 4: 单模型分解
@@ -1414,7 +1420,7 @@ def generate_report(target_date, save=True):
     p("- 热号追涨(HOT_ge4=23.7%, 负信号)")
     p("- CM_q0.7_ge7=17.8%(强负信号)")
     p("- IQR收敛单独无效(23%); 逆向策略无效(23.4%)")
-    p("- AVOID名单实测50%误判率, 不宜过度依赖")
+    p("- AVOID名单历史命中率22.4%(仅略低于25%基线), 近期4天恶化至40-57%, **不可靠**")
     p()
     p("**风险提示:**")
     p("- 偏差幅度仅5-10pp, 单次仍高度不确定")
