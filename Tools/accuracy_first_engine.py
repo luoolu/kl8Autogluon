@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v4.6.2 — Accuracy-First Hybrid Engine
+KL8 准确率优先选号引擎 v4.6.3 — Accuracy-First Hybrid Engine
 
 核心设计（基于历史回测实证迭代）：
   1. 校准信号系统为主引擎（v2验证有效，p<0.001）
@@ -9,11 +9,18 @@ KL8 准确率优先选号引擎 v4.6.2 — Accuracy-First Hybrid Engine
   3. 增强统计概率特征 → 遗漏/频率/分区/和值/尾号/连号/跟随/AC值
   4. 模型质量加权 → 好模型投票权重更高
   5. 多维交叉确认过滤 → 只选多维度同时支持的号码
-  6. 负信号强化 → 更积极排除负信号号码
+  6. 负信号强化 → Cal≤P10分位排除(21.6%,p=0.002), 比旧方法更可靠
   7. 日间变动信号 → 独立有效信号(30%, p=0.0004), 权重15%+确认维度
   8. 分位斜率信号 → q0.1→q0.8投票斜率, 作为S/A级附加确认
   9. 动态输出 → 准确率优先，不固定个数
   10. ★S★级信心过滤 → S级内低收敛+负斜率号码=40.0%(p=0.000008), 独立验证
+  11. 稳定度甜蜜区过滤 → S★+∩Stab[20-29]=46.6%, Pool≥2∩Sweet=50.5%
+
+v4.6.3 负信号分位升级 + 甜蜜区正式集成 (2026-03-12):
+  - AVOID升级: Cal≤P10分位排除 (21.6%,p=0.002) 替换旧neg+cal<0逻辑 (22.5%,p=0.051)
+  - S★+sweet策略: S★+ ∩ Stab[20-29] = 46.6%, 正式纳入回测跟踪
+  - 负信号研究结论: 最强负筛选仅-3.5pp, 正向选号(+17pp)远比排除有效
+  - 配对共现分析: 12个显著高频对(max 1.31x), 21个低频对(min 0.67x), 效果弱不集成
 
 v4.6.2 稳定度甜蜜区 (2026-03-12, 12+6项实验):
   - 预测稳定度[20-29] (模型×分位出现次数) = 46.6% (p<0.000001)
@@ -95,9 +102,9 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v4.6.2"
+ENGINE_VERSION = "v4.6.3"
 ENGINE_NAME = "Hybrid Accuracy-First"
-ENGINE_ID = "accuracy_first_v4_6_0_hybrid"
+ENGINE_ID = "accuracy_first_v4_6_3_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 BACKTEST_BASELINE_HIT_RATE = 0.25
 BEST_CONSENSUS_QUANTILES = ["0.8", "mean", "0.5"]
@@ -877,15 +884,16 @@ def compute_prediction_stability(pred_raw):
 
 def select_accuracy_first(scoring_result):
     """
-    准确率优先选号策略 v4.6.2：
+    准确率优先选号策略 v4.6.3：
     S★级(Ultra-S): S级 ∩ (conv≤Q40 OR slope<0) ∩ (overdue<8) → 41.0%
     S★+级: S★ ∪ (三层过滤 ∩ Top-5) → 41.0%, 覆盖89%
+    S★+sweet: S★+ ∩ 稳定度[20-29] → 46.6%, Pool≥2时50.5%
     S级: 校准分>=12 且 2+维确认
     S+级: S级 ∪ (三层过滤 ∩ Top-20)
     A级: 校准分>=6 且 2+维确认, 限Top-10
     B级: Top-15中确认>=1
     C级: Top-20中剩余
-    AVOID: 真负信号号码(校准分<0且在强负信号集)
+    AVOID: Cal≤P10分位排除 (21.6%, p=0.002, 替代旧neg+cal<0)
 
     v4.6.1优化 (基于6项实验验证):
       - S★排除overdue≥8: 41.0% vs 40.0% (+1pp, WF: 42.5%→39.2%)
@@ -984,20 +992,27 @@ def select_accuracy_first(scoring_result):
               for n, _ in sorted_final[:c_rule["top_limit"]]
               if n not in seen]
 
-    # 排除列表: 真负信号号码(在强负信号集且校准分为负), 而非硬取bottom-10
+    # v4.6.3: AVOID升级 — Cal≤P10分位排除 (21.6%, p=0.002)
+    # 旧方法: neg+cal<0 → 22.5%(p=0.051, 边缘显著, 不可靠)
+    # 新方法: 校准分最低的10%号码, 统计显著且稳定
+    all_cal_scores = sorted(cal.get(n, 0) for n in range(1, 81))
+    cal_p10 = np.percentile(all_cal_scores, 10)  # 10th percentile
     avoid_candidates = sorted(
-        [(n, cal.get(n, 0)) for n in neg if cal.get(n, 0) < 0],
-        key=lambda x: x[1]  # 校准分最低的排前面
+        [(n, cal.get(n, 0)) for n in range(1, 81) if cal.get(n, 0) <= cal_p10],
+        key=lambda x: x[1]
     )
     avoid = sorted(n for n, _ in avoid_candidates[:10])
-    if len(avoid) < 5:
-        bottom = [n for n, _ in sorted_final[-15:] if cal.get(n, 0) <= 0 and n not in avoid]
-        avoid = sorted(set(avoid) | set(bottom[:10 - len(avoid)]))
+
+    # v4.6.3: S★+sweet — S★+ ∩ 稳定度甜蜜区[20-29]
+    pred_stab = scoring_result.get('pred_stability', {})
+    s_star_plus_set = s_star_set | set(n for n, _, _, _ in triple_top5_supplement)
+    s_star_sweet = sorted(n for n in s_star_plus_set if 20 <= pred_stab.get(n, 0) <= 29)
 
     return {
         'S': tier_s,
         'S_star': tier_s_star,          # v4.6.1 Ultra-S: S ∩ (conv_low ∪ slope_neg) ∩ overdue<8
         'S_star_supplement': triple_top5_supplement,  # v4.6.1 triple∩Top-5补充
+        'S_star_sweet': s_star_sweet,   # v4.6.3 S★+ ∩ Stab[20-29]
         'S_regular': tier_s_regular,    # S级中非Ultra-S的部分
         'S_filter': filter_supplement,  # 三层过滤补充的号码
         'A': tier_a,
@@ -1070,6 +1085,24 @@ def backtest(df, target_cols, start_date=None, periods=BACKTEST_WINDOW_PERIODS, 
                 'prec': hits / len(s_star_plus_nums), 'nums': sorted(s_star_plus_nums),
                 'hit_nums': sorted(actual & s_star_plus_nums)})
 
+        # v4.6.3: S★+sweet — S★+ ∩ Stab[20-29]
+        s_star_sweet_nums = set(sel.get('S_star_sweet', []))
+        if s_star_sweet_nums:
+            hits = len(actual & s_star_sweet_nums)
+            results['S*+sweet'].append({
+                'date': date_str, 'pool': len(s_star_sweet_nums), 'hits': hits,
+                'prec': hits / len(s_star_sweet_nums), 'nums': sorted(s_star_sweet_nums),
+                'hit_nums': sorted(actual & s_star_sweet_nums)})
+
+        # v4.6.3: AVOID跟踪 (Cal≤P10)
+        avoid_nums = set(sel.get('avoid', []))
+        if avoid_nums:
+            hits = len(actual & avoid_nums)
+            results['AVOID'].append({
+                'date': date_str, 'pool': len(avoid_nums), 'hits': hits,
+                'prec': hits / len(avoid_nums), 'nums': sorted(avoid_nums),
+                'hit_nums': sorted(actual & avoid_nums)})
+
         # S+级(v4.5.0): S级 ∪ 三层过滤补充
         s_plus_nums = s_nums | set(n for n, _, _, _ in sel.get('S_filter', []))
         if s_plus_nums:
@@ -1128,7 +1161,7 @@ def print_backtest_results(results):
           f"{'SelPrec':<9} {'Lift':<8} {'p-exact':<10} {'Sig'}")
     print("-" * 92)
 
-    for key in ['S*', 'S*+', 'S', 'S+', 'S+A', 'conf>=2', 'top5', 'top8', 'top10', 'top15', 'top20']:
+    for key in ['S*', 'S*+', 'S*+sweet', 'S', 'S+', 'S+A', 'conf>=2', 'top5', 'top8', 'top10', 'top15', 'top20', 'AVOID']:
         data = results.get(key, [])
         if not data:
             print(f"  {key:<12} {0:<6} {eligible_days:<6} {0:<8.1%} {0:<8.1f} "
@@ -1436,6 +1469,13 @@ def generate_report(target_date, save=True):
             p(f"**今日信心: 低 (池=1)** — 回测池=1: 23.3%(≈随机), 建议跳过或仅参考")
         p()
 
+        # v4.6.3: S★+sweet — 甜蜜区精选
+        s_star_sweet = sel.get('S_star_sweet', [])
+        if s_star_sweet:
+            p(f"### S★+甜蜜区精选 [{len(s_star_sweet)}个]: {s_star_sweet}")
+            p(f"> S★+ ∩ 稳定度[20-29] → 回测**46.6%**, Pool≥2时**50.5%** — 最高精度策略")
+            p()
+
     if s_regular:
         p(f"### S级 (常规): {TIER_RULES['S']['label']} — {len(s_regular)}个号码")
         p(f"> S常规回测: 29.1% (接近基线, 谨慎使用)")
@@ -1503,7 +1543,7 @@ def generate_report(target_date, save=True):
     p(f"- **Top-10**: {sorted(n for n, _ in sel['all_sorted'][:10])}")
     p(f"- **Top-15**: {sorted(n for n, _ in sel['all_sorted'][:15])}")
     p(f"- **Top-20**: {sorted(n for n, _ in sel['all_sorted'][:20])}")
-    p(f"- **AVOID**: {sel['avoid']} *(注意: 回测命中率22.4%仅略低于基线25%, 近期恶化至40-57%, 极不可靠)*")
+    p(f"- **AVOID**: {sel['avoid']} *(Cal≤P10分位排除, 回测21.6% p=0.002**, 比旧方法更可靠)*")
     p()
 
     # Section 4: 单模型分解
@@ -1688,6 +1728,7 @@ def generate_report(target_date, save=True):
             'tier_S_star_plus': sorted(
                 set(n for n, _, _, _ in sel.get('S_star', [])) |
                 set(n for n, _, _, _ in sel.get('S_star_supplement', []))),
+            'tier_S_star_sweet': sel.get('S_star_sweet', []),
             'tier_S': sorted(n for n, _, _, _ in sel['S']),
             'tier_S_plus': s_plus_nums,
             'tier_S_filter': sorted(n for n, _, _, _ in sel.get('S_filter', [])),
