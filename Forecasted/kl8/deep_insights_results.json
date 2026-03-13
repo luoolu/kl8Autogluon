@@ -1,7 +1,7 @@
 {
   "data_range": "2020-10-28 至 2026-03-11",
   "total_draws": 1881,
-  "engine_version": "v4.7.0",
+  "engine_version": "v4.7.1",
   "frequency_analysis": {
     "hot_numbers_recent30": [
       [
@@ -641,6 +641,45 @@
       "Diverse model pairs (C2SFT+SeasonalNaive) outperform similar-model pairs at q0.8",
       "Triple consensus intersections are impractical due to extreme sparsity",
       "Top-3 quality models (DT,WE,C2SFT) are too correlated for useful intersection"
+    ]
+  },
+  "we_matrix_temporal_research_v471": {
+    "description": "WE 9分位矩阵时间变化深度研究 (v4.7.1, 100天回测)",
+    "we_frequency_tiers": {
+      "high_ge5": {"samples": 14, "hit_rate": 0.357, "p": 0.36, "sig": "ns", "daily_pool": 0.14},
+      "mid_3_4": {"samples": 2734, "hit_rate": 0.253, "p": 0.74, "sig": "ns"},
+      "low_1_2": {"samples": 5208, "hit_rate": 0.249, "p": 0.89, "sig": "ns"},
+      "complement_0": {"samples": 44, "hit_rate": 0.159, "p": 0.22, "sig": "ns"}
+    },
+    "d1_delta_signals": {
+      "delta_ge3": {"samples": 47, "hit_rate": 0.447, "lift_pp": 19.7, "p": 0.003, "sig": "**"},
+      "delta_le_neg3": {"samples": 52, "hit_rate": 0.212, "lift_pp": -3.8, "p": 0.32, "sig": "ns"},
+      "new_entries": {"samples": 37, "hit_rate": 0.243, "p": 0.70, "sig": "ns"},
+      "disappeared": {"samples": 37, "hit_rate": 0.135, "p": 0.071, "sig": "ns (borderline)"}
+    },
+    "we_delta_independence": {
+      "we_delta3_total": 47,
+      "overlap_with_engine_delta": 8,
+      "overlap_pct": 0.17,
+      "we_only_hit_rate": 0.462,
+      "we_only_p": 0.003,
+      "engine_only_hit_rate": 0.284,
+      "conclusion": "WE delta≥+3 is 83% independent from engine delta, significant standalone signal"
+    },
+    "multi_window_signals": {
+      "d1_d7_both_stable": {"samples": 1584, "hit_rate": 0.270, "p": 0.035, "sig": "*"},
+      "d1_up_d7_down": {"samples": 209, "hit_rate": 0.201, "p": 0.057, "sig": "ns"},
+      "d30_mid_stable": {"samples": 550, "hit_rate": 0.293, "p": 0.013, "sig": "*"}
+    },
+    "all_model_matrix_delta": {
+      "conclusion": "All buckets 23-29%, ALL non-significant (p>0.13). Engine weighted delta is correctly designed."
+    },
+    "key_findings": [
+      "WE delta≥+3 (D-1) is the ONLY significant WE matrix signal: 46.2% (p=0.003**)",
+      "WE frequency tiers are ALL non-significant — single model matrix has no predictive power",
+      "Full model 9-quantile unweighted delta is ALL non-significant — confirms engine weighted delta design",
+      "WE delta≥+3 is 83% independent from engine delta, integrated as report annotation only",
+      "WE disappeared numbers = 13.5% (p=0.071) — borderline AVOID, too small to integrate"
     ]
   }
 }

@@ -17,6 +17,14 @@ KL8 准确率优先选号引擎 v4.7.0 — Accuracy-First Hybrid Engine
   11. 稳定度甜蜜区过滤 → S★+∩Stab[20-29]=46.6%, Pool≥2∩Sweet=50.5%
   12. HighVote(≥25)增强标记 → S★++HV=46.4% (v4.7.0)
   13. 逆势坚挺标记 → S★++falling=60.0%(n=30, 跟踪中) (v4.7.0)
+  14. WE分位矩阵激增标记 → WE delta≥+3独有46.2%(p=0.003**) (v4.7.1)
+
+v4.7.1 WE分位矩阵时间变化研究 (2026-03-13):
+  - WE 9分位矩阵频率分层: 高频(≥5)仅0.14/日, 中频(3-4)=25.3%, 低频(1-2)=24.9%
+  - WE D-1 delta≥+3 独有信号: 46.2%(n=39, p=0.003**), 与引擎delta仅17%重叠
+  - 全模型9分位矩阵delta: 全桶25-27%, 全部不显著 → 引擎加权delta设计正确
+  - 多窗口信号: D1=D7=双稳=27.0%(p=0.035*), D-30中频+稳定=29.3%(p=0.013*)
+  - 结论: WE矩阵信号大多弱/不显著, WE delta≥+3是唯一有效独立信号(仅标注)
 
 v4.7.0 多尺度研究集成 + 审查修复 (2026-03-13):
   - 6维多尺度研究: Gap/配对/季节=随机(证伪), 逆势坚挺/HighVote=有效(集成)
@@ -114,9 +122,9 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v4.7.0"
+ENGINE_VERSION = "v4.7.1"
 ENGINE_NAME = "Hybrid Accuracy-First"
-ENGINE_ID = "accuracy_first_v4_7_0_hybrid"
+ENGINE_ID = "accuracy_first_v4_7_1_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 BACKTEST_BASELINE_HIT_RATE = 0.25
 BEST_CONSENSUS_QUANTILES = ["0.8", "mean", "0.5"]
@@ -829,6 +837,26 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     # v4.6.2: 预测稳定度
     pred_stability = compute_prediction_stability(pred_raw)
 
+    # v4.7.1: WE 9分位矩阵D-1 delta (仅注解, 不参与评分)
+    # 研究: WE delta≥+3 独有信号=46.2% (p=0.003**), 日均0.47, 独立于引擎delta
+    we_freq_delta = {}
+    if delta_prev_date:
+        prev_pred = load_predictions_raw(delta_prev_date)
+        if prev_pred and 'WeightedEnsemble' in pred_raw:
+            we_freq_today = Counter()
+            we_freq_prev = Counter()
+            for q in ['0.1','0.2','0.3','0.4','0.5','0.6','0.7','0.8','0.9']:
+                if q in pred_raw.get('WeightedEnsemble', {}):
+                    for n in pred_raw['WeightedEnsemble'][q]['set']:
+                        we_freq_today[n] += 1
+                if prev_pred and q in prev_pred.get('WeightedEnsemble', {}):
+                    for n in prev_pred['WeightedEnsemble'][q]['set']:
+                        we_freq_prev[n] += 1
+            for n in range(1, 81):
+                d = we_freq_today.get(n, 0) - we_freq_prev.get(n, 0)
+                if d != 0:
+                    we_freq_delta[n] = d
+
     return {
         'final': final_scores,
         'calibrated': calibrated_scores,
@@ -841,6 +869,7 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
         'delta_prev_date': delta_prev_date,
         'q_slopes': q_slopes,
         'pred_stability': pred_stability,
+        'we_freq_delta': we_freq_delta,  # v4.7.1: WE 9分位矩阵变化 (仅注解)
         'confirmations': confirmations,
         'signal_hits': signal_hits,
         'neg_nums': neg_nums,
@@ -1036,11 +1065,14 @@ def select_accuracy_first(scoring_result):
 
     # ================================================================
     # v4.7.0: 投票数和动量注解 (用于报告增强)
+    # v4.7.1: 新增WE分位矩阵delta注解 (研究: 独有信号46.2%, p=0.003)
     # ================================================================
+    we_freq_delta = scoring_result.get('we_freq_delta', {})
     vote_annotations = {}
     for n in s_star_plus_set:
         votes = pred_stab.get(n, 0)
         delta_val = delta_map.get(n, 0)
+        we_d = we_freq_delta.get(n, 0)
         is_high_vote = votes >= 25
         is_falling = delta_val <= -3
         is_rising = delta_val >= 3
@@ -1051,6 +1083,8 @@ def select_accuracy_first(scoring_result):
             'falling': is_falling,
             'rising': is_rising,
             'contrarian': is_falling,  # 逆势坚挺标记(S★+内falling=60%)
+            'we_delta': we_d,  # v4.7.1: WE 9分位频率变化
+            'we_surge': we_d >= 3,  # WE分位激增(独有46.2%, p=0.003)
         }
 
     return {
@@ -1551,11 +1585,14 @@ def generate_report(target_date, save=True):
         # v4.7.0: S★+ HighVote/逆势坚挺标记
         hv_nums = [n for n in s_star_plus_nums if vote_ann.get(n, {}).get('high_vote')]
         fall_nums = [n for n in s_star_plus_nums if vote_ann.get(n, {}).get('contrarian')]
+        we_surge_nums = [n for n in s_star_plus_nums if vote_ann.get(n, {}).get('we_surge')]
         if hv_nums:
             p(f"**HighVote(≥25)增强 [{len(hv_nums)}个]**: {sorted(hv_nums)} *(S★++HV回测46.4%)*")
         if fall_nums:
             p(f"**逆势坚挺(falling) [{len(fall_nums)}个]**: {sorted(fall_nums)} *(S★++fall回测60.0%, n=30, 跟踪中)*")
-        if hv_nums or fall_nums:
+        if we_surge_nums:
+            p(f"**WE分位激增(Δ≥+3) [{len(we_surge_nums)}个]**: {sorted(we_surge_nums)} *(独有信号46.2%, p=0.003, 跟踪中)*")
+        if hv_nums or fall_nums or we_surge_nums:
             p()
 
         # v4.6.3: S★+sweet — 甜蜜区精选
