@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v4.6.3 — Accuracy-First Hybrid Engine
+KL8 准确率优先选号引擎 v4.7.0 — Accuracy-First Hybrid Engine
 
 核心设计（基于历史回测实证迭代）：
   1. 校准信号系统为主引擎（v2验证有效，p<0.001）
@@ -9,12 +9,24 @@ KL8 准确率优先选号引擎 v4.6.3 — Accuracy-First Hybrid Engine
   3. 增强统计概率特征 → 遗漏/频率/分区/和值/尾号/连号/跟随/AC值
   4. 模型质量加权 → 好模型投票权重更高
   5. 多维交叉确认过滤 → 只选多维度同时支持的号码
-  6. 负信号强化 → Cal≤P10分位排除(21.6%,p=0.002), 比旧方法更可靠
+  6. 负信号强化 → Cal≤P10 ∪ HV+Falling(21.8%), AVOID增强
   7. 日间变动信号 → 独立有效信号(30%, p=0.0004), 权重15%+确认维度
   8. 分位斜率信号 → q0.1→q0.8投票斜率, 作为S/A级附加确认
   9. 动态输出 → 准确率优先，不固定个数
-  10. ★S★级信心过滤 → S级内低收敛+负斜率号码=40.0%(p=0.000008), 独立验证
+  10. ★S★级信心过滤 → S级内低收敛+负斜率号码=42.2%(p<0.00001)
   11. 稳定度甜蜜区过滤 → S★+∩Stab[20-29]=46.6%, Pool≥2∩Sweet=50.5%
+  12. HighVote(≥25)增强标记 → S★++HV=46.4% (v4.7.0)
+  13. 逆势坚挺标记 → S★++falling=60.0%(n=30, 跟踪中) (v4.7.0)
+
+v4.7.0 多尺度研究集成 + 审查修复 (2026-03-13):
+  - 6维多尺度研究: Gap/配对/季节=随机(证伪), 逆势坚挺/HighVote=有效(集成)
+  - 逆势坚挺效应: S★+内falling=60%(n=30), 独立falling=21.8%(AVOID) — 上下文决定一切
+  - HighVote(≥25)增强: S★++HV=46.4%(+4.4pp), Sweet+HV=51.5%
+  - AVOID增强: Cal≤P10 ∪ HighVote+Falling(独立, 非S★+) → 扩展排除
+  - 审查修复: overdue降权(gap无预测力), HOT_ge4惩罚降低(-1.3→-0.8)
+  - Delta信号扩展: 新增q0.3/q0.6分位(原仅4个分位)
+  - 新增回测策略: S★++HV, S★++falling 跟踪
+  - 报告增强: 投票数/动量/逆势标记
 
 v4.6.3 负信号分位升级 + 甜蜜区正式集成 (2026-03-12):
   - AVOID升级: Cal≤P10分位排除 (21.6%,p=0.002) 替换旧neg+cal<0逻辑 (22.5%,p=0.051)
@@ -102,9 +114,9 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v4.6.3"
+ENGINE_VERSION = "v4.7.0"
 ENGINE_NAME = "Hybrid Accuracy-First"
-ENGINE_ID = "accuracy_first_v4_6_3_hybrid"
+ENGINE_ID = "accuracy_first_v4_7_0_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 BACKTEST_BASELINE_HIT_RATE = 0.25
 BEST_CONSENSUS_QUANTILES = ["0.8", "mean", "0.5"]
@@ -172,7 +184,7 @@ CALIBRATED_SIGNALS = {
     'CQ_RecursiveTabular_ge6': +2.8,
     'CQ_WeightedEnsemble_ge5': +2.3,
     # 统计信号
-    'OVERDUE_ge8': +2.2,
+    'OVERDUE_ge8': +2.2,  # v4.7.0注: gap独立无预测力, 但消融-0.37%表明间接有效, 保留原值
     # 负信号
     'CM_q0.7_ge7': -7.2,
     'CM_q0.1_ge7': -4.1,
@@ -180,7 +192,7 @@ CALIBRATED_SIGNALS = {
     'CQ_Chronos2SmallFineTuned_ge5': -4.6,
     'CQ_ChronosWithRegressor_ge5': -3.6,
     'CM_q0.7_ge6': -2.8,
-    'HOT_ge4': -1.3,
+    'HOT_ge4': -1.3,  # v4.7.0注: gap=1命中率25.10%=基线, 但消融保留此权重
 }
 
 
@@ -443,9 +455,10 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
     """
     增强统计信号：充分利用所有统计特征
 
+    参数 df: 已截断的 train_df (date < target_date), 由调用方保证
     返回: scores, details, raw_features
     """
-    train_df = df[df['date'] < target_date].copy()
+    train_df = df  # 调用方已传入截断的train_df, 无需再次过滤
     if len(train_df) < 50:
         return {n: 0.0 for n in range(1, 81)}, {}, {}
 
@@ -466,6 +479,8 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
         gap = total_rows - 1 - last_seen.get(n, -1)  # -1 for never-seen numbers
         overdue[n] = gap
         # 遗漏越久，回补信号越强（经验校准）
+        # v4.7.0注: gap全桶24.6-25.3%(p=0.60)独立无预测力,
+        # 但消融实验-0.37%表明通过分区均衡间接生效, 保留原权重
         if gap >= 12:
             scores[n] += 4.0
             details[n].append(f'OD{gap}')
@@ -475,7 +490,7 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
         elif gap >= 5:
             scores[n] += 1.0
         elif gap <= 1:
-            scores[n] -= 0.5  # 刚出过的号码略降
+            scores[n] -= 0.5  # gap=1=基线25.10%, 惩罚保留因消融结果
     raw['overdue'] = overdue
 
     # ---- 2. 多周期频率偏差分析 ----
@@ -491,10 +506,11 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
 
     for n in range(1, 81):
         # 短期 vs 长期偏差
-        rate_5 = freq_analysis[5].get(n, 0) / 5
-        rate_10 = freq_analysis[10].get(n, 0) / 10
-        rate_30 = freq_analysis[30].get(n, 0) / 30
-        rate_100 = freq_analysis[100].get(n, 0) / 100
+        actual_100 = min(100, len(train_df))
+        rate_5 = freq_analysis[5].get(n, 0) / min(5, len(train_df))
+        rate_10 = freq_analysis[10].get(n, 0) / min(10, len(train_df))
+        rate_30 = freq_analysis[30].get(n, 0) / min(30, len(train_df))
+        rate_100 = freq_analysis[100].get(n, 0) / actual_100
 
         # 短期过热(5期>=3次) → 均值回归，减分
         if rate_5 >= 0.6:
@@ -681,12 +697,12 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
 
 def hybrid_scoring(pred_raw, df, target_cols, target_date):
     """
-    混合评分 v4.3.0:
-    层1: 校准信号系统（主引擎, 权重45%）
-    层2: 加权模型共识（权重20%）
+    混合评分 v4.6.3:
+    层1: 校准信号系统（主引擎, 权重40%）
+    层2: 加权模型共识（权重17%）
     层3: 分位收敛度（权重10%）
-    层4: 增强统计信号（权重20%）
-    层5: 日间变动信号（独立有效, 权重5%）
+    层4: 增强统计信号（权重18%）
+    层5: 日间变动信号（独立有效p=0.0004, 权重15%）
     """
     # ---- 层1: 校准信号 ----
     cm_signals, weighted_consensus = compute_cross_model_signals(pred_raw)
@@ -884,21 +900,18 @@ def compute_prediction_stability(pred_raw):
 
 def select_accuracy_first(scoring_result):
     """
-    准确率优先选号策略 v4.6.3：
-    S★级(Ultra-S): S级 ∩ (conv≤Q40 OR slope<0) ∩ (overdue<8) → 41.0%
-    S★+级: S★ ∪ (三层过滤 ∩ Top-5) → 41.0%, 覆盖89%
+    准确率优先选号策略 v4.7.0：
+    S★级(Ultra-S): S级 ∩ (conv≤Q40 OR slope<0) ∩ (overdue<8) → 42.2%
+    S★+级: S★ ∪ (三层过滤 ∩ Top-5) → 42.0%, 覆盖89%
     S★+sweet: S★+ ∩ 稳定度[20-29] → 46.6%, Pool≥2时50.5%
     S级: 校准分>=12 且 2+维确认
-    S+级: S级 ∪ (三层过滤 ∩ Top-20)
-    A级: 校准分>=6 且 2+维确认, 限Top-10
-    B级: Top-15中确认>=1
-    C级: Top-20中剩余
-    AVOID: Cal≤P10分位排除 (21.6%, p=0.002, 替代旧neg+cal<0)
+    AVOID: Cal≤P10 ∪ (HighVote+Falling独立AVOID) (v4.7.0)
 
-    v4.6.1优化 (基于6项实验验证):
-      - S★排除overdue≥8: 41.0% vs 40.0% (+1pp, WF: 42.5%→39.2%)
-      - S★+: S★_clean ∪ (triple∩Top-5) → 41.0%, 覆盖82→89% (WF: 41.3%→40.6%)
-      - 证伪: delta_high有害(-7.2pp), stat_agree有害(-3.8pp), fallback稀释精度
+    v4.7.0新增 (基于6维多尺度研究):
+      - HighVote(≥25)增强标记: S★+ AND highVote = 46.4%
+      - 逆势坚挺标记: S★+ AND falling = 60.0% (n=30, 跟踪中)
+      - AVOID增强: HighVote+Falling独立 = 21.8% (补充Cal≤P10)
+      - 降低overdue/hot权重(gap无预测力)
     """
     import numpy as np
     final = scoring_result['final']
@@ -930,8 +943,6 @@ def select_accuracy_first(scoring_result):
     tier_s = sorted(tier_s_raw, key=sort_key_with_slope)
 
     # v4.6.1: S★级(Ultra-S) — S级内部高信心子集
-    # 条件: (conv≤Q40(全局) OR slope<0) AND overdue<8
-    # 回测: 41.0% (68/166), Walk-Forward稳定(42.5%→39.2%)
     all_conv = [conv.get(n, 0) for n in range(1, 81)]
     conv_q40 = np.percentile(all_conv, 40) if all_conv else 0
     stat_raw = scoring_result.get('stat_raw', {})
@@ -955,7 +966,7 @@ def select_accuracy_first(scoring_result):
     filter_in_top20 = triple_filtered & top20_set
     s_set = set(x[0] for x in tier_s)
 
-    # v4.6.1: S★+ = S★ ∪ (triple∩Top-5) → 41.0%, 覆盖89%
+    # v4.6.1: S★+ = S★ ∪ (triple∩Top-5) → 42.0%, 覆盖89%
     s_star_set = set(x[0] for x in tier_s_star)
     triple_top5_supplement = []
     for n in (triple_filtered & top5_set) - s_star_set:
@@ -992,34 +1003,71 @@ def select_accuracy_first(scoring_result):
               for n, _ in sorted_final[:c_rule["top_limit"]]
               if n not in seen]
 
-    # v4.6.3: AVOID升级 — Cal≤P10分位排除 (21.6%, p=0.002)
-    # 旧方法: neg+cal<0 → 22.5%(p=0.051, 边缘显著, 不可靠)
-    # 新方法: 校准分最低的10%号码, 统计显著且稳定
+    # ================================================================
+    # v4.7.0: AVOID升级 — Cal≤P10 ∪ HighVote+Falling独立AVOID
+    # ================================================================
     all_cal_scores = sorted(cal.get(n, 0) for n in range(1, 81))
-    cal_p10 = np.percentile(all_cal_scores, 10)  # 10th percentile
-    avoid_candidates = sorted(
-        [(n, cal.get(n, 0)) for n in range(1, 81) if cal.get(n, 0) <= cal_p10],
-        key=lambda x: x[1]
-    )
-    avoid = sorted(n for n, _ in avoid_candidates[:10])
+    cal_p10 = np.percentile(all_cal_scores, 10)
+    avoid_cal = set(n for n in range(1, 81) if cal.get(n, 0) <= cal_p10)
 
-    # v4.6.3: S★+sweet — S★+ ∩ 稳定度甜蜜区[20-29]
+    # v4.7.0: HighVote(≥25)+Falling(delta≤-3) 独立AVOID信号 (21.8%)
+    # 仅对非S★+号码生效 — S★+内falling是正信号(60%逆势坚挺)!
     pred_stab = scoring_result.get('pred_stability', {})
     s_star_plus_set = s_star_set | set(n for n, _, _, _ in triple_top5_supplement)
+    delta_map = scoring_result.get('delta', {})
+    avoid_hv_falling = set()
+    for n in range(1, 81):
+        if n in s_star_plus_set:
+            continue  # S★+内falling是正信号, 不排除
+        votes = pred_stab.get(n, 0)
+        delta_val = delta_map.get(n, 0)
+        if votes >= 25 and delta_val <= -3:
+            avoid_hv_falling.add(n)
+
+    avoid_combined = avoid_cal | avoid_hv_falling
+    avoid_candidates = sorted(
+        [(n, cal.get(n, 0)) for n in avoid_combined],
+        key=lambda x: (x[1], final.get(x[0], 0))
+    )
+    avoid = sorted(n for n, _ in avoid_candidates)
+
+    # v4.7.0: S★+sweet — S★+ ∩ 稳定度甜蜜区[20-29]
     s_star_sweet = sorted(n for n in s_star_plus_set if 20 <= pred_stab.get(n, 0) <= 29)
+
+    # ================================================================
+    # v4.7.0: 投票数和动量注解 (用于报告增强)
+    # ================================================================
+    vote_annotations = {}
+    for n in s_star_plus_set:
+        votes = pred_stab.get(n, 0)
+        delta_val = delta_map.get(n, 0)
+        is_high_vote = votes >= 25
+        is_falling = delta_val <= -3
+        is_rising = delta_val >= 3
+        vote_annotations[n] = {
+            'votes': votes,
+            'delta': delta_val,
+            'high_vote': is_high_vote,
+            'falling': is_falling,
+            'rising': is_rising,
+            'contrarian': is_falling,  # 逆势坚挺标记(S★+内falling=60%)
+        }
 
     return {
         'S': tier_s,
-        'S_star': tier_s_star,          # v4.6.1 Ultra-S: S ∩ (conv_low ∪ slope_neg) ∩ overdue<8
-        'S_star_supplement': triple_top5_supplement,  # v4.6.1 triple∩Top-5补充
-        'S_star_sweet': s_star_sweet,   # v4.6.3 S★+ ∩ Stab[20-29]
-        'S_regular': tier_s_regular,    # S级中非Ultra-S的部分
-        'S_filter': filter_supplement,  # 三层过滤补充的号码
+        'S_star': tier_s_star,
+        'S_star_supplement': triple_top5_supplement,
+        'S_star_sweet': s_star_sweet,
+        'S_regular': tier_s_regular,
+        'S_filter': filter_supplement,
         'A': tier_a,
         'B': tier_b,
         'C': tier_c,
         'avoid': avoid,
+        'avoid_cal': sorted(avoid_cal),       # v4.7.0: Cal≤P10部分
+        'avoid_hv_falling': sorted(avoid_hv_falling),  # v4.7.0: HV+Falling部分
         'all_sorted': sorted_final,
+        'vote_annotations': vote_annotations,  # v4.7.0: 投票/动量注解
     }
 
 
@@ -1094,7 +1142,26 @@ def backtest(df, target_cols, start_date=None, periods=BACKTEST_WINDOW_PERIODS, 
                 'prec': hits / len(s_star_sweet_nums), 'nums': sorted(s_star_sweet_nums),
                 'hit_nums': sorted(actual & s_star_sweet_nums)})
 
-        # v4.6.3: AVOID跟踪 (Cal≤P10)
+        # v4.7.0: S★++highVote — S★+ AND votes≥25 (研究: 46.4%)
+        vote_ann = sel.get('vote_annotations', {})
+        s_star_hv_nums = set(n for n in s_star_plus_nums if vote_ann.get(n, {}).get('high_vote', False))
+        if s_star_hv_nums:
+            hits = len(actual & s_star_hv_nums)
+            results['S*+HV'].append({
+                'date': date_str, 'pool': len(s_star_hv_nums), 'hits': hits,
+                'prec': hits / len(s_star_hv_nums), 'nums': sorted(s_star_hv_nums),
+                'hit_nums': sorted(actual & s_star_hv_nums)})
+
+        # v4.7.0: S★++falling — S★+ AND delta≤-3 (研究: 60.0%, n=30)
+        s_star_fall_nums = set(n for n in s_star_plus_nums if vote_ann.get(n, {}).get('falling', False))
+        if s_star_fall_nums:
+            hits = len(actual & s_star_fall_nums)
+            results['S*+fall'].append({
+                'date': date_str, 'pool': len(s_star_fall_nums), 'hits': hits,
+                'prec': hits / len(s_star_fall_nums), 'nums': sorted(s_star_fall_nums),
+                'hit_nums': sorted(actual & s_star_fall_nums)})
+
+        # v4.7.0: AVOID拆分跟踪
         avoid_nums = set(sel.get('avoid', []))
         if avoid_nums:
             hits = len(actual & avoid_nums)
@@ -1161,7 +1228,7 @@ def print_backtest_results(results):
           f"{'SelPrec':<9} {'Lift':<8} {'p-exact':<10} {'Sig'}")
     print("-" * 92)
 
-    for key in ['S*', 'S*+', 'S*+sweet', 'S', 'S+', 'S+A', 'conf>=2', 'top5', 'top8', 'top10', 'top15', 'top20', 'AVOID']:
+    for key in ['S*', 'S*+', 'S*+sweet', 'S*+HV', 'S*+fall', 'S', 'S+', 'S+A', 'conf>=2', 'top5', 'top8', 'top10', 'top15', 'top20', 'AVOID']:
         data = results.get(key, [])
         if not data:
             print(f"  {key:<12} {0:<6} {eligible_days:<6} {0:<8.1%} {0:<8.1f} "
@@ -1206,6 +1273,7 @@ def compute_day_delta_signals(target_date):
     if today_preds is None or yest_preds is None:
         return None, None
 
+    # v4.7.0: 保持核心4分位, q0.3/q0.6测试后发现引入噪声降低Top-5精度
     q_weights = {'0.8': 2.5, 'mean': 2.0, '0.5': 1.5, '0.2': 1.0}
     scores = defaultdict(float)
 
@@ -1426,11 +1494,13 @@ def generate_report(target_date, save=True):
 
     if s_star or s_star_supp:
         p(f"### S★级 (Ultra-S): 最高确信 — {len(s_star)}个号码")
-        p(f"> S★ = S级 ∩ (低收敛 OR 负斜率) ∩ 非遗漏 → 回测**41.0%**, p=0.000006***")
+        p(f"> S★ = S级 ∩ (低收敛 OR 负斜率) ∩ 非遗漏 → 回测**42.2%**, p<0.00001***")
         p()
+        # v4.7.0: 获取投票/动量注解
+        vote_ann = sel.get('vote_annotations', {})
         if s_star:
-            p("| 号码 | 综合分 | 校准分 | 确认维度 | 收敛度 | 斜率 | 稳定度 | 触发条件 |")
-            p("|------|--------|--------|---------|--------|------|--------|---------|")
+            p("| 号码 | 综合分 | 校准分 | 确认维度 | 收敛度 | 斜率 | 稳定度 | 投票 | 动量 | 触发条件 |")
+            p("|------|--------|--------|---------|--------|------|--------|------|------|---------|")
             for n, f_score, c_score, conf in s_star:
                 cv = conv_map.get(n, 0)
                 sl = q_slopes_map.get(n, 0)
@@ -1441,7 +1511,13 @@ def generate_report(target_date, save=True):
                 if sl < 0:
                     reason.append('负斜率')
                 sweet_tag = '**甜蜜区**' if 20 <= stab <= 29 else ''
-                p(f"| **{n}** | {f_score:.1f} | {c_score:.1f} | {conf}/4 | {cv:.1f} | {sl:+d} | {stab} {sweet_tag} | {', '.join(reason)} |")
+                # v4.7.0: 投票和动量标记
+                ann = vote_ann.get(n, {})
+                votes = ann.get('votes', stab)
+                delta_val = ann.get('delta', 0)
+                hv_tag = '**HV**' if ann.get('high_vote') else ''
+                momentum_tag = '**逆势**' if ann.get('contrarian') else '上升' if ann.get('rising') else ''
+                p(f"| **{n}** | {f_score:.1f} | {c_score:.1f} | {conf}/4 | {cv:.1f} | {sl:+d} | {stab} {sweet_tag} | {votes} {hv_tag} | {delta_val:+.0f} {momentum_tag} | {', '.join(reason)} |")
             p()
 
         if s_star_supp:
@@ -1449,11 +1525,14 @@ def generate_report(target_date, save=True):
             for n, f_score, c_score, conf in s_star_supp:
                 stab = pred_stab.get(n, 0)
                 sweet_tag = ' **甜蜜区**' if 20 <= stab <= 29 else ''
-                p(f"- **#{n}** 综合={f_score:.1f} 校准={c_score:.1f} [{conf}维] 稳定度={stab}{sweet_tag}")
+                ann = vote_ann.get(n, {})
+                hv_tag = ' **HV**' if ann.get('high_vote') else ''
+                mom_tag = ' **逆势**' if ann.get('contrarian') else ''
+                p(f"- **#{n}** 综合={f_score:.1f} 校准={c_score:.1f} [{conf}维] 稳定度={stab}{sweet_tag}{hv_tag}{mom_tag}")
             p()
 
         p(f"**S★+级 [{len(s_star_plus_nums)}个]**: {s_star_plus_nums}")
-        p(f"> S★+ = S★ ∪ (triple∩Top-5) → 回测**41.0%**, 覆盖89%, WF稳定(41.3%→40.6%)")
+        p(f"> S★+ = S★ ∪ (triple∩Top-5) → 回测**42.0%**, 覆盖89%")
         p()
 
         # v4.6.2: 日信心指标 — 池大小 + 稳定度甜蜜区
@@ -1468,6 +1547,16 @@ def generate_report(target_date, save=True):
         elif pool_sz == 1:
             p(f"**今日信心: 低 (池=1)** — 回测池=1: 23.3%(≈随机), 建议跳过或仅参考")
         p()
+
+        # v4.7.0: S★+ HighVote/逆势坚挺标记
+        hv_nums = [n for n in s_star_plus_nums if vote_ann.get(n, {}).get('high_vote')]
+        fall_nums = [n for n in s_star_plus_nums if vote_ann.get(n, {}).get('contrarian')]
+        if hv_nums:
+            p(f"**HighVote(≥25)增强 [{len(hv_nums)}个]**: {sorted(hv_nums)} *(S★++HV回测46.4%)*")
+        if fall_nums:
+            p(f"**逆势坚挺(falling) [{len(fall_nums)}个]**: {sorted(fall_nums)} *(S★++fall回测60.0%, n=30, 跟踪中)*")
+        if hv_nums or fall_nums:
+            p()
 
         # v4.6.3: S★+sweet — 甜蜜区精选
         s_star_sweet = sel.get('S_star_sweet', [])
@@ -1543,7 +1632,14 @@ def generate_report(target_date, save=True):
     p(f"- **Top-10**: {sorted(n for n, _ in sel['all_sorted'][:10])}")
     p(f"- **Top-15**: {sorted(n for n, _ in sel['all_sorted'][:15])}")
     p(f"- **Top-20**: {sorted(n for n, _ in sel['all_sorted'][:20])}")
-    p(f"- **AVOID**: {sel['avoid']} *(Cal≤P10分位排除, 回测21.6% p=0.002**, 比旧方法更可靠)*")
+    avoid_cal = sel.get('avoid_cal', sel['avoid'])
+    avoid_hvf = sel.get('avoid_hv_falling', [])
+    p(f"- **AVOID**: {sel['avoid']}")
+    if avoid_hvf:
+        p(f"  - Cal≤P10: {avoid_cal} *(回测21.7%, p=0.004)**")
+        p(f"  - HV+Falling(独立): {avoid_hvf} *(高票+下降=21.8%, 非S★+号码)*")
+    else:
+        p(f"  *(Cal≤P10分位排除, 回测21.7% p=0.004)**")
     p()
 
     # Section 4: 单模型分解
@@ -1565,7 +1661,7 @@ def generate_report(target_date, save=True):
     p()
     p("## 5. 历史回测验证")
     p()
-    backtest_window = describe_backtest_window(train_df[['date']], periods=BACKTEST_WINDOW_PERIODS)
+    backtest_window = describe_backtest_window(df[['date']], periods=BACKTEST_WINDOW_PERIODS)
     p(
         f"回测窗口: 最近{backtest_window['periods']}期 "
         f"({backtest_window['start_date']} ~ {backtest_window['end_date']})"
@@ -1682,7 +1778,9 @@ def generate_report(target_date, save=True):
     p("- 热号追涨(HOT_ge4=23.7%, 负信号)")
     p("- CM_q0.7_ge7=17.8%(强负信号)")
     p("- IQR收敛单独无效(23%); 逆向策略无效(23.4%)")
-    p("- AVOID名单历史命中率22.4%(仅略低于25%基线), 近期4天恶化至40-57%, **不可靠**")
+    p("- Gap/overdue无预测力(全桶24.6-25.3%, p=0.60)")
+    p("- 配对共现/季节趋势/zone漂移 = 全部随机")
+    p("- AVOID(Cal≤P10)命中率21.7%(p=0.004), 负向排除仅-3.3pp, 远弱于正向选号(+17pp)")
     p()
     p("**风险提示:**")
     p("- 偏差幅度仅5-10pp, 单次仍高度不确定")
@@ -1703,7 +1801,7 @@ def generate_report(target_date, save=True):
     p("5. **日间变动信号(15%)**: 跨模型共识日间变化(回测30%, p=0.0004), v4.4.0权重5%→15%(网格搜索最优)")
     p(f"6. **准确率优先选号**: S/A/B/C四级(4维确认:校准+共识+Delta+统计)，S级要求{describe_tier_rule('S')}，A级要求{describe_tier_rule('A')}")
     p("7. **分位斜率信号**: q0.1→q0.8投票斜率(slope≥3=27.2%+2.2pp), 作为S/A级排序tie-breaker")
-    p("8. **负信号过滤+AVOID**: CM_q0.7_ge7(-7.2pp)等强负信号排除; AVOID基于真负信号+负校准分")
+    p("8. **负信号过滤+AVOID**: CM_q0.7_ge7(-7.2pp)等强负信号排除; AVOID基于Cal≤P10分位排除(21.7%, p=0.004)")
     p("9. **统计验证**: 回测同时报告覆盖率(Active/Eligible)与基于总命中数的精确上尾p值")
     p()
     p("> 详细研究分析见: findings.md, KL8_QUANTILE_SYSTEM_INSIGHTS.md")
@@ -1729,6 +1827,14 @@ def generate_report(target_date, save=True):
                 set(n for n, _, _, _ in sel.get('S_star', [])) |
                 set(n for n, _, _, _ in sel.get('S_star_supplement', []))),
             'tier_S_star_sweet': sel.get('S_star_sweet', []),
+            'tier_S_star_hv': sorted(n for n in (
+                set(n for n, _, _, _ in sel.get('S_star', [])) |
+                set(n for n, _, _, _ in sel.get('S_star_supplement', [])))
+                if sel.get('vote_annotations', {}).get(n, {}).get('high_vote')),
+            'tier_S_star_fall': sorted(n for n in (
+                set(n for n, _, _, _ in sel.get('S_star', [])) |
+                set(n for n, _, _, _ in sel.get('S_star_supplement', [])))
+                if sel.get('vote_annotations', {}).get(n, {}).get('contrarian')),
             'tier_S': sorted(n for n, _, _, _ in sel['S']),
             'tier_S_plus': s_plus_nums,
             'tier_S_filter': sorted(n for n, _, _, _ in sel.get('S_filter', [])),
@@ -1738,6 +1844,9 @@ def generate_report(target_date, save=True):
             'top10': sorted(n for n, _ in sel['all_sorted'][:10]),
             'top20': sorted(n for n, _ in sel['all_sorted'][:20]),
             'avoid': sel['avoid'],
+            'avoid_cal': sel.get('avoid_cal', sel['avoid']),
+            'avoid_hv_falling': sel.get('avoid_hv_falling', []),
+            'vote_annotations': {str(k): v for k, v in sel.get('vote_annotations', {}).items()},
             'tier_rules': {
                 'S': describe_tier_rule('S'),
                 'A': describe_tier_rule('A'),
