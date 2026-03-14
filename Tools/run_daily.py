@@ -177,7 +177,7 @@ def main():
         sys.exit(1)
 
     pred_dir = PRED_BASE / target_date
-    if not (pred_dir / "predictions.csv").exists() and not (pred_dir / "predictions_v2.csv").exists():
+    if not (pred_dir / "predictions.csv").exists():
         log(f"预测文件不存在: {pred_dir}，无法生成报告", "ERROR")
         sys.exit(1)
 

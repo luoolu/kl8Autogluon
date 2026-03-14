@@ -1,7 +1,7 @@
 {
   "data_range": "2020-10-28 至 2026-03-11",
   "total_draws": 1881,
-  "engine_version": "v4.7.1",
+  "engine_version": "v4.8.0",
   "frequency_analysis": {
     "hot_numbers_recent30": [
       [
@@ -680,6 +680,78 @@
       "Full model 9-quantile unweighted delta is ALL non-significant — confirms engine weighted delta design",
       "WE delta≥+3 is 83% independent from engine delta, integrated as report annotation only",
       "WE disappeared numbers = 13.5% (p=0.071) — borderline AVOID, too small to integrate"
+    ]
+  },
+  "complement_signal_research_v471": {
+    "description": "模型9分位补集信号研究: 每个模型9分位并集之外的号码是否具有AVOID信号",
+    "structural_finding": "9 quantiles × 20 numbers = 180 slots across 80 numbers, avg 2.25 appearances per number. Complement is structurally tiny.",
+    "union_complement_sizes": {
+      "WeightedEnsemble": {"union_avg": 79.5, "complement_avg": 0.5},
+      "Chronos2": {"union_avg": 79.9, "complement_avg": 0.1},
+      "DeepAR": {"union_avg": 77.0, "complement_avg": 3.0},
+      "DirectTabular": {"union_avg": 76.4, "complement_avg": 3.6},
+      "RecursiveTabular": {"union_avg": 70.2, "complement_avg": 9.8},
+      "SeasonalNaive": {"union_avg": 73.5, "complement_avg": 6.5},
+      "TFT": {"union_avg": 76.7, "complement_avg": 3.3}
+    },
+    "single_model_complement_hit_rates": {
+      "WeightedEnsemble": {"samples": 45, "hit_rate": 0.156, "p": 0.094, "sig": "ns", "note": "lowest but not significant"},
+      "DeepAR": {"samples": 298, "hit_rate": 0.221, "p": 0.142, "sig": "ns"},
+      "TFT": {"samples": 329, "hit_rate": 0.243, "p": 0.416, "sig": "ns"},
+      "SeasonalNaive": {"samples": 654, "hit_rate": 0.246, "p": 0.431, "sig": "ns"},
+      "RecursiveTabular": {"samples": 978, "hit_rate": 0.247, "p": 0.444, "sig": "ns"},
+      "DirectTabular": {"samples": 364, "hit_rate": 0.253, "p": 0.576, "sig": "ns"}
+    },
+    "multi_model_skip": {
+      "skip_ge1": {"samples": 2318, "hit_rate": 0.245, "p": 0.283, "sig": "ns"},
+      "skip_ge2": {"samples": 415, "hit_rate": 0.246, "p": 0.447, "sig": "ns"},
+      "skip_ge3": {"samples": 41, "hit_rate": 0.146, "p": 0.083, "sig": "ns", "note": "borderline but only 0.4/day"}
+    },
+    "total_model_freq_buckets": {
+      "freq_6_10": {"samples": 34, "hit_rate": 0.088, "p": 0.017, "sig": "*", "note": "significant but only 0.34/day"},
+      "freq_11_15": {"samples": 845, "hit_rate": 0.234, "p": 0.156, "sig": "ns"},
+      "freq_16_20": {"samples": 4052, "hit_rate": 0.250, "p": 0.494, "sig": "ns"},
+      "freq_21_25": {"samples": 2671, "hit_rate": 0.255, "p": 0.299, "sig": "ns"}
+    },
+    "model_pair_complement": {
+      "DT_SN": {"samples": 29, "hit_rate": 0.103, "p": 0.046, "sig": "*", "note": "significant but only 0.29/day"},
+      "DeepAR_DT": {"samples": 24, "hit_rate": 0.125, "p": 0.115, "sig": "ns"},
+      "RT_WE": {"samples": 13, "hit_rate": 0.077, "p": 0.127, "sig": "ns"}
+    },
+    "key_findings": [
+      "ALL single-model complements non-significant (p>0.05). WE complement=15.6% lowest but p=0.094",
+      "9-quantile coverage is ~99% of 80 numbers — complement structurally too small for reliable signal",
+      "Total model freq 6-10 = 8.8% (p=0.017*) — significant AVOID but only 0.34/day, not actionable",
+      "DT∩SN complement = 10.3% (p=0.046*) — significant but only 0.29/day, not actionable",
+      "WE freq≤1 combined = 23.3% (p=0.113, n=1054) — larger sample but still not significant",
+      "Information is in FREQUENCY not binary presence — existing stability/vote system already captures this",
+      "CONCLUSION: complement signals NOT integrated into engine. Structurally unusable."
+    ]
+  },
+  "community_methods_backtest_v480": {
+    "source": "kl8.17500.cn + www.17500.cn methods/techniques articles",
+    "backtest_window": "100 days (2025-11-22 ~ 2026-03-11)",
+    "methods_tested": 10,
+    "methods_significant": 0,
+    "results": {
+      "magic_square_overlay": {"pool": 12.2, "hit_rate": 0.248, "lift": -0.008, "p": 0.61, "sig": "ns"},
+      "magic_square_shift": {"pool": 20.0, "hit_rate": 0.250, "lift": 0.000, "p": 0.51, "sig": "ns"},
+      "dragon_phoenix": {"pool": 10.8, "hit_rate": 0.251, "lift": 0.004, "p": 0.46, "sig": "ns"},
+      "first_number_anchor": {"pool": 4.9, "hit_rate": 0.252, "lift": 0.008, "p": 0.43, "sig": "ns"},
+      "mod3_balance": {"pool": 26.6, "hit_rate": 0.250, "lift": 0.000, "p": 0.50, "sig": "ns"},
+      "modN_series": {"pool_range": "20-26", "hit_rate_range": "0.248-0.251", "all_ns": true},
+      "neighbor_coverage": {"pool": 31.5, "hit_rate": 0.250, "lift": 0.000, "p": 0.50, "sig": "ns"},
+      "repeat_diagonal_jump": {"pool": 20.0, "hit_rate": 0.250, "lift": 0.000, "p": 0.50, "sig": "ns"},
+      "equal_period_gap3": {"pool": 20.0, "hit_rate": 0.232, "lift": -0.018, "p": 0.029, "sig": "ns_negative"},
+      "zone_heat": {"pool": 29.3, "hit_rate": 0.251, "lift": 0.004, "p": 0.42, "sig": "ns"}
+    },
+    "key_findings": [
+      "ALL 10 community methods are statistical noise — zero methods with p<0.05 positive lift",
+      "Magic square (13516 reads on 17500.cn): both overlay and shift are pure random (25.0%)",
+      "Dragon/phoenix, first number anchor, neighbor coverage: all 25% baseline",
+      "Mod-3/N remainder balance: uniform distribution assumption invalid for independent draws",
+      "Equal-period gap=3/4: only 'significant' results are NEGATIVE (23.2%, p=0.029 — avoid signal)",
+      "CONCLUSION: No community methods integrated. All added to disproven list."
     ]
   }
 }

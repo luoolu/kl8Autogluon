@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v4.7.0 — Accuracy-First Hybrid Engine
+KL8 准确率优先选号引擎 v4.8.0 — Accuracy-First Hybrid Engine
 
 核心设计（基于历史回测实证迭代）：
   1. 校准信号系统为主引擎（v2验证有效，p<0.001）
@@ -15,9 +15,21 @@ KL8 准确率优先选号引擎 v4.7.0 — Accuracy-First Hybrid Engine
   9. 动态输出 → 准确率优先，不固定个数
   10. ★S★级信心过滤 → S级内低收敛+负斜率号码=42.2%(p<0.00001)
   11. 稳定度甜蜜区过滤 → S★+∩Stab[20-29]=46.6%, Pool≥2∩Sweet=50.5%
-  12. HighVote(≥25)增强标记 → S★++HV=46.4% (v4.7.0)
+  12. HighVote(≥25)增强标记+排序 → S★++HV=46.4% (v4.7.0→v4.8.0升级)
   13. 逆势坚挺标记 → S★++falling=60.0%(n=30, 跟踪中) (v4.7.0)
-  14. WE分位矩阵激增标记 → WE delta≥+3独有46.2%(p=0.003**) (v4.7.1)
+  14. WE分位矩阵激增评分 → WE delta≥+3激活评分+3.0 (v4.8.0, p=0.003**)
+
+v4.8.0 17500社区方法回测+审查修复 (2026-03-14):
+  - 17500.cn社区10大方法100天全量回测: 四阶幻方/龙头凤尾/首号定胆/除余数/邻号/
+    重斜跳/等期号/区域热度 — 全部统计噪声, 无p<0.05正向lift
+  - WE delta≥+3 从仅标注升级为评分+3.0 (46.2%, p=0.003**, 83%独立)
+  - S★+HV 从标记升级为select返回集合, 报告排序增强
+  - Overdue权重降低50% (OVERDUE_ge8: +2.2→+1.1, gap独立p=0.60)
+  - Pool信心标注增强: ⚠️低/★高/★极高
+  - 报告Section 7增加Delta未选号码原因标注
+  - JSON元数据增强: data_date, generated_at, pool_size, confidence_level
+  - fetch_lottery_data.py 数据验证增强
+  - run_daily.py 清理predictions_v2.csv遗留检查
 
 v4.7.1 WE分位矩阵时间变化研究 (2026-03-13):
   - WE 9分位矩阵频率分层: 高频(≥5)仅0.14/日, 中频(3-4)=25.3%, 低频(1-2)=24.9%
@@ -122,9 +134,9 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v4.7.1"
+ENGINE_VERSION = "v4.8.0"
 ENGINE_NAME = "Hybrid Accuracy-First"
-ENGINE_ID = "accuracy_first_v4_7_1_hybrid"
+ENGINE_ID = "accuracy_first_v4_8_0_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 BACKTEST_BASELINE_HIT_RATE = 0.25
 BEST_CONSENSUS_QUANTILES = ["0.8", "mean", "0.5"]
@@ -192,7 +204,7 @@ CALIBRATED_SIGNALS = {
     'CQ_RecursiveTabular_ge6': +2.8,
     'CQ_WeightedEnsemble_ge5': +2.3,
     # 统计信号
-    'OVERDUE_ge8': +2.2,  # v4.7.0注: gap独立无预测力, 但消融-0.37%表明间接有效, 保留原值
+    'OVERDUE_ge8': +1.1,  # v4.8.0: 降权50% (gap独立p=0.60, 消融-0.37%有间接效应, 减半保留)
     # 负信号
     'CM_q0.7_ge7': -7.2,
     'CM_q0.1_ge7': -4.1,
@@ -837,8 +849,8 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     # v4.6.2: 预测稳定度
     pred_stability = compute_prediction_stability(pred_raw)
 
-    # v4.7.1: WE 9分位矩阵D-1 delta (仅注解, 不参与评分)
-    # 研究: WE delta≥+3 独有信号=46.2% (p=0.003**), 日均0.47, 独立于引擎delta
+    # v4.8.0: WE 9分位矩阵D-1 delta → 激活为评分信号
+    # 研究: WE delta≥+3 独有信号=46.2% (p=0.003**), 日均0.47, 83%独立于引擎delta
     we_freq_delta = {}
     if delta_prev_date:
         prev_pred = load_predictions_raw(delta_prev_date)
@@ -857,6 +869,12 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
                 if d != 0:
                     we_freq_delta[n] = d
 
+    # v4.8.0: WE delta≥+3 激活为评分加分 (从仅标注升级为评分)
+    # 证据: 46.2% (p=0.003**), 83%独立于引擎delta, 日均0.47个
+    for n, d in we_freq_delta.items():
+        if d >= 3:
+            final_scores[n] += 3.0
+
     return {
         'final': final_scores,
         'calibrated': calibrated_scores,
@@ -869,7 +887,7 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
         'delta_prev_date': delta_prev_date,
         'q_slopes': q_slopes,
         'pred_stability': pred_stability,
-        'we_freq_delta': we_freq_delta,  # v4.7.1: WE 9分位矩阵变化 (仅注解)
+        'we_freq_delta': we_freq_delta,  # v4.8.0: WE 9分位矩阵变化 (激活评分)
         'confirmations': confirmations,
         'signal_hits': signal_hits,
         'neg_nums': neg_nums,
@@ -1063,9 +1081,12 @@ def select_accuracy_first(scoring_result):
     # v4.7.0: S★+sweet — S★+ ∩ 稳定度甜蜜区[20-29]
     s_star_sweet = sorted(n for n in s_star_plus_set if 20 <= pred_stab.get(n, 0) <= 29)
 
+    # v4.8.0: S★+HV — S★+ ∩ votes≥25 (回测46.4%, p=0.0001***)
+    s_star_hv = sorted(n for n in s_star_plus_set if pred_stab.get(n, 0) >= 25)
+
     # ================================================================
-    # v4.7.0: 投票数和动量注解 (用于报告增强)
-    # v4.7.1: 新增WE分位矩阵delta注解 (研究: 独有信号46.2%, p=0.003)
+    # v4.7.0→v4.8.0: 投票数和动量注解 (用于报告增强)
+    # WE分位矩阵delta: v4.8.0激活评分(在hybrid_scoring中+3.0), 此处仅注解
     # ================================================================
     we_freq_delta = scoring_result.get('we_freq_delta', {})
     vote_annotations = {}
@@ -1092,6 +1113,7 @@ def select_accuracy_first(scoring_result):
         'S_star': tier_s_star,
         'S_star_supplement': triple_top5_supplement,
         'S_star_sweet': s_star_sweet,
+        'S_star_hv': s_star_hv,  # v4.8.0: S★+ ∩ votes≥25
         'S_regular': tier_s_regular,
         'S_filter': filter_supplement,
         'A': tier_a,
@@ -1525,6 +1547,7 @@ def generate_report(target_date, save=True):
         set(n for n, _, _, _ in s_star) | set(n for n, _, _, _ in s_star_supp))
 
     pred_stab = sr.get('pred_stability', {})
+    sweet_count = sum(1 for n in s_star_plus_nums if 20 <= pred_stab.get(n, 0) <= 29)
 
     if s_star or s_star_supp:
         p(f"### S★级 (Ultra-S): 最高确信 — {len(s_star)}个号码")
@@ -1570,24 +1593,24 @@ def generate_report(target_date, save=True):
         p()
 
         # v4.6.2: 日信心指标 — 池大小 + 稳定度甜蜜区
+        # v4.8.0: 增强Pool信心标注
         pool_sz = len(s_star_plus_nums)
-        sweet_count = sum(1 for n in s_star_plus_nums if 20 <= pred_stab.get(n, 0) <= 29)
         if pool_sz >= 2 and sweet_count > 0:
-            p(f"**今日信心: 极高 (池={pool_sz}≥2, 甜蜜区={sweet_count}个)** — Pool≥2∩Stab[20-29]: **50.5%**, WF: 51.9%→49.1%")
+            p(f"**今日信心: ★极高 (池={pool_sz}≥2, 甜蜜区={sweet_count}个)** — Pool≥2∩Stab[20-29]: **50.5%**, WF: 51.9%→49.1%")
         elif pool_sz >= 3:
-            p(f"**今日信心: 高 (池={pool_sz}≥3)** — 回测池≥3: **45.9%**, WF: 47.7%→44.1%, p<0.000001***")
+            p(f"**今日信心: ★高 (Pool≥3→45.9%)** — 回测池≥3: **45.9%**, WF: 47.7%→44.1%, p<0.000001***")
         elif pool_sz >= 2:
             p(f"**今日信心: 中 (池={pool_sz})** — 回测池=2: 38.1%, WF稳定")
         elif pool_sz == 1:
-            p(f"**今日信心: 低 (池=1)** — 回测池=1: 23.3%(≈随机), 建议跳过或仅参考")
+            p(f"**今日信心: ⚠️低 (Pool=1≈随机)** — 回测池=1: 23.3%(≈基线), 建议跳过或仅参考")
         p()
 
-        # v4.7.0: S★+ HighVote/逆势坚挺标记
-        hv_nums = [n for n in s_star_plus_nums if vote_ann.get(n, {}).get('high_vote')]
+        # v4.7.0→v4.8.0: S★+ HighVote/逆势坚挺/WE激增标记 (HV升级为排序)
+        hv_nums = sel.get('S_star_hv', [])  # v4.8.0: 使用select返回的HV集合
         fall_nums = [n for n in s_star_plus_nums if vote_ann.get(n, {}).get('contrarian')]
         we_surge_nums = [n for n in s_star_plus_nums if vote_ann.get(n, {}).get('we_surge')]
         if hv_nums:
-            p(f"**HighVote(≥25)增强 [{len(hv_nums)}个]**: {sorted(hv_nums)} *(S★++HV回测46.4%)*")
+            p(f"**S★+HV(≥25票) [{len(hv_nums)}个]**: {sorted(hv_nums)} *(回测46.4%, +4.4pp vs S★+)*")
         if fall_nums:
             p(f"**逆势坚挺(falling) [{len(fall_nums)}个]**: {sorted(fall_nums)} *(S★++fall回测60.0%, n=30, 跟踪中)*")
         if we_surge_nums:
@@ -1788,8 +1811,23 @@ def generate_report(target_date, save=True):
         if delta_only:
             p("### Delta强信号但引擎未选(补充参考)")
             p()
+            # v4.8.0: 标注未选原因
+            cal_scores = sr['calibrated']
+            all_cal_vals = sorted(cal_scores.get(n, 0) for n in range(1, 81))
+            report_cal_p10 = np.percentile(all_cal_vals, 10)
+            report_confirms = sr['confirmations']
             for n, s in delta_only[:5]:
-                p(f"- **#{n}** Delta={s:+.1f}")
+                reasons = []
+                if n in set(sel.get('avoid', [])):
+                    reasons.append('在AVOID列表')
+                elif cal_scores.get(n, 0) <= report_cal_p10:
+                    reasons.append(f'校准分低(Cal≤P10)')
+                elif report_confirms.get(n, 0) < 2:
+                    reasons.append(f'确认维度不足({report_confirms.get(n, 0)}/4)')
+                else:
+                    reasons.append(f'综合排名>{10}')
+                reason_str = f" — 未选原因: {', '.join(reasons)}" if reasons else ""
+                p(f"- **#{n}** Delta={s:+.1f}{reason_str}")
             p()
     else:
         p("---")
@@ -1859,15 +1897,23 @@ def generate_report(target_date, save=True):
             'date': target_date,
             'engine': ENGINE_ID,
             'version': ENGINE_VERSION,
+            # v4.8.0: 元数据增强
+            'data_date': train_df['date'].max().strftime('%Y-%m-%d') if len(train_df) > 0 else None,
+            'generated_at': datetime.now().strftime('%Y-%m-%dT%H:%M:%S'),
+            'pool_size': len(s_star_plus_nums),
+            'confidence_level': (
+                'very_high' if len(s_star_plus_nums) >= 2 and sweet_count > 0
+                else 'high' if len(s_star_plus_nums) >= 3
+                else 'medium' if len(s_star_plus_nums) >= 2
+                else 'low' if len(s_star_plus_nums) == 1
+                else 'none'
+            ),
             'tier_S_star': sorted(n for n, _, _, _ in sel.get('S_star', [])),
             'tier_S_star_plus': sorted(
                 set(n for n, _, _, _ in sel.get('S_star', [])) |
                 set(n for n, _, _, _ in sel.get('S_star_supplement', []))),
             'tier_S_star_sweet': sel.get('S_star_sweet', []),
-            'tier_S_star_hv': sorted(n for n in (
-                set(n for n, _, _, _ in sel.get('S_star', [])) |
-                set(n for n, _, _, _ in sel.get('S_star_supplement', [])))
-                if sel.get('vote_annotations', {}).get(n, {}).get('high_vote')),
+            'tier_S_star_hv': sel.get('S_star_hv', []),  # v4.8.0: 使用select返回的HV集合
             'tier_S_star_fall': sorted(n for n in (
                 set(n for n, _, _, _ in sel.get('S_star', [])) |
                 set(n for n, _, _, _ in sel.get('S_star_supplement', [])))

@@ -92,16 +92,70 @@ def save_to_csv(data, output_path):
     except Exception as e:
         print(f"保存 CSV 失败: {e}")
 
+def validate_csv(output_path):
+    """v4.8.0: 验证下载的CSV数据完整性"""
+    if not os.path.exists(output_path):
+        print("验证失败: 文件不存在")
+        return False
+
+    errors = []
+    seen_issues = set()
+    row_count = 0
+
+    with open(output_path, 'r', encoding='utf-8') as f:
+        reader = csv.reader(f)
+        header = next(reader, None)
+        if not header or len(header) < 22:
+            errors.append(f"表头列数不足: {len(header) if header else 0} (需≥22)")
+            print(f"验证失败: {'; '.join(errors)}")
+            return False
+
+        for i, row in enumerate(reader, start=2):
+            row_count += 1
+            if len(row) < 22:
+                errors.append(f"行{i}: 列数不足({len(row)})")
+                continue
+
+            issue = row[0]
+            if issue in seen_issues:
+                errors.append(f"行{i}: 重复期号 {issue}")
+            seen_issues.add(issue)
+
+            # 检查20个号码在1-80范围内
+            try:
+                nums = [int(row[j]) for j in range(2, 22)]
+                for n in nums:
+                    if n < 1 or n > 80:
+                        errors.append(f"行{i}: 号码{n}超出1-80范围")
+                        break
+            except ValueError:
+                errors.append(f"行{i}: 非数字内容")
+
+            if len(errors) >= 10:
+                errors.append("(更多错误已省略)")
+                break
+
+    if errors:
+        print(f"验证发现 {len(errors)} 个问题:")
+        for e in errors[:5]:
+            print(f"  - {e}")
+        return False
+
+    print(f"验证通过: {row_count} 行数据, {len(seen_issues)} 个唯一期号")
+    return True
+
+
 def main():
     url = "https://data.17500.cn/kl8_asc.txt"
     # 获取当前文件所在目录的父目录，以确保 Data 目录创建在项目根目录下
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     output_dir = os.path.join(base_dir, "Data")
     output_path = os.path.join(output_dir, "kl8_data.csv")
-    
+
     data = fetch_data(url)
     if data:
         save_to_csv(data, output_path)
+        validate_csv(output_path)
 
 if __name__ == "__main__":
     main()
