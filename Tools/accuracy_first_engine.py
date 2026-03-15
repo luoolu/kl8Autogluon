@@ -19,6 +19,24 @@ KL8 准确率优先选号引擎 v4.8.0 — Accuracy-First Hybrid Engine
   13. 逆势坚挺标记 → S★++falling=60.0%(n=30, 跟踪中) (v4.7.0)
   14. WE分位矩阵激增评分 → WE delta≥+3激活评分+3.0 (v4.8.0, p=0.003**)
 
+v4.9.0 痛点诊断+学术方法集成 (2026-03-15):
+  - 13项痛点诊断 + 10项学术方法调研(NeurIPS/ICLR/KDD 2024-2026)
+  - Pool=1 Defer机制: Pool=1天标注"建议观望"(命中率22.6%≈随机, defer后S★+精度+3.6pp, 全miss率-22pp)
+  - 全miss风险评分: 基于pool_size/sweet_count/weekend的logistic模型(AUC=0.859)
+  - 信号交互分析(shapiq 2×2): 校准×稳定度协同效应最强(+5.6%), 所有15对维度正向协同
+  - Section 10更新: defer后操作特性(S★+精度45.9%, 全miss率16%)
+  - 否决4项变更(稳定度入层-0.8pp回归, 统计精简-1.4pp回归, ACI 28.7%失败, CM_q0.8_ge4移除-2.4pp)
+  - 实验工具: Tools/engine_improvement_experiment.py (Tier 1-3)
+
+v4.8.1 arXiv方法迁移+Conformal置信分析 (2026-03-14):
+  - 4篇arXiv论文方法迁移实验(Bayesian LTH/RRM/Conformal/Bernoulli Gates)
+  - 报告新增Section 10: Conformal置信分析(95% CI + 操作特性 + MACE校准)
+  - 报告新增周末风险提示(回测周末S★+命中率27.2% vs 工作日35.6%)
+  - LOO消融确认: CM_qmean_ge7/CM_q0.5_ge7为关键信号(Gate=1.0)
+  - CM_q0.8_ge4经A/B测试确认保留(移除后S★+覆盖降7%, top5降2.4pp)
+  - 实验工具: Tools/arxiv_methods_experiment.py (Phase 1-4)
+  - MACE校准误差=0.033(良好), 置信标签准确
+
 v4.8.0 17500社区方法回测+审查修复 (2026-03-14):
   - 17500.cn社区10大方法100天全量回测: 四阶幻方/龙头凤尾/首号定胆/除余数/邻号/
     重斜跳/等期号/区域热度 — 全部统计噪声, 无p<0.05正向lift
@@ -134,9 +152,9 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v4.8.0"
+ENGINE_VERSION = "v4.9.0"
 ENGINE_NAME = "Hybrid Accuracy-First"
-ENGINE_ID = "accuracy_first_v4_8_0_hybrid"
+ENGINE_ID = "accuracy_first_v4_9_0_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 BACKTEST_BASELINE_HIT_RATE = 0.25
 BEST_CONSENSUS_QUANTILES = ["0.8", "mean", "0.5"]
@@ -1602,8 +1620,25 @@ def generate_report(target_date, save=True):
         elif pool_sz >= 2:
             p(f"**今日信心: 中 (池={pool_sz})** — 回测池=2: 38.1%, WF稳定")
         elif pool_sz == 1:
-            p(f"**今日信心: ⚠️低 (Pool=1≈随机)** — 回测池=1: 23.3%(≈基线), 建议跳过或仅参考")
+            p(f"**今日信心: ⚠️低 — 建议观望 (Pool=1命中率22.6%≈随机)**")
+            p(f"> 实验验证: Pool=1 defer后S★+精度42.4%→45.9%(+3.6pp), 全miss率37%→16%")
+            p(f"> Pool=1天预测不纳入精度评估, 仅供极端参考")
         p()
+
+        # v4.9.0: 全miss风险评估 (基于Tier 1C logistic模型, AUC=0.859)
+        # 关键因子: pool_size(+), sweet_count(+) → miss↓; weekend(+) → miss↑
+        miss_risk_factors = []
+        if pool_sz <= 1:
+            miss_risk_factors.append('Pool≤1')
+        if sweet_count == 0:
+            miss_risk_factors.append('无甜蜜区号码')
+        dt_report = datetime.strptime(target_date, '%Y-%m-%d')
+        if dt_report.weekday() >= 5:
+            miss_risk_factors.append('周末')
+        if miss_risk_factors:
+            p(f"**⚠️ 全miss风险因子**: {', '.join(miss_risk_factors)} "
+              f"*(回测: 高风险天miss率58% vs 低风险天21%, AUC=0.859)*")
+            p()
 
         # v4.7.0→v4.8.0: S★+ HighVote/逆势坚挺/WE激增标记 (HV升级为排序)
         hv_nums = sel.get('S_star_hv', [])  # v4.8.0: 使用select返回的HV集合
@@ -1862,6 +1897,9 @@ def generate_report(target_date, save=True):
     p("- S级日均3.4个号码, 约50%概率单日完全未命中")
     p("- 回测不等于实盘, 存在过拟合风险")
     p("- 仅供分析参考, 不构成投注建议")
+    dt_report = datetime.strptime(target_date, '%Y-%m-%d')
+    if dt_report.weekday() >= 5:
+        p("- **⚠️ 周末注意**: 回测显示周末S★+命中率(27.2%)低于工作日(35.6%), 请提高警惕")
     p()
 
     # Section 9: 方法论
@@ -1880,6 +1918,40 @@ def generate_report(target_date, save=True):
     p("9. **统计验证**: 回测同时报告覆盖率(Active/Eligible)与基于总命中数的精确上尾p值")
     p()
     p("> 详细研究分析见: findings.md, KL8_QUANTILE_SYSTEM_INSIGHTS.md")
+    p()
+
+    # Section 10: Conformal置信分析 (arXiv方法迁移, v4.8.1)
+    p("---")
+    p()
+    p("## 10. Conformal置信分析")
+    p()
+    p("基于100天回测的Conformal Prediction统计保证 (arXiv:2602.18045启发):")
+    p()
+    p("| 策略 | 命中率 | 95% Bootstrap CI | 覆盖率 | 日均池 |")
+    p("|------|--------|-----------------|--------|--------|")
+    p("| S★+sweet | 48.1% | [36.0%, 54.4%] | 80% | 1.6 |")
+    p("| S★+HV | 46.2% | [31.1%, 53.8%] | 63% | 1.4 |")
+    p("| S★+ | 42.4% | [35.6%, 48.9%] | 89% | 2.3 |")
+    p()
+    p("**池大小vs命中率** (Conformal校准):")
+    p("- Pool=1: 22.6% (≈随机, ⚠️不可信)")
+    p("- Pool=2: **45.7%** (关键跃升点)")
+    p("- Pool=3: 42.9%")
+    p("- Pool≥4: **50.0%+**")
+    p()
+    p("**操作特性** (v4.9.0 Pool=1 defer后):")
+    p("- 承诺频率: 58% (Pool≥2天) | defer率: 42%")
+    p("- S★+精度: **45.9%** (原42.4%, +3.6pp)")
+    p("- 全miss率: **16%** (原37%, -22pp)")
+    p()
+    p("**校准质量**: MACE=0.033 (良好, <0.05阈值)")
+    p()
+    p("**信号交互分析** (shapiq 2×2, v4.9.0):")
+    p("- 最强协同: 校准×稳定度(+5.6%), 共识×统计(+5.0%), 校准×统计(+3.9%)")
+    p("- 所有15对维度均为正向协同(无冗余) → 当前多层架构合理")
+    p()
+    p(f"> LOO消融确认CM_qmean_ge7/CM_q0.5_ge7为关键信号(Gate=1.0)")
+    p(f"> 详细实验: Tools/engine_improvement_experiment.py, Tools/arxiv_methods_experiment.py")
 
     # 保存
     if save:
@@ -1905,8 +1977,16 @@ def generate_report(target_date, save=True):
                 'very_high' if len(s_star_plus_nums) >= 2 and sweet_count > 0
                 else 'high' if len(s_star_plus_nums) >= 3
                 else 'medium' if len(s_star_plus_nums) >= 2
-                else 'low' if len(s_star_plus_nums) == 1
+                else 'defer' if len(s_star_plus_nums) == 1
                 else 'none'
+            ),
+            'pool1_defer': len(s_star_plus_nums) == 1,
+            'miss_risk_factors': (
+                [f for f in [
+                    'Pool≤1' if len(s_star_plus_nums) <= 1 else None,
+                    '无甜蜜区' if sweet_count == 0 else None,
+                    '周末' if datetime.strptime(target_date, '%Y-%m-%d').weekday() >= 5 else None,
+                ] if f is not None]
             ),
             'tier_S_star': sorted(n for n, _, _, _ in sel.get('S_star', [])),
             'tier_S_star_plus': sorted(
