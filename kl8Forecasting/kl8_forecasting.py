@@ -6,6 +6,9 @@
 # @Software: PyCharm
 # @File    : kl8_forecasting.py
 #
+# v3.0: P0协变量分类修正 — 9个开奖派生特征从known→past_covariates
+#       P1新增 feature_importance() 输出
+#       仅 _day_of_week + _day_gap 保留为 known_covariates
 # v2.0: 加入日期协变量、聚合lag特征、结构特征
 #       优化数据准备流程，支持 known_covariates
 
@@ -146,15 +149,19 @@ def prepare_timeseries_data(df, target_cols):
 
 def prepare_known_covariates_future(df, target_cols, prediction_length=1):
     """
-    为预测期准备 known_covariates (日期特征的未来值)。
-    只有日期相关特征(day_of_week)可以提前推算, 其余聚合特征用最后一期值延伸。
+    为预测期准备 known_covariates (仅真正可提前知道的特征)。
+
+    v3.0 修正: 只有 _day_of_week 和 _day_gap 是真正可提前知道的。
+    其余 9 个特征(_sum, _odd_count, _zone_1-4, _consec, _tail_entropy, _sum_diff)
+    都是从开奖结果派生的, 不可能提前知道, 已改为 past_covariates。
+    past_covariates 不需要提供未来值, AutoGluon 自动从训练数据中处理。
     """
     last_row = df.iloc[-1]
     last_ts = last_row['_ts_index']
     last_date = last_row['date']
 
-    cov_cols = ['_sum', '_odd_count', '_zone_1', '_zone_2', '_zone_3', '_zone_4',
-                '_consec', '_tail_entropy', '_day_of_week', '_day_gap', '_sum_diff']
+    # v3.0: 只有这2个特征是真正的 known_covariates
+    known_cov_cols = ['_day_of_week', '_day_gap']
 
     records = []
     for step in range(1, prediction_length + 1):
@@ -170,10 +177,6 @@ def prepare_known_covariates_future(df, target_cols, prediction_length=1):
             rec['_day_of_week'] = float(future_date.weekday())
             # day_gap: 假设正常间隔1天
             rec['_day_gap'] = 1.0
-            # 其余特征: 使用最近30期均值(比单期更稳, 避免异常值)
-            for cv in cov_cols:
-                if cv not in ('_day_of_week', '_day_gap') and cv in df.columns:
-                    rec[cv] = float(df[cv].iloc[-30:].mean())
             records.append(rec)
 
     future_df = pd.DataFrame(records)
@@ -213,10 +216,16 @@ def run_forecasting(data_path, output_base_dir, preset='high_quality', predictio
     print(f"协变量列: {extra_cols}")
 
     # 准备未来协变量
+    # v3.0 修正: 只有 _day_of_week 和 _day_gap 是真正可提前知道的 known_covariates
+    # 其余 9 个特征(_sum, _odd_count 等)是从开奖结果派生的 past_covariates
+    # AutoGluon 会自动将 TimeSeriesDataFrame 中未列入 known_covariates_names 的
+    # 非 target 列识别为 past_covariates, 无需额外声明
     print("\n[3/5] 准备未来协变量...")
-    known_covariates_names = ['_day_of_week', '_day_gap', '_sum', '_odd_count',
-                              '_zone_1', '_zone_2', '_zone_3', '_zone_4',
-                              '_consec', '_tail_entropy', '_sum_diff']
+    known_covariates_names = ['_day_of_week', '_day_gap']
+    past_covariates_info = ['_sum', '_odd_count', '_zone_1', '_zone_2', '_zone_3',
+                            '_zone_4', '_consec', '_tail_entropy', '_sum_diff']
+    print(f"  known_covariates (可提前知道): {known_covariates_names}")
+    print(f"  past_covariates (自动识别): {past_covariates_info}")
     future_cov = prepare_known_covariates_future(df, target_cols, prediction_length)
     print(f"未来协变量形状: {future_cov.shape}")
 
@@ -252,6 +261,19 @@ def run_forecasting(data_path, output_base_dir, preset='high_quality', predictio
     leaderboard = predictor.leaderboard(ts_data)
     print("\n模型排行榜:")
     print(leaderboard)
+
+    # v3.0 P1: Feature Importance分析
+    print("\n[5.5/5] 特征重要性分析...")
+    try:
+        importance = predictor.feature_importance(ts_data, num_iterations=3)
+        print("\n特征重要性 (permutation-based):")
+        print(importance.to_string())
+        # 保存到文件
+        importance_path = os.path.join(output_dir, 'feature_importance.csv')
+        importance.to_csv(importance_path)
+        print(f"  Saved: {importance_path}")
+    except Exception as e:
+        print(f"  feature_importance 跳过 (可能不支持): {e}")
 
     # 保存预测结果
     save_predictions(predictions, predictor, forecast_date, output_dir,
