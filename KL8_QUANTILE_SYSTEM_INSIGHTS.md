@@ -1,12 +1,13 @@
 # KL8 系统级量化分位分析与高阶洞见指南 (永久参考)
 
-本文件汇总基于 1881 期历史数据及 **100 天(2025-11-22~2026-03-11) v4.7.1 混合引擎全量回测 + 7项深度研究 + 6维多尺度交叉验证 + 单模型/跨模型分位研究 + WE分位矩阵时间变化研究** 得出的系统级规律。所有结论均有统计回测支撑，标注样本量与显著性。
+本文件汇总基于 1884 期历史数据及 **100 天(2025-11-24~2026-03-13) v4.9.0 混合引擎全量回测 + 7项深度研究 + 6维多尺度交叉验证 + 单模型/跨模型分位研究 + WE分位矩阵时间变化研究 + arXiv学术方法迁移(4篇) + 13项痛点诊断(9项实验) + 单模型delta证伪 + num_val_windows回测(30天) + P0协变量分类修正** 得出的系统级规律。所有结论均有统计回测支撑，标注样本量与显著性。
 
-> **更新日期**: 2026-03-13
-> **模型版本**: AutoGluon TimeSeries v2.0 (11协变量, high_quality, 9模型x10分位)
-> **引擎版本**: Accuracy-First Hybrid v4.7.1 (校准40%+共识17%+收敛10%+统计18%+Delta15%)
-> **核心脚本**: `Tools/accuracy_first_engine.py`, `Tools/quantile_day_comparison.py`
+> **更新日期**: 2026-03-15
+> **模型版本**: AutoGluon TimeSeries v3.0 (2 known + 9 past covariates, high_quality, 9模型x10分位)
+> **引擎版本**: Accuracy-First Hybrid v4.9.0 (校准40%+共识17%+收敛10%+统计18%+Delta15%)
+> **核心脚本**: `Tools/accuracy_first_engine.py`, `kl8Forecasting/kl8_forecasting.py`
 > **回测窗口**: 100期动态窗口 (使用 `kl8Forecasting.backtest_window` 模块)
+> **重要修正**: v3.0 P0协变量分类修正 — 9个开奖派生特征从known→past_covariates (消除训练-推理不一致)
 
 ---
 
@@ -519,7 +520,45 @@ AVOID排除 (22.6%, v4.7.0增强):
 
 ---
 
-*引擎: KL8 Accuracy-First Hybrid v4.8.0*
-*基于 100天全量回测 (2025-11-22 ~ 2026-03-11) + 7项深度实验 + 单模型/跨模型研究 + WE矩阵时间研究 + 17500.cn社区方法回测*
-*模型: AutoGluon TimeSeries v2.0, 11协变量, high_quality, 9模型*
-*最后更新: 2026-03-14*
+---
+
+## 新增洞见 (v4.9.0, 2026-03-15)
+
+### Pool=1 Defer定律
+**Pool=1命中率22.6%(≈随机), Pool≥2跳升至45.7%** — 单号预测无集成多样性保护.
+- Pool=1 defer后: S★+精度42.4%→45.9%(+3.6pp), 全miss率37%→16%(-22pp)
+- Pool=1天应标注"建议观望", 不纳入精度评估
+
+### 信号交互分析 (shapiq 2×2)
+- 最强协同: **校准×稳定度(+5.6%)** — 解释sweet策略(48.1%)有效性
+- 共识×统计(+5.0%), 校准×统计(+3.9%)
+- **15对维度全部正向协同**, 无冗余 → 多层架构设计合理
+
+### 全miss风险预测
+- Logistic模型 AUC=**0.859**, 可预测高miss风险天
+- 关键因子: **pool_size(+), sweet_count(+)** → miss↓; **weekend(+)** → miss↑
+- 高风险天miss率58% vs 低风险天21%
+
+### 单模型Delta: 仅WE有效
+- 9个模型分别测试9分位频率delta≥+3
+- WE: 44.7% (p=0.002**) — 唯一有效
+- 6个证伪(Chronos2/ChronosWithReg/DeepAR/Recursive/SN/TFT): 噪声或随机
+- 跨模型联合delta(2+模型): 25.7% (p=0.43, 无效)
+
+### num_val_windows: w=2最优
+- 30天完整回测: w=1 S★+=35.1% vs **w=2 S★+=48.3%** (差-13.2pp)
+- w=1过拟合(单折验证), w=2提供更鲁棒的模型选择
+
+### P0协变量分类修正 (CRITICAL)
+- v2.0错误: 全部11个特征作为known_covariates, 伪造9个特征的未来值
+- v3.0修正: 仅_day_of_week+_day_gap为known, 其余9个自动为past_covariates
+- 修正后: TFT/DeepAR验证分数大幅改善(WQL提升28-25%)
+- Feature Importance: _tail_entropy/\_day_gap有正贡献, 多数特征≈0
+
+---
+
+*引擎: KL8 Accuracy-First Hybrid v4.9.0*
+*训练管线: AutoGluon TimeSeries v3.0 (P0协变量修正)*
+*基于 100天全量回测 + 7项深度实验 + arXiv学术方法迁移 + 13项痛点诊断 + 单模型delta证伪 + num_val_windows回测 + P0协变量修正*
+*模型: AutoGluon TimeSeries, 2 known + 9 past covariates, high_quality, 9模型*
+*最后更新: 2026-03-15*
