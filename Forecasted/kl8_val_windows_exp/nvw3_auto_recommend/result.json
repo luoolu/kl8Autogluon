@@ -1,0 +1,71 @@
+{
+  "name": "nvw3_auto_recommend",
+  "num_val_windows": 3,
+  "refit_every_n_windows": 1,
+  "preset": "custom",
+  "best_model": "TemporalFusionTransformer",
+  "best_wql": -0.11728902369744208,
+  "train_time_s": 682.3,
+  "num_models": 9,
+  "ensemble_weights": null,
+  "leaderboard": [
+    {
+      "model": "TemporalFusionTransformer",
+      "score_test": -0.11728902369744208,
+      "fit_time_marginal": 200.88273668289185
+    },
+    {
+      "model": "WeightedEnsemble",
+      "score_test": -0.12114169181602863,
+      "fit_time_marginal": 2.188227493999875
+    },
+    {
+      "model": "DeepAR",
+      "score_test": -0.14068015188788482,
+      "fit_time_marginal": 212.63591885566711
+    },
+    {
+      "model": "Chronos2SmallFineTuned",
+      "score_test": -0.14925996660527893,
+      "fit_time_marginal": 231.18131923675537
+    },
+    {
+      "model": "Chronos2",
+      "score_test": -0.15185819200155934,
+      "fit_time_marginal": 2.0846636295318604
+    },
+    {
+      "model": "DirectTabular",
+      "score_test": -0.15481629804820182,
+      "fit_time_marginal": 25.442836046218872
+    },
+    {
+      "model": "ChronosWithRegressor[bolt_small]",
+      "score_test": -0.15622413867099277,
+      "fit_time_marginal": 1.4617063999176025
+    },
+    {
+      "model": "RecursiveTabular",
+      "score_test": -0.1611875052678811,
+      "fit_time_marginal": 3.1336309909820557
+    },
+    {
+      "model": "SeasonalNaive",
+      "score_test": -0.19741210905641787,
+      "fit_time_marginal": 1.5548357963562012
+    }
+  ],
+  "feature_importance": {
+    "_zone_3": 0.009082085125132672,
+    "_zone_4": 0.00788684429302422,
+    "_zone_1": 0.004952813756368468,
+    "_sum_diff": 0.003271641691927313,
+    "_sum": 0.00142990026887721,
+    "_odd_count": 0.00017835055494558327,
+    "_day_of_week": 5.973970487894997e-05,
+    "_day_gap": 3.3057799843846936e-05,
+    "_zone_2": -0.0007445266263992473,
+    "_consec": -0.004218544016043796,
+    "_tail_entropy": -0.004578561442655588
+  }
+}
