@@ -31,8 +31,11 @@ ENV/
 *.swo
 .vscode/
 
-# AutoGluon models (can be large)
+# AutoGluon models (large, regenerable)
 **/ag_models/
+
+# Linting cache
+.ruff_cache/
 
 # Jupyter Notebook
 .ipynb_checkpoints/
@@ -43,3 +46,9 @@ Thumbs.db
 
 # Git worktrees
 .worktrees/
+
+# Experiment artifacts (large, regenerable)
+Forecasted/kl8_val_windows_exp/w*/
+Forecasted/kl8_val_windows_exp/best_*/
+Forecasted/kl8_val_windows_exp/nvw*/ag_models/
+Forecasted/kl8_w1_backtest/20*/

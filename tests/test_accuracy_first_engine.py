@@ -34,10 +34,10 @@ class TestAccuracyFirstEngine(unittest.TestCase):
 
         self.assertEqual(self.mod.DEFAULT_BACKTEST_PERIODS, 100)
         self.assertEqual(self.mod.resolve_backtest_start_date(df, periods=100), "2025-01-21")
-        self.assertEqual(self.mod.TIER_RULES["S"]["min_calibrated"], 10)
+        self.assertEqual(self.mod.TIER_RULES["S"]["min_calibrated"], 12)
         self.assertEqual(self.mod.TIER_RULES["S"]["min_confirmations"], 2)
-        self.assertEqual(self.mod.describe_tier_rule("S"), "校准分>=10 且 2+维确认")
-        self.assertEqual(self.mod.describe_tier_rule("A"), "校准分>=5 且 2+维确认")
+        self.assertEqual(self.mod.describe_tier_rule("S"), "校准分>=12 且 2+维确认")
+        self.assertEqual(self.mod.describe_tier_rule("A"), "校准分>=6 且 2+维确认")
 
     def test_summarize_strategy_results_tracks_eligible_days_and_exact_p_value(self):
         records = [

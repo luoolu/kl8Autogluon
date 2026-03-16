@@ -1,4 +1,66 @@
-## KL8 彩票时间序列预测 v4.4.0
+## KL8 彩票时间序列预测 — Release Notes
+
+---
+
+### v4.9.0 — 痛点诊断+学术方法集成+全因子审查 (2026-03-15~16)
+
+**回测**: S★+ 43.1% (p<0.00001***), S★+sweet 49.2%, Top-5 34.6%
+
+#### v4.9.0 核心改进
+- **Pool=1 Defer**: Pool=1天标注"建议观望"(命中率22.6%≈随机), defer后S★+精度+3.6pp, 全miss率-22pp
+- **全miss风险评分**: pool_size+sweet_count+weekend → AUC=0.859
+- **信号交互分析(shapiq)**: 校准×稳定度=+5.6%最强协同, 15对全正向
+- **arXiv方法实验**: Bayesian LTH/RRM/Conformal/Bernoulli Gates — Conformal CI集成, 其余否决
+- **Section 10新增**: Conformal置信分析(95% CI, MACE=0.033)
+
+#### v4.9.0+审查 全因子深度审查 (2026-03-16)
+- 100天8维全信号系统审查: 校准/模型权重/收敛度/统计/Delta/AVOID/确认维度/S★过滤
+- **Simpson悖论发现**: 修改任何"无效"信号都导致S★+从43.1%回退到38-40%
+- **结论: v4.9.0已达局部最优, 保持不动**
+- AutoGluon配置研究: num_val_windows 10组实验, nvw=2最优平衡
+- 新增审查工具: `all_signals_audit.py`, `delta_signal_experiment.py`, `num_val_windows_experiment.py`
+
+---
+
+### v4.8.0 — 社区方法回测+审查修复+WE delta激活 (2026-03-14)
+
+**回测**: S★+ 42.3%, S★+sweet 47.3%, Top-5 34.2%
+
+- **17500.cn 10大社区方法全量回测**: 四阶幻方/龙头凤尾/首号定胆/除余数/邻号/重斜跳/等期号/区域热度 — 全部统计噪声
+- **WE delta≥+3**: 从仅标注升级为评分+3.0 (46.2%, p=0.003**)
+- **S★+HV**: 从标记升级为select返回集合
+- **Overdue降权50%**: OVERDUE_ge8 +2.2→+1.1 (gap独立p=0.60)
+
+---
+
+### v4.7.0 — 多尺度研究+逆势坚挺+HighVote增强 (2026-03-13)
+
+**回测**: S★+ 42.0%, S★+HV 44.3%
+
+- **6维多尺度研究**: Gap/配对/季节=随机(证伪), 逆势坚挺/HighVote=有效(集成)
+- **逆势坚挺效应**: S★+内falling=60%(n=30), 独立falling=21.8%(AVOID)
+- **HighVote(≥25)增强**: S★++HV=44.3%(+4.4pp)
+- **AVOID增强**: Cal≤P10 ∪ HV+Falling
+
+---
+
+### v4.6.x — Ultra-S突破+稳定度甜蜜区 (2026-03-11~12)
+
+**回测**: S★ 40.0%→42.6%, S★+sweet 46.6%
+
+- **v4.6.0 Ultra-S发现**: S级内低收敛+负斜率=40.0%(p<0.00001), 其余S=29.1%(基线)
+- **v4.6.1 S★+**: S★ ∪ (triple∩Top-5) = 41.0%, 覆盖89%
+- **v4.6.2 稳定度甜蜜区**: 预测稳定度[20-29]=46.6%, Pool≥2∩Sweet=50.5%
+- **v4.6.3 AVOID升级**: Cal≤P10分位排除(21.6%, p=0.002)
+
+---
+
+### v4.5.0 — 三层过滤器 (2026-03-11)
+
+- **三层过滤**: cal≥Q75 + conv≤Q40 + delta≥Q70 → 34.0% (p=0.000063)
+- **S+** = S ∪ (三层过滤 ∩ Top-20) → 35.2% (p<0.000001)
+
+---
 
 ### v4.4.0 Release - 实证优化+3项研究+权重网格搜索 (2026-03-10)
 
@@ -190,8 +252,6 @@
 
 #### 文档
 
-- 详细发布总结: `research/v4.1.3_release_summary.md`
-- Phase 4进度报告: `research/phase4_progress_report.md`
 - 今日预测: `Forecasted/kl8/2026-03-09/PRECISION_REPORT.md`
 
 ---
@@ -523,44 +583,8 @@ python -m unittest discover -s tests -v
 - **统计分析引擎**: 和值/跨距/分区/尾号/奇偶/质合/升平降/AC值/连号/遗漏
 - **每日精准Pipeline**: `Tools/daily_precision_pipeline.py` 整合模型60%+统计40%
 
-## KL8 彩票时间序列预测 v1.2.5
+### v1.x~v3.0 — 早期版本 (2026-01~03)
 
-### 扩展回测与策略优化 (2026-03-05)
-
-- **84天全量回测**：完成了从 2025-12-01 至今的 84 天连续回测，覆盖 1800+ 期数据。
-- **多模型性能确认**：WeightedEnsemble 0.3/0.8 分位显著优于随机基准 (p < 0.05)。
-- **终极选号器 v2.0 (UltimateSelector)**：LOO-CV 自适应权重分配，Pool-20 命中率 27.68% (p=0.0031)。
-- **离线训练支持**：`HF_HUB_OFFLINE` 模式解决网络问题。
-
-## KL8 彩票时间序列预测 v1.2.1
-
-### 重大更新 (2026-02-27)
-
-- **数据质量修复**：解决休市期间 `ffill` 数据污染问题。
-- **综合回测框架 v6.0**：支持单模型、交集、并集及共形预测分析。
-- **策略性能飞跃**：RecursiveTabular (0.3∩0.9) 交集策略命中率 35.8% (p=0.0006)。
-
-## KL8 彩票时间序列预测 v1.1.0
-
-### 基础功能
-
-- 基于 AutoGluon TimeSeries 框架预测快乐8彩票20个号码
-- 多模型集成（high_quality preset）
-- 9个分位数概率预测
-- 随机组合生成器 `Tools/random_combine.py`
-
-### 使用方法
-
-```bash
-# 获取最新数据
-python Tools/fetch_lottery_data.py
-
-# 运行预测
-python kl8Forecasting/kl8_forecasting.py
-
-# 准确率优先日报 (v4.1.1)
-python Tools/accuracy_first_engine.py --date 2026-03-08
-
-# 回测验证
-python Tools/accuracy_first_engine.py --backtest --backtest-start 2025-12-01
-```
+- v3.0: Precision-First Engine + 84天回测 + 协变量模型
+- v1.2: 数据质量修复 + 综合回测框架
+- v1.1: 基础AutoGluon TimeSeries预测
