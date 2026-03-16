@@ -1,0 +1,360 @@
+[
+  {
+    "name": "+\u519c\u5386\u65e5\u671f (4\u4e2a)",
+    "known_covariates": [
+      "_day_of_week",
+      "_day_gap",
+      "_lunar_month",
+      "_lunar_day",
+      "_lunar_phase_bin",
+      "_near_lunar_1_15"
+    ],
+    "n_known": 6,
+    "best_wql": -0.1318234216230764,
+    "best_model": "DeepAR",
+    "train_time": 542.8,
+    "leaderboard": [
+      {
+        "model": "DeepAR",
+        "score_test": -0.1318234216230764
+      },
+      {
+        "model": "WeightedEnsemble",
+        "score_test": -0.13457591631713192
+      },
+      {
+        "model": "TemporalFusionTransformer",
+        "score_test": -0.13703139833143171
+      },
+      {
+        "model": "ChronosWithRegressor[bolt_small]",
+        "score_test": -0.13764811322590695
+      },
+      {
+        "model": "Chronos2SmallFineTuned",
+        "score_test": -0.14781478684760097
+      },
+      {
+        "model": "DirectTabular",
+        "score_test": -0.1493496860524585
+      },
+      {
+        "model": "Chronos2",
+        "score_test": -0.15113296768168677
+      },
+      {
+        "model": "RecursiveTabular",
+        "score_test": -0.1574769338267479
+      },
+      {
+        "model": "SeasonalNaive",
+        "score_test": -0.19741210905641787
+      }
+    ],
+    "feature_importance": {
+      "_lunar_day": 0.021746832503066943,
+      "_day_of_week": 0.0009544307794420356,
+      "_near_lunar_1_15": 0.0007379632703673386,
+      "_day_gap": 5.0258125533164666e-05,
+      "_tail_entropy": 0.0,
+      "_odd_count": 0.0,
+      "_zone_1": 0.0,
+      "_consec": 0.0,
+      "_zone_2": 0.0,
+      "_zone_3": 0.0,
+      "_zone_4": 0.0,
+      "_sum_diff": 0.0,
+      "_sum": 0.0,
+      "_lunar_month": -0.0061593351070907965,
+      "_lunar_phase_bin": -0.019814903402324672
+    }
+  },
+  {
+    "name": "+\u5168\u90e8\u65e5\u671f\u7279\u5f81 (13\u4e2a)",
+    "known_covariates": [
+      "_day_of_week",
+      "_day_gap",
+      "_day_of_month",
+      "_week_of_month",
+      "_day_of_year",
+      "_week_of_year",
+      "_month",
+      "_quarter",
+      "_lunar_month",
+      "_lunar_day",
+      "_lunar_phase_bin",
+      "_near_lunar_1_15",
+      "_days_since_holiday"
+    ],
+    "n_known": 13,
+    "best_wql": -0.1283256137768691,
+    "best_model": "TemporalFusionTransformer",
+    "train_time": 576.1,
+    "leaderboard": [
+      {
+        "model": "TemporalFusionTransformer",
+        "score_test": -0.1283256137768691
+      },
+      {
+        "model": "WeightedEnsemble",
+        "score_test": -0.13284334189508776
+      },
+      {
+        "model": "ChronosWithRegressor[bolt_small]",
+        "score_test": -0.1364772520204426
+      },
+      {
+        "model": "Chronos2SmallFineTuned",
+        "score_test": -0.14485339358965768
+      },
+      {
+        "model": "DirectTabular",
+        "score_test": -0.14911198843281237
+      },
+      {
+        "model": "DeepAR",
+        "score_test": -0.14965780901979972
+      },
+      {
+        "model": "Chronos2",
+        "score_test": -0.15461215193444908
+      },
+      {
+        "model": "RecursiveTabular",
+        "score_test": -0.16011317604297856
+      },
+      {
+        "model": "SeasonalNaive",
+        "score_test": -0.19741210905641787
+      }
+    ],
+    "feature_importance": {
+      "_days_since_holiday": 0.02054295850722146,
+      "_lunar_day": 0.00489032922196489,
+      "_day_of_year": 0.0016037470564730094,
+      "_lunar_phase_bin": 0.0013889482591395441,
+      "_day_of_month": 0.0007521413041433056,
+      "_day_of_week": 0.0006491886963337634,
+      "_near_lunar_1_15": 0.0002795734015681173,
+      "_odd_count": 0.00020580458303992577,
+      "_zone_1": 0.0001918915910175123,
+      "_sum": 0.0001071817898081473,
+      "_zone_4": 1.4775398948285723e-05,
+      "_day_gap": -3.385678121303748e-06,
+      "_zone_2": -2.634521956826341e-05,
+      "_week_of_month": -0.0002110733564974765,
+      "_zone_3": -0.0002472196637544055,
+      "_sum_diff": -0.0002678573368558035,
+      "_tail_entropy": -0.0005796879141541922,
+      "_week_of_year": -0.0008976935925525953,
+      "_month": -0.0011955727645957814,
+      "_quarter": -0.0012272358789264526,
+      "_lunar_month": -0.001758326602954302,
+      "_consec": -0.004136990162904891
+    }
+  },
+  {
+    "name": "+\u7cbe\u9009\u7279\u5f81 (\u5468\u671f+\u519c\u5386)",
+    "known_covariates": [
+      "_day_of_week",
+      "_day_gap",
+      "_day_of_month",
+      "_month",
+      "_lunar_month",
+      "_lunar_day",
+      "_days_since_holiday"
+    ],
+    "n_known": 7,
+    "best_wql": -0.11826182568549899,
+    "best_model": "DeepAR",
+    "train_time": 409.3,
+    "leaderboard": [
+      {
+        "model": "DeepAR",
+        "score_test": -0.11826182568549899
+      },
+      {
+        "model": "WeightedEnsemble",
+        "score_test": -0.12058210216770353
+      },
+      {
+        "model": "TemporalFusionTransformer",
+        "score_test": -0.14068502334403443
+      },
+      {
+        "model": "ChronosWithRegressor[bolt_small]",
+        "score_test": -0.14225509230027417
+      },
+      {
+        "model": "Chronos2SmallFineTuned",
+        "score_test": -0.1457710486309455
+      },
+      {
+        "model": "DirectTabular",
+        "score_test": -0.1505838647461738
+      },
+      {
+        "model": "Chronos2",
+        "score_test": -0.1536652983011777
+      },
+      {
+        "model": "RecursiveTabular",
+        "score_test": -0.1591823486279077
+      },
+      {
+        "model": "SeasonalNaive",
+        "score_test": -0.19741210905641787
+      }
+    ],
+    "feature_importance": {
+      "_days_since_holiday": 0.00408674895169675,
+      "_lunar_day": 0.0023488489192100928,
+      "_lunar_month": 8.840400071051524e-05,
+      "_tail_entropy": 0.0,
+      "_zone_1": 0.0,
+      "_sum": 0.0,
+      "_sum_diff": 0.0,
+      "_zone_2": 0.0,
+      "_consec": 0.0,
+      "_odd_count": 0.0,
+      "_zone_3": 0.0,
+      "_zone_4": 0.0,
+      "_month": -0.00022470264010773325,
+      "_day_of_week": -0.0008447696174888192,
+      "_day_gap": -0.0011313482352460168,
+      "_day_of_month": -0.001963022117077292
+    }
+  },
+  {
+    "name": "+\u516c\u5386\u65e5\u671f (6\u4e2a)",
+    "known_covariates": [
+      "_day_of_week",
+      "_day_gap",
+      "_day_of_month",
+      "_week_of_month",
+      "_month",
+      "_quarter"
+    ],
+    "n_known": 6,
+    "best_wql": -0.1080705226797496,
+    "best_model": "WeightedEnsemble",
+    "train_time": 546.1,
+    "leaderboard": [
+      {
+        "model": "WeightedEnsemble",
+        "score_test": -0.1080705226797496
+      },
+      {
+        "model": "TemporalFusionTransformer",
+        "score_test": -0.1080705226797496
+      },
+      {
+        "model": "Chronos2SmallFineTuned",
+        "score_test": -0.14825377483780822
+      },
+      {
+        "model": "DirectTabular",
+        "score_test": -0.15461544191597681
+      },
+      {
+        "model": "ChronosWithRegressor[bolt_small]",
+        "score_test": -0.15463546183297325
+      },
+      {
+        "model": "Chronos2",
+        "score_test": -0.15603912500242853
+      },
+      {
+        "model": "DeepAR",
+        "score_test": -0.15779059060307984
+      },
+      {
+        "model": "RecursiveTabular",
+        "score_test": -0.16649935857268738
+      },
+      {
+        "model": "SeasonalNaive",
+        "score_test": -0.19741210905641787
+      }
+    ],
+    "feature_importance": {
+      "_consec": 0.044970259082904605,
+      "_odd_count": 0.0306077540197303,
+      "_sum": 0.030177488863165333,
+      "_sum_diff": 0.025309597026546046,
+      "_zone_2": 0.024044243047009348,
+      "_zone_1": 0.020203344053534286,
+      "_zone_4": 0.016701227596376503,
+      "_zone_3": 0.008329812148456309,
+      "_tail_entropy": 0.0033649074812716756,
+      "_day_gap": 1.866150197273042e-05,
+      "_week_of_month": -0.0003727833745967857,
+      "_day_of_week": -0.0004493036727281491,
+      "_day_of_month": -0.0006186805183270444,
+      "_quarter": -0.0006522196134984559,
+      "_month": -0.00149591909698861
+    }
+  },
+  {
+    "name": "baseline (\u5f53\u524d2\u4e2aknown)",
+    "known_covariates": [
+      "_day_of_week",
+      "_day_gap"
+    ],
+    "n_known": 2,
+    "best_wql": -0.10684289104869515,
+    "best_model": "TemporalFusionTransformer",
+    "train_time": 660.5,
+    "leaderboard": [
+      {
+        "model": "TemporalFusionTransformer",
+        "score_test": -0.10684289104869515
+      },
+      {
+        "model": "WeightedEnsemble",
+        "score_test": -0.10753202531941833
+      },
+      {
+        "model": "DeepAR",
+        "score_test": -0.12578041221567118
+      },
+      {
+        "model": "Chronos2SmallFineTuned",
+        "score_test": -0.14925996660527893
+      },
+      {
+        "model": "Chronos2",
+        "score_test": -0.15185819200155934
+      },
+      {
+        "model": "DirectTabular",
+        "score_test": -0.15481629804820182
+      },
+      {
+        "model": "ChronosWithRegressor[bolt_small]",
+        "score_test": -0.15622413867099277
+      },
+      {
+        "model": "RecursiveTabular",
+        "score_test": -0.1611875052678811
+      },
+      {
+        "model": "SeasonalNaive",
+        "score_test": -0.19741210905641787
+      }
+    ],
+    "feature_importance": {
+      "_consec": 0.01566164478955516,
+      "_odd_count": 0.012121882226945616,
+      "_sum_diff": 0.009231080175560014,
+      "_zone_1": 0.006055039860714442,
+      "_day_of_week": 0.0028525824270287103,
+      "_sum": 0.0015424021976897517,
+      "_zone_4": 0.0011014255843412035,
+      "_zone_2": 0.000979325356014485,
+      "_day_gap": 0.00015236739557207557,
+      "_tail_entropy": -0.0017276082881095,
+      "_zone_3": -0.0021762704517447884
+    }
+  }
+]
