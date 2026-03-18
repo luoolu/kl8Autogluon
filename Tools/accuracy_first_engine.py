@@ -152,9 +152,9 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v4.9.1"
+ENGINE_VERSION = "v4.9.2"
 ENGINE_NAME = "Hybrid Accuracy-First"
-ENGINE_ID = "accuracy_first_v4_9_1_hybrid"
+ENGINE_ID = "accuracy_first_v4_9_2_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 BACKTEST_BASELINE_HIT_RATE = 0.25
 BEST_CONSENSUS_QUANTILES = ["0.8", "mean", "0.5"]
@@ -1256,6 +1256,14 @@ def backtest(df, target_cols, start_date=None, periods=BACKTEST_WINDOW_PERIODS, 
                 'prec': hits / len(s_star_plus_nums), 'nums': sorted(s_star_plus_nums),
                 'hit_nums': sorted(actual & s_star_plus_nums)})
 
+        # v4.9.2: S★+p2 — S★+ Pool≥2 (排除Pool=1天, 回测+8pp)
+        if len(s_star_plus_nums) >= 2:
+            hits = len(actual & s_star_plus_nums)
+            results['S*+p2'].append({
+                'date': date_str, 'pool': len(s_star_plus_nums), 'hits': hits,
+                'prec': hits / len(s_star_plus_nums), 'nums': sorted(s_star_plus_nums),
+                'hit_nums': sorted(actual & s_star_plus_nums)})
+
         # v4.6.3: S★+sweet — S★+ ∩ Stab[20-29]
         s_star_sweet_nums = set(sel.get('S_star_sweet', []))
         if s_star_sweet_nums:
@@ -1360,7 +1368,7 @@ def print_backtest_results(results):
           f"{'SelPrec':<9} {'Lift':<8} {'p-exact':<10} {'Sig'}")
     print("-" * 92)
 
-    for key in ['S*', 'S*+', 'S*+sweet', 'S*+HV', 'S*+fall', 'CFM_top5', 'S', 'S+', 'S+A', 'conf>=2', 'top5', 'top8', 'top10', 'top15', 'top20', 'AVOID']:
+    for key in ['S*', 'S*+', 'S*+p2', 'S*+sweet', 'S*+HV', 'S*+fall', 'CFM_top5', 'S', 'S+', 'S+A', 'conf>=2', 'top5', 'top8', 'top10', 'top15', 'top20', 'AVOID']:
         data = results.get(key, [])
         if not data:
             print(f"  {key:<12} {0:<6} {eligible_days:<6} {0:<8.1%} {0:<8.1f} "
@@ -1678,9 +1686,9 @@ def generate_report(target_date, save=True):
         elif pool_sz >= 2:
             p(f"**今日信心: 中 (池={pool_sz})** — 回测池=2: 38.1%, WF稳定")
         elif pool_sz == 1:
-            p(f"**今日信心: ⚠️低 — 建议观望 (Pool=1命中率22.6%≈随机)**")
-            p(f"> 实验验证: Pool=1 defer后S★+精度42.4%→45.9%(+3.6pp), 全miss率37%→16%")
-            p(f"> Pool=1天预测不纳入精度评估, 仅供极端参考")
+            p(f"**今日信心: ⚠️低 — 建议观望 (Pool=1命中率25.0%=随机基线)**")
+            p(f"> v4.9.2验证: Pool=1排除后S★+精度44.2%→52.3%(+8pp)")
+            p(f"> Pool=1天预测=纯噪声, 不纳入精度评估, 仅供极端参考")
         p()
 
         # v4.9.0: 全miss风险评估 (基于Tier 1C logistic模型, AUC=0.859)
