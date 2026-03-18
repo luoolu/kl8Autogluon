@@ -6,13 +6,11 @@
 # @Software: PyCharm
 # @File    : kl8_forecasting.py
 #
-# v4.0: 增强特征+TFT大模型 (训练优化实验: WQL +53%)
-#       新增10个特征: _std/_span/_sum_lag1-2/_sum_diff2/_sum_ma5-10/_sum_std5/_span_ma5/_odd_diff
-#       TFT: context_length=128, hidden_dim=64, variable_dim=64
-#       DeepAR: context_length=128
-#       time_limit: 1800→2400
 # v3.0: P0协变量分类修正 — 9个开奖派生特征从known→past_covariates
+#       P1新增 feature_importance() 输出
+#       仅 _day_of_week + _day_gap 保留为 known_covariates
 # v2.0: 加入日期协变量、聚合lag特征、结构特征
+#       优化数据准备流程，支持 known_covariates
 
 import os
 import pandas as pd
@@ -88,18 +86,6 @@ def load_and_preprocess_data(data_path):
     # 和值的lag-1差分
     df['_sum_diff'] = df['_sum'].diff().fillna(0)
 
-    # v4.0: 增强特征 (训练优化实验验证: WQL +53%)
-    df['_std'] = nums_array.std(axis=1)  # 号码标准差 (FI=0.075, 最强)
-    df['_span'] = nums_array[:, -1] - nums_array[:, 0]  # num_20 - num_1 (FI=0.052)
-    df['_sum_lag1'] = df['_sum'].shift(1).fillna(df['_sum'].mean())  # 和值lag-1
-    df['_sum_lag2'] = df['_sum'].shift(2).fillna(df['_sum'].mean())  # 和值lag-2 (FI=0.038)
-    df['_sum_diff2'] = df['_sum'].diff().diff().fillna(0)  # 和值二阶差分
-    df['_sum_ma5'] = df['_sum'].rolling(5, min_periods=1).mean()  # 和值5期均线
-    df['_sum_ma10'] = df['_sum'].rolling(10, min_periods=1).mean()  # 和值10期均线
-    df['_sum_std5'] = df['_sum'].rolling(5, min_periods=1).std().fillna(0)  # 和值5期波动
-    df['_span_ma5'] = df['_span'].rolling(5, min_periods=1).mean()  # 跨度5期均线
-    df['_odd_diff'] = df['_odd_count'].diff().fillna(0)  # 奇数变化
-
     # 不填充休市日期——直接用实际开奖日作为时间索引
     base_date = pd.Timestamp('2000-01-01')
     df['_ts_index'] = [base_date + pd.Timedelta(days=i) for i in range(len(df))]
@@ -129,11 +115,8 @@ def prepare_timeseries_data(df, target_cols):
     让支持协变量的模型(如 TFT, DeepAR)自动利用。
     """
     # 聚合特征列 (所有 _ 开头的非索引列)
-    # v4.0: 21个协变量 (增强特征, 训练优化实验验证WQL+53%)
     cov_cols = ['_sum', '_odd_count', '_zone_1', '_zone_2', '_zone_3', '_zone_4',
-                '_consec', '_tail_entropy', '_day_of_week', '_day_gap', '_sum_diff',
-                '_std', '_span', '_sum_lag1', '_sum_lag2', '_sum_diff2',
-                '_sum_ma5', '_sum_ma10', '_sum_std5', '_span_ma5', '_odd_diff']
+                '_consec', '_tail_entropy', '_day_of_week', '_day_gap', '_sum_diff']
 
     records = []
     for col in target_cols:
@@ -240,9 +223,7 @@ def run_forecasting(data_path, output_base_dir, preset='high_quality', predictio
     print("\n[3/5] 准备未来协变量...")
     known_covariates_names = ['_day_of_week', '_day_gap']
     past_covariates_info = ['_sum', '_odd_count', '_zone_1', '_zone_2', '_zone_3',
-                            '_zone_4', '_consec', '_tail_entropy', '_sum_diff',
-                            '_std', '_span', '_sum_lag1', '_sum_lag2', '_sum_diff2',
-                            '_sum_ma5', '_sum_ma10', '_sum_std5', '_span_ma5', '_odd_diff']
+                            '_zone_4', '_consec', '_tail_entropy', '_sum_diff']
     print(f"  known_covariates (可提前知道): {known_covariates_names}")
     print(f"  past_covariates (自动识别): {past_covariates_info}")
     future_cov = prepare_known_covariates_future(df, target_cols, prediction_length)
@@ -264,36 +245,12 @@ def run_forecasting(data_path, output_base_dir, preset='high_quality', predictio
         known_covariates_names=known_covariates_names,
     )
 
-    # v4.0: TFT大模型 + DeepAR context128 (训练优化实验验证WQL+53%)
     predictor.fit(
         train_data=ts_data,
-        time_limit=2400,
+        presets=preset,
+        time_limit=1800,
         num_val_windows=2,
         excluded_model_types=['AutoETS', 'DynamicOptimizedTheta'],
-        hyperparameters={
-            'SeasonalNaive': {},
-            'RecursiveTabular': {},
-            'DirectTabular': {},
-            'TemporalFusionTransformer': {
-                'context_length': 128,
-                'hidden_dim': 64,
-                'variable_dim': 64,
-            },
-            'DeepAR': {'context_length': 128},
-            'Chronos2': [
-                {},
-                {'ag_args': {'name_suffix': 'SmallFineTuned'},
-                 'model_path': 'autogluon/chronos-2-small',
-                 'fine_tune': True, 'eval_during_fine_tune': True},
-            ],
-            'Chronos': {
-                'ag_args': {'name_suffix': 'WithRegressor'},
-                'model_path': 'bolt_small',
-                'target_scaler': 'standard',
-                'covariate_regressor': {'model_name': 'CAT',
-                                        'model_hyperparameters': {'iterations': 1000}},
-            },
-        },
     )
 
     # 获取预测结果
