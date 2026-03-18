@@ -119,14 +119,12 @@ def prepare_ts_data_v2(df, target_cols):
 
 
 def prepare_future_cov(df, target_cols, forecast_date_str):
+    """v3.0修正: 只提供known_covariates(day_of_week, day_gap)"""
     from autogluon.timeseries import TimeSeriesDataFrame
 
     last_row = df.iloc[-1]
     last_ts = last_row['_ts_index']
     forecast_date = pd.Timestamp(forecast_date_str)
-
-    cov_cols = ['_sum', '_odd_count', '_zone_1', '_zone_2', '_zone_3', '_zone_4',
-                '_consec', '_tail_entropy', '_day_of_week', '_day_gap', '_sum_diff']
 
     records = []
     future_ts = last_ts + pd.Timedelta(days=1)
@@ -135,12 +133,9 @@ def prepare_future_cov(df, target_cols, forecast_date_str):
         rec = {
             'item_id': col,
             'timestamp': future_ts,
+            '_day_of_week': float(forecast_date.weekday()),
+            '_day_gap': 1.0,
         }
-        rec['_day_of_week'] = float(forecast_date.weekday())
-        rec['_day_gap'] = 1.0
-        for cv in cov_cols:
-            if cv not in ('_day_of_week', '_day_gap') and cv in df.columns:
-                rec[cv] = float(df[cv].iloc[-30:].mean())
         records.append(rec)
 
     future_df = pd.DataFrame(records)
@@ -183,9 +178,8 @@ def run_single_forecast(forecast_date_str, gpu_id=0, preset='medium_quality', ti
         ts_data = prepare_ts_data_v2(df, target_cols)
         future_cov = prepare_future_cov(df, target_cols, forecast_date_str)
 
-        known_covariates_names = ['_day_of_week', '_day_gap', '_sum', '_odd_count',
-                                  '_zone_1', '_zone_2', '_zone_3', '_zone_4',
-                                  '_consec', '_tail_entropy', '_sum_diff']
+        # v3.0 P0修正: 只有2个known_covariates (与kl8_forecasting.py一致)
+        known_covariates_names = ['_day_of_week', '_day_gap']
 
         model_dir = output_dir / "ag_models"
         import shutil
