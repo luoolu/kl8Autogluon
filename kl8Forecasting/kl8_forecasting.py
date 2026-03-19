@@ -249,7 +249,7 @@ def run_forecasting(data_path, output_base_dir, preset='high_quality', predictio
         train_data=ts_data,
         presets=preset,
         time_limit=1800,
-        num_val_windows=2,
+        num_val_windows=1,
         excluded_model_types=['AutoETS', 'DynamicOptimizedTheta'],
     )
 
