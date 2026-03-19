@@ -4,11 +4,11 @@
 
 ## 项目概述
 
-- **预测引擎**: v4.9.0 Accuracy-First Hybrid Engine
+- **预测引擎**: v4.9.2 Accuracy-First Hybrid Engine
 - **训练框架**: AutoGluon TimeSeries v1.5.0 (9模型, high_quality preset)
-- **数据**: 1885期 (2020-10-28至今), 80选20
+- **数据**: 1888期 (2020-10-28至今), 80选20
 - **基线**: 25% (20/80)
-- **回测**: S★+ 43.1% (p<0.00001***), Top-5 34.6% (p<0.0001***)
+- **回测**: S★+p2 47.1% (p<0.00001***), S★+sweet 49.6%, Top-5 34.3%
 
 ## 核心架构
 
@@ -33,13 +33,18 @@ kl8Autogluon/
 │       ├── daily_report.json     # 结构化报告
 │       └── DAY_COMPARISON.md     # 日间分位对比
 ├── Tools/
-│   ├── accuracy_first_engine.py  # v4.9.0 核心引擎
+│   ├── accuracy_first_engine.py  # v4.9.2 核心引擎
 │   ├── run_daily.py              # 每日一键 pipeline
 │   ├── fetch_lottery_data.py     # 数据抓取
 │   ├── quantile_day_comparison.py # 日间对比
 │   ├── all_signals_audit.py      # 全因子审查工具
 │   ├── delta_signal_experiment.py # Delta信号实验
 │   └── num_val_windows_experiment.py # AutoGluon配置实验
+├── experiments/
+│   ├── model_diversity/             # 模型多样性实验 (A-E配置)
+│   │   ├── backtest_B/              # B组100天回测 (600s)
+│   │   └── backtest_B_2400s/        # B组100天回测 (2400s)
+│   └── tools/                       # 实验脚本 (20+)
 ├── kl8Forecasting/
 │   ├── kl8_forecasting.py        # v3.0 训练+预测 pipeline
 │   └── backtest_window.py        # 回测窗口管理
@@ -83,20 +88,21 @@ python Tools/accuracy_first_engine.py --backtest --backtest-periods 100
 | eval_metric | `WQL` | 加权分位数损失 |
 | quantile_levels | `[0.1-0.9]` | 9个分位数 + mean |
 | prediction_length | `1` | 预测下一期 |
-| num_val_windows | `2` | 验证窗口数 |
+| num_val_windows | `1` | 验证窗口数 (v4.9.2改, WQL最优) |
 | covariates | 11个 | 2 known + 9 past |
 
 ## 回测结果 (100天, 2025-11~2026-03)
 
 | 策略 | 命中率 | vs基线 | p值 |
 |------|--------|--------|-----|
-| S★+sweet | 49.2% | +24.2pp | *** |
-| S★+HV | 47.9% | +22.9pp | *** |
-| S★+ | 43.1% | +18.1pp | *** |
-| S级 | 36.0% | +11.0pp | *** |
-| Top-5 | 34.6% | +9.6pp | *** |
-| Top-20 | 28.2% | +3.2pp | *** |
-| AVOID | 23.3% | -1.7pp | 有效 |
+| S★+sweet | 49.6% | +24.6pp | *** |
+| S★+HV | 47.3% | +22.3pp | *** |
+| S★+p2 | 47.1% | +22.1pp | *** |
+| S★+ | 43.3% | +18.3pp | *** |
+| S级 | 35.6% | +10.6pp | *** |
+| Top-5 | 34.3% | +9.3pp | *** |
+| Top-20 | 28.3% | +3.3pp | *** |
+| AVOID | 23.0% | -2.0pp | 有效 |
 
 ## 技术栈
 

@@ -1,10 +1,10 @@
 # KL8 系统级量化分位分析与高阶洞见指南 (永久参考)
 
-本文件汇总基于 1884 期历史数据及 **100 天(2025-11-24~2026-03-13) v4.9.0 混合引擎全量回测 + 7项深度研究 + 6维多尺度交叉验证 + 单模型/跨模型分位研究 + WE分位矩阵时间变化研究 + arXiv学术方法迁移(4篇) + 13项痛点诊断(9项实验) + 单模型delta证伪 + num_val_windows回测(30天) + P0协变量分类修正** 得出的系统级规律。所有结论均有统计回测支撑，标注样本量与显著性。
+本文件汇总基于 1888 期历史数据及 **100 天 v4.9.2 混合引擎全量回测 + 模型多样性实验(A-E 5配置+B组2400s回测) + 稀疏模型实验 + AutoGluon深度审计 + num_val_windows 10组实验 + arXiv学术方法迁移 + 13项痛点诊断** 得出的系统级规律。所有结论均有统计回测支撑，标注样本量与显著性。
 
-> **更新日期**: 2026-03-15
-> **模型版本**: AutoGluon TimeSeries v3.0 (2 known + 9 past covariates, high_quality, 9模型x10分位)
-> **引擎版本**: Accuracy-First Hybrid v4.9.0 (校准40%+共识17%+收敛10%+统计18%+Delta15%)
+> **更新日期**: 2026-03-19
+> **模型版本**: AutoGluon TimeSeries v3.0 (2 known + 9 past covariates, high_quality, num_val_windows=1, 9模型x10分位)
+> **引擎版本**: Accuracy-First Hybrid v4.9.2 (校准40%+共识17%+收敛10%+统计18%+Delta15%)
 > **核心脚本**: `Tools/accuracy_first_engine.py`, `kl8Forecasting/kl8_forecasting.py`
 > **回测窗口**: 100期动态窗口 (使用 `kl8Forecasting.backtest_window` 模块)
 > **重要修正**: v3.0 P0协变量分类修正 — 9个开奖派生特征从known→past_covariates (消除训练-推理不一致)
@@ -545,9 +545,27 @@ AVOID排除 (22.6%, v4.7.0增强):
 - 6个证伪(Chronos2/ChronosWithReg/DeepAR/Recursive/SN/TFT): 噪声或随机
 - 跨模型联合delta(2+模型): 25.7% (p=0.43, 无效)
 
-### num_val_windows: w=2最优
-- 30天完整回测: w=1 S★+=35.1% vs **w=2 S★+=48.3%** (差-13.2pp)
-- w=1过拟合(单折验证), w=2提供更鲁棒的模型选择
+### num_val_windows: w=1 (v4.9.2, 旧w=2结论已推翻)
+- 旧30天实验(v4.9.0): w=2 S★+=48.3% >> w=1 35.1% — **样本窗口过小, 已推翻**
+- 新10组全面WQL实验(v4.9.2): **nvw=1 WQL最优(-0.0637)**, nvw=2排第5(-0.1068)
+- nvw=1是唯一让WeightedEnsemble优于TFT单模型的配置
+- 训练时间: 752s→312s (-58%)
+- **已应用到生产**: num_val_windows=1
+
+### 模型多样性: PatchTST+DLinear不集成
+- 单模型显著: DLinear 27.0%(p=0.02*), PatchTST 26.6%(p=0.047*)
+- 互补性极高: Jaccard TFT-PatchTST=0.189, TFT-DLinear=0.176
+- **但CM10共识信号被稀释**: ge7=29.6%(p=0.26), ge8=42.9%(p=0.24,仅7天)
+- 教训: 模型多样性≠信号质量, 引擎依赖共识(8模型ge7=87.5%), 10模型稀释
+
+### 稀疏模型: Croston/ADIDA/IMAPA/NPTS 全部证伪
+- 80号码0/1出现序列, 25%出现率不够稀疏(设计用于<5%)
+- 三模型输出完全相同, 仅反映先验频率
+
+### AutoGluon审计
+- past_covariates(9个): 仅TFT+Chronos2支持, 其余7模型忽略
+- best_quality = high_quality + auto nvw (对20序列auto推荐3, 实测1最优)
+- refit_full: HF_HUB_OFFLINE下Chronos2微调失败
 
 ### P0协变量分类修正 (CRITICAL)
 - v2.0错误: 全部11个特征作为known_covariates, 伪造9个特征的未来值
@@ -557,8 +575,8 @@ AVOID排除 (22.6%, v4.7.0增强):
 
 ---
 
-*引擎: KL8 Accuracy-First Hybrid v4.9.0*
-*训练管线: AutoGluon TimeSeries v3.0 (P0协变量修正)*
-*基于 100天全量回测 + 7项深度实验 + arXiv学术方法迁移 + 13项痛点诊断 + 单模型delta证伪 + num_val_windows回测 + P0协变量修正*
+*引擎: KL8 Accuracy-First Hybrid v4.9.2*
+*训练管线: AutoGluon TimeSeries v3.0, num_val_windows=1*
+*基于 100天全量回测 + 模型多样性实验 + 稀疏模型实验 + AutoGluon深度审计 + num_val_windows 10组实验*
 *模型: AutoGluon TimeSeries, 2 known + 9 past covariates, high_quality, 9模型*
-*最后更新: 2026-03-15*
+*最后更新: 2026-03-19*

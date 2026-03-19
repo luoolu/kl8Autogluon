@@ -2,6 +2,24 @@
 
 ---
 
+### v4.9.2 — Pool≥2硬排除 + 模型多样性 + 深度审计 (2026-03-17~19)
+
+**回测**: S★+p2 47.1% (p<0.00001***), S★+sweet 49.6%, S★+ 43.3%
+
+#### 核心改进
+- **S★+p2策略**: Pool≥2硬排除 — S★+ 43.8%→47.1%(+3.5pp)
+- **num_val_windows 2→1**: WQL最优(10组实验验证), 训练时间58%缩短(312s vs 752s)
+- **跨族共识(CFM)**: Chronos+Tabular+DL三族Top-5=30.7%(p=0.0015)
+
+#### 实验与审计
+- **模型多样性(A-E 5配置)**: PatchTST+DLinear互补性极高(Jaccard<0.19), 但CM10信号不显著→不集成
+- **B组2400s完整回测**: DLinear 27.0%(p=0.02*), PatchTST 26.6%(p=0.047*), 但共识阈值被稀释
+- **稀疏模型**: Croston/ADIDA/IMAPA/NPTS全部证伪(25%出现率不够稀疏)
+- **AutoGluon深度审计**: past_covariates仅TFT+Chronos2使用; best_quality=high_quality+auto nvw
+- **autoresearch**: ML选号(LightGBM)无法超越S★+(44.2%)
+
+---
+
 ### v4.9.0 — 痛点诊断+学术方法集成+全因子审查 (2026-03-15~16)
 
 **回测**: S★+ 43.1% (p<0.00001***), S★+sweet 49.2%, Top-5 34.6%
@@ -17,7 +35,7 @@
 - 100天8维全信号系统审查: 校准/模型权重/收敛度/统计/Delta/AVOID/确认维度/S★过滤
 - **Simpson悖论发现**: 修改任何"无效"信号都导致S★+从43.1%回退到38-40%
 - **结论: v4.9.0已达局部最优, 保持不动**
-- AutoGluon配置研究: num_val_windows 10组实验, nvw=2最优平衡
+- AutoGluon配置研究: num_val_windows实验(旧30天结论nvw=2, 后被v4.9.2推翻→nvw=1)
 - 新增审查工具: `all_signals_audit.py`, `delta_signal_experiment.py`, `num_val_windows_experiment.py`
 
 ---

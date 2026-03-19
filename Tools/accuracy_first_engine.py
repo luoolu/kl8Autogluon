@@ -19,6 +19,15 @@ KL8 准确率优先选号引擎 v4.8.0 — Accuracy-First Hybrid Engine
   13. 逆势坚挺标记 → S★++falling=60.0%(n=30, 跟踪中) (v4.7.0)
   14. WE分位矩阵激增评分 → WE delta≥+3激活评分+3.0 (v4.8.0, p=0.003**)
 
+v4.9.2 Pool≥2硬排除 + 模型多样性 + 深度审计 (2026-03-17~19):
+  - S★+p2策略: Pool≥2硬排除 (S★+p2=47.1%, +3.5pp vs S★+)
+  - num_val_windows: 2→1 (WQL最优, 训练58%提速312s vs 752s)
+  - 模型多样性实验: PatchTST+DLinear互补性高(Jaccard<0.19), 但CM10信号不显著→不集成
+  - 稀疏模型实验: Croston/ADIDA/IMAPA/NPTS全部证伪(25%出现率不够稀疏)
+  - AutoGluon深度审计: past_covariates仅TFT+Chronos2使用; best_quality=high_quality+auto nvw
+  - autoresearch实验: ML选号(LightGBM)无法超越S★+(44.2%)
+  - 跨族共识(CFM): Chronos+Tabular+DL三族共识Top-5=30.7%(p=0.0015)
+
 v4.9.0 痛点诊断+学术方法集成 (2026-03-15):
   - 13项痛点诊断 + 10项学术方法调研(NeurIPS/ICLR/KDD 2024-2026)
   - Pool=1 Defer机制: Pool=1天标注"建议观望"(命中率22.6%≈随机, defer后S★+精度+3.6pp, 全miss率-22pp)

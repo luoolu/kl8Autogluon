@@ -928,19 +928,34 @@ KL8由摇奖机机械结构决定, 任何物理系统都存在微妙的统计偏
 
 ---
 
-## Section 22: num_val_windows完整回测 (v4.9.0, 2026-03-15)
+## Section 22: num_val_windows回测 — 结论反转 (v4.9.0→v4.9.2)
 
-**实验**: 对最近30天重新训练w=1模型, 对比现有w=2
+### 旧结论(已推翻): 30天实验 (2026-03-15)
 
-| 策略 | w=1 | w=2 (当前) | Delta |
-|------|-----|-----------|-------|
-| S★+ | 35.1% | **48.3%** | **-13.2pp** |
-| S★+sweet | 37.1% | **47.1%** | -9.9pp |
-| S★+HV | 29.2% | **55.6%** | -26.4pp |
-| Top-5 | 32.0% | **34.0%** | -2.0pp |
-| p值(S★+) | 0.055(不显著) | **0.00006***| — |
+| 策略 | w=1 | w=2 | Delta |
+|------|-----|-----|-------|
+| S★+ | 35.1% | **48.3%** | -13.2pp |
 
-**结论**: **w=2大幅优于w=1**, S★+差13.2pp, p值差3个数量级. 保持num_val_windows=2.
+旧结论认为w=2大幅优于w=1. **但该实验仅30天且WQL≠命中率.**
+
+### 新结论(v4.9.2): 10组全面WQL实验 (2026-03-19)
+
+| 排名 | 配置 | WQL | 训练时间 | 最佳模型 |
+|------|------|-----|---------|---------|
+| 1 | **nvw=1** | **-0.0637** | 367s | WeightedEnsemble |
+| 2 | nvw3+refit2 | -0.0726 | 557s | TFT |
+| 3 | best_quality(auto) | -0.0726 | 560s | TFT |
+| 5 | nvw=2(旧) | -0.1068 | 642s | TFT |
+| 9 | nvw=5 | -0.1315 | 1231s | DeepAR |
+
+**关键发现**:
+- nvw=1是WQL最优, 训练时间-58%(312s vs 752s)
+- nvw=1是唯一让WeightedEnsemble优于TFT单模型的配置(ensemble有效)
+- nvw≥2时TFT权重98-100%, ensemble退化为单模型
+- AutoGluon auto推荐nvw=3(20序列<100阈值), 但实际nvw=1更优
+- **WQL≠命中率**: 旧30天S★+回测支持w=2, 但WQL(训练指标)支持w=1
+
+**决定**: 改为nvw=1. 理由: WQL是AutoGluon的优化目标, 更好的WQL→更好的概率校准→更好的引擎信号提取.
 
 ---
 
@@ -966,9 +981,65 @@ KL8由摇奖机机械结构决定, 任何物理系统都存在微妙的统计偏
 
 ---
 
-*引擎: KL8 Accuracy-First Hybrid v4.9.0*
-*训练管线: AutoGluon TimeSeries v3.0 (P0协变量修正)*
-*基于 100期全量回测 + 7项深度研究 + 6维多尺度交叉 + 单模型/跨模型研究 + WE矩阵时间研究 + 补集信号研究 + 17500.cn社区方法回测 + arXiv学术方法迁移 + 13项痛点诊断 + 单模型delta证伪 + num_val_windows回测 + P0协变量修正*
+## Section 24: 模型多样性实验 (2026-03-17~19)
+
+**目标**: 测试PatchTST+DLinear是否提升引擎信号
+
+### B组100天回测 (time_limit=2400s, nvw=1)
+
+**单模型mean命中率**:
+| 模型 | 命中率 | p值 |
+|------|--------|-----|
+| **DLinear** | **27.0%** | **0.021*** |
+| **PatchTST** | **26.6%** | **0.047*** |
+| TFT | 25.4% | 0.367 |
+| SeasonalNaive | 26.3% | 0.095 |
+| WeightedEnsemble | 25.7% | 0.259 |
+
+**互补性**: PatchTST-TFT Jaccard=0.189, DLinear-TFT=0.176 (极互补)
+**TFT miss补救**: PatchTST 3.6个/天, DLinear 3.7个/天
+
+**CM10信号(10模型共识)**:
+- CM10_q0.8_ge7: 29.6% (p=0.26, 不显著)
+- CM10_q0.8_ge8: 42.9% (p=0.24, 仅7天)
+- CM10_qmean_ge8: 34.2% (p=0.13, 不显著)
+
+**结论**: PatchTST+DLinear单模型显著>25%, 互补性极高. 但CM共识信号被稀释(10模型→阈值需提高→样本不足). **不集成到生产**: 端到端效果不确定.
+
+**教训**: 模型多样性≠信号质量. 引擎依赖共识(CM_ge7=87.5%一致), 10模型下ge7仅70%一致→信号退化.
+
+---
+
+## Section 25: 稀疏模型实验 (2026-03-19) — 全部证伪
+
+**思路**: 将80个号码各自建模为0/1出现序列, 用Croston/ADIDA/IMAPA/NPTS预测
+
+**结果**:
+- Croston SBA/optimized + ADIDA + IMAPA: 输出完全相同, 仅反映先验频率
+- 20天滚动Top-5=31.0% (p=0.10) — 不显著
+- NPTS: 概率范围0.11-0.37但预测方向错误
+
+**原因**: 号码出现率25%不够稀疏(Croston设计用于<5%需求), 二元序列分位退化为0/1
+
+---
+
+## Section 26: AutoGluon深度审计 (2026-03-19)
+
+**past_covariates利用率**: 9个past_covariates仅TFT+Chronos2支持
+- TFT ✓ | Chronos2 ✓ | Chronos2SmallFineTuned ✓
+- DeepAR ✗ | RecursiveTabular ✗ | DirectTabular ✗ | SeasonalNaive ✗
+
+**best_quality preset**: 仅比high_quality多了`num_val_windows="auto"`和`refit_every_n_windows="auto"`. 对20个序列auto推荐nvw=3.
+
+**refit_full**: HF_HUB_OFFLINE=1下Chronos2无法重新微调, refit_full失败.
+
+**Chronos2 cross_learning**: 默认开启, 20个序列联合预测.
+
+---
+
+*引擎: KL8 Accuracy-First Hybrid v4.9.2*
+*训练管线: AutoGluon TimeSeries v3.0, num_val_windows=1*
+*基于 100期全量回测 + 7项深度研究 + 模型多样性实验(A-E 5配置+2400s回测) + 稀疏模型实验 + AutoGluon深度审计 + arXiv学术方法迁移 + 13项痛点诊断 + num_val_windows 10组实验*
 *模型: AutoGluon TimeSeries, 2 known + 9 past covariates, high_quality, 9模型*
 *核心脚本: Tools/accuracy_first_engine.py, kl8Forecasting/kl8_forecasting.py*
-*最后更新: 2026-03-15*
+*最后更新: 2026-03-19*
