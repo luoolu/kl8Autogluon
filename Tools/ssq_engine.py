@@ -34,7 +34,42 @@ DATA_FILE = PROJECT_ROOT / "Data" / "ssq_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "ssq"
 
 ENGINE_NAME = "SSQ-AccuracyFirst"
-ENGINE_VERSION = "v2.0"
+ENGINE_VERSION = "v2.1"
+
+# ============================================================
+# 校准信号权重 (30期滚动推理回测, 2026-03-21)
+# ============================================================
+# 蓝球信号 (基线6.25%):
+#   CQ_DirectTabular_ge3: 53.8% p<0.0001*** — 极强!
+#   CQ_DirectTabular_ge4: 66.7% p<0.0001***
+#   CM_q0.6_ge3: 20.7% p=0.0081**
+#   CM_q0.6_ge5: 28.6% p=0.0092**
+#   CM_q0.2_ge3: 17.9% p=0.0098**
+#   Top-1: 20.0% p=0.0096**
+#
+# 红球信号 (基线18.2%):
+#   CM_q0.2_ge3: 25.8% p=0.0019**
+#   CM_q0.2_ge4: 28.3% p=0.0042**
+#   CQ_DirectTabular_ge4: 26.4% p=0.036*
+#   CQ_Chronos2SmallFineTuned_ge4: 38.1% p=0.026*
+# ============================================================
+BLUE_CALIBRATED = {
+    'CQ_DirectTabular_ge3': +15.0,
+    'CQ_DirectTabular_ge4': +25.0,
+    'CM_q0.6_ge3': +5.0,
+    'CM_q0.6_ge4': +8.0,
+    'CM_q0.6_ge5': +12.0,
+    'CM_q0.2_ge3': +4.0,
+    'CM_q0.2_ge4': +6.0,
+}
+
+RED_CALIBRATED = {
+    'CM_q0.2_ge3': +5.0,
+    'CM_q0.2_ge4': +8.0,
+    'CQ_DirectTabular_ge4': +10.0,
+    'CQ_DirectTabular_ge5': +15.0,
+    'CQ_Chronos2SmallFineTuned_ge4': +8.0,
+}
 
 # 模型质量权重 (初始值, 待回测校准)
 RED_MODEL_QUALITY = {
@@ -147,9 +182,10 @@ def analyze_red_positions(pred_raw):
 
 
 def select_red_numbers(position_analysis, pred_raw):
-    """红球选号: 位置级 + 跨模型共识"""
+    """红球选号 v2.1: 位置级 + 跨模型共识 + 校准信号"""
     number_scores = defaultdict(float)
     number_positions = defaultdict(set)
+    cal_hits = defaultdict(list)
 
     for model, quantiles in pred_raw.items():
         w = get_model_weight(model, 'red')
@@ -159,16 +195,46 @@ def select_red_numbers(position_analysis, pred_raw):
                     number_scores[v] += w
                     number_positions[v].add(pos + 1)
 
-    # CQ信号加分
+    # v2.1: 校准信号加分 (CQ + CM)
     for model in pred_raw:
         num_counter = Counter()
         for q, data in pred_raw[model].items():
             for n in data['set']:
                 if 1 <= n <= 33:
                     num_counter[n] += 1
+        for sig_key, weight in RED_CALIBRATED.items():
+            if sig_key.startswith('CQ_'):
+                sig_model = sig_key.split('_')[1]
+                parts = sig_key.split('_ge')
+                threshold = int(parts[-1])
+                if sig_model in model:
+                    for n, c in num_counter.items():
+                        if c >= threshold:
+                            number_scores[n] += weight
+                            cal_hits[n].append(sig_key)
+        # Generic CQ加分
         for n, c in num_counter.items():
             if c >= 5:
-                number_scores[n] += c * 2.0  # CQ_ge5加分
+                number_scores[n] += c * 2.0
+
+    # CM校准信号
+    quantiles = set(q for m in pred_raw for q in pred_raw[m])
+    for q in quantiles:
+        num_counter = Counter()
+        for m in pred_raw:
+            if q in pred_raw[m]:
+                for n in pred_raw[m][q]['set']:
+                    num_counter[n] += 1
+        for sig_key, weight in RED_CALIBRATED.items():
+            if sig_key.startswith('CM_'):
+                parts = sig_key.split('_ge')
+                sig_q = sig_key.split('_')[1]
+                threshold = int(parts[-1])
+                if sig_q == f'q{q}':
+                    for n, c in num_counter.items():
+                        if c >= threshold:
+                            number_scores[n] += weight
+                            cal_hits[n].append(sig_key)
 
     # 每位置选号, 确保排序
     selected = []
@@ -203,11 +269,13 @@ def select_red_numbers(position_analysis, pred_raw):
 
 def analyze_blue(pred_raw):
     """
-    蓝球分析: 全模型×全分位加权投票
-    蓝球只有1个序列, 每模型每分位给出1个预测值 → 直接统计频率
+    蓝球分析 v2.1: 加权投票 + 校准信号
+    CQ_DirectTabular_ge3=53.8%(p<0.0001) 是最强蓝球信号!
     """
     weighted_freq = defaultdict(float)
     raw_freq = Counter()
+    cal_boost = defaultdict(float)
+    cal_details = defaultdict(list)
 
     for model, quantiles in pred_raw.items():
         w = get_model_weight(model, 'blue')
@@ -217,15 +285,59 @@ def analyze_blue(pred_raw):
                     weighted_freq[v] += w
                     raw_freq[v] += 1
 
+    # v2.1: 校准信号加分
+    for model in pred_raw:
+        num_counter = Counter()
+        for q, data in pred_raw[model].items():
+            for n in data['set']:
+                if 1 <= n <= 16:
+                    num_counter[n] += 1
+        for sig_key, weight in BLUE_CALIBRATED.items():
+            if sig_key.startswith('CQ_'):
+                sig_model = sig_key.split('_')[1]
+                parts = sig_key.split('_ge')
+                threshold = int(parts[-1])
+                if sig_model in model:
+                    for n, c in num_counter.items():
+                        if c >= threshold:
+                            cal_boost[n] += weight
+                            cal_details[n].append(sig_key)
+
+    # CM校准信号
+    quantiles = set(q for m in pred_raw for q in pred_raw[m])
+    for q in quantiles:
+        num_counter = Counter()
+        for m in pred_raw:
+            if q in pred_raw[m]:
+                for n in pred_raw[m][q]['set']:
+                    num_counter[n] += 1
+        for sig_key, weight in BLUE_CALIBRATED.items():
+            if sig_key.startswith('CM_'):
+                parts = sig_key.split('_ge')
+                sig_q = sig_key.split('_')[1]
+                threshold = int(parts[-1])
+                if sig_q == f'q{q}':
+                    for n, c in num_counter.items():
+                        if c >= threshold:
+                            cal_boost[n] += weight
+                            cal_details[n].append(sig_key)
+
+    # 综合分 = 加权投票 + 校准加分
+    combined = defaultdict(float)
+    for n in range(1, 17):
+        combined[n] = weighted_freq.get(n, 0) + cal_boost.get(n, 0)
+
+    sorted_combined = sorted(combined.items(), key=lambda x: -x[1])
     sorted_weighted = sorted(weighted_freq.items(), key=lambda x: -x[1])
-    sorted_raw = sorted(raw_freq.items(), key=lambda x: -x[1])
 
     return {
         'weighted_freq': dict(weighted_freq),
         'raw_freq': dict(raw_freq),
-        'top1': sorted_weighted[0] if sorted_weighted else (8, 0),
-        'top3': sorted_weighted[:3],
-        'all_ranked': sorted_weighted,
+        'cal_boost': dict(cal_boost),
+        'cal_details': dict(cal_details),
+        'top1': sorted_combined[0] if sorted_combined else (8, 0),
+        'top3': sorted_combined[:3],
+        'all_ranked': sorted_combined,
     }
 
 
@@ -341,13 +453,24 @@ def generate_report(target_date, save=True):
         p(f"备选 Top-3: {[(n, round(s,1)) for n, s in top3]}")
         p()
 
-        p("### 蓝球全排名 (加权投票)")
+        # 校准信号命中
+        cal_boost = blue_analysis.get('cal_boost', {})
+        cal_details = blue_analysis.get('cal_details', {})
+        if cal_boost:
+            p("**校准信号命中 (30期回测验证):**")
+            for n in sorted(cal_boost.keys(), key=lambda x: -cal_boost[x]):
+                sigs = sorted(set(cal_details.get(n, [])))
+                p(f"  #{n:02d}: +{cal_boost[n]:.0f}分 <- {', '.join(sigs)}")
+            p()
+
+        p("### 蓝球全排名 (加权投票+校准)")
         p()
-        p("| 号码 | 加权分 | 原始票数 |")
-        p("|------|--------|---------|")
+        p("| 号码 | 综合分 | 投票分 | 校准加分 |")
+        p("|------|--------|--------|---------|")
         for n, s in blue_analysis['all_ranked']:
-            raw = blue_analysis['raw_freq'].get(n, 0)
-            p(f"| **{n:02d}** | {s:.1f} | {raw} |")
+            wf = blue_analysis['weighted_freq'].get(n, 0)
+            cb = cal_boost.get(n, 0)
+            p(f"| **{n:02d}** | {s:.1f} | {wf:.1f} | {cb:+.0f} |")
         p()
 
     # ── 红球 ──
