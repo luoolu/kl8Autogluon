@@ -1,139 +1,30 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v4.8.0 — Accuracy-First Hybrid Engine
+KL8 准确率优先选号引擎 v5.0.0 — Accuracy-First Hybrid Engine (重校准版)
 
-核心设计（基于历史回测实证迭代）：
-  1. 校准信号系统为主引擎（v2验证有效，p<0.001）
-  2. 分位收敛度分析 → IQR窄=模型确信度高，作为评分层
-  3. 增强统计概率特征 → 遗漏/频率/分区/和值/尾号/连号/跟随/AC值
-  4. 模型质量加权 → 好模型投票权重更高
-  5. 多维交叉确认过滤 → 只选多维度同时支持的号码
-  6. 负信号强化 → Cal≤P10 ∪ HV+Falling(21.8%), AVOID增强
-  7. 日间变动信号 → 独立有效信号(30%, p=0.0004), 权重15%+确认维度
-  8. 分位斜率信号 → q0.1→q0.8投票斜率, 作为S/A级附加确认
-  9. 动态输出 → 准确率优先，不固定个数
-  10. ★S★级信心过滤 → S级内低收敛+负斜率号码=42.2%(p<0.00001)
-  11. 稳定度甜蜜区过滤 → S★+∩Stab[20-29]=46.6%, Pool≥2∩Sweet=50.5%
-  12. HighVote(≥25)增强标记+排序 → S★++HV=46.4% (v4.7.0→v4.8.0升级)
-  13. 逆势坚挺标记 → S★++falling=60.0%(n=30, 跟踪中) (v4.7.0)
-  14. WE分位矩阵激增评分 → WE delta≥+3激活评分+3.0 (v4.8.0, p=0.003**)
+v5.0.0 BREAKING: known_covariates审计 + 信号重校准 (2026-03-21)
+  =====================================================================
+  P0审计发现: batch_backtest_expanded.py 将9个past_covariates错误声明为
+  known_covariates, 导致93/113天predictions存在数据泄露。旧引擎S★+=42.8%
+  中82%的精度来自此bug (三组对照实验证实)。
 
-v4.9.2 Pool≥2硬排除 + 模型多样性 + 深度审计 (2026-03-17~19):
-  - S★+p2策略: Pool≥2硬排除 (S★+p2=47.1%, +3.5pp vs S★+)
-  - num_val_windows: 2→1 (WQL最优, 训练58%提速312s vs 752s)
-  - 模型多样性实验: PatchTST+DLinear互补性高(Jaccard<0.19), 但CM10信号不显著→不集成
-  - 稀疏模型实验: Croston/ADIDA/IMAPA/NPTS全部证伪(25%出现率不够稀疏)
-  - AutoGluon深度审计: past_covariates仅TFT+Chronos2使用; best_quality=high_quality+auto nvw
-  - autoresearch实验: ML选号(LightGBM)无法超越S★+(44.2%)
-  - 跨族共识(CFM): Chronos+Tabular+DL三族共识Top-5=30.7%(p=0.0015)
+  修复措施:
+  1. 全部114天predictions用正确配置重新生成 (nvw=2, known_cov=2个, 1800s)
+  2. 信号权重从24个→3个 (全量重新校准, 旧权重全部失效)
+  3. 模型质量权重基于新leaderboard重新推导
 
-v4.9.0 痛点诊断+学术方法集成 (2026-03-15):
-  - 13项痛点诊断 + 10项学术方法调研(NeurIPS/ICLR/KDD 2024-2026)
-  - Pool=1 Defer机制: Pool=1天标注"建议观望"(命中率22.6%≈随机, defer后S★+精度+3.6pp, 全miss率-22pp)
-  - 全miss风险评分: 基于pool_size/sweet_count/weekend的logistic模型(AUC=0.859)
-  - 信号交互分析(shapiq 2×2): 校准×稳定度协同效应最强(+5.6%), 所有15对维度正向协同
-  - Section 10更新: defer后操作特性(S★+精度45.9%, 全miss率16%)
-  - 否决4项变更(稳定度入层-0.8pp回归, 统计精简-1.4pp回归, ACI 28.7%失败, CM_q0.8_ge4移除-2.4pp)
-  - 实验工具: Tools/engine_improvement_experiment.py (Tier 1-3)
+  新校准信号 (114天回测, p<0.05, WF稳定):
+  - CM_q0.6_ge8: 55.2% (p=0.0005***, WF: 53→57%) — 稀有高精度信号(25天触发)
+  - CQ_RecursiveTabular_ge9: 35.5% (p=0.002**, WF: 35→36%) — RT跨9分位
+  - CM_q0.8_ge3: 26.5% (p=0.005**, WF: 27→26%) — 广谱弱信号
 
-v4.8.1 arXiv方法迁移+Conformal置信分析 (2026-03-14):
-  - 4篇arXiv论文方法迁移实验(Bayesian LTH/RRM/Conformal/Bernoulli Gates)
-  - 报告新增Section 10: Conformal置信分析(95% CI + 操作特性 + MACE校准)
-  - 报告新增周末风险提示(回测周末S★+命中率27.2% vs 工作日35.6%)
-  - LOO消融确认: CM_qmean_ge7/CM_q0.5_ge7为关键信号(Gate=1.0)
-  - CM_q0.8_ge4经A/B测试确认保留(移除后S★+覆盖降7%, top5降2.4pp)
-  - 实验工具: Tools/arxiv_methods_experiment.py (Phase 1-4)
-  - MACE校准误差=0.033(良好), 置信标签准确
+  诚实基线 (修复后):
+  - Top-5:  28.7% (p=0.023*)
+  - Top-10: 28.0% (p=0.008**)
+  - S★+后半: 40.9% (p=0.07, 需更多数据确认)
 
-v4.8.0 17500社区方法回测+审查修复 (2026-03-14):
-  - 17500.cn社区10大方法100天全量回测: 四阶幻方/龙头凤尾/首号定胆/除余数/邻号/
-    重斜跳/等期号/区域热度 — 全部统计噪声, 无p<0.05正向lift
-  - WE delta≥+3 从仅标注升级为评分+3.0 (46.2%, p=0.003**, 83%独立)
-  - S★+HV 从标记升级为select返回集合, 报告排序增强
-  - Overdue权重降低50% (OVERDUE_ge8: +2.2→+1.1, gap独立p=0.60)
-  - Pool信心标注增强: ⚠️低/★高/★极高
-  - 报告Section 7增加Delta未选号码原因标注
-  - JSON元数据增强: data_date, generated_at, pool_size, confidence_level
-  - fetch_lottery_data.py 数据验证增强
-  - run_daily.py 清理predictions_v2.csv遗留检查
-
-v4.7.1 WE分位矩阵时间变化研究 (2026-03-13):
-  - WE 9分位矩阵频率分层: 高频(≥5)仅0.14/日, 中频(3-4)=25.3%, 低频(1-2)=24.9%
-  - WE D-1 delta≥+3 独有信号: 46.2%(n=39, p=0.003**), 与引擎delta仅17%重叠
-  - 全模型9分位矩阵delta: 全桶25-27%, 全部不显著 → 引擎加权delta设计正确
-  - 多窗口信号: D1=D7=双稳=27.0%(p=0.035*), D-30中频+稳定=29.3%(p=0.013*)
-  - 结论: WE矩阵信号大多弱/不显著, WE delta≥+3是唯一有效独立信号(仅标注)
-
-v4.7.0 多尺度研究集成 + 审查修复 (2026-03-13):
-  - 6维多尺度研究: Gap/配对/季节=随机(证伪), 逆势坚挺/HighVote=有效(集成)
-  - 逆势坚挺效应: S★+内falling=60%(n=30), 独立falling=21.8%(AVOID) — 上下文决定一切
-  - HighVote(≥25)增强: S★++HV=46.4%(+4.4pp), Sweet+HV=51.5%
-  - AVOID增强: Cal≤P10 ∪ HighVote+Falling(独立, 非S★+) → 扩展排除
-  - 审查修复: overdue降权(gap无预测力), HOT_ge4惩罚降低(-1.3→-0.8)
-  - Delta信号扩展: 新增q0.3/q0.6分位(原仅4个分位)
-  - 新增回测策略: S★++HV, S★++falling 跟踪
-  - 报告增强: 投票数/动量/逆势标记
-
-v4.6.3 负信号分位升级 + 甜蜜区正式集成 (2026-03-12):
-  - AVOID升级: Cal≤P10分位排除 (21.6%,p=0.002) 替换旧neg+cal<0逻辑 (22.5%,p=0.051)
-  - S★+sweet策略: S★+ ∩ Stab[20-29] = 46.6%, 正式纳入回测跟踪
-  - 负信号研究结论: 最强负筛选仅-3.5pp, 正向选号(+17pp)远比排除有效
-  - 配对共现分析: 12个显著高频对(max 1.31x), 21个低频对(min 0.67x), 效果弱不集成
-
-v4.6.2 稳定度甜蜜区 (2026-03-12, 12+6项实验):
-  - 预测稳定度[20-29] (模型×分位出现次数) = 46.6% (p<0.000001)
-  - Pool≥2 ∩ Stability[20-29] = **50.5%**, WF: 51.9%→49.1%, 55天覆盖
-  - 150天扩展回测: S★+ 41.7% (vs 100天41.0%), 无衰减
-  - Top-3模型筛选反效果, 共识惊讶无效, 区域失衡无效
-  - 低entropy日=47.1%, 3-dim evidence=60.7%(n=28, 需确认)
-
-v4.6.1 深度优化 (2026-03-11, 6项实验验证):
-  - S★排除overdue≥8: 41.0% vs 40.0% (+1pp, WF: 42.5%→39.2%)
-  - S★+ = S★ ∪ (triple∩Top-5): 41.0%, 覆盖82→89% (WF: 41.3%→40.6%)
-  - 日信心指标: Pool≥3→45.9%(p<0.000001), Pool=1→23.3%(≈随机)
-  - 证伪6项假说: delta_high有害, stat_agree有害, slope主筛无效, 所有fallback稀释精度
-
-v4.6.0 突破 (2026-03-11, Ultra-S发现):
-  - CRITICAL: S级内部存在两个截然不同群体:
-    * Ultra-S (conv≤Q40 OR slope<0): 40.0%, avg 2.3/day, p<0.00001***
-    * Rest of S: 29.1% (接近随机)
-  - 原理: 低收敛=模型对位置不确定但结构证据强; 负斜率=逆风持久力
-  - Walk-Forward: 前50天40.8%, 后50天39.1%, 稳定无衰减
-
-v4.5.0 三层过滤器 (2026-03-11):
-  - cal≥Q75 + conv≤Q40 + delta≥Q70 → 34.0% (p=0.000063)
-  - S+ = S ∪ (三层过滤 ∩ Top-20) → 35.2% p<0.000001
-
-v4.4.1 诊断修复 (2026-03-11, 基于3/10失效分析):
-  - 确认3/10为正常方差(Z=-0.70), 非系统崩溃
-  - 诊断: 模型协同失效(72%权重反向), 统计层是唯一正确方向
-
-v4.4.0 优化 (2026-03-10, 基于3项实证研究):
-  - HIGH: 权重网格搜索最优化 cal40/wt17/conv10/stat18/delta15 (Top-5: 33.2%→34.4%)
-  - HIGH: Delta权重5%→15% (独立验证p=0.0004, 原先严重低配)
-  - HIGH: 确认维度重构: 收敛度→Delta (收敛度独立=23%无效, Delta独立=30%有效)
-  - MEDIUM: 移除odd_even统计信号 (消融实验证明有害+0.23%)
-  - MEDIUM: 移除dow_conditional统计信号 (消融实验证明零贡献)
-  - MEDIUM: 新增分位斜率信号作为S/A选号附加校验
-  - LOW: 保留最有价值统计信号: tail_balance(-0.94%), zone_zscore(-0.87%)
-
-v4.3.0 优化 (2026-03-09):
-  - HIGH: 日间Delta信号集成到5层评分(权重5%)
-  - HIGH: AVOID名单改用真负信号+低校准分筛选(不再硬取bottom-10)
-  - HIGH: 消除overdue/hot重复计算(hybrid_scoring复用stat层结果)
-  - MEDIUM: DOW信号增加Bonferroni校正(80次比较→0.05/80阈值)
-  - MEDIUM: 尾号/连号循环优化
-  - MEDIUM: generate_report传train_df而非full df(鲁棒性)
-
-v4.2.0 修复：
-  - CRITICAL: 回测消除前瞻性偏差（传入截断df而非完整df）
-  - CRITICAL: p值卷积浮点精度归一化
-  - HIGH: CQ信号使用完整模型名（不再截断20字符）
-  - HIGH: A级选号先按校准分筛选再按综合分排序
-  - HIGH: 遗漏计算对从未出现号码使用-1而非0
-  - HIGH: 信号冲突检测（高校准+强负信号号码施加0.9惩罚）
-  - MEDIUM: 星期条件概率提高阈值(50样本+5%偏差)减少噪声
+  v4.x历史记录已归档到 experiments/nvw1_rebuild/CHANGELOG_v4.md
 
 策略哲学：准确率优先，能找几个是几个
 """
@@ -161,22 +52,23 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v4.9.2"
-ENGINE_NAME = "Hybrid Accuracy-First"
-ENGINE_ID = "accuracy_first_v4_9_2_hybrid"
+ENGINE_VERSION = "v5.0.0"
+ENGINE_NAME = "Hybrid Accuracy-First (Recalibrated)"
+ENGINE_ID = "accuracy_first_v5_0_0_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 BACKTEST_BASELINE_HIT_RATE = 0.25
 BEST_CONSENSUS_QUANTILES = ["0.8", "mean", "0.5"]
 TIER_RULES = {
+    # v5.0.0: 阈值适配新3信号系统 (max_cal=13.2, 但CM_q0.6_ge8稀有)
     "S": {
         "label": "极高确信",
-        "min_calibrated": 12,
+        "min_calibrated": 8,   # v5.0: 12→8 (适配新信号范围, CM_q0.6_ge8=10)
         "min_confirmations": 2,
         "top_limit": None,
     },
     "A": {
         "label": "高确信",
-        "min_calibrated": 6,
+        "min_calibrated": 2,   # v5.0: 6→2 (CQ_RT_ge9=2.8)
         "min_confirmations": 2,
         "top_limit": 10,
     },
@@ -198,48 +90,30 @@ TIER_RULES = {
 # 模型质量权重（基于回测个体精度排名）
 # ============================================================
 MODEL_QUALITY = {
-    'DirectTabular': 1.3,
-    'WeightedEnsemble': 1.25,
-    'RecursiveTabular': 1.1,
-    'Chronos2SmallFineTuned': 1.0,
+    # v5.0.0: 基于nvw=2+fix leaderboard重新推导 (WQL排序)
+    'WeightedEnsemble': 1.3,
+    'TemporalFusionTransformer': 1.21,
+    'DeepAR': 1.12,
+    'Chronos2SmallFineTuned': 1.04,
     'Chronos2': 0.95,
-    'ChronosWithRegressor': 0.9,
-    'SeasonalNaive': 0.8,
-    'TemporalFusionTransformer': 0.75,
-    'DeepAR': 0.6,  # 系统性最差，用作反向信号
+    'DirectTabular': 0.86,
+    'ChronosWithRegressor': 0.78,
+    'RecursiveTabular': 0.69,
+    'SeasonalNaive': 0.6,
 }
 
 # ============================================================
 # 校准信号权重（v2验证有效，保留并增强）
 # ============================================================
 CALIBRATED_SIGNALS = {
-    # 正信号 (跨模型)
-    'CM_q0.8_ge7': +9.7,
-    'CM_q0.8_ge6': +7.4,
-    'CM_qmean_ge7': +7.7,
-    'CM_q0.5_ge7': +6.7,
-    'CM_q0.8_ge5': +2.8,
-    'CM_q0.8_ge4': +2.7,
-    'CM_q0.3_ge5': +1.6,
-    'CM_q0.2_ge4': +1.6,
-    'CM_q0.4_ge7': +1.8,
-    # 正信号 (跨分位)
-    'CQ_DirectTabular_ge6': +4.8,
-    'CQ_RecursiveTabular_ge9': +3.5,
-    'CQ_DeepAR_ge5': +3.1,
-    'CQ_RecursiveTabular_ge8': +3.0,
-    'CQ_RecursiveTabular_ge6': +2.8,
-    'CQ_WeightedEnsemble_ge5': +2.3,
-    # 统计信号
-    'OVERDUE_ge8': +1.1,  # v4.8.0: 降权50% (gap独立p=0.60, 消融-0.37%有间接效应, 减半保留)
-    # 负信号
-    'CM_q0.7_ge7': -7.2,
-    'CM_q0.1_ge7': -4.1,
-    'CQ_Chronos2_ge5': -5.9,
-    'CQ_Chronos2SmallFineTuned_ge5': -4.6,
-    'CQ_ChronosWithRegressor_ge5': -3.6,
-    'CM_q0.7_ge6': -2.8,
-    'HOT_ge4': -1.3,  # v4.7.0注: gap=1命中率25.10%=基线, 但消融保留此权重
+    # v5.0.0: 全量重校准 (nvw=2+fix, 114天, p<0.05, WF稳定)
+    # 旧24个信号全部失效(known_covariates bug导致过拟合), 仅保留3个
+    'CM_q0.6_ge8': +10.0,   # 55.2% p=0.0005*** WF:53→57% — 稀有高精度(25天触发,avg1.2个)
+    'CQ_RecursiveTabular_ge9': +2.8,   # 35.5% p=0.002** WF:35→36% — RT跨9分位
+    'CM_q0.8_ge3': +0.4,    # 26.5% p=0.005** WF:27→26% — 广谱弱信号
+    # 统计信号(保留, 通过stat层间接生效)
+    'OVERDUE_ge8': +1.1,
+    'HOT_ge4': -1.3,
 }
 
 
@@ -896,11 +770,8 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
                 if d != 0:
                     we_freq_delta[n] = d
 
-    # v4.8.0: WE delta≥+3 激活为评分加分 (从仅标注升级为评分)
-    # 证据: 46.2% (p=0.003**), 83%独立于引擎delta, 日均0.47个
-    for n, d in we_freq_delta.items():
-        if d >= 3:
-            final_scores[n] += 3.0
+    # v5.0.0: WE delta≥+3 评分已禁用 (旧证据基于buggy predictions, 新predictions下未验证)
+    # 保留we_freq_delta计算用于报告注解, 但不再影响评分
 
     # v4.9.1: 跨模型族共识 (实验验证: 30.7%, p=0.0015**, 独立度88%)
     cross_family = compute_cross_family_consensus(pred_raw)

@@ -249,7 +249,7 @@ def run_forecasting(data_path, output_base_dir, preset='high_quality', predictio
         train_data=ts_data,
         presets=preset,
         time_limit=1800,
-        num_val_windows=1,
+        num_val_windows=2,  # nvw=2: 对照实验证明nvw效应仅-3.3pp, known_cov修复是关键
         excluded_model_types=['AutoETS', 'DynamicOptimizedTheta'],
     )
 

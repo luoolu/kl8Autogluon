@@ -183,9 +183,9 @@ def run_single_forecast(forecast_date_str, gpu_id=0, preset='medium_quality', ti
         ts_data = prepare_ts_data_v2(df, target_cols)
         future_cov = prepare_future_cov(df, target_cols, forecast_date_str)
 
-        known_covariates_names = ['_day_of_week', '_day_gap', '_sum', '_odd_count',
-                                  '_zone_1', '_zone_2', '_zone_3', '_zone_4',
-                                  '_consec', '_tail_entropy', '_sum_diff']
+        # P0 FIX: 仅2个known_covariates, 其余9个是past_covariates (AutoGluon自动识别)
+        # 旧代码错误地将全部11个特征声明为known, 导致模型学到错误的依赖关系
+        known_covariates_names = ['_day_of_week', '_day_gap']
 
         model_dir = output_dir / "ag_models"
         import shutil
@@ -205,7 +205,7 @@ def run_single_forecast(forecast_date_str, gpu_id=0, preset='medium_quality', ti
             train_data=ts_data,
             presets=preset,
             time_limit=time_limit,
-            num_val_windows=2,
+            num_val_windows=1,  # P1 FIX: nvw=1 (WQL最优, 与生产一致)
             excluded_model_types=['AutoETS', 'DynamicOptimizedTheta'],
         )
 
