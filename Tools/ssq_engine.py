@@ -34,7 +34,7 @@ DATA_FILE = PROJECT_ROOT / "Data" / "ssq_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "ssq"
 
 ENGINE_NAME = "SSQ-AccuracyFirst"
-ENGINE_VERSION = "v2.1"
+ENGINE_VERSION = "v2.2"
 
 # ============================================================
 # 校准信号权重 (30期滚动推理回测, 2026-03-21)
@@ -521,12 +521,36 @@ def generate_report(target_date, save=True):
     p(f"### {' '.join(f'{n:02d}' for n in red_rec)} + {blue_rec:02d}")
     p()
 
-    p("## 5. 风险与方法论")
+    # ── Section 5: WE Grid Picks (v2.1) ──
+    p("## 5. WE Grid Picks (固定6格红球)")
+    p()
+    sys.path.insert(0, str(PROJECT_ROOT))
+    from Tools.ssq_grid_picker import pick_red_numbers as ssq_gp_pick
+    grid_picks = ssq_gp_pick(target_date)
+    if grid_picks:
+        p("| 格子 | 号码 |")
+        p("|------|------|")
+        for gp in grid_picks:
+            p(f"| {gp['cell']} | **{gp['number']:02d}** |")
+        gp_nums = sorted(gp['number'] for gp in grid_picks)
+        p()
+        p(f"**Grid红球: {' '.join(f'{n:02d}' for n in gp_nums)}**")
+        p(f"**Grid完整: {' '.join(f'{n:02d}' for n in gp_nums)} + {blue_rec:02d}**")
+        p()
+        report_data['grid_picks'] = {
+            'red_numbers': gp_nums,
+            'blue_number': blue_rec,
+            'cells': [gp['cell'] for gp in grid_picks],
+        }
+    p()
+
+    p("## 6. 风险与方法论")
     p()
     p("- 红球基线: 18.2% (6/33) | 蓝球基线: 6.25% (1/16)")
     p("- 历史分析: 蓝球完全均匀(卡方p=0.87), 不可预测")
     p("- 红球频率法18.8%(p=0.32), 蓝球频率法8.5%(p=0.12) → 均不显著")
-    p("- v2.0为首次训练, 需积累回测数据校准信号")
+    p("- v2.1: Grid Picks = WE分位矩阵固定6格选号 + 引擎蓝球")
+    p("- 需积累回测数据校准Grid格子选择")
 
     if save:
         out_dir = PRED_DIR / target_date

@@ -43,7 +43,7 @@ DATA_FILE = PROJECT_ROOT / "Data" / "dlt_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "dlt"
 
 ENGINE_NAME = "DLT-AccuracyFirst"
-ENGINE_VERSION = "v2.1"
+ENGINE_VERSION = "v2.2"
 
 # ============================================================
 # 校准信号权重 (30期滚动推理回测, 2026-03-21)
@@ -657,13 +657,36 @@ def generate_report(target_date, save=True):
     p(f"### {' '.join(f'{n:02d}' for n in front_rec)} + {' '.join(f'{n:02d}' for n in back_rec)}")
     p()
 
-    p("## 5. 风险与方法论")
+    # ── Section 5: WE Grid Picks (v2.2) ──
+    p("## 5. WE Grid Picks (固定5格前区)")
+    p()
+    sys.path.insert(0, str(PROJECT_ROOT))
+    from Tools.dlt_grid_picker import pick_front_numbers as dlt_gp_pick
+    grid_picks = dlt_gp_pick(target_date)
+    if grid_picks:
+        p("| 格子 | 号码 |")
+        p("|------|------|")
+        for gp in grid_picks:
+            p(f"| {gp['cell']} | **{gp['number']:02d}** |")
+        gp_nums = sorted(gp['number'] for gp in grid_picks)
+        p()
+        p(f"**Grid前区: {' '.join(f'{n:02d}' for n in gp_nums)}**")
+        p(f"**Grid完整: {' '.join(f'{n:02d}' for n in gp_nums)} + {' '.join(f'{n:02d}' for n in back_rec)}**")
+        p()
+        report_data['grid_picks'] = {
+            'front_numbers': gp_nums,
+            'back_numbers': back_rec,
+            'cells': [gp['cell'] for gp in grid_picks],
+        }
+    p()
+
+    p("## 6. 风险与方法论")
     p()
     p("- 前区基线: 14.3% (5/35) | 后区基线: 16.7% (2/12)")
     p("- 历史分析: 号码出现接近随机, 简单策略均不显著")
-    p("- 本引擎基于位置级分位分析(DLT排序号码专属)")
+    p("- v2.2: Grid Picks = WE分位矩阵固定5格选号 + 引擎后区")
     p("- 后区利用位置分布不对称性(back_1偏小, back_2偏大)")
-    p("- **v2.0为首次训练, 需积累回测数据校准信号**")
+    p("- 需积累回测数据校准Grid格子选择")
 
     # 保存
     if save:

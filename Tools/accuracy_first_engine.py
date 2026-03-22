@@ -52,9 +52,9 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v5.0.0"
+ENGINE_VERSION = "v5.0.1"
 ENGINE_NAME = "Hybrid Accuracy-First (Recalibrated)"
-ENGINE_ID = "accuracy_first_v5_0_0_hybrid"
+ENGINE_ID = "accuracy_first_v5_0_1_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 BACKTEST_BASELINE_HIT_RATE = 0.25
 BEST_CONSENSUS_QUANTILES = ["0.8", "mean", "0.5"]
@@ -776,6 +776,21 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     # v4.9.1: 跨模型族共识 (实验验证: 30.7%, p=0.0015**, 独立度88%)
     cross_family = compute_cross_family_consensus(pred_raw)
 
+    # v5.0.1: WE高分位独有信号 (26.5%, p=0.034*, WF:25→28%)
+    # 仅在q0.7-0.9出现但不在q0.1-0.3出现的号码
+    we_high_only = set()
+    if 'WeightedEnsemble' in pred_raw:
+        we_data = pred_raw['WeightedEnsemble']
+        low_union = set()
+        high_union = set()
+        for q in ['0.1', '0.2', '0.3']:
+            if q in we_data:
+                low_union |= we_data[q]['set']
+        for q in ['0.7', '0.8', '0.9']:
+            if q in we_data:
+                high_union |= we_data[q]['set']
+        we_high_only = high_union - low_union
+
     return {
         'final': final_scores,
         'calibrated': calibrated_scores,
@@ -788,8 +803,9 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
         'delta_prev_date': delta_prev_date,
         'q_slopes': q_slopes,
         'pred_stability': pred_stability,
-        'we_freq_delta': we_freq_delta,  # v4.8.0: WE 9分位矩阵变化 (激活评分)
+        'we_freq_delta': we_freq_delta,  # v4.8.0: WE 9分位矩阵变化
         'cross_family': cross_family,  # v4.9.1: 跨族共识
+        'we_high_only': we_high_only,  # v5.0.1: WE高分位独有 (26.5%, p=0.034*)
         'confirmations': confirmations,
         'signal_hits': signal_hits,
         'neg_nums': neg_nums,
@@ -1181,6 +1197,15 @@ def backtest(df, target_cols, start_date=None, periods=BACKTEST_WINDOW_PERIODS, 
                 'prec': hits / len(cfm_top5_nums), 'nums': sorted(cfm_top5_nums),
                 'hit_nums': sorted(actual & cfm_top5_nums)})
 
+        # v5.0.1: WE高分位独有 (26.5%, p=0.034*)
+        we_high_only_nums = sr.get('we_high_only', set())
+        if we_high_only_nums:
+            hits = len(actual & we_high_only_nums)
+            results['WE_high'].append({
+                'date': date_str, 'pool': len(we_high_only_nums), 'hits': hits,
+                'prec': hits / len(we_high_only_nums), 'nums': sorted(we_high_only_nums),
+                'hit_nums': sorted(actual & we_high_only_nums)})
+
         # v4.7.0: AVOID拆分跟踪
         avoid_nums = set(sel.get('avoid', []))
         if avoid_nums:
@@ -1248,7 +1273,7 @@ def print_backtest_results(results):
           f"{'SelPrec':<9} {'Lift':<8} {'p-exact':<10} {'Sig'}")
     print("-" * 92)
 
-    for key in ['S*', 'S*+', 'S*+p2', 'S*+sweet', 'S*+HV', 'S*+fall', 'CFM_top5', 'S', 'S+', 'S+A', 'conf>=2', 'top5', 'top8', 'top10', 'top15', 'top20', 'AVOID']:
+    for key in ['S*', 'S*+', 'S*+p2', 'S*+sweet', 'S*+HV', 'S*+fall', 'CFM_top5', 'WE_high', 'S', 'S+', 'S+A', 'conf>=2', 'top5', 'top8', 'top10', 'top15', 'top20', 'AVOID']:
         data = results.get(key, [])
         if not data:
             print(f"  {key:<12} {0:<6} {eligible_days:<6} {0:<8.1%} {0:<8.1f} "
@@ -1903,6 +1928,32 @@ def generate_report(target_date, save=True):
     p(f"> LOO消融确认CM_qmean_ge7/CM_q0.5_ge7为关键信号(Gate=1.0)")
     p(f"> 详细实验: Tools/engine_improvement_experiment.py, Tools/arxiv_methods_experiment.py")
 
+    # Section 11: WE Grid Picks (v5.0.1)
+    p()
+    p("## 11. WE Grid Picks (固定10格选号)")
+    p()
+    from Tools.we_grid_picker import pick_numbers as gp_pick
+    grid_picks_today = gp_pick(target_date)
+    if grid_picks_today:
+        p("| 格子 | 号码 |")
+        p("|------|------|")
+        for gp in grid_picks_today:
+            p(f"| {gp['cell']} | **{gp['number']}** |")
+        gp_nums = sorted(gp['number'] for gp in grid_picks_today)
+        p()
+        p(f"**Grid选号: {gp_nums}**")
+        # Tracker status
+        gt_path = PRED_DIR / "_grid_tracker.json"
+        if gt_path.exists():
+            with open(gt_path) as f:
+                gt = json.load(f)
+            hit_nums = gt.get('hit_nums', [])
+            days = gt.get('days_elapsed', 0)
+            p(f"累积跟踪: 第{days}天, 已命中{len(hit_nums)}/10 {hit_nums}")
+            if gt.get('completed'):
+                p(f"**10格全覆盖完成! 用时{days}天 (始于{gt.get('start_date')})**")
+    p()
+
     # 保存
     if save:
         out_dir = PRED_DIR / target_date
@@ -1915,6 +1966,47 @@ def generate_report(target_date, save=True):
         # S+级 = S级 + 三层过滤补充
         s_plus_nums = sorted(set(n for n, _, _, _ in sel['S']) |
                              set(n for n, _, _, _ in sel.get('S_filter', [])))
+
+        # v5.0.1: WE Grid Picks (10格固定选号 + 累积命中追踪)
+        from Tools.we_grid_picker import pick_numbers, GRID_CELLS, BACKUP_CELLS
+        grid_picks_raw = pick_numbers(target_date)
+        grid_picks_nums = sorted(p['number'] for p in grid_picks_raw) if grid_picks_raw else []
+        # 追踪: 加载历史命中记录
+        grid_tracker_path = PRED_DIR / "_grid_tracker.json"
+        grid_tracker = {}
+        if grid_tracker_path.exists():
+            with open(grid_tracker_path) as f:
+                grid_tracker = json.load(f)
+        # 检查昨日grid picks是否命中
+        actual_yesterday = verify_actual  # from verify_yesterday() call above
+        if actual_yesterday is not None and grid_tracker.get('pending_nums'):
+            pending = set(grid_tracker['pending_nums'])
+            yesterday_hits = pending & actual_yesterday
+            # 更新已命中集合
+            already_hit = set(grid_tracker.get('hit_nums', []))
+            already_hit |= yesterday_hits
+            grid_tracker['hit_nums'] = sorted(already_hit)
+            grid_tracker['hit_count'] = len(already_hit)
+            grid_tracker['days_elapsed'] = grid_tracker.get('days_elapsed', 0) + 1
+            if len(already_hit) >= 10:
+                grid_tracker['completed'] = True
+                grid_tracker['completed_date'] = target_date
+        # 更新今日pending
+        grid_tracker['pending_nums'] = grid_picks_nums
+        grid_tracker['pending_date'] = target_date
+        if 'start_date' not in grid_tracker:
+            grid_tracker['start_date'] = target_date
+            grid_tracker['hit_nums'] = []
+            grid_tracker['hit_count'] = 0
+            grid_tracker['days_elapsed'] = 0
+        with open(grid_tracker_path, 'w') as f:
+            json.dump(grid_tracker, f, indent=2)
+        grid_picks_data = {
+            'numbers': grid_picks_nums,
+            'cells': [p['cell'] for p in grid_picks_raw] if grid_picks_raw else [],
+            'tracker': grid_tracker,
+        }
+
         json_output = {
             'date': target_date,
             'engine': ENGINE_ID,
@@ -1962,6 +2054,7 @@ def generate_report(target_date, save=True):
             'avoid_cal': sel.get('avoid_cal', sel['avoid']),
             'avoid_hv_falling': sel.get('avoid_hv_falling', []),
             'vote_annotations': {str(k): v for k, v in sel.get('vote_annotations', {}).items()},
+            'grid_picks': grid_picks_data,
             'tier_rules': {
                 'S': describe_tier_rule('S'),
                 'A': describe_tier_rule('A'),
