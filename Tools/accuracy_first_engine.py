@@ -52,7 +52,7 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v5.0.1"
+ENGINE_VERSION = "v5.0.2"
 ENGINE_NAME = "Hybrid Accuracy-First (Recalibrated)"
 ENGINE_ID = "accuracy_first_v5_0_1_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
@@ -1777,7 +1777,35 @@ def generate_report(target_date, save=True):
             avoid_set = set(avoid_nums)
             avoid_hits = verify_actual & avoid_set
             p(f"| AVOID | {len(avoid_nums)}个 | {len(avoid_hits)}个误判 | {len(avoid_hits)/len(avoid_set)*100:.0f}%失败 | {'需保守' if len(avoid_hits) >= 4 else '可接受'} |")
+        # Allhit 验证 (单日全中)
+        from Tools.we_grid_picker import pick_allhit as _ah_pick
+        for n_ah in [3, 4, 5]:
+            ah = _ah_pick(verify_date, n_ah)
+            if ah:
+                ah_nums = set(a['number'] for a in ah)
+                ah_hits = ah_nums & verify_actual
+                is_allhit = '**全中!**' if len(ah_hits) == n_ah else f'{len(ah_hits)}/{n_ah}'
+                p(f"| 选{n_ah}全中 | {n_ah}个 | {is_allhit} | {len(ah_hits)/n_ah*100:.0f}% | {'全中!' if len(ah_hits)==n_ah else ''} |")
+        # Grid Picks 验证
+        verify_grid = verify_data.get('grid_picks', {})
+        vg10 = verify_grid.get('grid_10', [])
+        vg20 = verify_grid.get('grid_20', [])
+        if vg10:
+            g10_hits = set(vg10) & verify_actual
+            g20_hits = set(vg20) & verify_actual if vg20 else set()
+            p(f"| Grid-10 | {len(vg10)}个 | {len(g10_hits)}({sorted(g10_hits) if g10_hits else '-'}) | {len(g10_hits)/len(vg10)*100:.1f}% | {'出色' if len(g10_hits)/len(vg10)>=0.35 else '符合预期' if len(g10_hits)/len(vg10)>=0.28 else '基线'} |")
+            if vg20:
+                p(f"| Grid-20 | {len(vg20)}个 | {len(g20_hits)}({sorted(g20_hits) if g20_hits else '-'}) | {len(g20_hits)/len(vg20)*100:.1f}% | {'出色' if len(g20_hits)/len(vg20)>=0.35 else '符合预期' if len(g20_hits)/len(vg20)>=0.28 else '基线'} |")
         p()
+        # Grid 矩阵验证 (前日)
+        if vg20:
+            from Tools.we_grid_picker import render_matrix_markdown
+            matrix_md = render_matrix_markdown(verify_date, actual_nums=verify_actual, picked_nums=set(vg20))
+            if matrix_md:
+                p("### 前日 Grid 矩阵验证")
+                p()
+                p(matrix_md)
+                p()
     else:
         p("## 6. 前日预测验证")
         p()
@@ -1928,30 +1956,96 @@ def generate_report(target_date, save=True):
     p(f"> LOO消融确认CM_qmean_ge7/CM_q0.5_ge7为关键信号(Gate=1.0)")
     p(f"> 详细实验: Tools/engine_improvement_experiment.py, Tools/arxiv_methods_experiment.py")
 
-    # Section 11: WE Grid Picks (v5.0.1)
+    # Section 11: WE Grid Picks (v5.0.2)
     p()
-    p("## 11. WE Grid Picks (固定10格选号)")
+    p("## 11. WE Grid Picks v2.1 (分位矩阵选号)")
     p()
-    from Tools.we_grid_picker import pick_numbers as gp_pick
-    grid_picks_today = gp_pick(target_date)
-    if grid_picks_today:
-        p("| 格子 | 号码 |")
-        p("|------|------|")
-        for gp in grid_picks_today:
-            p(f"| {gp['cell']} | **{gp['number']}** |")
-        gp_nums = sorted(gp['number'] for gp in grid_picks_today)
+    from Tools.we_grid_picker import pick_numbers_coverage as gp_pick_cov, render_matrix_markdown, pick_allhit
+    # v5.0.2: Coverage-aware picking (排除已命中号码)
+    avoid_nums_for_grid = sel['avoid']
+    gt_path_pre = PRED_DIR / "_grid_tracker.json"
+    tracker_already_hit = []
+    if gt_path_pre.exists():
+        with open(gt_path_pre) as f:
+            gt_pre = json.load(f)
+        tracker_already_hit = gt_pre.get('hit_nums', [])
+        # 应用今日验证
+        if (verify_actual is not None and gt_pre.get('pending_nums')
+                and gt_pre.get('pending_date') == verify_date):
+            tracker_already_hit = sorted(
+                set(tracker_already_hit) | (set(gt_pre['pending_nums']) & verify_actual))
+    # 单日全中选号 (allhit)
+    p("### 单日全中选号 (固定最优格子)")
+    p()
+    p("| 选N | 格子 | 号码 | 回测全中率 | 频率 |")
+    p("|-----|------|------|----------|------|")
+    allhit_all_nums = {}
+    for n_pick, rate_str, freq_str in [(3, '7.7%', '每13天'), (4, '4.3%', '每23天'), (5, '2.6%', '每39天')]:
+        ah = pick_allhit(target_date, n_pick)
+        if ah:
+            ah_nums = sorted(p_item['number'] for p_item in ah)
+            ah_cells = ', '.join(p_item['cell'] for p_item in ah)
+            allhit_all_nums[n_pick] = ah_nums
+            p(f"| 选{n_pick} | {ah_cells} | **{ah_nums}** | {rate_str} | {freq_str} |")
+    p()
+    grid_10 = gp_pick_cov(target_date, n_pick=10, avoid=avoid_nums_for_grid,
+                          already_hit=tracker_already_hit)
+    grid_20 = gp_pick_cov(target_date, n_pick=20, avoid=avoid_nums_for_grid,
+                          already_hit=tracker_already_hit)
+    if grid_10:
+        p("### Grid-10 (覆盖追踪)")
+        p("| # | 格子 | 号码 |")
+        p("|---|------|------|")
+        for i, gp in enumerate(grid_10, 1):
+            p(f"| {i} | {gp['cell']} | **{gp['number']}** |")
+        gp10_nums = sorted(gp['number'] for gp in grid_10)
         p()
-        p(f"**Grid选号: {gp_nums}**")
-        # Tracker status
+        p(f"**Grid-10: {gp10_nums}**")
+        p()
+    if grid_20:
+        gp20_nums = sorted(gp['number'] for gp in grid_20)
+        extra = sorted(set(gp20_nums) - set(gp10_nums)) if grid_10 else gp20_nums
+        p(f"### Grid-20 (全覆盖)")
+        p(f"Grid-10 + 补充号: {extra}")
+        p(f"**Grid-20: {gp20_nums}**")
+        p()
+        # WE 分位矩阵 (标注Grid Picks)
+        matrix_md = render_matrix_markdown(target_date, picked_nums=set(gp20_nums))
+        if matrix_md:
+            p("### WE 分位矩阵 (9×20)")
+            p()
+            p(matrix_md)
+            p()
+        # Tracker status — 读取当前tracker + 应用今日验证结果后显示
         gt_path = PRED_DIR / "_grid_tracker.json"
         if gt_path.exists():
             with open(gt_path) as f:
                 gt = json.load(f)
-            hit_nums = gt.get('hit_nums', [])
+            hit_set = set(gt.get('hit_nums', []))
             days = gt.get('days_elapsed', 0)
-            p(f"累积跟踪: 第{days}天, 已命中{len(hit_nums)}/10 {hit_nums}")
-            if gt.get('completed'):
-                p(f"**10格全覆盖完成! 用时{days}天 (始于{gt.get('start_date')})**")
+            # 如果有前日验证数据且pending_date匹配, 计算更新后的状态
+            gt_pending_date = gt.get('pending_date')
+            if (verify_actual is not None and gt.get('pending_nums')
+                    and gt_pending_date and gt_pending_date == verify_date):
+                pending_hits = set(gt['pending_nums']) & verify_actual
+                hit_set = hit_set | pending_hits
+                days += 1
+            n_hit = len(hit_set)
+            remaining = sorted(set(range(1, 81)) - hit_set)  # not useful, show missing from 10
+            p(f"### 累积覆盖追踪 (Coverage-aware Grid-20)")
+            p()
+            p(f"- 第 **{days}** 天, 已命中 **{n_hit}/10** ({n_hit*10}%)")
+            p(f"- 已命中: {sorted(hit_set)}")
+            if n_hit >= 10:
+                p(f"- **10格全覆盖完成! 用时{days}天 (始于{gt.get('start_date')})**")
+            p()
+            p("回测基准 (Coverage-aware Grid-20, 117天):")
+            p("| 目标 | 平均天数 | 中位 | 范围 |")
+            p("|------|---------|------|------|")
+            p("| 4/10 | 1.1天 | 1 | 1-2 |")
+            p("| 7/10 | 1.7天 | 2 | 1-3 |")
+            p("| 9/10 | 2.0天 | 2 | 1-3 |")
+            p("| **10/10** | **2.2天** | **2** | **1-3** |")
     p()
 
     # 保存
@@ -1967,22 +2061,22 @@ def generate_report(target_date, save=True):
         s_plus_nums = sorted(set(n for n, _, _, _ in sel['S']) |
                              set(n for n, _, _, _ in sel.get('S_filter', [])))
 
-        # v5.0.1: WE Grid Picks (10格固定选号 + 累积命中追踪)
-        from Tools.we_grid_picker import pick_numbers, GRID_CELLS, BACKUP_CELLS
-        grid_picks_raw = pick_numbers(target_date)
-        grid_picks_nums = sorted(p['number'] for p in grid_picks_raw) if grid_picks_raw else []
+        # v5.0.2: WE Grid Picks v2.1 (AVOID过滤 + 高分位fallback)
+        from Tools.we_grid_picker import pick_numbers, pick_numbers_coverage
+        grid_avoid = sel['avoid']
         # 追踪: 加载历史命中记录
         grid_tracker_path = PRED_DIR / "_grid_tracker.json"
         grid_tracker = {}
         if grid_tracker_path.exists():
             with open(grid_tracker_path) as f:
                 grid_tracker = json.load(f)
-        # 检查昨日grid picks是否命中
+        # 检查昨日grid picks是否命中 (仅当pending_date匹配verify_date时更新)
         actual_yesterday = verify_actual  # from verify_yesterday() call above
-        if actual_yesterday is not None and grid_tracker.get('pending_nums'):
+        pending_date = grid_tracker.get('pending_date')
+        if (actual_yesterday is not None and grid_tracker.get('pending_nums')
+                and pending_date and pending_date == verify_date):
             pending = set(grid_tracker['pending_nums'])
             yesterday_hits = pending & actual_yesterday
-            # 更新已命中集合
             already_hit = set(grid_tracker.get('hit_nums', []))
             already_hit |= yesterday_hits
             grid_tracker['hit_nums'] = sorted(already_hit)
@@ -1991,8 +2085,16 @@ def generate_report(target_date, save=True):
             if len(already_hit) >= 10:
                 grid_tracker['completed'] = True
                 grid_tracker['completed_date'] = target_date
-        # 更新今日pending
-        grid_tracker['pending_nums'] = grid_picks_nums
+        # Coverage-aware picking: 排除已命中号码, 加速覆盖
+        tracker_hit_nums = grid_tracker.get('hit_nums', [])
+        grid_picks_raw = pick_numbers_coverage(
+            target_date, n_pick=10, avoid=grid_avoid, already_hit=tracker_hit_nums)
+        grid_picks_nums = sorted(p['number'] for p in grid_picks_raw) if grid_picks_raw else []
+        grid_picks_raw_20 = pick_numbers_coverage(
+            target_date, n_pick=20, avoid=grid_avoid, already_hit=tracker_hit_nums)
+        grid_picks_nums_20 = sorted(p['number'] for p in grid_picks_raw_20) if grid_picks_raw_20 else []
+        # 更新今日pending (Grid-20用于覆盖追踪)
+        grid_tracker['pending_nums'] = grid_picks_nums_20
         grid_tracker['pending_date'] = target_date
         if 'start_date' not in grid_tracker:
             grid_tracker['start_date'] = target_date
@@ -2001,10 +2103,17 @@ def generate_report(target_date, save=True):
             grid_tracker['days_elapsed'] = 0
         with open(grid_tracker_path, 'w') as f:
             json.dump(grid_tracker, f, indent=2)
+        # v5.0.2: 包含矩阵数据用于前日验证
+        from Tools.we_grid_picker import _load_we_matrix
+        we_matrix_raw = _load_we_matrix(target_date)
         grid_picks_data = {
-            'numbers': grid_picks_nums,
-            'cells': [p['cell'] for p in grid_picks_raw] if grid_picks_raw else [],
+            'grid_10': grid_picks_nums,
+            'grid_20': grid_picks_nums_20,
+            'cells_10': [p['cell'] for p in grid_picks_raw] if grid_picks_raw else [],
+            'cells_20': [p['cell'] for p in grid_picks_raw_20] if grid_picks_raw_20 else [],
             'tracker': grid_tracker,
+            'matrix': we_matrix_raw,
+            'avoid_filtered': grid_avoid,
         }
 
         json_output = {
@@ -2055,6 +2164,10 @@ def generate_report(target_date, save=True):
             'avoid_hv_falling': sel.get('avoid_hv_falling', []),
             'vote_annotations': {str(k): v for k, v in sel.get('vote_annotations', {}).items()},
             'grid_picks': grid_picks_data,
+            'allhit': {
+                str(n): sorted(p['number'] for p in pick_allhit(target_date, n) or [])
+                for n in [3, 4, 5]
+            },
             'tier_rules': {
                 'S': describe_tier_rule('S'),
                 'A': describe_tier_rule('A'),
@@ -2069,6 +2182,39 @@ def generate_report(target_date, save=True):
 
         print(f"\n  Saved: {report_path}")
         print(f"  Saved: {json_path}")
+
+        # v5.0.2: Grid Matrix 图像
+        try:
+            from Tools.we_grid_picker import render_matrix_image
+            # 今日picks图 (无actual)
+            grid_img_path = out_dir / "grid_matrix.png"
+            render_matrix_image(
+                target_date,
+                picked_nums=set(grid_picks_nums_20),
+                picked_10=set(grid_picks_nums),
+                avoid=grid_avoid,
+                save_path=str(grid_img_path)
+            )
+            print(f"  Saved: {grid_img_path}")
+
+            # 前日验证图 (有actual)
+            if verify_date and verify_data and verify_actual:
+                vg20 = verify_data.get('grid_picks', {}).get('grid_20', [])
+                vg10 = verify_data.get('grid_picks', {}).get('grid_10', [])
+                if vg20:
+                    verify_img_dir = PRED_DIR / verify_date
+                    verify_img_path = verify_img_dir / "grid_matrix.png"
+                    render_matrix_image(
+                        verify_date,
+                        actual_nums=verify_actual,
+                        picked_nums=set(vg20),
+                        picked_10=set(vg10),
+                        avoid=verify_data.get('avoid', []),
+                        save_path=str(verify_img_path)
+                    )
+                    print(f"  Saved: {verify_img_path} (verified)")
+        except Exception as e:
+            print(f"  Warning: grid matrix image failed: {e}")
 
     return sr, sel
 
