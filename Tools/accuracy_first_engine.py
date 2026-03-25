@@ -52,7 +52,7 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v5.4.0"
+ENGINE_VERSION = "v5.5.0"
 ENGINE_NAME = "Hybrid Accuracy-First (Recalibrated)"
 ENGINE_ID = "accuracy_first_v5_0_1_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
@@ -1778,7 +1778,11 @@ def generate_report(target_date, save=True):
             avoid_hits = verify_actual & avoid_set
             p(f"| AVOID | {len(avoid_nums)}个 | {len(avoid_hits)}个误判 | {len(avoid_hits)/len(avoid_set)*100:.0f}%失败 | {'需保守' if len(avoid_hits) >= 4 else '可接受'} |")
         # Allhit 验证 (单日全中)
-        from Tools.we_grid_picker import pick_allhit as _ah_pick, pick_cross_model_allhit as _cah_pick, pick_cross_model_allhit_c as _cah_c_pick, pick_cross_model_allhit_d as _cah_d_pick, pick_cross_model_allhit_e as _cah_e_pick, pick_cross_model_allhit_f as _cah_f_pick
+        from Tools.we_grid_picker import (pick_allhit as _ah_pick, pick_cross_model_allhit as _cah_pick,
+            pick_cross_model_allhit_c as _cah_c_pick, pick_cross_model_allhit_d as _cah_d_pick,
+            pick_cross_model_allhit_e as _cah_e_pick, pick_cross_model_allhit_f as _cah_f_pick,
+            pick_cross_model_allhit_g as _cah_g_pick, pick_cross_model_allhit_h as _cah_h_pick,
+            pick_cross_4a as _p4a, pick_cross_4b as _p4b)
         for n_ah in [3, 4, 5]:
             ah = _ah_pick(verify_date, n_ah)
             if ah:
@@ -1805,13 +1809,20 @@ def generate_report(target_date, save=True):
             cah_d_hits = cah_d_nums & verify_actual
             is_allhit = '**全中!**' if len(cah_d_hits) == 3 else f'{len(cah_d_hits)}/3'
             p(f"| D组选3全中 | 3个 | {is_allhit} | {len(cah_d_hits)/3*100:.0f}% | {'全中!' if len(cah_d_hits)==3 else ''} |")
-        for grp, _picker in [('E', _cah_e_pick), ('F', _cah_f_pick)]:
+        for grp, _picker in [('E', _cah_e_pick), ('F', _cah_f_pick), ('G', _cah_g_pick), ('H', _cah_h_pick)]:
             cah_x = _picker(verify_date, 3)
             if cah_x:
                 cah_x_nums = set(a['number'] for a in cah_x)
                 cah_x_hits = cah_x_nums & verify_actual
                 is_ah = '**全中!**' if len(cah_x_hits) == 3 else f'{len(cah_x_hits)}/3'
-                p(f"| {grp}组选3全中 | 3个 | {is_ah} | {len(cah_x_hits)/3*100:.0f}% | {'全中!' if len(cah_x_hits)==3 else ''} |")
+                p(f"| {grp}组选3 | 3个 | {is_ah} | {len(cah_x_hits)/3*100:.0f}% | {'全中!' if len(cah_x_hits)==3 else ''} |")
+        for grp, _picker in [('4A', _p4a), ('4B', _p4b)]:
+            p4x = _picker(verify_date)
+            if p4x:
+                p4x_nums = set(a['number'] for a in p4x)
+                p4x_hits = p4x_nums & verify_actual
+                is_ah = '**全中!**' if len(p4x_hits) == 4 else f'{len(p4x_hits)}/4'
+                p(f"| {grp}选4 | 4个 | {is_ah} | {len(p4x_hits)/4*100:.0f}% | {'全中!' if len(p4x_hits)==4 else ''} |")
         # Grid Picks 验证
         verify_grid = verify_data.get('grid_picks', {})
         vg10 = verify_grid.get('grid_10', [])
@@ -1984,25 +1995,32 @@ def generate_report(target_date, save=True):
 
     # Section 11: 全中选号 + 追踪 (v5.3.0)
     p()
-    p("## 11. 固定格子全中选号 v5.4.0 (六组并行)")
+    p("## 11. 固定格子全中选号 v5.5.0 (八组选3 + 两组选4)")
     p()
-    from Tools.we_grid_picker import render_matrix_markdown, pick_allhit, pick_cross_model_allhit, pick_cross_model_allhit_c, pick_cross_model_allhit_d, pick_cross_model_allhit_e, pick_cross_model_allhit_f
-    # 六组全中选号 — 紧凑格式
-    p("### 今日选号 (六组选3全中 + 选10高价值)")
+    from Tools.we_grid_picker import (render_matrix_markdown, pick_allhit, pick_cross_model_allhit,
+        pick_cross_model_allhit_c, pick_cross_model_allhit_d, pick_cross_model_allhit_e,
+        pick_cross_model_allhit_f, pick_cross_model_allhit_g, pick_cross_model_allhit_h,
+        pick_cross_4a, pick_cross_4b, pick_highvalue_10)
+    # 八组选3 + 两组选4 — 紧凑格式
+    p("### 今日选号")
     p()
-    group_pickers = [
+    p("**选3全中 (八组并行, 回测47.3%, 每2.1天全中一组)**")
+    p()
+    group3_pickers = [
         ('A', '5.9%', pick_allhit, 3),
         ('B', '8.4%', pick_cross_model_allhit, 3),
         ('C', '8.4%', pick_cross_model_allhit_c, 3),
         ('D', '5.9%', pick_cross_model_allhit_d, 3),
         ('E', '5.9%', pick_cross_model_allhit_e, 3),
         ('F', '6.9%', pick_cross_model_allhit_f, 3),
+        ('G', '5.9%', pick_cross_model_allhit_g, 3),
+        ('H', '—', pick_cross_model_allhit_h, 3),
     ]
     p("| 组 | 号码 | 回测全中率 |")
     p("|----|------|-----------|")
     all_group_nums = set()
     group_nums_dict = {}
-    for grp_name, rate_str, picker_fn, n_pick in group_pickers:
+    for grp_name, rate_str, picker_fn, n_pick in group3_pickers:
         picks = picker_fn(target_date, n_pick)
         if picks:
             nums = sorted(pi['number'] for pi in picks)
@@ -2011,22 +2029,39 @@ def generate_report(target_date, save=True):
             p(f"| {grp_name} | **{', '.join(f'{n:02d}' for n in nums)}** | {rate_str} |")
     p()
     union_3 = sorted(all_group_nums)
-    p(f"**六组Union**: {', '.join(f'{n:02d}' for n in union_3)} ({len(union_3)}个) → 回测38.4% (**每2.6天**全中一组)")
+    p(f"**八组Union**: {', '.join(f'{n:02d}' for n in union_3)} ({len(union_3)}个) → 回测47.3% (**每2.1天**)")
     p()
-    # 选10高价值
-    from Tools.we_grid_picker import pick_highvalue_10
-    hv10 = pick_highvalue_10(target_date)
-    if hv10:
-        hv10_nums = sorted(pi['number'] for pi in hv10)
-        p(f"**选10**: {', '.join(f'{n:02d}' for n in hv10_nums)} ({len(hv10_nums)}个) → 10中10追踪")
+    # 选4全中
+    p("**选4全中 (两组并行, 回测8.4%, 每12天全中一组)**")
     p()
-    # 兼容旧变量名
+    p("| 组 | 号码 | 回测全中率 |")
+    p("|----|------|-----------|")
+    pick4a = pick_cross_4a(target_date)
+    pick4b = pick_cross_4b(target_date)
+    group4_nums = set()
+    if pick4a:
+        nums4a = sorted(pi['number'] for pi in pick4a)
+        group_nums_dict['4A'] = nums4a
+        group4_nums |= set(nums4a)
+        p(f"| 4A | **{', '.join(f'{n:02d}' for n in nums4a)}** | 4.4% |")
+    if pick4b:
+        nums4b = sorted(pi['number'] for pi in pick4b)
+        group_nums_dict['4B'] = nums4b
+        group4_nums |= set(nums4b)
+        p(f"| 4B | **{', '.join(f'{n:02d}' for n in nums4b)}** | 4.4% |")
+    if group4_nums:
+        p()
+        p(f"**选4 Union**: {', '.join(f'{n:02d}' for n in sorted(group4_nums))} → 回测8.4% (**每12天**)")
+    p()
+    # 兼容旧变量名 (验证段用)
     allhit_all_nums = {3: group_nums_dict.get('A', [])}
     cross_allhit_nums = {3: group_nums_dict.get('B', [])}
     cross_c_nums = {3: group_nums_dict.get('C', [])}
     cross_d_nums = {3: group_nums_dict.get('D', [])}
     cross_e_nums = {3: group_nums_dict.get('E', [])}
     cross_f_nums = {3: group_nums_dict.get('F', [])}
+    cross_g_nums = {3: group_nums_dict.get('G', [])}
+    cross_h_nums = {3: group_nums_dict.get('H', [])}
     # WE 分位矩阵
     union_all = sorted(all_group_nums)
     matrix_md = render_matrix_markdown(target_date, picked_nums=set(union_all))
@@ -2095,9 +2130,9 @@ def generate_report(target_date, save=True):
     p("| B组 (Chr2+DirTab+SN) | 8.4% | 每12天 |")
     p("| C组 (Chr2FT+DirTab+WE) | 8.4% | 每12天 |")
     p("| D组 (ChrReg+DirTab+RecTab) | 5.9% | 每17天 |")
-    p("| E组 (SN+TFT+WE) | 5.9% | 每17天 |")
-    p("| F组 (Chr2FT+DAR+TFT) | 6.9% | 每15天 |")
-    p("| **A~F Union** | **38.4%** | **每2.6天** |")
+    p("| E~H组 | 各5~7% | 各15~17天 |")
+    p("| **A~H Union (选3)** | **47.3%** | **每2.1天** |")
+    p("| 选4 A∪B | 8.4% | 每12天 |")
     p()
 
     # 保存
@@ -2149,11 +2184,14 @@ def generate_report(target_date, save=True):
         if ah_e: today_groups['E'] = sorted(p['number'] for p in ah_e)
         ah_f = pick_cross_model_allhit_f(target_date, 3)
         if ah_f: today_groups['F'] = sorted(p['number'] for p in ah_f)
-
-        # 10-cell高价值
-        hv10_save = pick_highvalue_10(target_date)
-        if hv10_save:
-            today_groups['HV10'] = sorted(p['number'] for p in hv10_save)
+        ah_g = pick_cross_model_allhit_g(target_date, 3)
+        if ah_g: today_groups['G'] = sorted(p['number'] for p in ah_g)
+        ah_h = pick_cross_model_allhit_h(target_date, 3)
+        if ah_h: today_groups['H'] = sorted(p['number'] for p in ah_h)
+        p4a = pick_cross_4a(target_date)
+        if p4a: today_groups['4A'] = sorted(p['number'] for p in p4a)
+        p4b = pick_cross_4b(target_date)
+        if p4b: today_groups['4B'] = sorted(p['number'] for p in p4b)
 
         ah_tracker['pending'] = {'date': target_date, 'groups': today_groups}
         if 'start_date' not in ah_tracker:

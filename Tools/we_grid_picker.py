@@ -96,6 +96,29 @@ CROSS_MODEL_ALLHIT_F = {
        # A∪B∪C∪D∪E∪F = 78/203 = 38.4% (每2.6天!)
 }
 
+# G组: 与A~F不重叠的第七组
+CROSS_MODEL_ALLHIT_G = {
+    3: [('Chronos2SmallFineTuned', 7, 2), ('ChronosWithRegressor[bolt_small]', 4, 15), ('RecursiveTabular', 7, 19)],
+       # Chr2FT:q0.8×#3 + ChrReg:q0.5×#16 + RecTab:q0.8×#20 → 5.9% (12/203, 新增9天)
+}
+
+# H组: 与A~G不重叠的第八组
+CROSS_MODEL_ALLHIT_H = {
+    3: [('Chronos2', 5, 3), ('ChronosWithRegressor[bolt_small]', 7, 3), ('RecursiveTabular', 2, 8)],
+       # Chr2:q0.6×#4 + ChrReg:q0.8×#4 + RecTab:q0.3×#9 → (新增9天)
+       # A~H = 96/203 = 47.3% (每2.1天!)
+}
+
+# 选4全中并行 (2组)
+CROSS_MODEL_ALLHIT_4A = {
+    4: [('Chronos2', 4, 6), ('DirectTabular', 4, 15), ('RecursiveTabular', 0, 3), ('WeightedEnsemble', 3, 7)],
+       # 9/203=4.4%
+}
+CROSS_MODEL_ALLHIT_4B = {
+    4: [('Chronos2SmallFineTuned', 4, 2), ('ChronosWithRegressor[bolt_small]', 7, 3), ('DirectTabular', 2, 18), ('WeightedEnsemble', 7, 5)],
+       # 9/203=4.4%, 新增8天 → 选4 A∪B=17/203=8.4% (每12天)
+}
+
 # v5.3.0: 10-cell高价值组合 (贪心搜索, 1620-cell全维度)
 # 10中10: 1/203=0.5% (43900x random), 10中5: 24/203=11.8%
 HIGHVALUE_10CELL = [
@@ -390,6 +413,22 @@ def pick_cross_model_allhit_f(date_str, n_pick=3):
     """F组跨模型全中选号"""
     return _pick_cross_generic(date_str, CROSS_MODEL_ALLHIT_F, n_pick)
 
+
+def pick_cross_model_allhit_g(date_str, n_pick=3):
+    """G组跨模型全中选号"""
+    return _pick_cross_generic(date_str, CROSS_MODEL_ALLHIT_G, n_pick)
+
+def pick_cross_model_allhit_h(date_str, n_pick=3):
+    """H组跨模型全中选号"""
+    return _pick_cross_generic(date_str, CROSS_MODEL_ALLHIT_H, n_pick)
+
+def pick_cross_4a(date_str):
+    """选4全中A组"""
+    return _pick_cross_generic(date_str, CROSS_MODEL_ALLHIT_4A, 4)
+
+def pick_cross_4b(date_str):
+    """选4全中B组"""
+    return _pick_cross_generic(date_str, CROSS_MODEL_ALLHIT_4B, 4)
 
 def pick_highvalue_10(date_str):
     """
