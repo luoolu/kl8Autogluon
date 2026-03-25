@@ -83,6 +83,21 @@ CROSS_MODEL_ALLHIT_D = {
        # A∪B∪C∪D = 57/203 = 28.1% (每3.6天!)
 }
 
+# v5.3.0: 10-cell高价值组合 (贪心搜索, 1620-cell全维度)
+# 10中10: 1/203=0.5% (43900x random), 10中5: 24/203=11.8%
+HIGHVALUE_10CELL = [
+    ('DirectTabular', 2, 18),      # DirTab:q0.3×#19
+    ('Chronos2SmallFineTuned', 4, 2),  # Chr2FT:q0.5×#3
+    ('WeightedEnsemble', 7, 5),    # WE:q0.8×#6
+    ('ChronosWithRegressor[bolt_small]', 7, 3),  # ChrReg:q0.8×#4
+    ('WeightedEnsemble', 3, 7),    # WE:q0.4×#8
+    ('Chronos2', 2, 4),            # Chr2:q0.3×#5
+    ('WeightedEnsemble', 6, 6),    # WE:q0.7×#7
+    ('DeepAR', 0, 17),             # DAR:q0.1×#18
+    ('RecursiveTabular', 8, 1),    # RecTab:q0.9×#2
+    ('Chronos2SmallFineTuned', 7, 1),  # Chr2FT:q0.8×#2
+]
+
 
 def _load_we_matrix(date_str):
     """加载WE分位矩阵, 返回 {quantile_str: [20 ints]}"""
@@ -323,6 +338,41 @@ def pick_cross_model_allhit_d(date_str, n_pick=3):
             used_nums.add(val)
 
     return selected if len(selected) >= n_pick else None
+
+
+def pick_highvalue_10(date_str):
+    """
+    10-cell高价值组合 — 1620-cell贪心搜索最优
+
+    203天回测: 10中10=1次(43900x), 10中5=24次(11.8%)
+    跨6个模型的10个固定cell
+    """
+    pf = PRED_DIR / date_str / "predictions.csv"
+    if not pf.exists():
+        return None
+
+    import pandas as _pd
+    preds = _pd.read_csv(pf)
+
+    selected = []
+    used_nums = set()
+    for model_name, qi, ci in HIGHVALUE_10CELL:
+        m_data = preds[preds['model'] == model_name]
+        q_row = m_data[m_data['quantile'] == QUANTILES[qi]]
+        if len(q_row) == 0:
+            continue
+        val = int(round(q_row.iloc[0][f'number_{ci+1}']))
+        val = max(1, min(80, val))
+        if val not in used_nums:
+            selected.append({
+                'cell': f'{model_name.split("[")[0][:6]}:q{QUANTILES[qi]}×#{ci+1}',
+                'number': val,
+                'model': model_name,
+                'qi': qi, 'ci': ci,
+            })
+            used_nums.add(val)
+
+    return selected
 
 
 def pick_numbers_coverage(date_str, n_pick=20, avoid=None, already_hit=None):

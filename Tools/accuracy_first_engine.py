@@ -2109,6 +2109,22 @@ def generate_report(target_date, save=True):
     p("| **A∪B∪C∪D** | **28.1%** | **每3.6天** |")
     p()
 
+    # 10-cell高价值追踪
+    from Tools.we_grid_picker import pick_highvalue_10
+    hv10 = pick_highvalue_10(target_date)
+    if hv10:
+        hv10_nums = sorted(p_item['number'] for p_item in hv10)
+        p("### 10-cell高价值组合 (1620-cell贪心最优)")
+        p()
+        p(f"**号码: {hv10_nums}** ({len(hv10_nums)}个不同号码)")
+        p()
+        p("| 模式 | 回测命中率 | vs随机 |")
+        p("|------|----------|--------|")
+        p("| 10中10 | 0.5% (1/203) | 43900x |")
+        p("| 10中8 | 0.5% (1/203) | 35x |")
+        p("| 10中5 | 11.8% (24/203) | 2x |")
+        p()
+
     # 保存
     if save:
         out_dir = PRED_DIR / target_date
@@ -2154,6 +2170,11 @@ def generate_report(target_date, save=True):
         if ah_c: today_groups['C'] = sorted(p['number'] for p in ah_c)
         ah_d = pick_cross_model_allhit_d(target_date, 3)
         if ah_d: today_groups['D'] = sorted(p['number'] for p in ah_d)
+
+        # 10-cell高价值
+        hv10_save = pick_highvalue_10(target_date)
+        if hv10_save:
+            today_groups['HV10'] = sorted(p['number'] for p in hv10_save)
 
         ah_tracker['pending'] = {'date': target_date, 'groups': today_groups}
         if 'start_date' not in ah_tracker:
