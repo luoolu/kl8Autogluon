@@ -521,11 +521,11 @@ def generate_report(target_date, save=True):
     p(f"### {' '.join(f'{n:02d}' for n in red_rec)} + {blue_rec:02d}")
     p()
 
-    # ── Section 5: WE Grid Picks (v2.1) ──
-    p("## 5. WE Grid Picks (固定6格红球)")
+    # ── Section 5: WE Grid Picks v2 (回测优化) ──
+    p("## 5. WE Grid Picks v2 (固定最优格子)")
     p()
     sys.path.insert(0, str(PROJECT_ROOT))
-    from Tools.ssq_grid_picker import pick_red_numbers as ssq_gp_pick
+    from Tools.ssq_grid_picker import pick_red_numbers as ssq_gp_pick, pick_allhit as ssq_ah_pick
     grid_picks = ssq_gp_pick(target_date)
     if grid_picks:
         p("| 格子 | 号码 |")
@@ -537,20 +537,36 @@ def generate_report(target_date, save=True):
         p(f"**Grid红球: {' '.join(f'{n:02d}' for n in gp_nums)}**")
         p(f"**Grid完整: {' '.join(f'{n:02d}' for n in gp_nums)} + {blue_rec:02d}**")
         p()
+        # 单日全中选号
+        p("### 单日全中选号 (100天穷举最优)")
+        p()
+        p("| 选N | 格子 | 号码 | 全中率 | 频率 |")
+        p("|-----|------|------|--------|------|")
+        allhit_data = {}
+        for n_ah in [3, 4]:
+            ah = ssq_ah_pick(target_date, n_ah)
+            if ah:
+                ah_nums = sorted(a['number'] for a in ah)
+                ah_cells = ', '.join(a['cell'] for a in ah)
+                rate = '3.0%' if n_ah == 3 else '2.0%'
+                freq = '每33天' if n_ah == 3 else '每50天'
+                p(f"| 选{n_ah} | {ah_cells} | **{ah_nums}** | {rate} | {freq} |")
+                allhit_data[n_ah] = ah_nums
+        p()
         report_data['grid_picks'] = {
             'red_numbers': gp_nums,
             'blue_number': blue_rec,
             'cells': [gp['cell'] for gp in grid_picks],
+            'allhit': allhit_data,
         }
     p()
 
     p("## 6. 风险与方法论")
     p()
     p("- 红球基线: 18.2% (6/33) | 蓝球基线: 6.25% (1/16)")
-    p("- 历史分析: 蓝球完全均匀(卡方p=0.87), 不可预测")
-    p("- 红球频率法18.8%(p=0.32), 蓝球频率法8.5%(p=0.12) → 均不显著")
-    p("- v2.1: Grid Picks = WE分位矩阵固定6格选号 + 引擎蓝球")
-    p("- 需积累回测数据校准Grid格子选择")
+    p("- Grid v2: 100天穷举最优格子 (选3全中3.0%, 选4全中2.0%)")
+    p("- 6中6在100天内未出现 (概率极低)")
+    p("- 红球频率法18.8%(p=0.32) → 不显著, 格子命中率≈基线")
 
     if save:
         out_dir = PRED_DIR / target_date

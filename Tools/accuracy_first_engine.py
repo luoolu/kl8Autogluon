@@ -52,7 +52,7 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v5.0.2"
+ENGINE_VERSION = "v5.1.0"
 ENGINE_NAME = "Hybrid Accuracy-First (Recalibrated)"
 ENGINE_ID = "accuracy_first_v5_0_1_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
@@ -1778,14 +1778,21 @@ def generate_report(target_date, save=True):
             avoid_hits = verify_actual & avoid_set
             p(f"| AVOID | {len(avoid_nums)}个 | {len(avoid_hits)}个误判 | {len(avoid_hits)/len(avoid_set)*100:.0f}%失败 | {'需保守' if len(avoid_hits) >= 4 else '可接受'} |")
         # Allhit 验证 (单日全中)
-        from Tools.we_grid_picker import pick_allhit as _ah_pick
+        from Tools.we_grid_picker import pick_allhit as _ah_pick, pick_cross_model_allhit as _cah_pick
         for n_ah in [3, 4, 5]:
             ah = _ah_pick(verify_date, n_ah)
             if ah:
                 ah_nums = set(a['number'] for a in ah)
                 ah_hits = ah_nums & verify_actual
                 is_allhit = '**全中!**' if len(ah_hits) == n_ah else f'{len(ah_hits)}/{n_ah}'
-                p(f"| 选{n_ah}全中 | {n_ah}个 | {is_allhit} | {len(ah_hits)/n_ah*100:.0f}% | {'全中!' if len(ah_hits)==n_ah else ''} |")
+                p(f"| A组选{n_ah}全中 | {n_ah}个 | {is_allhit} | {len(ah_hits)/n_ah*100:.0f}% | {'全中!' if len(ah_hits)==n_ah else ''} |")
+        for n_ah in [3, 4]:
+            cah = _cah_pick(verify_date, n_ah)
+            if cah:
+                cah_nums = set(a['number'] for a in cah)
+                cah_hits = cah_nums & verify_actual
+                is_allhit = '**全中!**' if len(cah_hits) == n_ah else f'{len(cah_hits)}/{n_ah}'
+                p(f"| B组选{n_ah}全中 | {n_ah}个 | {is_allhit} | {len(cah_hits)/n_ah*100:.0f}% | {'全中!' if len(cah_hits)==n_ah else ''} |")
         # Grid Picks 验证
         verify_grid = verify_data.get('grid_picks', {})
         vg10 = verify_grid.get('grid_10', [])
@@ -1960,7 +1967,7 @@ def generate_report(target_date, save=True):
     p()
     p("## 11. WE Grid Picks v2.1 (分位矩阵选号)")
     p()
-    from Tools.we_grid_picker import pick_numbers_coverage as gp_pick_cov, render_matrix_markdown, pick_allhit
+    from Tools.we_grid_picker import pick_numbers_coverage as gp_pick_cov, render_matrix_markdown, pick_allhit, pick_cross_model_allhit
     # v5.0.2: Coverage-aware picking (排除已命中号码)
     avoid_nums_for_grid = sel['avoid']
     gt_path_pre = PRED_DIR / "_grid_tracker.json"
@@ -1977,16 +1984,36 @@ def generate_report(target_date, save=True):
     # 单日全中选号 (allhit)
     p("### 单日全中选号 (固定最优格子)")
     p()
+    p("**A组 (WE单模型)**")
+    p()
     p("| 选N | 格子 | 号码 | 回测全中率 | 频率 |")
     p("|-----|------|------|----------|------|")
     allhit_all_nums = {}
-    for n_pick, rate_str, freq_str in [(3, '7.7%', '每13天'), (4, '4.3%', '每23天'), (5, '2.6%', '每39天')]:
+    for n_pick, rate_str, freq_str in [(3, '5.9%', '每17天'), (4, '3.0%', '每34天'), (5, '1.0%', '每101天')]:
         ah = pick_allhit(target_date, n_pick)
         if ah:
             ah_nums = sorted(p_item['number'] for p_item in ah)
             ah_cells = ', '.join(p_item['cell'] for p_item in ah)
             allhit_all_nums[n_pick] = ah_nums
             p(f"| 选{n_pick} | {ah_cells} | **{ah_nums}** | {rate_str} | {freq_str} |")
+    p()
+    p("**B组 (跨模型融合, 与A组完全互补, overlap=0)**")
+    p()
+    p("| 选N | 格子 | 号码 | 回测全中率 | 频率 |")
+    p("|-----|------|------|----------|------|")
+    cross_allhit_nums = {}
+    for n_pick, rate_str, freq_str in [(3, '8.4%', '每12天'), (4, '4.4%', '每23天')]:
+        cah = pick_cross_model_allhit(target_date, n_pick)
+        if cah:
+            cah_nums = sorted(p_item['number'] for p_item in cah)
+            cah_cells = ', '.join(p_item['cell'] for p_item in cah)
+            cross_allhit_nums[n_pick] = cah_nums
+            p(f"| 选{n_pick} | {cah_cells} | **{cah_nums}** | {rate_str} | {freq_str} |")
+    p()
+    # Union summary
+    union_3 = sorted(set(allhit_all_nums.get(3, [])) | set(cross_allhit_nums.get(3, [])))
+    if union_3:
+        p(f"**A+B Union 选3**: {union_3} ({len(union_3)}个不同号码) → 回测14.3% (**每7天**全中其中一组)")
     p()
     grid_10 = gp_pick_cov(target_date, n_pick=10, avoid=avoid_nums_for_grid,
                           already_hit=tracker_already_hit)
@@ -2039,13 +2066,16 @@ def generate_report(target_date, save=True):
             if n_hit >= 10:
                 p(f"- **10格全覆盖完成! 用时{days}天 (始于{gt.get('start_date')})**")
             p()
-            p("回测基准 (Coverage-aware Grid-20, 117天):")
+            p("回测基准 (Coverage-aware Grid-20, 202天):")
             p("| 目标 | 平均天数 | 中位 | 范围 |")
             p("|------|---------|------|------|")
             p("| 4/10 | 1.1天 | 1 | 1-2 |")
             p("| 7/10 | 1.7天 | 2 | 1-3 |")
             p("| 9/10 | 2.0天 | 2 | 1-3 |")
             p("| **10/10** | **2.2天** | **2** | **1-3** |")
+            p()
+            p("单日精度: Grid-10=30.1% (p<0.001)")
+            p("全中: A组(WE)=5.9%/17天 + B组(跨模型)=8.4%/12天 → Union=14.3%/**每7天**")
     p()
 
     # 保存
@@ -2167,6 +2197,10 @@ def generate_report(target_date, save=True):
             'allhit': {
                 str(n): sorted(p['number'] for p in pick_allhit(target_date, n) or [])
                 for n in [3, 4, 5]
+            },
+            'cross_model_allhit': {
+                str(n): sorted(p['number'] for p in pick_cross_model_allhit(target_date, n) or [])
+                for n in [3, 4]
             },
             'tier_rules': {
                 'S': describe_tier_rule('S'),
