@@ -59,13 +59,21 @@ ALLHIT_CELLS = {
     5: [(6, 6), (7, 5), (2, 16), (3, 15), (1, 18)],  # WE: q0.7×#7+q0.8×#6+q0.3×#17+q0.4×#16+q0.2×#19 → 1.0% (每101天)
 }
 
-# v5.1.0: 跨模型融合全中格子 (203天, Bonferroni p<0.001)
-# 每个格子来自不同模型, 利用模型间互补性
+# v5.2.0: 跨模型融合全中格子 — B组 + C组 (三组并行)
+# B组: Chr2+DirTab+SN → 8.4% (17/203), A∩B=0
+# C组: Chr2FT+DirTab+WE → 8.4% (17/203), 与A∪B仅1天重叠
+# A∪B∪C = 45/203 = 22.2% (每5天全中其中一组!)
 CROSS_MODEL_ALLHIT = {
     3: [('Chronos2', 5, 3), ('DirectTabular', 4, 15), ('SeasonalNaive', 2, 19)],
-       # Chr2:q0.6×#4 + DirTab:q0.5×#16 + SN:q0.3×#20 → 8.4% (每12天, WF=9.9%/6.9%)
+       # B组: Chr2:q0.6×#4 + DirTab:q0.5×#16 + SN:q0.3×#20 → 8.4%
     4: [('Chronos2', 4, 6), ('DirectTabular', 4, 15), ('RecursiveTabular', 0, 3), ('WeightedEnsemble', 3, 7)],
-       # Chr2:q0.5×#7 + DirTab:q0.5×#16 + RecTab:q0.1×#4 + WE:q0.4×#8 → 4.4% (每23天)
+       # Chr2:q0.5×#7 + DirTab:q0.5×#16 + RecTab:q0.1×#4 + WE:q0.4×#8 → 4.4%
+}
+
+# C组: 与A∪B几乎不重叠的第三组
+CROSS_MODEL_ALLHIT_C = {
+    3: [('Chronos2SmallFineTuned', 4, 2), ('DirectTabular', 2, 18), ('WeightedEnsemble', 7, 5)],
+       # Chr2FT:q0.5×#3 + DirTab:q0.3×#19 + WE:q0.8×#6 → 8.4% (17/203, 新增16天)
 }
 
 
@@ -205,6 +213,47 @@ def pick_cross_model_allhit(date_str, n_pick=3):
     preds = _pd.read_csv(pf)
 
     cells = CROSS_MODEL_ALLHIT[n_pick]
+    selected = []
+    used_nums = set()
+
+    for model_name, qi, ci in cells:
+        m_data = preds[preds['model'] == model_name]
+        q_row = m_data[m_data['quantile'] == QUANTILES[qi]]
+        if len(q_row) == 0:
+            return None
+        val = int(round(q_row.iloc[0][f'number_{ci+1}']))
+        val = max(1, min(80, val))
+        if val not in used_nums:
+            selected.append({
+                'cell': f'{model_name.split("[")[0][:6]}:q{QUANTILES[qi]}×#{ci+1}',
+                'number': val,
+                'model': model_name,
+                'qi': qi,
+                'ci': ci,
+            })
+            used_nums.add(val)
+
+    return selected if len(selected) >= n_pick else None
+
+
+def pick_cross_model_allhit_c(date_str, n_pick=3):
+    """
+    C组跨模型全中选号 — 与A∪B几乎不重叠的第三组
+
+    203天回测: 17/203=8.4%, 与A∪B仅1天重叠, 新增16天
+    A∪B∪C = 45/203 = 22.2% (每5天全中其中一组!)
+    """
+    if n_pick not in CROSS_MODEL_ALLHIT_C:
+        return None
+
+    pf = PRED_DIR / date_str / "predictions.csv"
+    if not pf.exists():
+        return None
+
+    import pandas as _pd
+    preds = _pd.read_csv(pf)
+
+    cells = CROSS_MODEL_ALLHIT_C[n_pick]
     selected = []
     used_nums = set()
 

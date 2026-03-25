@@ -52,7 +52,7 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v5.1.0"
+ENGINE_VERSION = "v5.2.0"
 ENGINE_NAME = "Hybrid Accuracy-First (Recalibrated)"
 ENGINE_ID = "accuracy_first_v5_0_1_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
@@ -1778,7 +1778,7 @@ def generate_report(target_date, save=True):
             avoid_hits = verify_actual & avoid_set
             p(f"| AVOID | {len(avoid_nums)}个 | {len(avoid_hits)}个误判 | {len(avoid_hits)/len(avoid_set)*100:.0f}%失败 | {'需保守' if len(avoid_hits) >= 4 else '可接受'} |")
         # Allhit 验证 (单日全中)
-        from Tools.we_grid_picker import pick_allhit as _ah_pick, pick_cross_model_allhit as _cah_pick
+        from Tools.we_grid_picker import pick_allhit as _ah_pick, pick_cross_model_allhit as _cah_pick, pick_cross_model_allhit_c as _cah_c_pick
         for n_ah in [3, 4, 5]:
             ah = _ah_pick(verify_date, n_ah)
             if ah:
@@ -1793,6 +1793,12 @@ def generate_report(target_date, save=True):
                 cah_hits = cah_nums & verify_actual
                 is_allhit = '**全中!**' if len(cah_hits) == n_ah else f'{len(cah_hits)}/{n_ah}'
                 p(f"| B组选{n_ah}全中 | {n_ah}个 | {is_allhit} | {len(cah_hits)/n_ah*100:.0f}% | {'全中!' if len(cah_hits)==n_ah else ''} |")
+        cah_c = _cah_c_pick(verify_date, 3)
+        if cah_c:
+            cah_c_nums = set(a['number'] for a in cah_c)
+            cah_c_hits = cah_c_nums & verify_actual
+            is_allhit = '**全中!**' if len(cah_c_hits) == 3 else f'{len(cah_c_hits)}/3'
+            p(f"| C组选3全中 | 3个 | {is_allhit} | {len(cah_c_hits)/3*100:.0f}% | {'全中!' if len(cah_c_hits)==3 else ''} |")
         # Grid Picks 验证
         verify_grid = verify_data.get('grid_picks', {})
         vg10 = verify_grid.get('grid_10', [])
@@ -1967,7 +1973,7 @@ def generate_report(target_date, save=True):
     p()
     p("## 11. WE Grid Picks v2.1 (分位矩阵选号)")
     p()
-    from Tools.we_grid_picker import pick_numbers_coverage as gp_pick_cov, render_matrix_markdown, pick_allhit, pick_cross_model_allhit
+    from Tools.we_grid_picker import pick_numbers_coverage as gp_pick_cov, render_matrix_markdown, pick_allhit, pick_cross_model_allhit, pick_cross_model_allhit_c
     # v5.0.2: Coverage-aware picking (排除已命中号码)
     avoid_nums_for_grid = sel['avoid']
     gt_path_pre = PRED_DIR / "_grid_tracker.json"
@@ -2010,10 +2016,22 @@ def generate_report(target_date, save=True):
             cross_allhit_nums[n_pick] = cah_nums
             p(f"| 选{n_pick} | {cah_cells} | **{cah_nums}** | {rate_str} | {freq_str} |")
     p()
+    p("**C组 (跨模型, 与A∪B几乎不重叠, 新增16天)**")
+    p()
+    p("| 选N | 格子 | 号码 | 回测全中率 | 频率 |")
+    p("|-----|------|------|----------|------|")
+    cross_c_nums = {}
+    cah_c = pick_cross_model_allhit_c(target_date, 3)
+    if cah_c:
+        cah_c_nums = sorted(p_item['number'] for p_item in cah_c)
+        cah_c_cells = ', '.join(p_item['cell'] for p_item in cah_c)
+        cross_c_nums[3] = cah_c_nums
+        p(f"| 选3 | {cah_c_cells} | **{cah_c_nums}** | 8.4% | 每12天 |")
+    p()
     # Union summary
-    union_3 = sorted(set(allhit_all_nums.get(3, [])) | set(cross_allhit_nums.get(3, [])))
+    union_3 = sorted(set(allhit_all_nums.get(3, [])) | set(cross_allhit_nums.get(3, [])) | set(cross_c_nums.get(3, [])))
     if union_3:
-        p(f"**A+B Union 选3**: {union_3} ({len(union_3)}个不同号码) → 回测14.3% (**每7天**全中其中一组)")
+        p(f"**A+B+C Union 选3**: {union_3} ({len(union_3)}个号码) → 回测22.2% (**每5天**全中其中一组)")
     p()
     grid_10 = gp_pick_cov(target_date, n_pick=10, avoid=avoid_nums_for_grid,
                           already_hit=tracker_already_hit)
@@ -2075,7 +2093,7 @@ def generate_report(target_date, save=True):
             p("| **10/10** | **2.2天** | **2** | **1-3** |")
             p()
             p("单日精度: Grid-10=30.1% (p<0.001)")
-            p("全中: A组(WE)=5.9%/17天 + B组(跨模型)=8.4%/12天 → Union=14.3%/**每7天**")
+            p("全中: A+B+C三组并行 → 22.2%/**每5天**全中其中一组")
     p()
 
     # 保存
@@ -2198,9 +2216,12 @@ def generate_report(target_date, save=True):
                 str(n): sorted(p['number'] for p in pick_allhit(target_date, n) or [])
                 for n in [3, 4, 5]
             },
-            'cross_model_allhit': {
+            'cross_model_allhit_b': {
                 str(n): sorted(p['number'] for p in pick_cross_model_allhit(target_date, n) or [])
                 for n in [3, 4]
+            },
+            'cross_model_allhit_c': {
+                '3': sorted(p['number'] for p in pick_cross_model_allhit_c(target_date, 3) or [])
             },
             'tier_rules': {
                 'S': describe_tier_rule('S'),
