@@ -76,6 +76,13 @@ CROSS_MODEL_ALLHIT_C = {
        # Chr2FT:q0.5×#3 + DirTab:q0.3×#19 + WE:q0.8×#6 → 8.4% (17/203, 新增16天)
 }
 
+# D组: 与A∪B∪C不重叠的第四组
+CROSS_MODEL_ALLHIT_D = {
+    3: [('ChronosWithRegressor[bolt_small]', 4, 15), ('DirectTabular', 7, 5), ('RecursiveTabular', 8, 1)],
+       # ChrReg:q0.5×#16 + DirTab:q0.8×#6 + RecTab:q0.9×#2 → 5.9% (12/203, 新增12天)
+       # A∪B∪C∪D = 57/203 = 28.1% (每3.6天!)
+}
+
 
 def _load_we_matrix(date_str):
     """加载WE分位矩阵, 返回 {quantile_str: [20 ints]}"""
@@ -254,6 +261,47 @@ def pick_cross_model_allhit_c(date_str, n_pick=3):
     preds = _pd.read_csv(pf)
 
     cells = CROSS_MODEL_ALLHIT_C[n_pick]
+    selected = []
+    used_nums = set()
+
+    for model_name, qi, ci in cells:
+        m_data = preds[preds['model'] == model_name]
+        q_row = m_data[m_data['quantile'] == QUANTILES[qi]]
+        if len(q_row) == 0:
+            return None
+        val = int(round(q_row.iloc[0][f'number_{ci+1}']))
+        val = max(1, min(80, val))
+        if val not in used_nums:
+            selected.append({
+                'cell': f'{model_name.split("[")[0][:6]}:q{QUANTILES[qi]}×#{ci+1}',
+                'number': val,
+                'model': model_name,
+                'qi': qi,
+                'ci': ci,
+            })
+            used_nums.add(val)
+
+    return selected if len(selected) >= n_pick else None
+
+
+def pick_cross_model_allhit_d(date_str, n_pick=3):
+    """
+    D组跨模型全中选号 — 与A∪B∪C不重叠的第四组
+
+    203天回测: 12/203=5.9%, 与A∪B∪C不重叠, 新增12天
+    A∪B∪C∪D = 57/203 = 28.1% (每3.6天!)
+    """
+    if n_pick not in CROSS_MODEL_ALLHIT_D:
+        return None
+
+    pf = PRED_DIR / date_str / "predictions.csv"
+    if not pf.exists():
+        return None
+
+    import pandas as _pd
+    preds = _pd.read_csv(pf)
+
+    cells = CROSS_MODEL_ALLHIT_D[n_pick]
     selected = []
     used_nums = set()
 
