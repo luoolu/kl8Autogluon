@@ -83,6 +83,19 @@ CROSS_MODEL_ALLHIT_D = {
        # A∪B∪C∪D = 57/203 = 28.1% (每3.6天!)
 }
 
+# E组: 与A∪B∪C∪D不重叠的第五组
+CROSS_MODEL_ALLHIT_E = {
+    3: [('SeasonalNaive', 8, 9), ('TemporalFusionTransformer', 8, 13), ('WeightedEnsemble', 3, 7)],
+       # SN:q0.9×#10 + TFT:q0.9×#14 + WE:q0.4×#8 → 5.9% (12/203, 新增11天)
+}
+
+# F组: 与A∪B∪C∪D∪E不重叠的第六组
+CROSS_MODEL_ALLHIT_F = {
+    3: [('Chronos2SmallFineTuned', 7, 1), ('DeepAR', 0, 17), ('TemporalFusionTransformer', 6, 16)],
+       # Chr2FT:q0.8×#2 + DAR:q0.1×#18 + TFT:q0.7×#17 → 6.9% (14/203, 新增10天)
+       # A∪B∪C∪D∪E∪F = 78/203 = 38.4% (每2.6天!)
+}
+
 # v5.3.0: 10-cell高价值组合 (贪心搜索, 1620-cell全维度)
 # 10中10: 1/203=0.5% (43900x random), 10中5: 24/203=11.8%
 HIGHVALUE_10CELL = [
@@ -338,6 +351,44 @@ def pick_cross_model_allhit_d(date_str, n_pick=3):
             used_nums.add(val)
 
     return selected if len(selected) >= n_pick else None
+
+
+def _pick_cross_generic(date_str, cells_dict, n_pick=3):
+    """通用跨模型picker — 从指定cells_dict读取"""
+    if n_pick not in cells_dict:
+        return None
+    pf = PRED_DIR / date_str / "predictions.csv"
+    if not pf.exists():
+        return None
+    import pandas as _pd
+    preds = _pd.read_csv(pf)
+    cells = cells_dict[n_pick]
+    selected = []
+    used_nums = set()
+    for model_name, qi, ci in cells:
+        m_data = preds[preds['model'] == model_name]
+        q_row = m_data[m_data['quantile'] == QUANTILES[qi]]
+        if len(q_row) == 0:
+            return None
+        val = int(round(q_row.iloc[0][f'number_{ci+1}']))
+        val = max(1, min(80, val))
+        if val not in used_nums:
+            selected.append({
+                'cell': f'{model_name.split("[")[0][:6]}:q{QUANTILES[qi]}×#{ci+1}',
+                'number': val, 'model': model_name, 'qi': qi, 'ci': ci,
+            })
+            used_nums.add(val)
+    return selected if len(selected) >= n_pick else None
+
+
+def pick_cross_model_allhit_e(date_str, n_pick=3):
+    """E组跨模型全中选号"""
+    return _pick_cross_generic(date_str, CROSS_MODEL_ALLHIT_E, n_pick)
+
+
+def pick_cross_model_allhit_f(date_str, n_pick=3):
+    """F组跨模型全中选号"""
+    return _pick_cross_generic(date_str, CROSS_MODEL_ALLHIT_F, n_pick)
 
 
 def pick_highvalue_10(date_str):
