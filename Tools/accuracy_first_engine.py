@@ -1987,91 +1987,46 @@ def generate_report(target_date, save=True):
     p("## 11. 固定格子全中选号 v5.4.0 (六组并行)")
     p()
     from Tools.we_grid_picker import render_matrix_markdown, pick_allhit, pick_cross_model_allhit, pick_cross_model_allhit_c, pick_cross_model_allhit_d, pick_cross_model_allhit_e, pick_cross_model_allhit_f
-    # 单日全中选号 (allhit)
-    p("### 单日全中选号 (固定最优格子)")
+    # 六组全中选号 — 紧凑格式
+    p("### 今日选号 (六组选3全中 + 选10高价值)")
     p()
-    p("**A组 (WE单模型)**")
+    group_pickers = [
+        ('A', '5.9%', pick_allhit, 3),
+        ('B', '8.4%', pick_cross_model_allhit, 3),
+        ('C', '8.4%', pick_cross_model_allhit_c, 3),
+        ('D', '5.9%', pick_cross_model_allhit_d, 3),
+        ('E', '5.9%', pick_cross_model_allhit_e, 3),
+        ('F', '6.9%', pick_cross_model_allhit_f, 3),
+    ]
+    p("| 组 | 号码 | 回测全中率 |")
+    p("|----|------|-----------|")
+    all_group_nums = set()
+    group_nums_dict = {}
+    for grp_name, rate_str, picker_fn, n_pick in group_pickers:
+        picks = picker_fn(target_date, n_pick)
+        if picks:
+            nums = sorted(pi['number'] for pi in picks)
+            group_nums_dict[grp_name] = nums
+            all_group_nums |= set(nums)
+            p(f"| {grp_name} | **{', '.join(f'{n:02d}' for n in nums)}** | {rate_str} |")
     p()
-    p("| 选N | 格子 | 号码 | 回测全中率 | 频率 |")
-    p("|-----|------|------|----------|------|")
-    allhit_all_nums = {}
-    for n_pick, rate_str, freq_str in [(3, '5.9%', '每17天'), (4, '3.0%', '每34天'), (5, '1.0%', '每101天')]:
-        ah = pick_allhit(target_date, n_pick)
-        if ah:
-            ah_nums = sorted(p_item['number'] for p_item in ah)
-            ah_cells = ', '.join(p_item['cell'] for p_item in ah)
-            allhit_all_nums[n_pick] = ah_nums
-            p(f"| 选{n_pick} | {ah_cells} | **{ah_nums}** | {rate_str} | {freq_str} |")
-    p()
-    p("**B组 (跨模型融合, 与A组完全互补, overlap=0)**")
-    p()
-    p("| 选N | 格子 | 号码 | 回测全中率 | 频率 |")
-    p("|-----|------|------|----------|------|")
-    cross_allhit_nums = {}
-    for n_pick, rate_str, freq_str in [(3, '8.4%', '每12天'), (4, '4.4%', '每23天')]:
-        cah = pick_cross_model_allhit(target_date, n_pick)
-        if cah:
-            cah_nums = sorted(p_item['number'] for p_item in cah)
-            cah_cells = ', '.join(p_item['cell'] for p_item in cah)
-            cross_allhit_nums[n_pick] = cah_nums
-            p(f"| 选{n_pick} | {cah_cells} | **{cah_nums}** | {rate_str} | {freq_str} |")
-    p()
-    p("**C组 (跨模型, 与A∪B几乎不重叠, 新增16天)**")
-    p()
-    p("| 选N | 格子 | 号码 | 回测全中率 | 频率 |")
-    p("|-----|------|------|----------|------|")
-    cross_c_nums = {}
-    cah_c = pick_cross_model_allhit_c(target_date, 3)
-    if cah_c:
-        cah_c_nums = sorted(p_item['number'] for p_item in cah_c)
-        cah_c_cells = ', '.join(p_item['cell'] for p_item in cah_c)
-        cross_c_nums[3] = cah_c_nums
-        p(f"| 选3 | {cah_c_cells} | **{cah_c_nums}** | 8.4% | 每12天 |")
-    p()
-    p("**D组 (跨模型, 与A∪B∪C不重叠, 新增12天)**")
-    p()
-    p("| 选N | 格子 | 号码 | 回测全中率 | 频率 |")
-    p("|-----|------|------|----------|------|")
-    cross_d_nums = {}
-    cah_d = pick_cross_model_allhit_d(target_date, 3)
-    if cah_d:
-        cah_d_nums = sorted(p_item['number'] for p_item in cah_d)
-        cah_d_cells = ', '.join(p_item['cell'] for p_item in cah_d)
-        cross_d_nums[3] = cah_d_nums
-        p(f"| 选3 | {cah_d_cells} | **{cah_d_nums}** | 5.9% | 每17天 |")
-    p()
-    p("**E组 (SN+TFT+WE, 新增11天)**")
-    p()
-    p("| 选N | 格子 | 号码 | 回测全中率 | 频率 |")
-    p("|-----|------|------|----------|------|")
-    cross_e_nums = {}
-    cah_e = pick_cross_model_allhit_e(target_date, 3)
-    if cah_e:
-        cah_e_nums = sorted(p_item['number'] for p_item in cah_e)
-        cah_e_cells = ', '.join(p_item['cell'] for p_item in cah_e)
-        cross_e_nums[3] = cah_e_nums
-        p(f"| 选3 | {cah_e_cells} | **{cah_e_nums}** | 5.9% | 每17天 |")
-    p()
-    p("**F组 (Chr2FT+DAR+TFT, 新增10天)**")
-    p()
-    p("| 选N | 格子 | 号码 | 回测全中率 | 频率 |")
-    p("|-----|------|------|----------|------|")
-    cross_f_nums = {}
-    cah_f = pick_cross_model_allhit_f(target_date, 3)
-    if cah_f:
-        cah_f_nums = sorted(p_item['number'] for p_item in cah_f)
-        cah_f_cells = ', '.join(p_item['cell'] for p_item in cah_f)
-        cross_f_nums[3] = cah_f_nums
-        p(f"| 选3 | {cah_f_cells} | **{cah_f_nums}** | 6.9% | 每15天 |")
-    p()
-    # Union summary
-    all_group_nums = (set(allhit_all_nums.get(3, [])) | set(cross_allhit_nums.get(3, []))
-                      | set(cross_c_nums.get(3, [])) | set(cross_d_nums.get(3, []))
-                      | set(cross_e_nums.get(3, [])) | set(cross_f_nums.get(3, [])))
     union_3 = sorted(all_group_nums)
-    if union_3:
-        p(f"**A~F Union 选3**: {union_3} ({len(union_3)}个号码) → 回测38.4% (**每2.6天**全中其中一组)")
+    p(f"**六组Union**: {', '.join(f'{n:02d}' for n in union_3)} ({len(union_3)}个) → 回测38.4% (**每2.6天**全中一组)")
     p()
+    # 选10高价值
+    from Tools.we_grid_picker import pick_highvalue_10
+    hv10 = pick_highvalue_10(target_date)
+    if hv10:
+        hv10_nums = sorted(pi['number'] for pi in hv10)
+        p(f"**选10**: {', '.join(f'{n:02d}' for n in hv10_nums)} ({len(hv10_nums)}个) → 10中10追踪")
+    p()
+    # 兼容旧变量名
+    allhit_all_nums = {3: group_nums_dict.get('A', [])}
+    cross_allhit_nums = {3: group_nums_dict.get('B', [])}
+    cross_c_nums = {3: group_nums_dict.get('C', [])}
+    cross_d_nums = {3: group_nums_dict.get('D', [])}
+    cross_e_nums = {3: group_nums_dict.get('E', [])}
+    cross_f_nums = {3: group_nums_dict.get('F', [])}
     # WE 分位矩阵
     union_all = sorted(all_group_nums)
     matrix_md = render_matrix_markdown(target_date, picked_nums=set(union_all))
@@ -2144,22 +2099,6 @@ def generate_report(target_date, save=True):
     p("| F组 (Chr2FT+DAR+TFT) | 6.9% | 每15天 |")
     p("| **A~F Union** | **38.4%** | **每2.6天** |")
     p()
-
-    # 10-cell高价值追踪
-    from Tools.we_grid_picker import pick_highvalue_10
-    hv10 = pick_highvalue_10(target_date)
-    if hv10:
-        hv10_nums = sorted(p_item['number'] for p_item in hv10)
-        p("### 10-cell高价值组合 (1620-cell贪心最优)")
-        p()
-        p(f"**号码: {hv10_nums}** ({len(hv10_nums)}个不同号码)")
-        p()
-        p("| 模式 | 回测命中率 | vs随机 |")
-        p("|------|----------|--------|")
-        p("| 10中10 | 0.5% (1/203) | 43900x |")
-        p("| 10中8 | 0.5% (1/203) | 35x |")
-        p("| 10中5 | 11.8% (24/203) | 2x |")
-        p()
 
     # 保存
     if save:
