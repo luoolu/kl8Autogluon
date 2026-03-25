@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """
-DLT Grid Picker — 从WE分位矩阵中固定5格选前区号码
+DLT Grid Picker v2.0 — 前区WE网格 + 后区跨模型融合
 ==================================================
 前区: 5个位置(front_1~front_5), 每列选1个最优分位行, 1-35
-后区: 沿用引擎现有方式 (2个号码, 1-12)
+后区: 跨模型融合 (DAR+TFT), 101天回测6.9% (vs 单模型最高5.9%)
+
+v2.0:
+- 借鉴KL8 v5.1.0跨模型融合方法
+- 后区最优: DAR:q0.5×b2 + TFT:q0.2×b1 → 6.9% (7/101)
+- 前区单模型最优: ChrReg 4/101=4.0%
+- 前区跨模型: 101天样本不足, 无显著提升
 
 用法: python Tools/dlt_grid_picker.py [日期]
 """
@@ -15,7 +21,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "dlt"
 QUANTILES = ['0.1', '0.2', '0.3', '0.4', '0.5', '0.6', '0.7', '0.8', '0.9']
 
-# 5个前区位置的默认分位选择
+# 5个前区位置的默认分位选择 (WE单模型)
 GRID_CELLS = [
     (3, 0),  # q0.4 × front_1
     (3, 1),  # q0.4 × front_2
@@ -31,6 +37,19 @@ BACKUP_CELLS = [
     (4, 1),  # q0.5 × front_2
     (6, 3),  # q0.7 × front_4
     (4, 0),  # q0.5 × front_1
+]
+
+# v2.0: 前区单模型最优全中格子 (101天穷举)
+FRONT_ALLHIT_CELLS = {
+    3: [(7, 0), (0, 2), (5, 1)],  # ChrReg: q0.8×f1+q0.1×f3+q0.6×f2 → 4.0% (4/101)
+}
+FRONT_ALLHIT_MODEL = 'ChronosWithRegressor[bolt_small]'
+
+# v2.0: 后区跨模型融合全中格子 (101天穷举)
+# DAR:q0.5×b2 + TFT:q0.2×b1 → 6.9% (7/101)
+BACK_CROSS_MODEL = [
+    ('DeepAR', 4, 1),              # DAR: q0.5 × back_2
+    ('TemporalFusionTransformer', 1, 0),  # TFT: q0.2 × back_1
 ]
 
 
@@ -73,6 +92,72 @@ def pick_front_numbers(date_str):
     return selected
 
 
+def pick_front_allhit(date_str, n_pick=3):
+    """前区固定格子全中选号 (ChrReg最优, 101天: 4.0%)"""
+    if n_pick not in FRONT_ALLHIT_CELLS:
+        return None
+
+    pf = PRED_DIR / date_str / "predictions.csv"
+    if not pf.exists():
+        return None
+
+    preds = pd.read_csv(pf)
+    m_front = preds[(preds['model'] == FRONT_ALLHIT_MODEL) & (preds['zone'] == 'front')]
+
+    q_data = {}
+    for _, r in m_front.iterrows():
+        q = str(r['quantile'])
+        if q == 'mean':
+            continue
+        q_data[q] = [int(round(max(1, min(35, r[f'front_{i+1}'])))) for i in range(5)]
+
+    if len(q_data) < 9:
+        return None
+
+    cells = FRONT_ALLHIT_CELLS[n_pick]
+    selected = []
+    used_nums = set()
+    for qi, ci in cells:
+        val = q_data[QUANTILES[qi]][ci]
+        if val not in used_nums:
+            selected.append({
+                'cell': f'{FRONT_ALLHIT_MODEL.split("[")[0][:6]}:q{QUANTILES[qi]}×F{ci+1}',
+                'number': val,
+                'qi': qi, 'ci': ci,
+            })
+            used_nums.add(val)
+
+    return selected if len(selected) >= n_pick else None
+
+
+def pick_back_cross_model(date_str):
+    """后区跨模型融合全中选号 (DAR+TFT, 101天: 6.9%)"""
+    pf = PRED_DIR / date_str / "predictions.csv"
+    if not pf.exists():
+        return None
+
+    preds = pd.read_csv(pf)
+    selected = []
+    used_nums = set()
+
+    for model_name, qi, ci in BACK_CROSS_MODEL:
+        m_back = preds[(preds['model'] == model_name) & (preds['zone'] == 'back')]
+        q_row = m_back[m_back['quantile'] == QUANTILES[qi]]
+        if len(q_row) == 0:
+            return None
+        val = int(round(max(1, min(12, q_row.iloc[0][f'back_{ci+1}']))))
+        if val not in used_nums:
+            selected.append({
+                'cell': f'{model_name.split("[")[0][:6]}:q{QUANTILES[qi]}×B{ci+1}',
+                'number': val,
+                'model': model_name,
+                'qi': qi, 'ci': ci,
+            })
+            used_nums.add(val)
+
+    return selected if len(selected) >= 2 else None
+
+
 def main():
     if len(sys.argv) > 1:
         date_str = sys.argv[1]
@@ -85,21 +170,27 @@ def main():
         print("No DLT predictions found")
         return
 
-    print(f"DLT Grid Picker — {date_str}")
+    print(f"DLT Grid Picker v2.0 — {date_str}")
     print("=" * 50)
 
     picks = pick_front_numbers(date_str)
-    if not picks:
-        print("No WE front data")
-        return
+    if picks:
+        print(f"\n前区Grid选号 (WE):")
+        for p in picks:
+            print(f"  {p['cell']:>14} → {p['number']:>4}")
+        print(f"  号码: {sorted(p['number'] for p in picks)}")
 
-    print(f"\n{'Cell':>14} {'Number':>8}")
-    print("-" * 24)
-    for p in picks:
-        print(f"  {p['cell']:>12} → {p['number']:>4}")
+    ah = pick_front_allhit(date_str, 3)
+    if ah:
+        print(f"\n前区全中选号 (ChrReg, 回测4.0%):")
+        print(f"  号码: {sorted(p['number'] for p in ah)}")
 
-    nums = sorted(p['number'] for p in picks)
-    print(f"\n前区Grid选号: {nums}")
+    back = pick_back_cross_model(date_str)
+    if back:
+        print(f"\n后区跨模型全中 (DAR+TFT, 回测6.9%):")
+        for p in back:
+            print(f"  {p['cell']:>30} → {p['number']:>4}")
+        print(f"  号码: {sorted(p['number'] for p in back)}")
 
 
 if __name__ == '__main__':

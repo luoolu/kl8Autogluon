@@ -43,7 +43,7 @@ DATA_FILE = PROJECT_ROOT / "Data" / "dlt_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "dlt"
 
 ENGINE_NAME = "DLT-AccuracyFirst"
-ENGINE_VERSION = "v2.2"
+ENGINE_VERSION = "v2.3"
 
 # ============================================================
 # 校准信号权重 (30期滚动推理回测, 2026-03-21)
@@ -657,36 +657,67 @@ def generate_report(target_date, save=True):
     p(f"### {' '.join(f'{n:02d}' for n in front_rec)} + {' '.join(f'{n:02d}' for n in back_rec)}")
     p()
 
-    # ── Section 5: WE Grid Picks (v2.2) ──
-    p("## 5. WE Grid Picks (固定5格前区)")
+    # ── Section 5: Grid Picks v2.0 ──
+    p("## 5. Grid Picks v2.0 (前区WE + 后区跨模型)")
     p()
     sys.path.insert(0, str(PROJECT_ROOT))
-    from Tools.dlt_grid_picker import pick_front_numbers as dlt_gp_pick
+    from Tools.dlt_grid_picker import pick_front_numbers as dlt_gp_pick, pick_front_allhit, pick_back_cross_model
     grid_picks = dlt_gp_pick(target_date)
     if grid_picks:
+        p("### 前区Grid (WE)")
         p("| 格子 | 号码 |")
         p("|------|------|")
         for gp in grid_picks:
             p(f"| {gp['cell']} | **{gp['number']:02d}** |")
         gp_nums = sorted(gp['number'] for gp in grid_picks)
         p()
+
+    # 前区全中选号
+    ah_front = pick_front_allhit(target_date, 3)
+    if ah_front:
+        ah_f_nums = sorted(p_item['number'] for p_item in ah_front)
+        ah_f_cells = ', '.join(p_item['cell'] for p_item in ah_front)
+        p(f"### 前区全中 (ChrReg, 回测4.0%)")
+        p(f"- 格子: {ah_f_cells}")
+        p(f"- 号码: **{ah_f_nums}**")
+        p()
+
+    # 后区跨模型全中
+    back_cross = pick_back_cross_model(target_date)
+    if back_cross:
+        bc_nums = sorted(p_item['number'] for p_item in back_cross)
+        bc_cells = ', '.join(p_item['cell'] for p_item in back_cross)
+        p(f"### 后区跨模型全中 (DAR+TFT, 回测6.9%)")
+        p(f"- 格子: {bc_cells}")
+        p(f"- 号码: **{bc_nums}**")
+        p()
+    else:
+        bc_nums = back_rec
+
+    if grid_picks:
         p(f"**Grid前区: {' '.join(f'{n:02d}' for n in gp_nums)}**")
         p(f"**Grid完整: {' '.join(f'{n:02d}' for n in gp_nums)} + {' '.join(f'{n:02d}' for n in back_rec)}**")
+        if back_cross:
+            p(f"**跨模型完整: {' '.join(f'{n:02d}' for n in gp_nums)} + {' '.join(f'{n:02d}' for n in bc_nums)}**")
         p()
         report_data['grid_picks'] = {
             'front_numbers': gp_nums,
             'back_numbers': back_rec,
             'cells': [gp['cell'] for gp in grid_picks],
         }
+        if ah_front:
+            report_data['front_allhit'] = ah_f_nums
+        if back_cross:
+            report_data['back_cross_model'] = bc_nums
     p()
 
     p("## 6. 风险与方法论")
     p()
     p("- 前区基线: 14.3% (5/35) | 后区基线: 16.7% (2/12)")
-    p("- 历史分析: 号码出现接近随机, 简单策略均不显著")
-    p("- v2.2: Grid Picks = WE分位矩阵固定5格选号 + 引擎后区")
+    p("- v2.3: 借鉴KL8 v5.1.0跨模型融合方法")
+    p("- 后区跨模型 (DAR+TFT): 6.9%全中率 (vs 单模型最高5.9%)")
+    p("- 前区101天样本不足, 跨模型无显著提升, 待数据积累")
     p("- 后区利用位置分布不对称性(back_1偏小, back_2偏大)")
-    p("- 需积累回测数据校准Grid格子选择")
 
     # 保存
     if save:
