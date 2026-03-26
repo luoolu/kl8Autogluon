@@ -131,6 +131,54 @@ CROSS_MODEL_ALLHIT_6 = {
        # 3/204, WF后半2/102(每51天, 边缘)
 }
 
+# v5.6.0: WE固定格子选10 (每分位top-2, 18cells取前10unique)
+# 204天回测: 10中10=0, 10中7=3/102(每34天), 10中5=13/102(每8天)
+# 设计原理: 9分位×2cells=18, 跨分位分散减少号码重复
+WE_FIXED_10_CELLS = [
+    (0,  5),  # q0.1×#6  WF后半=32/102
+    (0,  7),  # q0.1×#8  WF后半=32/102
+    (1,  7),  # q0.2×#8  WF后半=35/102
+    (1,  1),  # q0.2×#2  WF后半=34/102
+    (2,  3),  # q0.3×#4  WF后半=30/102
+    (2,  1),  # q0.3×#2  WF后半=29/102
+    (3, 13),  # q0.4×#14 WF后半=34/102
+    (3,  8),  # q0.4×#9  WF后半=31/102
+    (4, 11),  # q0.5×#12 WF后半=34/102
+    (4, 18),  # q0.5×#19 WF后半=33/102
+    (5, 14),  # q0.6×#15 WF后半=34/102
+    (5, 18),  # q0.6×#19 WF后半=33/102
+    (6,  2),  # q0.7×#3  WF后半=34/102
+    (6,  5),  # q0.7×#6  WF后半=34/102
+    (7,  5),  # q0.8×#6  WF后半=36/102
+    (7,  6),  # q0.8×#7  WF后半=35/102
+    (8,  5),  # q0.9×#6  WF后半=35/102
+    (8,  4),  # q0.9×#5  WF后半=31/102
+]
+
+
+def pick_we_fixed10(date_str):
+    """
+    WE固定格子选10 — 18cells(每分位top-2)取前10个不同号码
+
+    204天回测: 10中10=0, 10中7=3/102(每34天), 10中5=13/102(每8天)
+    """
+    q_data = _load_we_matrix(date_str)
+    if q_data is None:
+        return None
+
+    seen = set()
+    selected = []
+    for qi, ci in WE_FIXED_10_CELLS:
+        val = q_data[QUANTILES[qi]][ci]
+        if val not in seen:
+            selected.append({'number': val, 'cell': f'q{QUANTILES[qi]}×#{ci+1}'})
+            seen.add(val)
+        if len(selected) >= 10:
+            break
+
+    return selected if len(selected) >= 10 else None
+
+
 # v5.6.0: Pool-20投票法 (top-20 WF后半cells投票取top-N号码)
 # 204天回测Pool-20: 10中10=0, 10中7=1(每102天), 10中5=18(每6天)
 # 7中7=0, 7中6=1(每102天), 7中4=15(每7天)
