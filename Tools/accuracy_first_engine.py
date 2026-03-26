@@ -1782,7 +1782,7 @@ def generate_report(target_date, save=True):
             pick_cross_model_allhit_c as _cah_c_pick, pick_cross_model_allhit_d as _cah_d_pick,
             pick_cross_model_allhit_e as _cah_e_pick, pick_cross_model_allhit_f as _cah_f_pick,
             pick_cross_model_allhit_g as _cah_g_pick, pick_cross_model_allhit_h as _cah_h_pick,
-            pick_cross_4a as _p4a, pick_cross_4b as _p4b)
+            pick_cross_4a as _p4a, pick_cross_4b as _p4b, pick_select10 as _ps10)
         for n_ah in [3, 4, 5]:
             ah = _ah_pick(verify_date, n_ah)
             if ah:
@@ -1823,6 +1823,11 @@ def generate_report(target_date, save=True):
                 p4x_hits = p4x_nums & verify_actual
                 is_ah = '**全中!**' if len(p4x_hits) == 4 else f'{len(p4x_hits)}/4'
                 p(f"| {grp}选4 | 4个 | {is_ah} | {len(p4x_hits)/4*100:.0f}% | {'全中!' if len(p4x_hits)==4 else ''} |")
+        s10v = _ps10(verify_date)
+        if s10v:
+            s10v_nums = set(a['number'] for a in s10v)
+            s10v_hits = s10v_nums & verify_actual
+            p(f"| 选10 | 10个 | {len(s10v_hits)}/10 | {len(s10v_hits)/10*100:.0f}% | {'10中10!' if len(s10v_hits)==10 else f'10中{len(s10v_hits)}'} |")
         # Grid Picks 验证
         verify_grid = verify_data.get('grid_picks', {})
         vg10 = verify_grid.get('grid_10', [])
@@ -2000,7 +2005,7 @@ def generate_report(target_date, save=True):
     from Tools.we_grid_picker import (render_matrix_markdown, pick_allhit, pick_cross_model_allhit,
         pick_cross_model_allhit_c, pick_cross_model_allhit_d, pick_cross_model_allhit_e,
         pick_cross_model_allhit_f, pick_cross_model_allhit_g, pick_cross_model_allhit_h,
-        pick_cross_4a, pick_cross_4b, pick_highvalue_10)
+        pick_cross_4a, pick_cross_4b, pick_select10)
     # 八组选3 + 两组选4 — 紧凑格式
     p("### 今日选号")
     p()
@@ -2052,6 +2057,13 @@ def generate_report(target_date, save=True):
     if group4_nums:
         p()
         p(f"**选4 Union**: {', '.join(f'{n:02d}' for n in sorted(group4_nums))} → 回测8.4% (**每12天**)")
+    p()
+    # 选10固定格子
+    s10 = pick_select10(target_date)
+    if s10:
+        s10_nums = sorted(pi['number'] for pi in s10)
+        group_nums_dict['S10'] = s10_nums
+        p(f"**选10**: {', '.join(f'{n:02d}' for n in s10_nums)} → 10中5每5天, 10中7每102天")
     p()
     # 兼容旧变量名 (验证段用)
     allhit_all_nums = {3: group_nums_dict.get('A', [])}
@@ -2192,6 +2204,8 @@ def generate_report(target_date, save=True):
         if p4a: today_groups['4A'] = sorted(p['number'] for p in p4a)
         p4b = pick_cross_4b(target_date)
         if p4b: today_groups['4B'] = sorted(p['number'] for p in p4b)
+        s10 = pick_select10(target_date)
+        if s10: today_groups['S10'] = sorted(p['number'] for p in s10)
 
         ah_tracker['pending'] = {'date': target_date, 'groups': today_groups}
         if 'start_date' not in ah_tracker:

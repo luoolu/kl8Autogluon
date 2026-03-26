@@ -119,19 +119,26 @@ CROSS_MODEL_ALLHIT_4B = {
        # 9/203=4.4%, 新增8天 → 选4 A∪B=17/203=8.4% (每12天)
 }
 
-# v5.3.0: 10-cell高价值组合 (贪心搜索, 1620-cell全维度)
-# 10中10: 1/203=0.5% (43900x random), 10中5: 24/203=11.8%
-HIGHVALUE_10CELL = [
-    ('DirectTabular', 2, 18),      # DirTab:q0.3×#19
-    ('Chronos2SmallFineTuned', 4, 2),  # Chr2FT:q0.5×#3
-    ('WeightedEnsemble', 7, 5),    # WE:q0.8×#6
-    ('ChronosWithRegressor[bolt_small]', 7, 3),  # ChrReg:q0.8×#4
-    ('WeightedEnsemble', 3, 7),    # WE:q0.4×#8
+# v5.5.0: 16-cell选10组合 (保证≥10个不同号码)
+# 10中10=0/204, 10中7=2/204(1.0%), 10中5=38/204(18.6%,每5天)
+# 用16个cells取前10个不同号码
+SELECT10_CELLS = [
     ('Chronos2', 2, 4),            # Chr2:q0.3×#5
+    ('Chronos2SmallFineTuned', 7, 2),  # Chr2FT:q0.8×#3
+    ('ChronosWithRegressor[bolt_small]', 4, 15),  # ChrReg:q0.5×#16
+    ('TemporalFusionTransformer', 6, 16),  # TFT:q0.7×#17
+    ('Chronos2', 5, 3),            # Chr2:q0.6×#4
+    ('ChronosWithRegressor[bolt_small]', 8, 13),  # ChrReg:q0.9×#14
+    ('DirectTabular', 4, 15),      # DirTab:q0.5×#16
     ('WeightedEnsemble', 6, 6),    # WE:q0.7×#7
-    ('DeepAR', 0, 17),             # DAR:q0.1×#18
-    ('RecursiveTabular', 8, 1),    # RecTab:q0.9×#2
-    ('Chronos2SmallFineTuned', 7, 1),  # Chr2FT:q0.8×#2
+    ('ChronosWithRegressor[bolt_small]', 8, 0),  # ChrReg:q0.9×#1
+    ('TemporalFusionTransformer', 5, 3),  # TFT:q0.6×#4
+    ('DirectTabular', 2, 18),      # DirTab:q0.3×#19
+    ('SeasonalNaive', 8, 9),       # SN:q0.9×#10
+    ('Chronos2SmallFineTuned', 4, 2),  # Chr2FT:q0.5×#3
+    ('WeightedEnsemble', 8, 5),    # WE:q0.9×#6
+    ('ChronosWithRegressor[bolt_small]', 7, 3),  # ChrReg:q0.8×#4
+    ('SeasonalNaive', 2, 19),      # SN:q0.3×#20
 ]
 
 
@@ -430,12 +437,11 @@ def pick_cross_4b(date_str):
     """选4全中B组"""
     return _pick_cross_generic(date_str, CROSS_MODEL_ALLHIT_4B, 4)
 
-def pick_highvalue_10(date_str):
+def pick_select10(date_str):
     """
-    10-cell高价值组合 — 1620-cell贪心搜索最优
+    选10固定格子 — 16cells取前10个不同号码
 
-    203天回测: 10中10=1次(43900x), 10中5=24次(11.8%)
-    跨6个模型的10个固定cell
+    204天回测: 10中10=0, 10中7=2(1%), 10中5=38(18.6%,每5天)
     """
     pf = PRED_DIR / date_str / "predictions.csv"
     if not pf.exists():
@@ -444,25 +450,27 @@ def pick_highvalue_10(date_str):
     import pandas as _pd
     preds = _pd.read_csv(pf)
 
-    selected = []
-    used_nums = set()
-    for model_name, qi, ci in HIGHVALUE_10CELL:
+    nums_ordered = []
+    for model_name, qi, ci in SELECT10_CELLS:
         m_data = preds[preds['model'] == model_name]
         q_row = m_data[m_data['quantile'] == QUANTILES[qi]]
         if len(q_row) == 0:
             continue
         val = int(round(q_row.iloc[0][f'number_{ci+1}']))
         val = max(1, min(80, val))
-        if val not in used_nums:
-            selected.append({
-                'cell': f'{model_name.split("[")[0][:6]}:q{QUANTILES[qi]}×#{ci+1}',
-                'number': val,
-                'model': model_name,
-                'qi': qi, 'ci': ci,
-            })
-            used_nums.add(val)
+        nums_ordered.append(val)
 
-    return selected
+    # 取前10个不同号码
+    seen = set()
+    selected = []
+    for val in nums_ordered:
+        if val not in seen:
+            selected.append({'number': val})
+            seen.add(val)
+        if len(selected) >= 10:
+            break
+
+    return selected if len(selected) >= 10 else None
 
 
 def pick_numbers_coverage(date_str, n_pick=20, avoid=None, already_hit=None):
