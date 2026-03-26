@@ -106,39 +106,32 @@ def load_and_preprocess_data(data_path):
 
 def prepare_timeseries_data(df, target_cols):
     """
-    准备 AutoGluon 时间序列数据格式 (v2.0)
+    准备 AutoGluon 时间序列数据格式 (v2.0, v3.1向量化优化)
 
     将宽格式转换为长格式（每个目标列作为一个独立的时间序列）。
-    同时注入聚合特征作为 past_covariates (static_features 或 known_covariates)。
-    AutoGluon TimeSeries 的 known_covariates 需要未来值也可用,
-    而我们的聚合特征只有历史值, 所以作为额外列直接加入 DataFrame,
-    让支持协变量的模型(如 TFT, DeepAR)自动利用。
+    同时注入聚合特征作为 past_covariates。
+
+    v3.1: 使用 pd.melt 替代 iterrows 三层循环, 提速10-100x。
     """
-    # 聚合特征列 (所有 _ 开头的非索引列)
+    # 聚合特征列
     cov_cols = ['_sum', '_odd_count', '_zone_1', '_zone_2', '_zone_3', '_zone_4',
                 '_consec', '_tail_entropy', '_day_of_week', '_day_gap', '_sum_diff']
+    cov_cols_present = [c for c in cov_cols if c in df.columns]
 
-    records = []
-    for col in target_cols:
-        for _, row in df.iterrows():
-            rec = {
-                'item_id': col,
-                'timestamp': row['_ts_index'],
-                'target': row[col],
-            }
-            # 将聚合特征作为额外列
-            for cv in cov_cols:
-                if cv in df.columns:
-                    rec[cv] = row[cv]
-            records.append(rec)
-
-    ts_df = pd.DataFrame(records)
+    # 向量化: pd.melt 一次性将所有 target_cols 从宽转长
+    id_vars = ['_ts_index'] + cov_cols_present
+    ts_df = df[id_vars + target_cols].melt(
+        id_vars=id_vars,
+        value_vars=target_cols,
+        var_name='item_id',
+        value_name='target',
+    )
+    ts_df = ts_df.rename(columns={'_ts_index': 'timestamp'})
     ts_df = ts_df.sort_values(['item_id', 'timestamp']).reset_index(drop=True)
 
     # 确保特征列为 float
-    for cv in cov_cols:
-        if cv in ts_df.columns:
-            ts_df[cv] = ts_df[cv].astype(float)
+    for cv in cov_cols_present:
+        ts_df[cv] = ts_df[cv].astype(float)
 
     return TimeSeriesDataFrame.from_data_frame(
         ts_df,

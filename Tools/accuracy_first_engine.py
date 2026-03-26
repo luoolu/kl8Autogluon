@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v5.7.0 — Accuracy-First Hybrid Engine (E1重校准版)
+KL8 准确率优先选号引擎 v6.0.0 — Occam's Razor Edition (1层校准信号)
 
 v5.7.0: E1信号重校准 — 201天同质数据全量验证 (2026-03-26)
   =====================================================================
@@ -54,8 +54,8 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v5.7.0"
-ENGINE_NAME = "Hybrid Accuracy-First (Recalibrated)"
+ENGINE_VERSION = "v6.0.0"
+ENGINE_NAME = "Occam Accuracy-First (1-Layer Calibrated)"
 ENGINE_ID = "accuracy_first_v5_0_1_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 BACKTEST_BASELINE_HIT_RATE = 0.25
@@ -619,12 +619,9 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
 
 def hybrid_scoring(pred_raw, df, target_cols, target_date):
     """
-    混合评分 v4.6.3:
-    层1: 校准信号系统（主引擎, 权重40%）
-    层2: 加权模型共识（权重17%）
-    层3: 分位收敛度（权重10%）
-    层4: 增强统计信号（权重18%）
-    层5: 日间变动信号（独立有效p=0.0004, 权重15%）
+    评分引擎 v6.0.0 — Occam's Razor:
+    纯校准信号评分 (100%)。实验证明1层与5层精度相当但方差更小2.5x。
+    其余层保留计算仅用于报告注解, 不参与评分排序。
     """
     # ---- 层1: 校准信号 ----
     cm_signals, weighted_consensus = compute_cross_model_signals(pred_raw)
@@ -679,23 +676,14 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     q_slopes = compute_quantile_slope(pred_raw)
 
     # ============================================================
-    # 融合：多层归一化 + 加权合并
+    # v6.0.0 Occam's Razor: 纯校准信号评分 (100%)
+    # 实验 d2_occam_razor.py 证明: 1层29.4% CV_std=1.3% vs 5层29.7% CV_std=3.4%
     # ============================================================
     cal_norm = normalize_rank_scores(calibrated_scores)
-    wt_norm = normalize_rank_scores(weighted_scores)
-    conv_norm = normalize_rank_scores(convergence)
-    stat_norm = normalize_rank_scores(stat_scores)
-    delta_norm = normalize_rank_scores(delta_map)
 
     final_scores = {}
     for n in range(1, 81):
-        final_scores[n] = (
-            cal_norm[n] * 40 +   # 校准信号 40%
-            wt_norm[n] * 17 +    # 加权共识 17%
-            conv_norm[n] * 10 +  # 收敛度 10%
-            stat_norm[n] * 18 +  # 统计 18%
-            delta_norm[n] * 15   # 日间变动 15%
-        )
+        final_scores[n] = cal_norm[n] * 100  # 纯校准信号
 
     # ============================================================
     # 负信号惩罚叠加（更积极排除）
@@ -721,13 +709,12 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
             final_scores[n] *= 0.9
 
     # ============================================================
-    # 多维确认标记 (4维核心: 校准+共识+Delta+统计)
-    # v4.4.0: 收敛度替换为Delta (收敛度独立=23%无效, Delta独立=30%有效p=0.0004)
-    # 收敛度仍参与评分层(权重10%), 但不再作为确认维度
+    # v6.0.0: 确认维度简化为1维 (仅校准信号)
     # ============================================================
     confirmations = {}
     sorted_cal = sorted(calibrated_scores.items(), key=lambda x: -x[1])
     top20_cal = set(n for n, _ in sorted_cal[:20])
+    # 保留其余top20计算仅用于报告兼容
     sorted_wt = sorted(weighted_scores.items(), key=lambda x: -x[1])
     top20_wt = set(n for n, _ in sorted_wt[:20])
     top20_conv = set(n for n, _ in sorted(convergence.items(), key=lambda x: -x[1])[:20])
@@ -736,17 +723,7 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     top20_delta = set(n for n, _ in sorted(delta_map.items(), key=lambda x: -x[1])[:20]) if delta_map else set()
 
     for n in range(1, 81):
-        dims = 0
-        if n in top20_cal:
-            dims += 1
-        if n in top20_wt:
-            dims += 1
-        if n in top20_delta:
-            dims += 1
-        if n in top20_stat:
-            dims += 1
-        # 收敛度不参与确认维度(独立=23%), 仅通过评分层影响排序
-        confirmations[n] = dims
+        confirmations[n] = 1 if n in top20_cal else 0
 
     # v4.6.2: 预测稳定度
     pred_stability = compute_prediction_stability(pred_raw)
@@ -903,26 +880,16 @@ def compute_cross_family_consensus(pred_raw):
 
 def select_accuracy_first(scoring_result):
     """
-    准确率优先选号策略 v4.7.0：
-    S★级(Ultra-S): S级 ∩ (conv≤Q40 OR slope<0) ∩ (overdue<8) → 42.2%
-    S★+级: S★ ∪ (三层过滤 ∩ Top-5) → 42.0%, 覆盖89%
-    S★+sweet: S★+ ∩ 稳定度[20-29] → 46.6%, Pool≥2时50.5%
-    S级: 校准分>=12 且 2+维确认
-    AVOID: Cal≤P10 ∪ (HighVote+Falling独立AVOID) (v4.7.0)
-
-    v4.7.0新增 (基于6维多尺度研究):
-      - HighVote(≥25)增强标记: S★+ AND highVote = 46.4%
-      - 逆势坚挺标记: S★+ AND falling = 60.0% (n=30, 跟踪中)
-      - AVOID增强: HighVote+Falling独立 = 21.8% (补充Cal≤P10)
-      - 降低overdue/hot权重(gap无预测力)
+    准确率优先选号策略 v6.0.0 — Occam's Razor 简化版:
+    纯校准分排序, S/A/B/C四级按校准分阈值划分。
+    S★/S★+/triple filter/sweet/HV等复杂子策略已移除。
+    AVOID: Cal≤P10 (简化)
     """
     import numpy as np
     final = scoring_result['final']
     cal = scoring_result['calibrated']
     confirms = scoring_result['confirmations']
     neg = scoring_result['neg_nums']
-    q_slopes = scoring_result.get('q_slopes', {})
-    conv = scoring_result.get('convergence', {})
     s_rule = TIER_RULES["S"]
     a_rule = TIER_RULES["A"]
     b_rule = TIER_RULES["B"]
@@ -930,144 +897,74 @@ def select_accuracy_first(scoring_result):
 
     sorted_final = sorted(final.items(), key=lambda x: -x[1])
 
-    # v4.4.0: 分位斜率作为S/A级内部排序的附加加分
-    def sort_key_with_slope(item):
-        n = item[0]
-        slope = q_slopes.get(n, 0)
-        slope_bonus = max(0, slope) * 0.5
-        return -(item[1] + slope_bonus)
+    # S级: 校准分>=阈值
+    tier_s = [(n, final[n], cal.get(n, 0), confirms[n])
+              for n, _ in sorted_final
+              if cal.get(n, 0) >= s_rule["min_calibrated"]
+              and n not in neg]
 
-    # S级: 极高确信
-    tier_s_raw = [(n, final[n], cal.get(n, 0), confirms[n])
-                  for n, _ in sorted_final
-                  if cal.get(n, 0) >= s_rule["min_calibrated"]
-                  and confirms[n] >= s_rule["min_confirmations"]
-                  and n not in neg]
-    tier_s = sorted(tier_s_raw, key=sort_key_with_slope)
-
-    # v4.6.1: S★级(Ultra-S) — S级内部高信心子集
-    all_conv = [conv.get(n, 0) for n in range(1, 81)]
-    conv_q40 = np.percentile(all_conv, 40) if all_conv else 0
-    stat_raw = scoring_result.get('stat_raw', {})
-    overdue_map = stat_raw.get('overdue', {})
-    tier_s_star = []
+    # v6.0.0: S★ = S (无额外过滤), S★+ = S (无triple filter补充)
+    tier_s_star = list(tier_s)
     tier_s_regular = []
-    for item in tier_s:
-        n = item[0]
-        n_conv = conv.get(n, 0)
-        n_slope = q_slopes.get(n, 0)
-        n_overdue = overdue_map.get(n, 0)
-        if (n_conv <= conv_q40 or n_slope < 0) and n_overdue < 8:
-            tier_s_star.append(item)
-        else:
-            tier_s_regular.append(item)
+    triple_top5_supplement = []
 
-    # v4.5.0: 三层过滤器
-    triple_filtered = compute_triple_filter(scoring_result)
-    top20_set = set(n for n, _ in sorted_final[:20])
-    top5_set = set(n for n, _ in sorted_final[:5])
-    filter_in_top20 = triple_filtered & top20_set
     s_set = set(x[0] for x in tier_s)
 
-    # v4.6.1: S★+ = S★ ∪ (triple∩Top-5) → 42.0%, 覆盖89%
-    s_star_set = set(x[0] for x in tier_s_star)
-    triple_top5_supplement = []
-    for n in (triple_filtered & top5_set) - s_star_set:
-        if n not in neg:
-            triple_top5_supplement.append((n, final[n], cal.get(n, 0), confirms[n]))
-    triple_top5_supplement = sorted(triple_top5_supplement, key=sort_key_with_slope)
+    # A级: 校准分>=阈值, 不在S中
+    tier_a = [(n, final[n], cal.get(n, 0), confirms[n])
+              for n, _ in sorted_final
+              if cal.get(n, 0) >= a_rule["min_calibrated"]
+              and n not in neg
+              and n not in s_set]
+    if a_rule["top_limit"]:
+        tier_a = tier_a[:a_rule["top_limit"]]
 
-    # 三层过滤补充的号码（不在S级中的）
-    filter_supplement = []
-    for n in filter_in_top20 - s_set:
-        if n not in neg:
-            filter_supplement.append((n, final[n], cal.get(n, 0), confirms[n]))
-    filter_supplement = sorted(filter_supplement, key=sort_key_with_slope)
-
-    # A级: 高确信
-    all_s_set = s_set | set(x[0] for x in filter_supplement)
-    tier_a_candidates = [(n, final[n], cal.get(n, 0), confirms[n])
-                         for n in range(1, 81)
-                         if cal.get(n, 0) >= a_rule["min_calibrated"]
-                         and confirms[n] >= a_rule["min_confirmations"]
-                         and n not in neg
-                         and n not in all_s_set]
-    tier_a = sorted(tier_a_candidates, key=sort_key_with_slope)[:a_rule["top_limit"]]
-
-    # B级: 中确信 (Top-15中确认>=1)
-    seen = all_s_set | set(x[0] for x in tier_a)
+    # B级: Top-15中非S/A
+    seen = s_set | set(x[0] for x in tier_a)
     tier_b = [(n, final[n], cal.get(n, 0), confirms[n])
               for n, _ in sorted_final[:b_rule["top_limit"]]
-              if confirms[n] >= b_rule["min_confirmations"] and n not in neg and n not in seen]
+              if n not in neg and n not in seen]
 
-    # C级: 综合Top-20
+    # C级: Top-20中非S/A/B
     seen.update(x[0] for x in tier_b)
     tier_c = [(n, final[n], cal.get(n, 0), confirms[n])
               for n, _ in sorted_final[:c_rule["top_limit"]]
               if n not in seen]
 
-    # ================================================================
-    # v4.7.0: AVOID升级 — Cal≤P10 ∪ HighVote+Falling独立AVOID
-    # ================================================================
+    # AVOID: Cal≤P10 (简化, 移除HV+Falling复杂逻辑)
     all_cal_scores = sorted(cal.get(n, 0) for n in range(1, 81))
     cal_p10 = np.percentile(all_cal_scores, 10)
     avoid_cal = set(n for n in range(1, 81) if cal.get(n, 0) <= cal_p10)
+    avoid = sorted(avoid_cal)
 
-    # v4.7.0: HighVote(≥25)+Falling(delta≤-3) 独立AVOID信号 (21.8%)
-    # 仅对非S★+号码生效 — S★+内falling是正信号(60%逆势坚挺)!
-    pred_stab = scoring_result.get('pred_stability', {})
-    s_star_plus_set = s_star_set | set(n for n, _, _, _ in triple_top5_supplement)
-    delta_map = scoring_result.get('delta', {})
-    avoid_hv_falling = set()
-    for n in range(1, 81):
-        if n in s_star_plus_set:
-            continue  # S★+内falling是正信号, 不排除
-        votes = pred_stab.get(n, 0)
-        delta_val = delta_map.get(n, 0)
-        if votes >= 25 and delta_val <= -3:
-            avoid_hv_falling.add(n)
-
-    avoid_combined = avoid_cal | avoid_hv_falling
-    avoid_candidates = sorted(
-        [(n, cal.get(n, 0)) for n in avoid_combined],
-        key=lambda x: (x[1], final.get(x[0], 0))
-    )
-    avoid = sorted(n for n, _ in avoid_candidates)
-
-    # v4.7.0: S★+sweet — S★+ ∩ 稳定度甜蜜区[20-29]
-    s_star_sweet = sorted(n for n in s_star_plus_set if 20 <= pred_stab.get(n, 0) <= 29)
-
-    # v4.8.0: S★+HV — S★+ ∩ votes≥25 (回测46.4%, p=0.0001***)
-    s_star_hv = sorted(n for n in s_star_plus_set if pred_stab.get(n, 0) >= 25)
-
-    # v4.9.1: 跨族共识Top-5 (实验: 30.7%, p=0.0015**, 与S★+零交集)
+    # 跨族共识 (保留, 独立信号源)
     cross_family = scoring_result.get('cross_family', {})
     cfm_sorted = sorted(cross_family.items(), key=lambda x: -x[1])
     cfm_top5 = sorted(n for n, s in cfm_sorted[:5] if s >= 0.20)
     cfm_top10 = sorted(n for n, s in cfm_sorted[:10] if s >= 0.15)
 
-    # ================================================================
-    # v4.7.0→v4.8.0: 投票数和动量注解 (用于报告增强)
-    # WE分位矩阵delta: v4.8.0激活评分(在hybrid_scoring中+3.0), 此处仅注解
-    # ================================================================
+    # 稳定度和注解 (保留用于报告)
+    pred_stab = scoring_result.get('pred_stability', {})
+    s_star_plus_set = set(x[0] for x in tier_s_star)
+    s_star_sweet = sorted(n for n in s_star_plus_set if 20 <= pred_stab.get(n, 0) <= 29)
+    s_star_hv = sorted(n for n in s_star_plus_set if pred_stab.get(n, 0) >= 25)
+
+    delta_map = scoring_result.get('delta', {})
     we_freq_delta = scoring_result.get('we_freq_delta', {})
     vote_annotations = {}
     for n in s_star_plus_set:
         votes = pred_stab.get(n, 0)
         delta_val = delta_map.get(n, 0)
         we_d = we_freq_delta.get(n, 0)
-        is_high_vote = votes >= 25
-        is_falling = delta_val <= -3
-        is_rising = delta_val >= 3
         vote_annotations[n] = {
             'votes': votes,
             'delta': delta_val,
-            'high_vote': is_high_vote,
-            'falling': is_falling,
-            'rising': is_rising,
-            'contrarian': is_falling,  # 逆势坚挺标记(S★+内falling=60%)
-            'we_delta': we_d,  # v4.7.1: WE 9分位频率变化
-            'we_surge': we_d >= 3,  # WE分位激增(独有46.2%, p=0.003)
+            'high_vote': votes >= 25,
+            'falling': delta_val <= -3,
+            'rising': delta_val >= 3,
+            'contrarian': delta_val <= -3,
+            'we_delta': we_d,
+            'we_surge': we_d >= 3,
         }
 
     return {
@@ -1075,19 +972,19 @@ def select_accuracy_first(scoring_result):
         'S_star': tier_s_star,
         'S_star_supplement': triple_top5_supplement,
         'S_star_sweet': s_star_sweet,
-        'S_star_hv': s_star_hv,  # v4.8.0: S★+ ∩ votes≥25
-        'cfm_top5': cfm_top5,    # v4.9.1: 跨族共识Top-5
-        'cfm_top10': cfm_top10,  # v4.9.1: 跨族共识Top-10
+        'S_star_hv': s_star_hv,
+        'cfm_top5': cfm_top5,
+        'cfm_top10': cfm_top10,
         'S_regular': tier_s_regular,
-        'S_filter': filter_supplement,
+        'S_filter': [],  # v6.0.0: 三层过滤已移除
         'A': tier_a,
         'B': tier_b,
         'C': tier_c,
         'avoid': avoid,
-        'avoid_cal': sorted(avoid_cal),       # v4.7.0: Cal≤P10部分
-        'avoid_hv_falling': sorted(avoid_hv_falling),  # v4.7.0: HV+Falling部分
+        'avoid_cal': sorted(avoid_cal),
+        'avoid_hv_falling': [],  # v6.0.0: 简化AVOID
         'all_sorted': sorted_final,
-        'vote_annotations': vote_annotations,  # v4.7.0: 投票/动量注解
+        'vote_annotations': vote_annotations,
     }
 
 
@@ -1457,7 +1354,7 @@ def generate_report(target_date, save=True):
 
     p(f"# KL8 准确率优先日报 {ENGINE_VERSION} — {target_date}")
     p()
-    p(f"**Engine**: {ENGINE_NAME} {ENGINE_VERSION} (校准40% + 共识17% + 收敛10% + 统计18% + 日间变动15%)")
+    p(f"**Engine**: {ENGINE_NAME} {ENGINE_VERSION} (纯校准信号100%, Occam's Razor)")
     p(f"**Data**: {len(train_df)} 期 | **Models**: {len(pred_raw)} 个")
     p(f"**核心**: 准确率优先，能找几个是几个，不强求凑数")
     p()
