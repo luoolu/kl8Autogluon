@@ -1,30 +1,32 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v5.0.0 — Accuracy-First Hybrid Engine (重校准版)
+KL8 准确率优先选号引擎 v5.7.0 — Accuracy-First Hybrid Engine (E1重校准版)
+
+v5.7.0: E1信号重校准 — 201天同质数据全量验证 (2026-03-26)
+  =====================================================================
+  基于201天9模型high_quality同质数据(2025-08-16~2026-03-25)重新校准信号。
+  实验: experiments/e1_signal_recalibration.py + e1_deep_analysis.py
+
+  变更:
+  1. 移除CM_q0.8_ge3 — p值从0.005退化到0.111, 失去统计显著性
+  2. 移除HOT_ge4 — 24.3%低于25%基线, 有害信号
+  3. 新增CQ_RecursiveTabular_ge8 — 30.7%(p=0.007**), 167天活跃, 比ge9覆盖更广
+  4. OVERDUE_ge8降权 1.1→0.5 — p=0.098, 边缘信号
+
+  A/B测试结果 (Config B vs v5.0.0):
+  - Top-5:  29.5%(p=0.001***) vs 27.5%(p=0.036*) — 提升+2.0pp
+  - Top-10: 27.8%(p=0.001**) vs 26.5%(p=0.051) — 提升+1.3pp
+  - 3-fold CV: 26.9%/28.4%/33.1%, mean=29.5%±2.7% (最低fold>基线)
+
+  校准信号 (201天, 全部p<0.05或边缘有效):
+  - CM_q0.6_ge8: 45.3% (p=0.001***, 后半56.0%) — 稀有高精度, 趋势改善中
+  - CQ_RecursiveTabular_ge9: 31.4% (p=0.010*, 3-fold稳定) — RT跨9分位
+  - CQ_RecursiveTabular_ge8: 30.7% (p=0.007**, 167天) — RT跨8分位, 更广覆盖
+  - OVERDUE_ge8: 26.4% (p=0.098, 边缘) — 降权保留
 
 v5.0.0 BREAKING: known_covariates审计 + 信号重校准 (2026-03-21)
-  =====================================================================
-  P0审计发现: batch_backtest_expanded.py 将9个past_covariates错误声明为
-  known_covariates, 导致93/113天predictions存在数据泄露。旧引擎S★+=42.8%
-  中82%的精度来自此bug (三组对照实验证实)。
-
-  修复措施:
-  1. 全部114天predictions用正确配置重新生成 (nvw=2, known_cov=2个, 1800s)
-  2. 信号权重从24个→3个 (全量重新校准, 旧权重全部失效)
-  3. 模型质量权重基于新leaderboard重新推导
-
-  新校准信号 (114天回测, p<0.05, WF稳定):
-  - CM_q0.6_ge8: 55.2% (p=0.0005***, WF: 53→57%) — 稀有高精度信号(25天触发)
-  - CQ_RecursiveTabular_ge9: 35.5% (p=0.002**, WF: 35→36%) — RT跨9分位
-  - CM_q0.8_ge3: 26.5% (p=0.005**, WF: 27→26%) — 广谱弱信号
-
-  诚实基线 (修复后):
-  - Top-5:  28.7% (p=0.023*)
-  - Top-10: 28.0% (p=0.008**)
-  - S★+后半: 40.9% (p=0.07, 需更多数据确认)
-
-  v4.x历史记录已归档到 experiments/nvw1_rebuild/CHANGELOG_v4.md
+  P0审计+修复详见 experiments/nvw1_rebuild/CHANGELOG_v4.md
 
 策略哲学：准确率优先，能找几个是几个
 """
@@ -52,14 +54,14 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v5.6.0"
+ENGINE_VERSION = "v5.7.0"
 ENGINE_NAME = "Hybrid Accuracy-First (Recalibrated)"
 ENGINE_ID = "accuracy_first_v5_0_1_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 BACKTEST_BASELINE_HIT_RATE = 0.25
 BEST_CONSENSUS_QUANTILES = ["0.8", "mean", "0.5"]
 TIER_RULES = {
-    # v5.0.0: 阈值适配新3信号系统 (max_cal=13.2, 但CM_q0.6_ge8稀有)
+    # v5.7.0: 阈值适配4信号系统 (CM_q0.6_ge8=10, CQ_RT_ge9=2.8, CQ_RT_ge8=1.5)
     "S": {
         "label": "极高确信",
         "min_calibrated": 8,   # v5.0: 12→8 (适配新信号范围, CM_q0.6_ge8=10)
@@ -106,14 +108,13 @@ MODEL_QUALITY = {
 # 校准信号权重（v2验证有效，保留并增强）
 # ============================================================
 CALIBRATED_SIGNALS = {
-    # v5.0.0: 全量重校准 (nvw=2+fix, 114天, p<0.05, WF稳定)
-    # 旧24个信号全部失效(known_covariates bug导致过拟合), 仅保留3个
-    'CM_q0.6_ge8': +10.0,   # 55.2% p=0.0005*** WF:53→57% — 稀有高精度(25天触发,avg1.2个)
-    'CQ_RecursiveTabular_ge9': +2.8,   # 35.5% p=0.002** WF:35→36% — RT跨9分位
-    'CM_q0.8_ge3': +0.4,    # 26.5% p=0.005** WF:27→26% — 广谱弱信号
-    # 统计信号(保留, 通过stat层间接生效)
-    'OVERDUE_ge8': +1.1,
-    'HOT_ge4': -1.3,
+    # v5.7.0: E1重校准 (201天同质数据, 3-fold CV + A/B测试验证)
+    # Top-5: 29.5%(p=0.001***) vs v5.0.0的27.5%(p=0.036*), +2.0pp提升
+    'CM_q0.6_ge8': +10.0,   # 45.3% p=0.001*** 后半56.0% — 稀有高精度(43天触发,avg1.2个)
+    'CQ_RecursiveTabular_ge9': +2.8,   # 31.4% p=0.010* 3-fold稳定 — RT跨9分位
+    'CQ_RecursiveTabular_ge8': +1.5,   # 30.7% p=0.007** 167天活跃 — RT跨8分位(新增)
+    # v5.7.0移除: CM_q0.8_ge3 (p=0.111退化), HOT_ge4 (24.3%<基线,有害)
+    'OVERDUE_ge8': +0.5,     # 26.4% p=0.098 边缘 — 降权(1.1→0.5)
 }
 
 
