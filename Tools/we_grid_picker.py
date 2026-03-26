@@ -131,26 +131,31 @@ CROSS_MODEL_ALLHIT_6 = {
        # 3/204, WF后半2/102(每51天, 边缘)
 }
 
-# v5.5.0: 16-cell选10组合 (保证≥10个不同号码)
-# 10中10=0/204, 10中7=2/204(1.0%), 10中5=38/204(18.6%,每5天)
-# 用16个cells取前10个不同号码
-SELECT10_CELLS = [
-    ('Chronos2', 2, 4),            # Chr2:q0.3×#5
-    ('Chronos2SmallFineTuned', 7, 2),  # Chr2FT:q0.8×#3
-    ('ChronosWithRegressor[bolt_small]', 4, 15),  # ChrReg:q0.5×#16
-    ('TemporalFusionTransformer', 6, 16),  # TFT:q0.7×#17
-    ('Chronos2', 5, 3),            # Chr2:q0.6×#4
-    ('ChronosWithRegressor[bolt_small]', 8, 13),  # ChrReg:q0.9×#14
-    ('DirectTabular', 4, 15),      # DirTab:q0.5×#16
-    ('WeightedEnsemble', 6, 6),    # WE:q0.7×#7
-    ('ChronosWithRegressor[bolt_small]', 8, 0),  # ChrReg:q0.9×#1
-    ('TemporalFusionTransformer', 5, 3),  # TFT:q0.6×#4
-    ('DirectTabular', 2, 18),      # DirTab:q0.3×#19
-    ('SeasonalNaive', 8, 9),       # SN:q0.9×#10
-    ('Chronos2SmallFineTuned', 4, 2),  # Chr2FT:q0.5×#3
-    ('WeightedEnsemble', 8, 5),    # WE:q0.9×#6
-    ('ChronosWithRegressor[bolt_small]', 7, 3),  # ChrReg:q0.8×#4
-    ('SeasonalNaive', 2, 19),      # SN:q0.3×#20
+# v5.6.0: Pool-20投票法 (top-20 WF后半cells投票取top-N号码)
+# 204天回测Pool-20: 10中10=0, 10中7=1(每102天), 10中5=18(每6天)
+# 7中7=0, 7中6=1(每102天), 7中4=15(每7天)
+# 用20个高准确率cells投票,取出现次数最多的N个号码
+POOL20_CELLS = [
+    ('Chronos2', 2, 4),            # Chr2:q0.3×#5  WF后半=40/102(39.2%)
+    ('TemporalFusionTransformer', 2, 7),  # TFT:q0.3×#8  WF后半=39/102(38.2%)
+    ('Chronos2', 5, 3),            # Chr2:q0.6×#4  WF后半=37/102(36.3%)
+    ('ChronosWithRegressor[bolt_small]', 7, 5),  # ChrReg:q0.8×#6 WF后半=37/102
+    ('DeepAR', 4, 7),              # DAR:q0.5×#8   WF后半=37/102
+    ('DeepAR', 7, 2),              # DAR:q0.8×#3   WF后半=37/102
+    ('SeasonalNaive', 2, 2),       # SN:q0.3×#3    WF后半=37/102
+    ('SeasonalNaive', 3, 7),       # SN:q0.4×#8    WF后半=37/102
+    ('SeasonalNaive', 8, 4),       # SN:q0.9×#5    WF后半=37/102
+    ('Chronos2SmallFineTuned', 7, 2),  # Chr2FT:q0.8×#3  WF后半=36/102
+    ('Chronos2SmallFineTuned', 7, 10), # Chr2FT:q0.8×#11 WF后半=36/102
+    ('Chronos2SmallFineTuned', 8, 13), # Chr2FT:q0.9×#14 WF后半=36/102
+    ('ChronosWithRegressor[bolt_small]', 4, 15),  # ChrReg:q0.5×#16 WF后半=36/102
+    ('DeepAR', 4, 6),              # DAR:q0.5×#7   WF后半=36/102
+    ('DirectTabular', 2, 4),       # DirTab:q0.3×#5 WF后半=36/102
+    ('DirectTabular', 2, 7),       # DirTab:q0.3×#8 WF后半=36/102
+    ('DirectTabular', 2, 18),      # DirTab:q0.3×#19 WF后半=36/102
+    ('SeasonalNaive', 0, 6),       # SN:q0.1×#7    WF后半=36/102
+    ('TemporalFusionTransformer', 8, 13),  # TFT:q0.9×#14 WF后半=36/102
+    ('WeightedEnsemble', 7, 5),    # WE:q0.8×#6    WF后半=36/102
 ]
 
 
@@ -457,40 +462,41 @@ def pick_cross_6(date_str):
     """选6全中 (WF后半最优, 边缘)"""
     return _pick_cross_generic(date_str, CROSS_MODEL_ALLHIT_6, 6)
 
-def pick_select10(date_str):
+def pick_pool_topN(date_str, N=10):
     """
-    选10固定格子 — 16cells取前10个不同号码
+    Pool-20投票法 — 20个高准确率cells投票取top-N号码
 
-    204天回测: 10中10=0, 10中7=2(1%), 10中5=38(18.6%,每5天)
+    204天回测(N=10): 10中10=0, 10中7=1(每102天), 10中5=18(每6天)
+    204天回测(N=7):  7中7=0, 7中6=1(每102天), 7中4=15(每7天)
     """
     pf = PRED_DIR / date_str / "predictions.csv"
     if not pf.exists():
         return None
 
     import pandas as _pd
+    from collections import Counter as _Counter
     preds = _pd.read_csv(pf)
 
-    nums_ordered = []
-    for model_name, qi, ci in SELECT10_CELLS:
+    counter = _Counter()
+    for model_name, qi, ci in POOL20_CELLS:
         m_data = preds[preds['model'] == model_name]
         q_row = m_data[m_data['quantile'] == QUANTILES[qi]]
         if len(q_row) == 0:
             continue
         val = int(round(q_row.iloc[0][f'number_{ci+1}']))
         val = max(1, min(80, val))
-        nums_ordered.append(val)
+        counter[val] += 1
 
-    # 取前10个不同号码
-    seen = set()
-    selected = []
-    for val in nums_ordered:
-        if val not in seen:
-            selected.append({'number': val})
-            seen.add(val)
-        if len(selected) >= 10:
-            break
+    # 取出现次数最多的N个号码
+    top_n = [x[0] for x in counter.most_common(N)]
+    if len(top_n) < N:
+        return None
+    return [{'number': v, 'votes': counter[v]} for v in top_n]
 
-    return selected if len(selected) >= 10 else None
+
+def pick_select10(date_str):
+    """兼容旧接口: 选10号码"""
+    return pick_pool_topN(date_str, N=10)
 
 
 def pick_numbers_coverage(date_str, n_pick=20, avoid=None, already_hit=None):

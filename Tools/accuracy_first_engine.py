@@ -1782,7 +1782,7 @@ def generate_report(target_date, save=True):
             pick_cross_model_allhit_c as _cah_c_pick, pick_cross_model_allhit_d as _cah_d_pick,
             pick_cross_model_allhit_e as _cah_e_pick, pick_cross_model_allhit_f as _cah_f_pick,
             pick_cross_model_allhit_g as _cah_g_pick, pick_cross_model_allhit_h as _cah_h_pick,
-            pick_cross_4a as _p4a, pick_cross_4b as _p4b, pick_select10 as _ps10)
+            pick_cross_4a as _p4a, pick_cross_4b as _p4b)
         for n_ah in [3, 4, 5]:
             ah = _ah_pick(verify_date, n_ah)
             if ah:
@@ -1823,11 +1823,14 @@ def generate_report(target_date, save=True):
                 p4x_hits = p4x_nums & verify_actual
                 is_ah = '**全中!**' if len(p4x_hits) == 4 else f'{len(p4x_hits)}/4'
                 p(f"| {grp}选4 | 4个 | {is_ah} | {len(p4x_hits)/4*100:.0f}% | {'全中!' if len(p4x_hits)==4 else ''} |")
-        s10v = _ps10(verify_date)
-        if s10v:
-            s10v_nums = set(a['number'] for a in s10v)
-            s10v_hits = s10v_nums & verify_actual
-            p(f"| 选10 | 10个 | {len(s10v_hits)}/10 | {len(s10v_hits)/10*100:.0f}% | {'10中10!' if len(s10v_hits)==10 else f'10中{len(s10v_hits)}'} |")
+        from Tools.we_grid_picker import pick_pool_topN as _pptn
+        for tag, nn in [('P10', 10), ('P7', 7)]:
+            pv = _pptn(verify_date, N=nn)
+            if pv:
+                pv_nums = set(a['number'] for a in pv)
+                pv_hits = pv_nums & verify_actual
+                allhit = f'{nn}中{nn}!' if len(pv_hits)==nn else f'{nn}中{len(pv_hits)}'
+                p(f"| {tag} | {nn}个 | {len(pv_hits)}/{nn} | {len(pv_hits)/nn*100:.0f}% | {allhit} |")
         # Grid Picks 验证
         verify_grid = verify_data.get('grid_picks', {})
         vg10 = verify_grid.get('grid_10', [])
@@ -2005,7 +2008,8 @@ def generate_report(target_date, save=True):
     from Tools.we_grid_picker import (render_matrix_markdown, pick_allhit, pick_cross_model_allhit,
         pick_cross_model_allhit_c, pick_cross_model_allhit_d, pick_cross_model_allhit_e,
         pick_cross_model_allhit_f, pick_cross_model_allhit_g, pick_cross_model_allhit_h,
-        pick_cross_4a, pick_cross_4b, pick_cross_5, pick_cross_6, pick_select10)
+        pick_cross_4a, pick_cross_4b, pick_cross_5, pick_cross_6,
+        pick_select10, pick_pool_topN)
     # 八组选3 + 两组选4 — 紧凑格式
     p("### 今日选号")
     p()
@@ -2070,12 +2074,18 @@ def generate_report(target_date, save=True):
         group_nums_dict['6'] = p6_nums
         p(f"**选6**: {', '.join(f'{n:02d}' for n in p6_nums)} → WF后半每51天全中 (边缘)")
     p()
-    # 选10固定格子
-    s10 = pick_select10(target_date)
-    if s10:
-        s10_nums = sorted(pi['number'] for pi in s10)
-        group_nums_dict['S10'] = s10_nums
-        p(f"**选10**: {', '.join(f'{n:02d}' for n in s10_nums)} → 10中5每5天, 10中7每102天")
+    # Pool-20投票追踪 (选7/10)
+    from Tools.we_grid_picker import pick_pool_topN
+    p10 = pick_pool_topN(target_date, N=10)
+    p7 = pick_pool_topN(target_date, N=7)
+    if p10:
+        p10_nums = sorted(pi['number'] for pi in p10)
+        group_nums_dict['P10'] = p10_nums
+        p(f"**Pool-20→选10**: {', '.join(f'{n:02d}' for n in p10_nums)} → 每日追踪10中K")
+    if p7:
+        p7_nums = sorted(pi['number'] for pi in p7)
+        group_nums_dict['P7'] = p7_nums
+        p(f"**Pool-20→选7**: {', '.join(f'{n:02d}' for n in p7_nums)} → 每日追踪7中K")
     p()
     # 兼容旧变量名 (验证段用)
     allhit_all_nums = {3: group_nums_dict.get('A', [])}
@@ -2159,7 +2169,8 @@ def generate_report(target_date, save=True):
     p("| 选4 A∪B | 8.4% | 每12天 |")
     p("| 选5 | 2.9% | 每26天(WF后半) |")
     p("| 选6 | 1.5% | 每51天(边缘) |")
-    p("| 选7~10 | ✗ | WF后半=0, 放弃 |")
+    p("| Pool-20→7 | 7中4每7天 | 追踪7中7 |")
+    p("| Pool-20→10 | 10中5每6天 | 追踪10中10 |")
     p()
 
     # 保存
@@ -2223,8 +2234,10 @@ def generate_report(target_date, save=True):
         if p5_t: today_groups['5'] = sorted(p['number'] for p in p5_t)
         p6_t = pick_cross_6(target_date)
         if p6_t: today_groups['6'] = sorted(p['number'] for p in p6_t)
-        s10 = pick_select10(target_date)
-        if s10: today_groups['S10'] = sorted(p['number'] for p in s10)
+        p10_t = pick_pool_topN(target_date, N=10)
+        if p10_t: today_groups['P10'] = sorted(p['number'] for p in p10_t)
+        p7_t = pick_pool_topN(target_date, N=7)
+        if p7_t: today_groups['P7'] = sorted(p['number'] for p in p7_t)
 
         ah_tracker['pending'] = {'date': target_date, 'groups': today_groups}
         if 'start_date' not in ah_tracker:
