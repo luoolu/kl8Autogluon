@@ -94,27 +94,27 @@ def load_and_preprocess_data(data_path):
 
 # ── 时间序列准备 ──────────────────────────────────────────
 
-def prepare_timeseries_data(df, target_cols, cov_cols):
-    """准备 AutoGluon 时间序列数据格式"""
-    records = []
-    for col in target_cols:
-        for _, row in df.iterrows():
-            rec = {
-                'item_id': col,
-                'timestamp': row['_ts_index'],
-                'target': row[col],
-            }
-            for cv in cov_cols:
-                if cv in df.columns:
-                    rec[cv] = row[cv]
-            records.append(rec)
+def prepare_timeseries_data(
+    df: pd.DataFrame,
+    target_cols: list[str],
+    cov_cols: list[str],
+) -> TimeSeriesDataFrame:
+    """准备 AutoGluon 时间序列数据格式（pd.melt 向量化版）"""
+    existing_covs = [cv for cv in cov_cols if cv in df.columns]
 
-    ts_df = pd.DataFrame(records)
+    id_vars = ['_ts_index'] + existing_covs
+    ts_df = pd.melt(
+        df,
+        id_vars=id_vars,
+        value_vars=target_cols,
+        var_name='item_id',
+        value_name='target',
+    )
+    ts_df = ts_df.rename(columns={'_ts_index': 'timestamp'})
     ts_df = ts_df.sort_values(['item_id', 'timestamp']).reset_index(drop=True)
 
-    for cv in cov_cols:
-        if cv in ts_df.columns:
-            ts_df[cv] = ts_df[cv].astype(float)
+    for cv in existing_covs:
+        ts_df[cv] = ts_df[cv].astype(float)
 
     return TimeSeriesDataFrame.from_data_frame(
         ts_df, id_column='item_id', timestamp_column='timestamp'
