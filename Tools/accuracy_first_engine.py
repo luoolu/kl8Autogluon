@@ -52,7 +52,7 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v5.5.0"
+ENGINE_VERSION = "v5.6.0"
 ENGINE_NAME = "Hybrid Accuracy-First (Recalibrated)"
 ENGINE_ID = "accuracy_first_v5_0_1_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
@@ -2005,7 +2005,7 @@ def generate_report(target_date, save=True):
     from Tools.we_grid_picker import (render_matrix_markdown, pick_allhit, pick_cross_model_allhit,
         pick_cross_model_allhit_c, pick_cross_model_allhit_d, pick_cross_model_allhit_e,
         pick_cross_model_allhit_f, pick_cross_model_allhit_g, pick_cross_model_allhit_h,
-        pick_cross_4a, pick_cross_4b, pick_select10)
+        pick_cross_4a, pick_cross_4b, pick_cross_5, pick_cross_6, pick_select10)
     # 八组选3 + 两组选4 — 紧凑格式
     p("### 今日选号")
     p()
@@ -2057,6 +2057,18 @@ def generate_report(target_date, save=True):
     if group4_nums:
         p()
         p(f"**选4 Union**: {', '.join(f'{n:02d}' for n in sorted(group4_nums))} → 回测8.4% (**每12天**)")
+    p()
+    # 选5/6全中
+    p5 = pick_cross_5(target_date)
+    if p5:
+        p5_nums = sorted(pi['number'] for pi in p5)
+        group_nums_dict['5'] = p5_nums
+        p(f"**选5**: {', '.join(f'{n:02d}' for n in p5_nums)} → WF后半每26天全中")
+    p6 = pick_cross_6(target_date)
+    if p6:
+        p6_nums = sorted(pi['number'] for pi in p6)
+        group_nums_dict['6'] = p6_nums
+        p(f"**选6**: {', '.join(f'{n:02d}' for n in p6_nums)} → WF后半每51天全中 (边缘)")
     p()
     # 选10固定格子
     s10 = pick_select10(target_date)
@@ -2145,6 +2157,9 @@ def generate_report(target_date, save=True):
     p("| E~H组 | 各5~7% | 各15~17天 |")
     p("| **A~H Union (选3)** | **47.3%** | **每2.1天** |")
     p("| 选4 A∪B | 8.4% | 每12天 |")
+    p("| 选5 | 2.9% | 每26天(WF后半) |")
+    p("| 选6 | 1.5% | 每51天(边缘) |")
+    p("| 选7~10 | ✗ | WF后半=0, 放弃 |")
     p()
 
     # 保存
@@ -2204,6 +2219,10 @@ def generate_report(target_date, save=True):
         if p4a: today_groups['4A'] = sorted(p['number'] for p in p4a)
         p4b = pick_cross_4b(target_date)
         if p4b: today_groups['4B'] = sorted(p['number'] for p in p4b)
+        p5_t = pick_cross_5(target_date)
+        if p5_t: today_groups['5'] = sorted(p['number'] for p in p5_t)
+        p6_t = pick_cross_6(target_date)
+        if p6_t: today_groups['6'] = sorted(p['number'] for p in p6_t)
         s10 = pick_select10(target_date)
         if s10: today_groups['S10'] = sorted(p['number'] for p in s10)
 

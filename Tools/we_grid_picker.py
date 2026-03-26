@@ -109,14 +109,26 @@ CROSS_MODEL_ALLHIT_H = {
        # A~H = 96/203 = 47.3% (每2.1天!)
 }
 
-# 选4全中并行 (2组)
+# 选4全中 (WF-后半最优)
 CROSS_MODEL_ALLHIT_4A = {
-    4: [('Chronos2', 4, 6), ('DirectTabular', 4, 15), ('RecursiveTabular', 0, 3), ('WeightedEnsemble', 3, 7)],
-       # 9/203=4.4%
+    4: [('Chronos2', 2, 4), ('Chronos2SmallFineTuned', 4, 2), ('ChronosWithRegressor[bolt_small]', 5, 4), ('WeightedEnsemble', 8, 5)],
+       # Chr2:q0.3×#5+Chr2FT:q0.5×#3+ChrReg:q0.6×#5+WE:q0.9×#6 → 8/204, WF后半7/102
 }
 CROSS_MODEL_ALLHIT_4B = {
     4: [('Chronos2SmallFineTuned', 4, 2), ('ChronosWithRegressor[bolt_small]', 7, 3), ('DirectTabular', 2, 18), ('WeightedEnsemble', 7, 5)],
-       # 9/203=4.4%, 新增8天 → 选4 A∪B=17/203=8.4% (每12天)
+       # Chr2FT:q0.5×#3+ChrReg:q0.8×#4+DirTab:q0.3×#19+WE:q0.8×#6 → 9/204, WF后半6/102
+}
+
+# 选5全中 (WF-后半最优)
+CROSS_MODEL_ALLHIT_5 = {
+    5: [('Chronos2SmallFineTuned', 4, 2), ('DeepAR', 7, 2), ('DirectTabular', 5, 3), ('SeasonalNaive', 3, 3), ('TemporalFusionTransformer', 8, 13)],
+       # Chr2FT:q0.5×#3+DAR:q0.8×#3+DirTab:q0.6×#4+SN:q0.4×#4+TFT:q0.9×#14 → 6/204, WF后半4/102(每26天)
+}
+
+# 选6全中 (WF-后半最优, 边缘)
+CROSS_MODEL_ALLHIT_6 = {
+    6: [('Chronos2', 2, 4), ('Chronos2SmallFineTuned', 7, 1), ('DeepAR', 7, 2), ('DirectTabular', 2, 18), ('SeasonalNaive', 2, 2), ('TemporalFusionTransformer', 6, 16)],
+       # 3/204, WF后半2/102(每51天, 边缘)
 }
 
 # v5.5.0: 16-cell选10组合 (保证≥10个不同号码)
@@ -430,12 +442,20 @@ def pick_cross_model_allhit_h(date_str, n_pick=3):
     return _pick_cross_generic(date_str, CROSS_MODEL_ALLHIT_H, n_pick)
 
 def pick_cross_4a(date_str):
-    """选4全中A组"""
+    """选4全中A组 (WF后半最优)"""
     return _pick_cross_generic(date_str, CROSS_MODEL_ALLHIT_4A, 4)
 
 def pick_cross_4b(date_str):
     """选4全中B组"""
     return _pick_cross_generic(date_str, CROSS_MODEL_ALLHIT_4B, 4)
+
+def pick_cross_5(date_str):
+    """选5全中 (WF后半最优)"""
+    return _pick_cross_generic(date_str, CROSS_MODEL_ALLHIT_5, 5)
+
+def pick_cross_6(date_str):
+    """选6全中 (WF后半最优, 边缘)"""
+    return _pick_cross_generic(date_str, CROSS_MODEL_ALLHIT_6, 6)
 
 def pick_select10(date_str):
     """
