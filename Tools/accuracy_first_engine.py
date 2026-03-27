@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v6.0.0 — Occam's Razor Edition (1层校准信号)
+KL8 准确率优先选号引擎 v6.1.0 — Occam + Temporal Dynamics
 
 v5.7.0: E1信号重校准 — 201天同质数据全量验证 (2026-03-26)
   =====================================================================
@@ -54,8 +54,8 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v6.0.0"
-ENGINE_NAME = "Occam Accuracy-First (1-Layer Calibrated)"
+ENGINE_VERSION = "v6.1.0"
+ENGINE_NAME = "Occam Accuracy-First (Calibrated + Trend)"
 ENGINE_ID = "accuracy_first_v5_0_1_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 BACKTEST_BASELINE_HIT_RATE = 0.25
@@ -617,11 +617,75 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
 # 综合评分引擎
 # ============================================================
 
+def compute_cal_trend(target_date, df, target_cols, lookback=2):
+    """
+    v6.1.0: 校准分3日趋势信号 (e2_temporal_dynamics实验)
+    上升趋势: 33.2% (+8.2pp vs 基线) — 正信号
+    下降趋势: 16.3% (-8.7pp vs 基线) — 强负信号
+
+    计算方法: 加载前lookback天的predictions, 计算校准分, 与今日对比。
+    返回: {number: trend_score} 正=上升, 负=下降
+    """
+    from datetime import datetime as dt_cls, timedelta as td_cls
+    target_dt = dt_cls.strptime(target_date, '%Y-%m-%d')
+
+    # 收集前N天的校准分
+    prev_cal_scores = []
+    for days_back in range(1, lookback * 3 + 1):  # 搜索范围扩大以跳过无数据天
+        candidate = (target_dt - td_cls(days=days_back)).strftime('%Y-%m-%d')
+        prev_pred = load_predictions_raw(candidate)
+        if prev_pred is None:
+            continue
+
+        # 计算该天的校准分
+        prev_cm, _ = compute_cross_model_signals(prev_pred)
+        prev_cq = compute_cross_quantile_signals(prev_pred)
+        prev_all = {}
+        prev_all.update(prev_cm)
+        prev_all.update(prev_cq)
+
+        # 提取overdue信号
+        prev_train = df[df['date'] < candidate]
+        if len(prev_train) >= 50:
+            last_seen = {}
+            for idx, (_, row) in enumerate(prev_train.iterrows()):
+                for c in target_cols:
+                    last_seen[int(row[c])] = idx
+            total_rows = len(prev_train)
+            prev_overdue = {n: total_rows - 1 - last_seen.get(n, -1) for n in range(1, 81)}
+            prev_all['OVERDUE_ge8'] = {n for n, gap in prev_overdue.items() if gap >= 8}
+
+        prev_cal = defaultdict(float)
+        for signal_key, weight in CALIBRATED_SIGNALS.items():
+            matched_key = find_signal_match(signal_key, prev_all)
+            if matched_key:
+                nums = prev_all[matched_key]
+                if isinstance(nums, set):
+                    for n in nums:
+                        prev_cal[n] += weight
+
+        prev_cal_scores.append(dict(prev_cal))
+        if len(prev_cal_scores) >= lookback:
+            break
+
+    if not prev_cal_scores:
+        return {}
+
+    # 趋势: 今日校准分将在调用方计算, 此处返回历史均值供对比
+    # 返回前N天的平均校准分
+    avg_prev = defaultdict(float)
+    for cal in prev_cal_scores:
+        for n, score in cal.items():
+            avg_prev[n] += score / len(prev_cal_scores)
+
+    return dict(avg_prev)
+
+
 def hybrid_scoring(pred_raw, df, target_cols, target_date):
     """
-    评分引擎 v6.0.0 — Occam's Razor:
-    纯校准信号评分 (100%)。实验证明1层与5层精度相当但方差更小2.5x。
-    其余层保留计算仅用于报告注解, 不参与评分排序。
+    评分引擎 v6.1.0 — Occam + Temporal Dynamics:
+    校准信号评分 + 3日趋势加成。
+    e2实验: 上升趋势33.2%(+8.2pp), 下降趋势16.3%(-8.7pp)。
     """
     # ---- 层1: 校准信号 ----
     cm_signals, weighted_consensus = compute_cross_model_signals(pred_raw)
@@ -676,14 +740,35 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     q_slopes = compute_quantile_slope(pred_raw)
 
     # ============================================================
-    # v6.0.0 Occam's Razor: 纯校准信号评分 (100%)
-    # 实验 d2_occam_razor.py 证明: 1层29.4% CV_std=1.3% vs 5层29.7% CV_std=3.4%
+    # v6.1.0: 校准信号 100% + 趋势后排序加成
+    # 基础排序: 纯校准信号 (Occam's Razor)
+    # 趋势加成: 仅对Top-20内号码应用 (e2: 上升+8.2pp, 下降-8.7pp)
     # ============================================================
     cal_norm = normalize_rank_scores(calibrated_scores)
 
+    # v6.1.0: 计算3日趋势
+    prev_cal_avg = compute_cal_trend(target_date, df, target_cols, lookback=2)
+    trend_scores = {}
+    for n in range(1, 81):
+        today_cal = calibrated_scores.get(n, 0)
+        prev_cal = prev_cal_avg.get(n, 0)
+        trend_scores[n] = today_cal - prev_cal  # 正=上升, 负=下降
+
+    # 基础评分: 纯校准信号
     final_scores = {}
     for n in range(1, 81):
-        final_scores[n] = cal_norm[n] * 100  # 纯校准信号
+        final_scores[n] = cal_norm[n] * 100
+
+    # v6.1.0: 趋势后排序——仅对Top-20内号码应用轻微调整
+    # 不改变大排序，只在Top-20内部做微调
+    sorted_by_cal = sorted(final_scores.items(), key=lambda x: -x[1])
+    top20_nums = set(n for n, _ in sorted_by_cal[:20])
+    for n in top20_nums:
+        trend = trend_scores.get(n, 0)
+        if trend > 0.5:
+            final_scores[n] += 2.0   # 上升趋势: 微升
+        elif trend < -0.5:
+            final_scores[n] -= 3.0   # 下降趋势: 稍强惩罚 (16.3%更差)
 
     # ============================================================
     # 负信号惩罚叠加（更积极排除）
@@ -781,9 +866,10 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
         'delta_prev_date': delta_prev_date,
         'q_slopes': q_slopes,
         'pred_stability': pred_stability,
-        'we_freq_delta': we_freq_delta,  # v4.8.0: WE 9分位矩阵变化
-        'cross_family': cross_family,  # v4.9.1: 跨族共识
-        'we_high_only': we_high_only,  # v5.0.1: WE高分位独有 (26.5%, p=0.034*)
+        'we_freq_delta': we_freq_delta,
+        'cross_family': cross_family,
+        'we_high_only': we_high_only,
+        'trend_scores': trend_scores,  # v6.1.0: 3日校准分趋势
         'confirmations': confirmations,
         'signal_hits': signal_hits,
         'neg_nums': neg_nums,
