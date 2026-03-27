@@ -34,41 +34,38 @@ DATA_FILE = PROJECT_ROOT / "Data" / "ssq_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "ssq"
 
 ENGINE_NAME = "SSQ-AccuracyFirst"
-ENGINE_VERSION = "v2.2"
+ENGINE_VERSION = "v3.0"
 
 # ============================================================
-# 校准信号权重 (30期滚动推理回测, 2026-03-21)
+# 校准信号权重 — v3.0 (101天重校准, 2026-03-27)
 # ============================================================
-# 蓝球信号 (基线6.25%):
-#   CQ_DirectTabular_ge3: 53.8% p<0.0001*** — 极强!
-#   CQ_DirectTabular_ge4: 66.7% p<0.0001***
-#   CM_q0.6_ge3: 20.7% p=0.0081**
-#   CM_q0.6_ge5: 28.6% p=0.0092**
-#   CM_q0.2_ge3: 17.9% p=0.0098**
-#   Top-1: 20.0% p=0.0096**
+# v3.0重大修正: 30天信号大部分过拟合, 101天验证后重新校准
 #
-# 红球信号 (基线18.2%):
-#   CM_q0.2_ge3: 25.8% p=0.0019**
-#   CM_q0.2_ge4: 28.3% p=0.0042**
-#   CQ_DirectTabular_ge4: 26.4% p=0.036*
-#   CQ_Chronos2SmallFineTuned_ge4: 38.1% p=0.026*
+# 蓝球 (基线6.25%):
+#   30天声称的CQ_DT_ge3=53.8%/ge4=66.7% 全部归零(过拟合!)
+#   CM_q0.6_ge3: 11.5% p=0.036* (101天, 85天活跃) — 唯一存活信号
+#
+# 红球 (基线18.2%):
+#   CQ_DirectTabular_ge3: 21.1% p=0.0062** (101天, 有效)
+#   CQ_Chr2SF_ge4: 29.4% p=0.0153* (50天活跃)
+#   CQ_ChrReg_ge4: 26.4% p=0.0214* (72天活跃)
+#   CQ_ChrReg_ge3: 20.9% p=0.0344* (101天活跃)
+#   CM_q0.4_ge5: 22.7% p=0.0399* (90天活跃)
+#   CM_q0.4_ge4: 21.1% p=0.0440* (101天活跃)
 # ============================================================
 BLUE_CALIBRATED = {
-    'CQ_DirectTabular_ge3': +15.0,
-    'CQ_DirectTabular_ge4': +25.0,
-    'CM_q0.6_ge3': +5.0,
-    'CM_q0.6_ge4': +8.0,
-    'CM_q0.6_ge5': +12.0,
-    'CM_q0.2_ge3': +4.0,
-    'CM_q0.2_ge4': +6.0,
+    # v3.0: 30天CQ_DT信号全部证伪, 仅保留CM_q0.6_ge3
+    'CM_q0.6_ge3': +5.0,               # 11.5% p=0.036* 85天活跃
 }
 
 RED_CALIBRATED = {
-    'CM_q0.2_ge3': +5.0,
-    'CM_q0.2_ge4': +8.0,
-    'CQ_DirectTabular_ge4': +10.0,
-    'CQ_DirectTabular_ge5': +15.0,
-    'CQ_Chronos2SmallFineTuned_ge4': +8.0,
+    # v3.0: 基于101天重校准
+    'CQ_DirectTabular_ge3': +8.0,       # 21.1% p=0.0062** 101天
+    'CQ_Chronos2SmallFineTuned_ge4': +10.0,  # 29.4% p=0.0153* 50天
+    'CQ_ChronosWithRegressor_ge4': +8.0,     # 26.4% p=0.0214* 72天
+    'CQ_ChronosWithRegressor_ge3': +5.0,     # 20.9% p=0.0344* 101天
+    'CM_q0.4_ge5': +6.0,               # 22.7% p=0.0399* 90天
+    'CM_q0.4_ge4': +4.0,               # 21.1% p=0.0440* 101天
 }
 
 # 模型质量权重 (初始值, 待回测校准)
