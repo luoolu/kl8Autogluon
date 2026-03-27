@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v6.1.0 — Occam + Temporal Dynamics
+KL8 准确率优先选号引擎 v6.0.1 — Occam's Razor (Pure Calibrated)
 
 v5.7.0: E1信号重校准 — 201天同质数据全量验证 (2026-03-26)
   =====================================================================
@@ -54,8 +54,8 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v6.1.0"
-ENGINE_NAME = "Occam Accuracy-First (Calibrated + Trend)"
+ENGINE_VERSION = "v6.0.1"
+ENGINE_NAME = "Occam Accuracy-First (Pure Calibrated)"
 ENGINE_ID = "accuracy_first_v5_0_1_hybrid"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 BACKTEST_BASELINE_HIT_RATE = 0.25
@@ -740,35 +740,16 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     q_slopes = compute_quantile_slope(pred_raw)
 
     # ============================================================
-    # v6.1.0: 校准信号 100% + 趋势后排序加成
-    # 基础排序: 纯校准信号 (Occam's Razor)
-    # 趋势加成: 仅对Top-20内号码应用 (e2: 上升+8.2pp, 下降-8.7pp)
+    # v6.0.1: 纯校准信号评分 (100%)
+    # e6深度验证: 日间变动信号在原始层面=随机(25%), v6.1.0趋势已回退
     # ============================================================
     cal_norm = normalize_rank_scores(calibrated_scores)
 
-    # v6.1.0: 计算3日趋势
-    prev_cal_avg = compute_cal_trend(target_date, df, target_cols, lookback=2)
-    trend_scores = {}
-    for n in range(1, 81):
-        today_cal = calibrated_scores.get(n, 0)
-        prev_cal = prev_cal_avg.get(n, 0)
-        trend_scores[n] = today_cal - prev_cal  # 正=上升, 负=下降
+    trend_scores = {}  # 保留空dict用于报告兼容
 
-    # 基础评分: 纯校准信号
     final_scores = {}
     for n in range(1, 81):
         final_scores[n] = cal_norm[n] * 100
-
-    # v6.1.0: 趋势后排序——仅对Top-20内号码应用轻微调整
-    # 不改变大排序，只在Top-20内部做微调
-    sorted_by_cal = sorted(final_scores.items(), key=lambda x: -x[1])
-    top20_nums = set(n for n, _ in sorted_by_cal[:20])
-    for n in top20_nums:
-        trend = trend_scores.get(n, 0)
-        if trend > 0.5:
-            final_scores[n] += 2.0   # 上升趋势: 微升
-        elif trend < -0.5:
-            final_scores[n] -= 3.0   # 下降趋势: 稍强惩罚 (16.3%更差)
 
     # ============================================================
     # 负信号惩罚叠加（更积极排除）
