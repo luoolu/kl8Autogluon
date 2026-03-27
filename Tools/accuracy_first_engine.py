@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v6.0.1 — Occam's Razor (Pure Calibrated)
+KL8 准确率优先选号引擎 v6.1.0 — Occam's Razor (Pure Calibrated)
+
+v6.1.0: 4项运营优化 (2026-03-27)
+  =====================================================================
+  1. 无条件部署: DEPLOYMENT_MODE="unconditional", pool1_defer恒False
+  2. 高置信日标注: 连续命中≥3天标记"高置信日", 用户可自行加仓
+  3. CQ_RT_ge9自适应监控: 60天p>0.10自动降权2.8→0.5, 不变异全局
+  4. 信号健康仪表板: 集成d3监控到日报, 增量缓存<30秒
 
 v5.7.0: E1信号重校准 — 201天同质数据全量验证 (2026-03-26)
   =====================================================================
@@ -54,9 +61,12 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v6.0.1"
+ENGINE_VERSION = "v6.1.0"
 ENGINE_NAME = "Occam Accuracy-First (Pure Calibrated)"
 ENGINE_ID = "accuracy_first_v5_0_1_hybrid"
+
+# v6.1.0: 无条件部署策略 — 每天都出号码, 不跳过任何一天
+DEPLOYMENT_MODE = "unconditional"
 BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 BACKTEST_BASELINE_HIT_RATE = 0.25
 BEST_CONSENSUS_QUANTILES = ["0.8", "mean", "0.5"]
@@ -712,7 +722,22 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     hot_10 = freq.get(10, Counter())
     all_signals['HOT_ge4'] = {n for n, c in hot_10.items() if c >= 4}
 
-    for signal_key, weight in CALIBRATED_SIGNALS.items():
+    # v6.1.0: CQ_RT_ge9自适应降权 — 60天p>0.10时降权到0.5
+    active_signals = dict(CALIBRATED_SIGNALS)  # 本地副本, 不变异全局
+    _cq_rt_downweighted = False
+    try:
+        from Tools.signal_health_monitor import compute_signal_rolling_p as _cq_check
+        _tracker_p = PRED_DIR / "_signal_health_tracker.json"
+        if _tracker_p.exists():
+            _cq_status = _cq_check('CQ_RecursiveTabular_ge9', _tracker_p, window=60)
+            if _cq_status.get('p_value', 0) > 0.10:
+                active_signals['CQ_RecursiveTabular_ge9'] = +0.5
+                _cq_rt_downweighted = True
+                print(f"  [CQ_RT_ge9] 60天p值={_cq_status['p_value']:.4f}>0.10, 降权 2.8→0.5")
+    except Exception:
+        pass  # 首次运行无缓存, 使用原始权重
+
+    for signal_key, weight in active_signals.items():
         matched_key = find_signal_match(signal_key, all_signals)
         if matched_key:
             nums = all_signals[matched_key]
@@ -1372,6 +1397,50 @@ def compute_quantile_profile(pred_raw, numbers):
     return profiles
 
 
+def compute_hit_streak(
+    target_date: str,
+    df: pd.DataFrame,
+    target_cols: list[str],
+    strategy: str = 'top5',
+    threshold: float = BACKTEST_BASELINE_HIT_RATE,
+) -> int:
+    """计算连续命中天数 (回溯, 不含target_date).
+
+    从target_date前一天开始, 回溯检查每天的预测报告JSON,
+    连续命中率>threshold的天数即为streak.
+    """
+    target_dt = datetime.strptime(target_date, '%Y-%m-%d')
+    streak = 0
+
+    for days_back in range(1, 30):
+        candidate = (target_dt - timedelta(days=days_back)).strftime('%Y-%m-%d')
+        json_path = PRED_DIR / candidate / "daily_report.json"
+        if not json_path.exists():
+            continue
+
+        actual = get_actual(df, target_cols, candidate)
+        if actual is None:
+            continue
+
+        try:
+            with open(json_path) as f:
+                report_data = json.load(f)
+        except (json.JSONDecodeError, OSError):
+            break
+
+        nums = report_data.get(strategy, [])
+        if not nums:
+            break
+
+        hit_rate = len(actual & set(nums)) / len(nums) if nums else 0.0
+        if hit_rate > threshold:
+            streak += 1
+        else:
+            break
+
+    return streak
+
+
 def verify_yesterday(df, target_cols, target_date):
     """
     验证昨日预测结果 (来自 findings.md Section 6 的方法论)
@@ -1556,9 +1625,9 @@ def generate_report(target_date, save=True):
         elif pool_sz >= 2:
             p(f"**今日信心: 中 (池={pool_sz})** — 回测池=2: 38.1%, WF稳定")
         elif pool_sz == 1:
-            p(f"**今日信心: ⚠️低 — 建议观望 (Pool=1命中率25.0%=随机基线)**")
+            p(f"**今日信心: 低置信日 (仍然部署, Pool=1命中率25.0%=随机基线)**")
             p(f"> v4.9.2验证: Pool=1排除后S★+精度44.2%→52.3%(+8pp)")
-            p(f"> Pool=1天预测=纯噪声, 不纳入精度评估, 仅供极端参考")
+            p(f"> 低置信日预测仅供参考, 不纳入精度评估")
         p()
 
         # v4.9.0: 全miss风险评估 (基于Tier 1C logistic模型, AUC=0.859)
@@ -1715,6 +1784,53 @@ def generate_report(target_date, save=True):
     p(summary.strip())
     p("```")
     p()
+
+    # Section 5.5: 信号健康度仪表板 + 连续命中 + CQ_RT_ge9监控
+    from Tools.signal_health_monitor import (
+        update_tracker as _shm_update,
+        compute_all_signal_health as _shm_all_health,
+        compute_signal_rolling_p as _shm_signal_p,
+        format_health_dashboard as _shm_dashboard,
+        format_health_json as _shm_json,
+        backfill_tracker as _shm_backfill,
+    )
+    _tracker_path = PRED_DIR / "_signal_health_tracker.json"
+
+    # 增量更新缓存 (首次运行时回填90天)
+    _shm_update(target_date, df, target_cols, _tracker_path, PRED_DIR)
+    _shm_backfill(df, target_cols, _tracker_path, PRED_DIR, periods=90)
+
+    # 全信号健康度
+    _signal_health = _shm_all_health(_tracker_path, window=60)
+
+    p("---")
+    p()
+    p("## 5.5 信号健康度仪表板")
+    p()
+    for line in _shm_dashboard(_signal_health):
+        p(line)
+    p()
+
+    # CQ_RT_ge9 监控
+    _cq_rt_status = _shm_signal_p('CQ_RecursiveTabular_ge9', _tracker_path, window=60)
+    _cq_rt_p = _cq_rt_status.get('p_value', 1.0)
+    _cq_rt_downweighted = _cq_rt_p > 0.10
+    if _cq_rt_downweighted:
+        p(f"**⚠️ CQ_RT_ge9 60天p值={_cq_rt_p:.4f}>0.10, 已自动降权 2.8→0.5**")
+    else:
+        p(f"CQ_RT_ge9 60天p值={_cq_rt_p:.4f}, 状态={_cq_rt_status.get('status', '?')} — 权重维持+2.8")
+    p()
+
+    # 连续命中streak (Phase 2)
+    _hit_streak = compute_hit_streak(target_date, df, target_cols, strategy='top5')
+    if _hit_streak >= 3:
+        p(f"## 🔥 高置信日 — 连续命中 {_hit_streak} 天")
+        p()
+        p(f"> Top-5连续{_hit_streak}天超过25%基线, 用户可自行决定加仓")
+        p()
+    elif _hit_streak > 0:
+        p(f"连续命中: {_hit_streak}天 (≥3天标记为高置信日)")
+        p()
 
     # Section 6: 前日预测验证
     p("---")
@@ -2233,10 +2349,20 @@ def generate_report(target_date, save=True):
                 'very_high' if len(s_star_plus_nums) >= 2 and sweet_count > 0
                 else 'high' if len(s_star_plus_nums) >= 3
                 else 'medium' if len(s_star_plus_nums) >= 2
-                else 'defer' if len(s_star_plus_nums) == 1
+                else 'low' if len(s_star_plus_nums) == 1
                 else 'none'
             ),
-            'pool1_defer': len(s_star_plus_nums) == 1,
+            'pool1_defer': False,  # v6.1.0: 无条件部署, 永不defer
+            'low_confidence_day': len(s_star_plus_nums) <= 1,  # 信息性标记
+            'deployment_mode': DEPLOYMENT_MODE,
+            'hit_streak': _hit_streak,
+            'high_confidence_day': _hit_streak >= 3,
+            'cq_rt_ge9_status': {
+                'p_60d': _cq_rt_p,
+                'downweighted': _cq_rt_downweighted,
+                'effective_weight': 0.5 if _cq_rt_downweighted else 2.8,
+            },
+            'signal_health': _shm_json(_signal_health),
             'miss_risk_factors': (
                 [f for f in [
                     'Pool≤1' if len(s_star_plus_nums) <= 1 else None,

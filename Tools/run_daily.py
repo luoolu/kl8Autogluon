@@ -180,6 +180,26 @@ def run_pipeline(lottery_type, args):
         log(f"{config['name']}报告生成失败", "ERROR")
         return False
 
+    # ── 步骤 3.5: 信号健康摘要 ──
+    json_file_check = pred_dir / "daily_report.json"
+    if json_file_check.exists():
+        try:
+            import json as _json
+            with open(json_file_check) as _f:
+                _report = _json.load(_f)
+            _health = _report.get('signal_health', {})
+            if _health:
+                _parts = []
+                for _sig, _data in _health.items():
+                    _st = _data.get('status', '?')
+                    _short = _sig.split('_')[-1]
+                    _parts.append(f"{_short}={_st}")
+                log("信号健康: " + ", ".join(_parts[:6]))
+            if _report.get('high_confidence_day'):
+                log(f"🔥 高置信日 — 连续命中{_report.get('hit_streak', '?')}天")
+        except Exception:
+            pass
+
     # ── 步骤 4: 日间分位对比 (可选) ──
     if config['comparison_script'] and config['comparison_script'].exists():
         # 找前一天预测
