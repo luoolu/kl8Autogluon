@@ -1,7 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v6.1.0 — Occam's Razor (Pure Calibrated)
+KL8 准确率优先选号引擎 v6.2.0 — Occam's Razor (Pure Calibrated)
+
+v6.2.0: E13深度优化 (2026-04-01)
+  =====================================================================
+  1. 固定格子v2.3: 9/18替换为WF验证top-18 (we_grid_picker.py)
+  2. 公式V2减法项确认无效: -(q0.2∩q0.5)和-(q0.4∩q0.5)=0贡献
+  3. 最优3分位发现: q0.1+q0.4+q0.8(26.2%, pool=21, CV_std=0.2%)
+  4. D-3新鲜度: 3q+D-3=27.7%(p=0.002, pool=9) — Pareto最优
+  5. 历史排除法验证: 无效(1901期KS p=0.999, 每期独立)
+  6. viewer V3 Section 10: 添加E13研究结论
 
 v6.1.0: 4项运营优化 (2026-03-27)
   =====================================================================
@@ -61,7 +70,7 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v6.1.0"
+ENGINE_VERSION = "v6.2.0"
 ENGINE_NAME = "Occam Accuracy-First (Pure Calibrated)"
 ENGINE_ID = "accuracy_first_v5_0_1_hybrid"
 
@@ -1464,6 +1473,103 @@ def verify_yesterday(df, target_cols, target_date):
 
 
 # ============================================================
+# v6.2.0: 固定格子详情 + 公式V2/V3选号池
+# ============================================================
+
+def _show_fixed_cells_and_formulas(p, target_date: str) -> None:
+    """在日报中显示WE固定18格子号码 + 公式V2/V3选号池."""
+    from Tools.we_grid_picker import _load_we_matrix, QUANTILES, WE_FIXED_10_CELLS
+
+    we = _load_we_matrix(target_date)
+    if we is None:
+        return
+
+    # --- 固定18格子号码明细 ---
+    p("### WE固定18格子号码 (E13 v2.3)")
+    p()
+    p("| # | 格子 | 号码 | WF% |")
+    p("|----|------|------|-----|")
+    wf_rates = [38.1, 35.7, 34.5, 34.5, 33.3, 33.3, 33.3, 33.3,
+                32.1, 32.1, 32.1, 32.1, 32.1, 32.1, 32.1, 30.9, 30.9, 30.9]
+    fixed_nums = []
+    for idx, (qi, ci) in enumerate(WE_FIXED_10_CELLS):
+        val = we[QUANTILES[qi]][ci]
+        val = int(round(max(1, min(80, val))))
+        fixed_nums.append(val)
+        wf = wf_rates[idx] if idx < len(wf_rates) else 30.0
+        p(f"| {idx+1} | q{QUANTILES[qi]}×#{ci+1} | **{val:02d}** | {wf:.1f}% |")
+    unique_fixed = sorted(set(fixed_nums))
+    p()
+    p(f"**18格子去重**: {', '.join(f'{n:02d}' for n in unique_fixed)} ({len(unique_fixed)}个不同号码)")
+    p()
+
+    # --- 公式V2/V3选号池 ---
+    grid = {}
+    for qi, q in enumerate(QUANTILES):
+        if q in we:
+            grid[qi] = [int(round(max(1, min(80, we[q][ci])))) for ci in range(20)]
+
+    def _quantile_row_nums(qi: int) -> set:
+        return set(grid.get(qi, []))
+
+    def _ge3_consensus() -> set:
+        """≥3分位共识号码."""
+        from collections import Counter
+        counts = Counter()
+        for qi in range(9):
+            for v in grid.get(qi, []):
+                counts[v] += 1
+        return {n for n, c in counts.items() if c >= 3}
+
+    ge3 = _ge3_consensus()
+
+    # V2: (q0.4∪q0.6∪q0.7∪q0.8) - (q0.2∩q0.5) - (q0.4∩q0.5) - ge3
+    v2_union = _quantile_row_nums(3) | _quantile_row_nums(5) | _quantile_row_nums(6) | _quantile_row_nums(7)
+    v2_excl_q02q05 = _quantile_row_nums(1) & _quantile_row_nums(4)
+    v2_excl_q04q05 = _quantile_row_nums(3) & _quantile_row_nums(4)
+    v2_pool = v2_union - v2_excl_q02q05 - v2_excl_q04q05 - ge3
+
+    # V3: (q0.1∪q0.4∪q0.8) - ge3
+    v3_union = _quantile_row_nums(0) | _quantile_row_nums(3) | _quantile_row_nums(7)
+    v3_pool = v3_union - ge3
+
+    p("### 公式V2选号池 (q0.4∪q0.6∪q0.7∪q0.8 − 减法 − ≥3共识)")
+    p()
+    v2_sorted = sorted(v2_pool)
+    p(f"**V2入选 ({len(v2_sorted)}个)**: {', '.join(f'{n:02d}' for n in v2_sorted)}")
+    v2_excluded = sorted(v2_union - v2_pool)
+    if v2_excluded:
+        p(f"V2排除 ({len(v2_excluded)}个): ~~{', '.join(f'{n:02d}' for n in v2_excluded)}~~")
+        excl_by_ge3 = sorted(v2_union & ge3)
+        excl_by_pair = sorted((v2_excl_q02q05 | v2_excl_q04q05) & v2_union - ge3)
+        if excl_by_ge3:
+            p(f"  ↳ ≥3共识排除: {', '.join(f'{n:02d}' for n in excl_by_ge3)}")
+        if excl_by_pair:
+            p(f"  ↳ 反向共识排除: {', '.join(f'{n:02d}' for n in excl_by_pair)}")
+    p()
+
+    p("### 公式V3选号池 (q0.1∪q0.4∪q0.8 − ≥3共识) [E13推荐]")
+    p()
+    v3_sorted = sorted(v3_pool)
+    p(f"**V3入选 ({len(v3_sorted)}个)**: {', '.join(f'{n:02d}' for n in v3_sorted)}")
+    v3_excluded = sorted(v3_union - v3_pool)
+    if v3_excluded:
+        p(f"V3排除 ({len(v3_excluded)}个): ~~{', '.join(f'{n:02d}' for n in v3_excluded)}~~")
+    p()
+
+    # 交集分析
+    v2v3_common = sorted(v2_pool & v3_pool)
+    v2_only = sorted(v2_pool - v3_pool)
+    v3_only = sorted(v3_pool - v2_pool)
+    p(f"V2∩V3共同 ({len(v2v3_common)}个): **{', '.join(f'{n:02d}' for n in v2v3_common)}**")
+    if v2_only:
+        p(f"V2独有 ({len(v2_only)}个): {', '.join(f'{n:02d}' for n in v2_only)}")
+    if v3_only:
+        p(f"V3独有 ({len(v3_only)}个): {', '.join(f'{n:02d}' for n in v3_only)}")
+    p()
+
+
+# ============================================================
 # 报告生成
 # ============================================================
 
@@ -2171,6 +2277,9 @@ def generate_report(target_date, save=True):
         group_nums_dict['P10'] = p10_nums
         p(f"**Pool-20→10**: {', '.join(f'{n:02d}' for n in p10_nums)} → 10中5每6天")
     p()
+    # v6.2.0: WE固定18格子详情 + 公式V2/V3选号池
+    _show_fixed_cells_and_formulas(p, target_date)
+
     # 兼容旧变量名 (验证段用)
     allhit_all_nums = {3: group_nums_dict.get('A', [])}
     cross_allhit_nums = {3: group_nums_dict.get('B', [])}
