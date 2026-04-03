@@ -177,7 +177,9 @@ def pick_we_fixed10(date_str):
         if len(selected) >= 10:
             break
 
-    return selected if len(selected) >= 10 else None
+    if len(selected) < 10:
+        print(f"  ⚠ WE固定格子仅产出{len(selected)}个不同号码(需10个), 返回部分结果")
+    return selected if selected else None
 
 
 # v5.6.0: Pool-20投票法 (top-20 WF后半cells投票取top-N号码)

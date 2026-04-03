@@ -84,6 +84,14 @@ def run_step(description, cmd, cwd=None):
 
 def get_latest_data_date(data_file):
     """从数据文件获取最新开奖日期"""
+    import subprocess
+    result = subprocess.run(
+        ['tail', '-1', str(data_file)],
+        capture_output=True, text=True
+    )
+    if result.returncode == 0 and result.stdout.strip():
+        return result.stdout.strip().split(',')[1]
+    # fallback: iterate
     last_date = None
     with open(data_file, encoding='utf-8') as f:
         reader = csv.reader(f)

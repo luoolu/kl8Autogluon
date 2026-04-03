@@ -136,7 +136,7 @@ def generate_more_random_groups(
 # ===== 示例：直接用你的 numbers / 组数 / 每组个数 =====
 if __name__ == "__main__":
     numbers = [
-        1, 6, 12, 14, 19, 22, 28, 44, 57, 58, 62, 63, 68, 73, 75, 79
+        1, 4, 15, 24, 26, 29, 33, 40, 45, 46, 51, 52, 53, 60, 61, 63, 64, 73
 ]
     group_count = 5
     numbers_per_group = 10

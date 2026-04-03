@@ -168,8 +168,14 @@ def prepare_known_covariates_future(df, target_cols, prediction_length=1):
             }
             # day_of_week 可以精确推算
             rec['_day_of_week'] = float(future_date.weekday())
-            # day_gap: 假设正常间隔1天
-            rec['_day_gap'] = 1.0
+            # day_gap: 计算实际间隔（考虑休市）
+            if step == 1:
+                ld = last_date.date() if hasattr(last_date, 'date') else last_date
+                fd = future_date.date() if hasattr(future_date, 'date') else future_date
+                actual_gap = (fd - ld).days
+                rec['_day_gap'] = float(max(1, min(actual_gap, 15)))
+            else:
+                rec['_day_gap'] = 1.0
             records.append(rec)
 
     future_df = pd.DataFrame(records)

@@ -1,7 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v6.2.0 — Occam's Razor (Pure Calibrated)
+KL8 准确率优先选号引擎 v6.3.0 — Occam's Razor (Pure Calibrated)
+
+v6.3.0: 3项关键修复 (2026-04-03)
+  =====================================================================
+  1. FIX: normalize_rank_scores低区偏移bug — 稀疏校准信号下72个号码
+     tied at 0.5, Python stable sort偏低区(85.6%在1-20, 精度22.6%)
+     修复: cross_family共识作为tiebreaker, 打破平局
+  2. FIX: 禁用AVOID — P10=0(100%天), 排除71/80号码, p=0.17不显著,
+     阻塞Delta等正信号
+  3. S5c: D-3→D-2新鲜度 — 34.0% hit rate, 0 blank days, +1 hit/day
 
 v6.2.0: E13深度优化 (2026-04-01)
   =====================================================================
@@ -70,7 +79,7 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v6.2.0"
+ENGINE_VERSION = "v6.3.0"
 ENGINE_NAME = "Occam Accuracy-First (Pure Calibrated)"
 ENGINE_ID = "accuracy_first_v5_0_1_hybrid"
 
@@ -174,19 +183,60 @@ def describe_tier_rule(tier_name):
     return " 且 ".join(parts) if parts else "综合排序"
 
 
-def normalize_rank_scores(score_map):
-    """Rank-based normalization that is stable for negative/positive mixed scores."""
+def normalize_rank_scores(score_map, tiebreaker=None):
+    """Rank-based normalization with tiebreaker for unseen numbers.
+
+    v6.3.0 fix: When calibration signals are sparse (most days only 8-14 numbers
+    have nonzero scores), the remaining ~70 numbers all received 0.5, causing
+    Python's stable sort to place 1-20 first → severe low-area bias (85.6% of
+    Top-20 in zone 1-20, precision 22.6% vs 25% random).
+
+    Fix: use cross_family consensus as tiebreaker for unseen numbers.
+    Unseen numbers are scaled to [-0.5, -0.01] so they ALWAYS rank below
+    all scored numbers (whose rank range is [0, 1]). This preserves calibration
+    signal priority while breaking ties among unseen numbers.
+    """
+    # Tiebreaker scaling: maps to [lo, hi] range
+    def _scale_tiebreaker(tb, lo, hi):
+        tb_vals = sorted(tb.values())
+        tb_min = tb_vals[0] if tb_vals else 0
+        tb_max = tb_vals[-1] if tb_vals else 1
+        tb_range = tb_max - tb_min if tb_max > tb_min else 1
+        return {n: lo + (hi - lo) * (tb.get(n, 0) - tb_min) / tb_range
+                for n in range(1, 81)}
+
     if not score_map:
+        if tiebreaker:
+            return _scale_tiebreaker(tiebreaker, 0.25, 0.75)
         return {n: 0.5 for n in range(1, 81)}
 
     sorted_items = sorted(score_map.items(), key=lambda item: item[1])
     item_count = len(sorted_items)
     if item_count <= 1:
+        if tiebreaker:
+            result = _scale_tiebreaker(tiebreaker, -0.5, -0.01)
+            for num in score_map:
+                result[num] = 0.5
+            return result
         return {n: 0.5 for n in range(1, 81)}
 
     rank_scores = {}
     for rank, (num, _) in enumerate(sorted_items):
         rank_scores[num] = rank / (item_count - 1)
+
+    # Unseen numbers: tiebreaker scaled to [-0.5, -0.01]
+    # This ensures ALL scored numbers (min rank=0.0) rank above ALL unseen numbers
+    if tiebreaker:
+        unseen = [n for n in range(1, 81) if n not in rank_scores]
+        if unseen:
+            tb_vals = [tiebreaker.get(n, 0) for n in unseen]
+            tb_min = min(tb_vals)
+            tb_max = max(tb_vals)
+            tb_range = tb_max - tb_min if tb_max > tb_min else 1
+            for n in unseen:
+                rank_scores[n] = -0.5 + 0.49 * (tiebreaker.get(n, 0) - tb_min) / tb_range
+            return {n: rank_scores.get(n, -0.25) for n in range(1, 81)}
+
     return {n: rank_scores.get(n, 0.5) for n in range(1, 81)}
 
 
@@ -773,11 +823,15 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     # ---- 附加: 分位斜率 (v4.4.0, 不参与主评分, 用作S/A附加确认) ----
     q_slopes = compute_quantile_slope(pred_raw)
 
+    # v4.9.1: 跨模型族共识 (moved up for tiebreaker use)
+    cross_family = compute_cross_family_consensus(pred_raw)
+
     # ============================================================
     # v6.0.1: 纯校准信号评分 (100%)
     # e6深度验证: 日间变动信号在原始层面=随机(25%), v6.1.0趋势已回退
+    # v6.3.0: cross_family as tiebreaker to fix low-area bias
     # ============================================================
-    cal_norm = normalize_rank_scores(calibrated_scores)
+    cal_norm = normalize_rank_scores(calibrated_scores, tiebreaker=cross_family)
 
     trend_scores = {}  # 保留空dict用于报告兼容
 
@@ -851,8 +905,7 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     # v5.0.0: WE delta≥+3 评分已禁用 (旧证据基于buggy predictions, 新predictions下未验证)
     # 保留we_freq_delta计算用于报告注解, 但不再影响评分
 
-    # v4.9.1: 跨模型族共识 (实验验证: 30.7%, p=0.0015**, 独立度88%)
-    cross_family = compute_cross_family_consensus(pred_raw)
+    # v4.9.1: 跨模型族共识 (已移至cal_norm之前作为tiebreaker)
 
     # v5.0.1: WE高分位独有信号 (26.5%, p=0.034*, WF:25→28%)
     # 仅在q0.7-0.9出现但不在q0.1-0.3出现的号码
@@ -984,7 +1037,7 @@ def select_accuracy_first(scoring_result):
     准确率优先选号策略 v6.0.0 — Occam's Razor 简化版:
     纯校准分排序, S/A/B/C四级按校准分阈值划分。
     S★/S★+/triple filter/sweet/HV等复杂子策略已移除。
-    AVOID: Cal≤P10 (简化)
+    AVOID: 已禁用 (v6.3.0, P10=0→排除71/80, p=0.17不显著)
     """
     import numpy as np
     final = scoring_result['final']
@@ -1032,11 +1085,11 @@ def select_accuracy_first(scoring_result):
               for n, _ in sorted_final[:c_rule["top_limit"]]
               if n not in seen]
 
-    # AVOID: Cal≤P10 (简化, 移除HV+Falling复杂逻辑)
-    all_cal_scores = sorted(cal.get(n, 0) for n in range(1, 81))
-    cal_p10 = np.percentile(all_cal_scores, 10)
-    avoid_cal = set(n for n in range(1, 81) if cal.get(n, 0) <= cal_p10)
-    avoid = sorted(avoid_cal)
+    # AVOID: 已禁用 (v6.3.0)
+    # 100天回测: P10=0(100%天), AVOID排除~71/80号码, 命中率24.5%(p=0.17不显著)
+    # 之前报告的"21.7% p=0.004"无法复现; AVOID阻塞Delta等正信号
+    avoid_cal = set()
+    avoid = []
 
     # 跨族共识 (保留, 独立信号源)
     cross_family = scoring_result.get('cross_family', {})
@@ -1569,6 +1622,91 @@ def _show_fixed_cells_and_formulas(p, target_date: str) -> None:
     p()
 
 
+def _show_density_strategy_s5(p, target_date: str, df, target_cols) -> list[int] | None:
+    """
+    E14密度策略S5c: Fixed18 + Hot2排除 + D-2新鲜度
+    v6.3.0: D-3→D-2 (29天回测: 34.0% hit rate, 0 blank days, +1 hit/day)
+    """
+    from Tools.we_grid_picker import _load_we_matrix, QUANTILES, WE_FIXED_10_CELLS
+
+    we = _load_we_matrix(target_date)
+    if we is None:
+        return None
+
+    # 需要前3天数据
+    pred_dates = sorted(
+        d.name for d in PRED_DIR.iterdir()
+        if d.is_dir() and d.name.startswith('2') and d.name < target_date
+        and (d / 'predictions.csv').exists()
+    )
+
+    # 前2天actual (D-2 freshness, v6.3.0: D-3→D-2, +1pp hit rate, 0 blank days)
+    recent_actuals = set()
+    for prev_date in pred_dates[-2:]:
+        actual = get_actual(df, target_cols, prev_date)
+        if actual:
+            recent_actuals |= set(actual)
+
+    # 前2天hit_matrix (Hot2 exclusion)
+    prev_hit_matrices = []
+    for prev_date in pred_dates[-2:]:
+        prev_we = _load_we_matrix(prev_date)
+        prev_actual = get_actual(df, target_cols, prev_date)
+        if prev_we and prev_actual:
+            hit_mat = {}
+            for qi, q in enumerate(QUANTILES):
+                if q in prev_we:
+                    for ci in range(20):
+                        hit_mat[(qi, ci)] = prev_we[q][ci] in prev_actual
+            prev_hit_matrices.append(hit_mat)
+
+    # 选号: Fixed18 + Hot2排除 + D-2新鲜度 (v6.3.0)
+    selected = []
+    excluded_hot = []
+    excluded_stale = []
+    for qi, ci in WE_FIXED_10_CELLS:
+        q = QUANTILES[qi]
+        if q not in we:
+            continue
+        val = int(round(max(1, min(80, we[q][ci]))))
+
+        # Hot2 exclusion: 前2天都命中 → 排除
+        if len(prev_hit_matrices) >= 2:
+            hot2 = all(hm.get((qi, ci), False) for hm in prev_hit_matrices)
+            if hot2:
+                excluded_hot.append((qi, ci, val))
+                continue
+
+        # D-2 freshness: 号码在前2天已开出 → 排除 (v6.3.0)
+        if val in recent_actuals:
+            excluded_stale.append((qi, ci, val))
+            continue
+
+        selected.append((qi, ci, val))
+
+    sel_nums = sorted(set(v for _, _, v in selected))
+
+    p("### E14密度策略S5c (Fixed18 + Hot2排除 + D-2新鲜度)")
+    p()
+    p("> v6.3.0: D-2新鲜度 | 34.0% hit rate | 0 blank days | avg 8.5 pool")
+    p()
+    if sel_nums:
+        p(f"**S5入选 ({len(sel_nums)}个)**: {', '.join(f'{n:02d}' for n in sel_nums)}")
+    else:
+        p("**S5入选**: (无 — 全部被过滤)")
+    if excluded_hot:
+        hot_vals = sorted(set(v for _, _, v in excluded_hot))
+        p(f"Hot2排除 ({len(excluded_hot)}格子): ~~{', '.join(f'{v:02d}' for v in hot_vals)}~~ (连热2天, 下一天=21.6%)")
+    if excluded_stale:
+        stale_vals = sorted(set(v for _, _, v in excluded_stale))
+        p(f"D-2排除 ({len(excluded_stale)}格子): ~~{', '.join(f'{v:02d}' for v in stale_vals)}~~ (前2天已开出)")
+    if not excluded_hot and not excluded_stale:
+        p("(今日无排除 — 全部保留)")
+    p()
+
+    return sel_nums
+
+
 # ============================================================
 # 报告生成
 # ============================================================
@@ -1842,14 +1980,7 @@ def generate_report(target_date, save=True):
     p(f"- **Top-10**: {sorted(n for n, _ in sel['all_sorted'][:10])}")
     p(f"- **Top-15**: {sorted(n for n, _ in sel['all_sorted'][:15])}")
     p(f"- **Top-20**: {sorted(n for n, _ in sel['all_sorted'][:20])}")
-    avoid_cal = sel.get('avoid_cal', sel['avoid'])
-    avoid_hvf = sel.get('avoid_hv_falling', [])
-    p(f"- **AVOID**: {sel['avoid']}")
-    if avoid_hvf:
-        p(f"  - Cal≤P10: {avoid_cal} *(回测21.7%, p=0.004)**")
-        p(f"  - HV+Falling(独立): {avoid_hvf} *(高票+下降=21.8%, 非S★+号码)*")
-    else:
-        p(f"  *(Cal≤P10分位排除, 回测21.7% p=0.004)**")
+    p(f"- **AVOID**: 已禁用 (v6.3.0, 原Cal≤P10排除~71/80号码, p=0.17不显著)")
     p()
 
     # Section 4: 单模型分解
@@ -2128,7 +2259,7 @@ def generate_report(target_date, save=True):
     p("- IQR收敛单独无效(23%); 逆向策略无效(23.4%)")
     p("- Gap/overdue无预测力(全桶24.6-25.3%, p=0.60)")
     p("- 配对共现/季节趋势/zone漂移 = 全部随机")
-    p("- AVOID(Cal≤P10)命中率21.7%(p=0.004), 负向排除仅-3.3pp, 远弱于正向选号(+17pp)")
+    p("- AVOID已禁用(v6.3.0): 原Cal≤P10排除~71/80号码, p=0.17不显著, 阻塞正信号")
     p()
     p("**风险提示:**")
     p("- 偏差幅度仅5-10pp, 单次仍高度不确定")
@@ -2152,7 +2283,7 @@ def generate_report(target_date, save=True):
     p("5. **日间变动信号(15%)**: 跨模型共识日间变化(回测30%, p=0.0004), v4.4.0权重5%→15%(网格搜索最优)")
     p(f"6. **准确率优先选号**: S/A/B/C四级(4维确认:校准+共识+Delta+统计)，S级要求{describe_tier_rule('S')}，A级要求{describe_tier_rule('A')}")
     p("7. **分位斜率信号**: q0.1→q0.8投票斜率(slope≥3=27.2%+2.2pp), 作为S/A级排序tie-breaker")
-    p("8. **负信号过滤+AVOID**: CM_q0.7_ge7(-7.2pp)等强负信号排除; AVOID基于Cal≤P10分位排除(21.7%, p=0.004)")
+    p("8. **负信号过滤**: CM_q0.7_ge7(-7.2pp)等强负信号排除; AVOID已禁用(v6.3.0, 原P10排除无效)")
     p("9. **统计验证**: 回测同时报告覆盖率(Active/Eligible)与基于总命中数的精确上尾p值")
     p()
     p("> 详细研究分析见: findings.md, KL8_QUANTILE_SYSTEM_INSIGHTS.md")
@@ -2279,6 +2410,10 @@ def generate_report(target_date, save=True):
     p()
     # v6.2.0: WE固定18格子详情 + 公式V2/V3选号池
     _show_fixed_cells_and_formulas(p, target_date)
+    # v6.3.0: E14密度策略S5
+    s5_nums = _show_density_strategy_s5(p, target_date, df, target_cols)
+    if s5_nums:
+        group_nums_dict['S5_density'] = s5_nums
 
     # 兼容旧变量名 (验证段用)
     allhit_all_nums = {3: group_nums_dict.get('A', [])}
@@ -2364,6 +2499,7 @@ def generate_report(target_date, save=True):
     p("| 选6 | 1.5% | 每51天(边缘) |")
     p("| WE固定10 | 10中7每34天 | 追踪10中10 |")
     p("| Pool-20→10 | 10中5每6天 | 追踪10中10 |")
+    p("| **S5c密度 (v6.3.0)** | **34.0%, 0 blank days** | **pool≈8.5** |")
     p()
 
     # 保存
@@ -2431,6 +2567,7 @@ def generate_report(target_date, save=True):
         if we10_t: today_groups['WE10'] = sorted(p['number'] for p in we10_t)
         p10_t = pick_pool_topN(target_date, N=10)
         if p10_t: today_groups['P10'] = sorted(p['number'] for p in p10_t)
+        if s5_nums: today_groups['S5'] = s5_nums
 
         ah_tracker['pending'] = {'date': target_date, 'groups': today_groups}
         if 'start_date' not in ah_tracker:
