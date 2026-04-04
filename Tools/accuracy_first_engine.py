@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v6.3.0 — Occam's Razor (Pure Calibrated)
+KL8 准确率优先选号引擎 v6.4.0 — Occam's Razor (Pure Calibrated)
+
+v6.4.0: E16信号优化 (2026-04-04)
+  =====================================================================
+  1. NEW: WC_q0.6_ge7 加权共识信号 — 32.7%(p=0.048*), WF_test=35.0%
+     加权模型共识(按MODEL_QUALITY权重), 比CM简单计数更强
+  2. S5c: D-2→D-1新鲜度 — D-1=27.95%(p=0.002) > D-2=27.55%, +0.4pp
 
 v6.3.0: 3项关键修复 (2026-04-03)
   =====================================================================
@@ -79,7 +85,7 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v6.3.0"
+ENGINE_VERSION = "v6.4.0"
 ENGINE_NAME = "Occam Accuracy-First (Pure Calibrated)"
 ENGINE_ID = "accuracy_first_v5_0_1_hybrid"
 
@@ -139,6 +145,7 @@ CALIBRATED_SIGNALS = {
     # v5.7.0: E1重校准 (201天同质数据, 3-fold CV + A/B测试验证)
     # Top-5: 29.5%(p=0.001***) vs v5.0.0的27.5%(p=0.036*), +2.0pp提升
     'CM_q0.6_ge8': +10.0,   # 45.3% p=0.001*** 后半56.0% — 稀有高精度(43天触发,avg1.2个)
+    'WC_q0.6_ge7': +2.0,    # v6.4.0: 32.7% p=0.048* WF=35.0% — 加权共识(E16a验证)
     'CQ_RecursiveTabular_ge9': +2.8,   # 31.4% p=0.010* 3-fold稳定 — RT跨9分位
     'CQ_RecursiveTabular_ge8': +1.5,   # 30.7% p=0.007** 167天活跃 — RT跨8分位(新增)
     # v5.7.0移除: CM_q0.8_ge3 (p=0.111退化), HOT_ge4 (24.3%<基线,有害)
@@ -772,6 +779,12 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
         df, target_cols, target_date
     )
 
+    # v6.4.0: 加权共识信号 (WC = Weighted Consensus)
+    for q, wc in weighted_consensus.items():
+        for thresh in [6, 7, 8]:
+            key = f"WC_q{q}_ge{thresh}"
+            all_signals[key] = {n for n, w in wc.items() if w >= thresh}
+
     # 从stat_raw提取overdue/hot信号, 不再重复计算
     overdue = stat_raw.get('overdue', {})
     overdue_set = {n for n, gap in overdue.items() if gap >= 8}
@@ -803,7 +816,7 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
             if isinstance(nums, set):
                 for n in nums:
                     calibrated_scores[n] += weight
-                    label = signal_key.replace('CM_', '').replace('CQ_', '')
+                    label = signal_key.replace('CM_', '').replace('CQ_', '').replace('WC_', '')
                     signal_hits[n].append((label, weight))
 
     # ---- 层2: 加权模型共识 ----
@@ -1625,7 +1638,7 @@ def _show_fixed_cells_and_formulas(p, target_date: str) -> None:
 def _show_density_strategy_s5(p, target_date: str, df, target_cols) -> list[int] | None:
     """
     E14密度策略S5c: Fixed18 + Hot2排除 + D-2新鲜度
-    v6.3.0: D-3→D-2 (29天回测: 34.0% hit rate, 0 blank days, +1 hit/day)
+    v6.4.0: D-2→D-1 (E16c: D-1=27.95% p=0.002 > D-2=27.55%, +0.4pp)
     """
     from Tools.we_grid_picker import _load_we_matrix, QUANTILES, WE_FIXED_10_CELLS
 
@@ -1640,9 +1653,9 @@ def _show_density_strategy_s5(p, target_date: str, df, target_cols) -> list[int]
         and (d / 'predictions.csv').exists()
     )
 
-    # 前2天actual (D-2 freshness, v6.3.0: D-3→D-2, +1pp hit rate, 0 blank days)
+    # 前1天actual (D-1 freshness, v6.4.0: D-2→D-1, E16c=27.95% p=0.002)
     recent_actuals = set()
-    for prev_date in pred_dates[-2:]:
+    for prev_date in pred_dates[-1:]:
         actual = get_actual(df, target_cols, prev_date)
         if actual:
             recent_actuals |= set(actual)
@@ -1660,7 +1673,7 @@ def _show_density_strategy_s5(p, target_date: str, df, target_cols) -> list[int]
                         hit_mat[(qi, ci)] = prev_we[q][ci] in prev_actual
             prev_hit_matrices.append(hit_mat)
 
-    # 选号: Fixed18 + Hot2排除 + D-2新鲜度 (v6.3.0)
+    # 选号: Fixed18 + Hot2排除 + D-1新鲜度 (v6.4.0)
     selected = []
     excluded_hot = []
     excluded_stale = []
@@ -1677,7 +1690,7 @@ def _show_density_strategy_s5(p, target_date: str, df, target_cols) -> list[int]
                 excluded_hot.append((qi, ci, val))
                 continue
 
-        # D-2 freshness: 号码在前2天已开出 → 排除 (v6.3.0)
+        # D-1 freshness: 号码在前1天已开出 → 排除 (v6.4.0)
         if val in recent_actuals:
             excluded_stale.append((qi, ci, val))
             continue
@@ -1686,9 +1699,9 @@ def _show_density_strategy_s5(p, target_date: str, df, target_cols) -> list[int]
 
     sel_nums = sorted(set(v for _, _, v in selected))
 
-    p("### E14密度策略S5c (Fixed18 + Hot2排除 + D-2新鲜度)")
+    p("### E14密度策略S5c (Fixed18 + Hot2排除 + D-1新鲜度)")
     p()
-    p("> v6.3.0: D-2新鲜度 | 34.0% hit rate | 0 blank days | avg 8.5 pool")
+    p("> v6.4.0: D-1新鲜度 | E16c: 27.95% p=0.002 | avg 8.7 pool")
     p()
     if sel_nums:
         p(f"**S5入选 ({len(sel_nums)}个)**: {', '.join(f'{n:02d}' for n in sel_nums)}")
@@ -1699,7 +1712,7 @@ def _show_density_strategy_s5(p, target_date: str, df, target_cols) -> list[int]
         p(f"Hot2排除 ({len(excluded_hot)}格子): ~~{', '.join(f'{v:02d}' for v in hot_vals)}~~ (连热2天, 下一天=21.6%)")
     if excluded_stale:
         stale_vals = sorted(set(v for _, _, v in excluded_stale))
-        p(f"D-2排除 ({len(excluded_stale)}格子): ~~{', '.join(f'{v:02d}' for v in stale_vals)}~~ (前2天已开出)")
+        p(f"D-1排除 ({len(excluded_stale)}格子): ~~{', '.join(f'{v:02d}' for v in stale_vals)}~~ (前1天已开出)")
     if not excluded_hot and not excluded_stale:
         p("(今日无排除 — 全部保留)")
     p()
@@ -2499,7 +2512,7 @@ def generate_report(target_date, save=True):
     p("| 选6 | 1.5% | 每51天(边缘) |")
     p("| WE固定10 | 10中7每34天 | 追踪10中10 |")
     p("| Pool-20→10 | 10中5每6天 | 追踪10中10 |")
-    p("| **S5c密度 (v6.3.0)** | **34.0%, 0 blank days** | **pool≈8.5** |")
+    p("| **S5c密度 (v6.4.0)** | **D-1: 27.95% p=0.002** | **pool≈8.7** |")
     p()
 
     # 保存
