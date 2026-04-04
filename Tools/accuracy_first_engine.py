@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v6.4.0 — Occam's Razor (Pure Calibrated)
+KL8 准确率优先选号引擎 v6.5.0 — Occam's Razor (Pure Calibrated)
+
+v6.5.0: E17首日新鲜加权 (2026-04-04)
+  =====================================================================
+  1. NEW: 首日新鲜加权 — 信号新选中号码×1.3(E17e/f: 29.9% vs 25.9%, +4pp)
+     对比昨日calibrated pool, 今日新进入的号码获得30%加成
+  2. 报告注解: S/A级号码标注"首日新进"/"连续N天"
 
 v6.4.0: E16信号优化 (2026-04-04)
   =====================================================================
@@ -85,7 +91,7 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v6.4.0"
+ENGINE_VERSION = "v6.5.0"
 ENGINE_NAME = "Occam Accuracy-First (Pure Calibrated)"
 ENGINE_ID = "accuracy_first_v5_0_1_hybrid"
 
@@ -840,6 +846,21 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     cross_family = compute_cross_family_consensus(pred_raw)
 
     # ============================================================
+    # v6.5.0: 首日新鲜加权 (E17e/f: 新进号码29.9% vs 连续25.9%, +4pp)
+    # ============================================================
+    prev_cal_pool = set()
+    _prev_trend = compute_cal_trend(target_date, df, target_cols, lookback=1)
+    if _prev_trend:
+        prev_cal_pool = set(_prev_trend.keys())
+
+    today_cal_pool = set(n for n, s in calibrated_scores.items() if s > 0)
+    first_day_nums = today_cal_pool - prev_cal_pool  # 今日新进入信号池
+    consec_nums = today_cal_pool & prev_cal_pool     # 连续出现
+
+    for n in first_day_nums:
+        calibrated_scores[n] *= 1.3  # +30% bonus for first-day entry
+
+    # ============================================================
     # v6.0.1: 纯校准信号评分 (100%)
     # e6深度验证: 日间变动信号在原始层面=随机(25%), v6.1.0趋势已回退
     # v6.3.0: cross_family as tiebreaker to fix low-area bias
@@ -953,6 +974,8 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
         'trend_scores': trend_scores,  # v6.1.0: 3日校准分趋势
         'confirmations': confirmations,
         'signal_hits': signal_hits,
+        'first_day_nums': first_day_nums,  # v6.5.0: E17 首日新鲜号码
+        'consec_nums': consec_nums,        # v6.5.0: 连续出现号码
         'neg_nums': neg_nums,
         'cm_signals': cm_signals,
         'dim_sets': {
@@ -1815,6 +1838,7 @@ def generate_report(target_date, save=True):
     s_regular = sel.get('S_regular', [])
     conv_map = sr.get('convergence', {})
     q_slopes_map = sr.get('q_slopes', {})
+    _fd = sr.get('first_day_nums', set())  # v6.5.0: 首日新进号码
 
     import numpy as np
     all_conv_vals = [conv_map.get(i, 0) for i in range(1, 81)]
@@ -1932,7 +1956,8 @@ def generate_report(target_date, save=True):
         p()
         for n, f_score, c_score, conf in s_regular:
             stat_d = sr['stat_details'].get(n, [])
-            p(f"- #{n} 综合={f_score:.1f} 校准={c_score:.1f} [{conf}维] {' '.join(stat_d)}")
+            fd_tag = " **NEW**" if n in _fd else ""
+            p(f"- #{n} 综合={f_score:.1f} 校准={c_score:.1f} [{conf}维] {' '.join(stat_d)}{fd_tag}")
         p()
 
     if not s_star and not s_regular:
@@ -1956,7 +1981,8 @@ def generate_report(target_date, save=True):
     if sel['A']:
         for n, f_score, c_score, conf in sel['A']:
             stat_d = sr['stat_details'].get(n, [])
-            p(f"- **#{n}** 综合={f_score:.1f} 校准={c_score:.1f} [{conf}维] {' '.join(stat_d)}")
+            fd_tag = " **NEW**" if n in _fd else ""
+            p(f"- **#{n}** 综合={f_score:.1f} 校准={c_score:.1f} [{conf}维] {' '.join(stat_d)}{fd_tag}")
     else:
         p("(今日无A级号码)")
     p()
