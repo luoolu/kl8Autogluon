@@ -1248,8 +1248,13 @@ function v2UpdateStatsPanel() {
 
   // For each historical day, compute the category sets and check against actual
   const catStats = {};
-  const catKeys = ['brand', 'hot', 'cold', 'consensus', 'new', 'brand+hot', 'brand+cold', 'hot+cold'];
+  const catKeys = ['brand', 'removed', 'kept', 'hot', 'cold', 'consensus', 'new', 'brand+hot', 'brand+cold', 'hot+cold'];
   for (const k of catKeys) catStats[k] = {hits: 0, total: 0};
+  // Per-quantile new/removed stats
+  for (let r = 0; r < 9; r++) {
+    catStats[`q${r}_new`] = {hits: 0, total: 0};
+    catStats[`q${r}_rem`] = {hits: 0, total: 0};
+  }
 
   for (let di = v2F - lookback; di < v2F; di++) {
     if (di < 1 || !DATA[di].a) continue;
@@ -1299,7 +1304,12 @@ function v2UpdateStatsPanel() {
     const t20y = new Set(Object.entries(freqY).sort((a,b)=>b[1]-a[1]).slice(0,20).map(([n])=>+n));
     const dNew = new Set([...t20t].filter(n => !t20y.has(n)));
 
-    const sets = {brand:dBrand, hot:dHot, cold:dCold, consensus:dCons, 'new':dNew,
+    // Removed (in yesterday, not in today) and kept
+    const dRemoved = new Set([...yAll].filter(n => !tAll.has(n)));
+    const dKept = new Set([...tAll].filter(n => yAll.has(n)));
+
+    const sets = {brand:dBrand, removed:dRemoved, kept:dKept,
+      hot:dHot, cold:dCold, consensus:dCons, 'new':dNew,
       'brand+hot': new Set([...dBrand].filter(n=>dHot.has(n))),
       'brand+cold': new Set([...dBrand].filter(n=>dCold.has(n))),
       'hot+cold': new Set([...dHot].filter(n=>dCold.has(n))),
@@ -1312,11 +1322,25 @@ function v2UpdateStatsPanel() {
         if (actual.has(n)) catStats[k].hits++;
       }
     }
+
+    // Per-quantile new/removed
+    for (let r = 0; r < day.g.length && r < prev.g.length; r++) {
+      const tqSet = new Set(); const yqSet = new Set();
+      for (let c = 0; c < NC; c++) {
+        if (day.g[r][c] > 0) tqSet.add(day.g[r][c]);
+        if (prev.g[r][c] > 0) yqSet.add(prev.g[r][c]);
+      }
+      const qNew2 = [...tqSet].filter(n => !yqSet.has(n));
+      const qRem2 = [...yqSet].filter(n => !tqSet.has(n));
+      for (const n of qNew2) { catStats[`q${r}_new`].total++; if (actual.has(n)) catStats[`q${r}_new`].hits++; }
+      for (const n of qRem2) { catStats[`q${r}_rem`].total++; if (actual.has(n)) catStats[`q${r}_rem`].hits++; }
+    }
   }
 
   let sHtml = `<div style="font-size:11px;color:#5a7a8a;margin-bottom:4px;font-weight:600">近${lookback}天命中率统计</div>`;
   sHtml += '<table class="stats-tbl"><tr><th>类别</th><th>命中/总</th><th>命中率</th><th>vs25%</th></tr>';
-  const labels = {brand:'当日新增', hot:'热号', cold:'冷号', consensus:'共识',
+  const labels = {brand:'当日新增', removed:'昨日移除', kept:'保留号码',
+    hot:'热号', cold:'冷号', consensus:'共识',
     'new':'新进Top20', 'brand+hot':'新增∩热号', 'brand+cold':'新增∩冷号', 'hot+cold':'热号∩冷号'};
   for (const k of catKeys) {
     const s = catStats[k];
@@ -1327,6 +1351,24 @@ function v2UpdateStatsPanel() {
     sHtml += `<tr><td>${labels[k]||k}</td><td>${s.hits}/${s.total}</td>`;
     sHtml += `<td class="${cls}">${(rate*100).toFixed(1)}%</td>`;
     sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td></tr>`;
+  }
+  // Per-quantile new/removed section
+  sHtml += '<tr><td colspan="4" style="border-top:1px solid #253545;padding-top:4px;color:#5a7a8a;font-weight:600">各分位变动命中率</td></tr>';
+  sHtml += '<tr><th>分位</th><th>新增命中率</th><th>移除命中率</th><th>差值</th></tr>';
+  for (let r = 0; r < 9; r++) {
+    const sn = catStats[`q${r}_new`];
+    const sr = catStats[`q${r}_rem`];
+    if (sn.total < 3 && sr.total < 3) continue;
+    const rn = sn.total > 0 ? sn.hits / sn.total : 0;
+    const rr = sr.total > 0 ? sr.hits / sr.total : 0;
+    const diff = rn - rr;
+    const clsN = rn >= 0.27 ? 'good' : rn < 0.23 ? 'bad' : 'rate';
+    const clsR = rr >= 0.27 ? 'good' : rr < 0.23 ? 'bad' : 'rate';
+    const clsD = diff > 0.02 ? 'good' : diff < -0.02 ? 'bad' : 'rate';
+    sHtml += `<tr><td>${QL[r]}</td>`;
+    sHtml += `<td class="${clsN}">${(rn*100).toFixed(1)}%(${sn.hits}/${sn.total})</td>`;
+    sHtml += `<td class="${clsR}">${(rr*100).toFixed(1)}%(${sr.hits}/${sr.total})</td>`;
+    sHtml += `<td class="${clsD}">${diff>=0?'+':''}${(diff*100).toFixed(1)}pp</td></tr>`;
   }
   sHtml += '</table>';
   statsEl.innerHTML = sHtml;
