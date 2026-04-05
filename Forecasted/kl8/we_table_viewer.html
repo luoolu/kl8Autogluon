@@ -135,19 +135,43 @@ td.hl-z2{box-shadow:0 0 0 2px #fb923c,0 0 8px rgba(251,146,60,.4)!important}
 .filter-btn[data-f=z2].on{background:rgba(251,146,60,.15)}
 
 /* Selection basket */
-.basket{background:#152535;border:1px solid #253545;border-radius:8px;padding:10px 16px;margin:10px 0;font-size:12px;max-width:900px;width:100%;display:none}
-.basket.show{display:block}
-.basket-title{color:#00d4ff;font-weight:600;margin-bottom:4px}
-.basket-nums{color:#d4dde8;font-weight:600;letter-spacing:1px;margin:4px 0}
-.basket-meta{color:#4a6070;font-size:11px}
-.basket-copy{background:#253545;border:1px solid #354555;color:#00d4ff;padding:3px 10px;border-radius:4px;cursor:pointer;font-size:11px;font-family:inherit;margin-left:8px}
+.basket{background:#152535;border:1px solid #253545;border-radius:8px;padding:12px 16px;margin:8px 0;font-size:12px;max-width:900px;width:100%}
+.basket-title{color:#00d4ff;font-weight:600;margin-bottom:6px;font-size:13px}
+.basket-nums{color:#d4dde8;font-weight:600;letter-spacing:1px;margin:4px 0;font-size:13px;line-height:1.8}
+.basket-nums .elim{color:#e94560;text-decoration:line-through;opacity:.5;font-weight:400}
+.basket-meta{color:#4a6070;font-size:11px;margin-top:4px}
+.basket-zone{display:inline-flex;gap:8px;margin-left:12px}
+.basket-zone span{font-size:10px;color:#5a7a8a}
+.basket-zone .z-val{color:#d4dde8;font-weight:600}
+.basket-copy{background:#253545;border:1px solid #354555;color:#00d4ff;padding:3px 10px;border-radius:4px;cursor:pointer;font-size:11px;font-family:inherit;float:right}
+.basket-actions{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.basket-act{background:#1a2a3a;border:1px solid #354555;color:#8899aa;padding:3px 8px;border-radius:4px;cursor:pointer;font-size:10px;font-family:inherit}
+.basket-act:hover{border-color:#e94560;color:#d4dde8}
 
 /* Info panel */
 .info-panel{background:#152535;border:1px solid #253545;border-radius:8px;padding:10px 16px;margin:6px 0;font-size:11px;max-width:900px;width:100%;color:#8899aa;line-height:1.8}
-.info-panel .label{color:#4a6070;display:inline-block;min-width:80px}
+.info-panel .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.info-panel .label{color:#4a6070;min-width:80px;flex-shrink:0}
 .info-panel .val{color:#d4dde8;font-weight:600}
-.info-panel .hot{color:#e94560}
+.info-panel .hot{color:#e94560;font-weight:700}
 .info-panel .good{color:#22c55e}
+.info-panel .q-chip{display:inline-block;padding:1px 6px;border-radius:3px;font-size:10px;margin:1px;font-weight:600}
+.info-panel .q-hot{background:rgba(233,69,96,.2);color:#e94560}
+.info-panel .q-warm{background:rgba(212,221,232,.1);color:#d4dde8}
+.info-panel .q-cold{background:rgba(74,96,112,.15);color:#4a6070}
+.info-panel .q-star{background:rgba(245,158,11,.2);color:#f59e0b}
+
+/* Filter count badge */
+.filter-btn .cnt{font-size:9px;opacity:.7;margin-left:2px}
+
+/* Tooltip */
+.cell-tip{position:fixed;background:#1a2a3a;border:1px solid #354555;border-radius:6px;padding:6px 10px;font-size:11px;color:#d4dde8;z-index:200;pointer-events:none;display:none;max-width:200px;line-height:1.5}
+.cell-tip .tip-num{font-weight:700;color:#00d4ff;font-size:13px}
+.cell-tip .tip-tag{display:inline-block;padding:0 4px;border-radius:2px;font-size:9px;margin:1px}
+.cell-tip .tip-hot{background:rgba(233,69,96,.3);color:#e94560}
+.cell-tip .tip-cold{background:rgba(168,85,247,.3);color:#a855f7}
+.cell-tip .tip-d1{background:rgba(59,130,246,.3);color:#3b82f6}
+.cell-tip .tip-cons{background:rgba(0,229,255,.3);color:#00e5ff}
 
 /* V3 Insights */
 .insights{max-width:900px;width:100%;padding:0 16px}
@@ -227,25 +251,33 @@ td.hl-z2{box-shadow:0 0 0 2px #fb923c,0 0 8px rgba(251,146,60,.4)!important}
   </div>
   <!-- v6.6.0: 选号滤镜工具栏 -->
   <div class="filter-bar" id="v2Filters">
-    <div class="filter-btn" data-f="d1" title="昨日已开奖号码 (D)">D 昨日开奖</div>
-    <div class="filter-btn" data-f="consensus" title="相邻分位共识号码 (C)">C 共识</div>
-    <div class="filter-btn" data-f="hot" title="热号: 近5期≥3次 (H)">H 热号</div>
-    <div class="filter-btn" data-f="cold" title="冷号: ≥8期未出 (O)">O 冷号</div>
-    <div class="filter-btn" data-f="top20" title="校准信号Top-20 (T)">T Top20</div>
-    <div class="filter-btn" data-f="newnum" title="首日新进信号号码 (N)">N 新进</div>
-    <div class="filter-btn" data-f="z2" title="Z2区号码21-40 (Z)">Z Z2区</div>
-    <button class="btn" id="v2SweepUndo" title="撤销消除 (U)" style="font-size:11px;padding:4px 10px">U 撤销</button>
-    <button class="btn" id="v2SweepReset" title="重置所有 (R)" style="font-size:11px;padding:4px 10px">R 重置</button>
+    <div class="filter-btn" data-f="d1" title="昨日已开奖号码 — 高亮显示 (D)&#10;双击: 消除这些号码">D 昨开<span class="cnt"></span></div>
+    <div class="filter-btn" data-f="consensus" title="跨分位共识号码 — 高亮显示 (C)&#10;同号码出现在≥2行">C 共识<span class="cnt"></span></div>
+    <div class="filter-btn" data-f="hot" title="热号: 近5期出现≥3次 (H)">H 热号<span class="cnt"></span></div>
+    <div class="filter-btn" data-f="cold" title="冷号: 连续≥8期未出 (O)">O 冷号<span class="cnt"></span></div>
+    <div class="filter-btn" data-f="top20" title="表中出现频率最高的20个号码 (T)">T Top20<span class="cnt"></span></div>
+    <div class="filter-btn" data-f="newnum" title="今日新出现(昨日不在Top20) (N)">N 新进<span class="cnt"></span></div>
+    <div class="filter-btn" data-f="z2" title="Z2区号码 21-40 (Z)">Z Z2区<span class="cnt"></span></div>
+    <button class="btn" id="v2SweepUndo" title="撤销上一次消除 (U)" style="font-size:11px;padding:4px 10px">↩ 撤销</button>
+    <button class="btn" id="v2SweepReset" title="重置全部消除和滤镜 (R)" style="font-size:11px;padding:4px 10px">⟳ 重置</button>
   </div>
   <!-- 昨日分位命中信息面板 -->
   <div class="info-panel" id="v2InfoPanel"></div>
-  <!-- 选号篮 -->
+  <!-- 选号篮 — 始终显示 -->
   <div class="basket" id="v2Basket">
-    <span class="basket-title">已消除号码:</span> <span id="v2ElimList">-</span>
-    <span class="basket-meta" id="v2ElimCount"></span>
-    <button class="basket-copy" id="v2CopyElim" title="复制未消除号码列表">复制剩余号码</button>
+    <button class="basket-copy" id="v2CopyElim" title="复制剩余号码">📋 复制</button>
+    <div class="basket-title">号码状态 <span class="basket-meta" id="v2ElimCount"></span></div>
+    <div class="basket-nums" id="v2BasketNums"></div>
+    <div class="basket-actions" id="v2BasketActions">
+      <span class="basket-act" data-act="elim-d1" title="一键消除昨日开奖号码">消除昨开</span>
+      <span class="basket-act" data-act="elim-hot" title="一键消除热号">消除热号</span>
+      <span class="basket-act" data-act="keep-consensus" title="仅保留共识号码,消除其余">仅留共识</span>
+      <span class="basket-act" data-act="keep-top20" title="仅保留Top20,消除其余">仅留Top20</span>
+    </div>
   </div>
-  <div class="hints"><kbd>←</kbd><kbd>→</kbd> 翻页 <kbd>F</kbd> 固定 <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> D-1/2/3 | <kbd>D</kbd>昨开 <kbd>C</kbd>共识 <kbd>H</kbd>热 <kbd>O</kbd>冷 <kbd>T</kbd>Top20 <kbd>N</kbd>新 <kbd>Z</kbd>Z2 | <kbd>U</kbd>撤销 <kbd>R</kbd>重置 | 右键消号</div>
+  <!-- Tooltip -->
+  <div class="cell-tip" id="v2Tooltip"></div>
+  <div class="hints"><kbd>←</kbd><kbd>→</kbd> 翻页 <kbd>F</kbd> 固定 <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> D-N | <kbd>D</kbd>昨开 <kbd>C</kbd>共识 <kbd>H</kbd>热 <kbd>O</kbd>冷 <kbd>T</kbd>Top20 <kbd>N</kbd>新 <kbd>Z</kbd>Z2 | <kbd>U</kbd>撤销 <kbd>R</kbd>重置 | Shift+点击/右键=消号 | 双击滤镜按钮=批量消除</div>
 </div>
 
 <!-- V3 -->
@@ -896,17 +928,57 @@ function v2ApplyElimAndFilters() {
     if (v2Filters.newnum && filterNums.newnum && filterNums.newnum.has(v)) td.classList.add('hl-new');
     if (v2Filters.z2 && filterNums.z2 && filterNums.z2.has(v)) td.classList.add('hl-z2');
   });
-  // Update basket
-  const basketEl = document.getElementById('v2Basket');
-  if (v2Eliminated.size > 0) {
-    basketEl.classList.add('show');
-    document.getElementById('v2ElimList').textContent = [...v2Eliminated].sort((a,b)=>a-b).join(', ');
-    document.getElementById('v2ElimCount').textContent = `(${v2Eliminated.size}个消除, 剩余${80-v2Eliminated.size}个)`;
-  } else {
-    basketEl.classList.remove('show');
-  }
+  // Update filter button counts
+  document.querySelectorAll('.filter-btn').forEach(btn => {
+    const f = btn.dataset.f;
+    const nums = filterNums[f];
+    const cnt = btn.querySelector('.cnt');
+    if (cnt && nums) cnt.textContent = `(${nums.size})`;
+  });
+  // Update basket — always visible, show all 80 numbers with status
+  v2UpdateBasket(filterNums);
   // Update info panel
   v2UpdateInfoPanel();
+}
+
+function v2UpdateBasket(filterNums) {
+  const f = DATA[v2F]; if (!f) return;
+  // Collect all unique numbers in today's grid
+  const allNums = new Set();
+  for (const r of f.g) for (const v of r) if (v > 0) allNums.add(v);
+  const sorted = [...allNums].sort((a,b) => a - b);
+
+  // Build number display with color coding
+  let html = '';
+  const zones = [0,0,0,0]; const zoneElim = [0,0,0,0];
+  let remaining = 0;
+  for (const n of sorted) {
+    const z = Math.floor((n - 1) / 20);
+    const isElim = v2Eliminated.has(n);
+    if (isElim) {
+      html += `<span class="elim" title="${n} (已消除)">${n}</span> `;
+      zoneElim[z]++;
+    } else {
+      // Check filter matches for color
+      let style = '';
+      if (filterNums.consensus && filterNums.consensus.has(n)) style = 'color:#00e5ff';
+      else if (filterNums.hot && filterNums.hot.has(n)) style = 'color:#e94560';
+      else if (filterNums.cold && filterNums.cold.has(n)) style = 'color:#a855f7';
+      html += `<span style="${style}" title="${n}">${n}</span> `;
+      remaining++;
+    }
+    zones[z]++;
+  }
+  document.getElementById('v2BasketNums').innerHTML = html;
+  document.getElementById('v2ElimCount').innerHTML =
+    `表中${allNums.size}个号码, <span style="color:#e94560">${v2Eliminated.size}消除</span>, ` +
+    `<span style="color:#22c55e">${remaining}剩余</span>` +
+    `<span class="basket-zone">` +
+    `<span>Z1:<span class="z-val">${zones[0]-zoneElim[0]}</span>/${zones[0]}</span>` +
+    `<span>Z2:<span class="z-val">${zones[1]-zoneElim[1]}</span>/${zones[1]}</span>` +
+    `<span>Z3:<span class="z-val">${zones[2]-zoneElim[2]}</span>/${zones[2]}</span>` +
+    `<span>Z4:<span class="z-val">${zones[3]-zoneElim[3]}</span>/${zones[3]}</span>` +
+    `</span>`;
 }
 
 function v2UpdateInfoPanel() {
@@ -1001,9 +1073,69 @@ document.getElementById('v2CopyElim').addEventListener('click', () => {
   }
   navigator.clipboard.writeText(remaining.join(', ')).then(() => {
     const btn = document.getElementById('v2CopyElim');
-    btn.textContent = '已复制!'; setTimeout(() => btn.textContent = '复制剩余号码', 1500);
+    const orig = btn.innerHTML;
+    btn.innerHTML = '✓ 已复制!'; setTimeout(() => btn.innerHTML = orig, 1500);
   });
 });
+
+// Batch actions (一键消除/仅保留)
+document.querySelectorAll('.basket-act').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const act = btn.dataset.act;
+    const fn = v2GetFilterNums();
+    if (act === 'elim-d1' && fn.d1) fn.d1.forEach(n => { v2Eliminated.add(n); v2ElimHistory.push(n); });
+    else if (act === 'elim-hot' && fn.hot) fn.hot.forEach(n => { v2Eliminated.add(n); v2ElimHistory.push(n); });
+    else if (act === 'keep-consensus' && fn.consensus) {
+      const f = DATA[v2F]; if (!f) return;
+      for (const r of f.g) for (const v of r) if (v > 0 && !fn.consensus.has(v)) { v2Eliminated.add(v); v2ElimHistory.push(v); }
+    } else if (act === 'keep-top20' && fn.top20) {
+      const f = DATA[v2F]; if (!f) return;
+      for (const r of f.g) for (const v of r) if (v > 0 && !fn.top20.has(v)) { v2Eliminated.add(v); v2ElimHistory.push(v); }
+    }
+    v2ApplyElimAndFilters();
+  });
+});
+
+// Double-click filter button = batch eliminate those numbers
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('dblclick', () => {
+    const fName = btn.dataset.f;
+    const fn = v2GetFilterNums();
+    const nums = fn[fName];
+    if (!nums) return;
+    nums.forEach(n => { v2Eliminated.add(n); v2ElimHistory.push(n); });
+    v2ApplyElimAndFilters();
+  });
+});
+
+// Tooltip on hover
+const tip = document.getElementById('v2Tooltip');
+document.getElementById('v2Grid').addEventListener('mousemove', e => {
+  const td = e.target.closest('td');
+  if (!td || td.classList.contains('empty')) { tip.style.display = 'none'; return; }
+  const v = parseInt(td.textContent);
+  if (isNaN(v) || v < 1 || v > 80) { tip.style.display = 'none'; return; }
+  const fn = v2GetFilterNums();
+  const zone = Math.floor((v - 1) / 20) + 1;
+  let tags = `<span class="tip-num">#${v}</span> Z${zone}`;
+  if (fn.d1 && fn.d1.has(v)) tags += ' <span class="tip-tag tip-d1">昨开</span>';
+  if (fn.consensus && fn.consensus.has(v)) tags += ' <span class="tip-tag tip-cons">共识</span>';
+  if (fn.hot && fn.hot.has(v)) tags += ' <span class="tip-tag tip-hot">热</span>';
+  if (fn.cold && fn.cold.has(v)) tags += ' <span class="tip-tag tip-cold">冷</span>';
+  if (fn.top20 && fn.top20.has(v)) tags += ' <span class="tip-tag" style="background:rgba(245,158,11,.3);color:#f59e0b">T20</span>';
+  if (fn.newnum && fn.newnum.has(v)) tags += ' <span class="tip-tag" style="background:rgba(34,197,94,.3);color:#22c55e">新</span>';
+  if (v2Eliminated.has(v)) tags += ' <span class="tip-tag" style="background:rgba(233,69,96,.3);color:#e94560">已消</span>';
+  // Count appearances in grid
+  const f = DATA[v2F];
+  let appear = 0;
+  if (f) for (const r of f.g) for (const c of r) if (c === v) appear++;
+  tags += `<br>出现${appear}行`;
+  tip.innerHTML = tags;
+  tip.style.display = 'block';
+  tip.style.left = (e.clientX + 12) + 'px';
+  tip.style.top = (e.clientY - 10) + 'px';
+});
+document.getElementById('v2Grid').addEventListener('mouseleave', () => { tip.style.display = 'none'; });
 
 // Re-apply filters after v2Render
 const origV2Render = v2Render;
