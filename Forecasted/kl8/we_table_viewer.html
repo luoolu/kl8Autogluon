@@ -1123,17 +1123,59 @@ function v2UpdateInfoPanel() {
       html += `<div style="flex:0 0 100%;display:flex;align-items:baseline;gap:4px">`;
       html += `<span style="color:#5a7a8a;min-width:36px">${QL[r]}</span>`;
       html += `<span style="color:${chgColor};min-width:55px;font-weight:600">变${qNew.length}个(${chgPct}%)</span>`;
-      if (qNew.length > 0)
-        html += `<span style="color:#22c55e">+${qNew.join(',')}</span> `;
-      if (qRem.length > 0)
+      if (qNew.length > 0) {
+        html += `<span style="color:#22c55e">+${qNew.join(',')}</span>`;
+        html += ` <span class="copy-btn delta-elim" data-nums="${qNew.join(',')}" data-action="elim" title="消除这些新增号码" style="font-size:9px;padding:1px 4px">✗消</span>`;
+        html += ` <span class="copy-btn delta-elim" data-nums="${qNew.join(',')}" data-action="copy" title="复制新增号码" style="font-size:9px;padding:1px 4px">📋</span>`;
+      }
+      if (qRem.length > 0) {
         html += `<span style="color:#e94560;opacity:.5;margin-left:4px">-${qRem.join(',')}</span>`;
+        html += ` <span class="copy-btn delta-elim" data-nums="${qRem.join(',')}" data-action="elim" title="消除这些移除号码(它们仍在昨日表中)" style="font-size:9px;padding:1px 4px">✗消</span>`;
+      }
       html += '</div>';
     }
+    html += '</div>';
+    // Global batch buttons
+    html += '<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">';
+    html += `<span class="copy-btn delta-batch" data-action="elim-all-new" title="消除所有分位新增号码" style="font-size:10px;padding:2px 8px">✗ 消除全部新增(${brandNew.length})</span>`;
+    html += `<span class="copy-btn delta-batch" data-action="keep-only-new" title="仅保留新增号码,消除保留号码" style="font-size:10px;padding:2px 8px">仅留新增(${brandNew.length})</span>`;
+    html += `<span class="copy-btn delta-batch" data-action="elim-kept" title="消除昨日保留的号码(仅留新增)" style="font-size:10px;padding:2px 8px">✗ 消除保留(${kept.length})</span>`;
     html += '</div></div>';
   }
 
   if (!html) html = '<span class="label">日间变动:</span> 无昨日数据';
   panel.innerHTML = html;
+
+  // Wire up delta action buttons
+  panel.querySelectorAll('.delta-elim').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const nums = btn.dataset.nums.split(',').map(Number);
+      if (btn.dataset.action === 'copy') {
+        navigator.clipboard.writeText(nums.join(', ')).then(() => {
+          btn.textContent = '✓'; setTimeout(() => btn.textContent = '📋', 1200);
+        });
+      } else {
+        nums.forEach(n => { v2Eliminated.add(n); v2ElimHistory.push(n); });
+        v2ApplyElimAndFilters();
+      }
+    });
+  });
+  panel.querySelectorAll('.delta-batch').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const act = btn.dataset.action;
+      const today2 = DATA[v2F].g; const yest2 = DATA[v2F-1] ? DATA[v2F-1].g : null;
+      if (!yest2) return;
+      const tAll = new Set(); const yAll = new Set();
+      for (const r of today2) for (const v of r) if (v > 0) tAll.add(v);
+      for (const r of yest2) for (const v of r) if (v > 0) yAll.add(v);
+      const bNew = [...tAll].filter(n => !yAll.has(n));
+      const bKept = [...tAll].filter(n => yAll.has(n));
+      if (act === 'elim-all-new') bNew.forEach(n => { v2Eliminated.add(n); v2ElimHistory.push(n); });
+      else if (act === 'keep-only-new') bKept.forEach(n => { v2Eliminated.add(n); v2ElimHistory.push(n); });
+      else if (act === 'elim-kept') bKept.forEach(n => { v2Eliminated.add(n); v2ElimHistory.push(n); });
+      v2ApplyElimAndFilters();
+    });
+  });
 }
 
 // ═══════ Copy & Stats Panel ═══════
