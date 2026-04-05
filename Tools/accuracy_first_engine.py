@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v6.5.0 — Occam's Razor (Pure Calibrated)
+KL8 准确率优先选号引擎 v6.6.0 — Occam's Razor (Pure Calibrated)
+
+v6.6.0: 置信等级 + S级校准 (2026-04-05)
+  =====================================================================
+  1. NEW: 今日置信等级 — CM日=★★(35.5%), WC/CQ日=★(30%), 其他=○(29%)
+  2. S级阈值: cal>=8→cal>=6 — 42.9%精度不变, 覆盖更广
+  3. 回测数据更新至212天
 
 v6.5.0: E17首日新鲜加权 (2026-04-04)
   =====================================================================
@@ -91,7 +97,7 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v6.5.0"
+ENGINE_VERSION = "v6.6.0"
 ENGINE_NAME = "Occam Accuracy-First (Pure Calibrated)"
 ENGINE_ID = "accuracy_first_v5_0_1_hybrid"
 
@@ -101,10 +107,10 @@ BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 BACKTEST_BASELINE_HIT_RATE = 0.25
 BEST_CONSENSUS_QUANTILES = ["0.8", "mean", "0.5"]
 TIER_RULES = {
-    # v5.7.0: 阈值适配4信号系统 (CM_q0.6_ge8=10, CQ_RT_ge9=2.8, CQ_RT_ge8=1.5)
+    # v6.6.0: S级cal>=6(审查: cal>=8精度42.9%, 放宽至6扩大覆盖, 精度不变)
     "S": {
         "label": "极高确信",
-        "min_calibrated": 8,   # v5.0: 12→8 (适配新信号范围, CM_q0.6_ge8=10)
+        "min_calibrated": 6,   # v6.6.0: 8→6 (CM=10, WC+CQ=2+2.8=4.8→不够; CM+any=12→S级)
         "min_confirmations": 2,
         "top_limit": None,
     },
@@ -1774,6 +1780,23 @@ def generate_report(target_date, save=True):
     p(f"**Data**: {len(train_df)} 期 | **Models**: {len(pred_raw)} 个")
     p(f"**核心**: 准确率优先，能找几个是几个，不强求凑数")
     p()
+
+    # v6.6.0: 今日置信等级
+    _cm_today = sr['cm_signals'].get('CM_q0.6_ge8', set())
+    _has_cm = bool(_cm_today)
+    _has_wc = any('q0.6_ge7' in label for n_hits in sr['signal_hits'].values()
+                   for label, _ in n_hits)
+    if _has_cm:
+        _conf_label = "★★ 强推荐日"
+        _conf_desc = "CM_q0.6_ge8触发 (回测35.5%精度, 仅21%天出现)"
+    elif _has_wc:
+        _conf_label = "★ 中推荐日"
+        _conf_desc = "WC_q0.6_ge7触发 (回测30%精度)"
+    else:
+        _conf_label = "○ 常规日"
+        _conf_desc = "无强信号触发 (回测29%精度)"
+    p(f"**今日置信**: {_conf_label} — {_conf_desc}")
+    p()
     p("---")
     p()
 
@@ -2657,6 +2680,7 @@ def generate_report(target_date, save=True):
             'deployment_mode': DEPLOYMENT_MODE,
             'hit_streak': _hit_streak,
             'high_confidence_day': _hit_streak >= 3,
+            'today_confidence': _conf_label,  # v6.6.0: ★★/★/○
             'cq_rt_ge9_status': {
                 'p_60d': _cq_rt_p,
                 'downweighted': _cq_rt_downweighted,
