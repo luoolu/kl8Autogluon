@@ -1018,11 +1018,13 @@ function v2UpdateBasket(filterNums) {
 function v2UpdateInfoPanel() {
   const f = DATA[v2F]; if (!f) return;
   const panel = document.getElementById('v2InfoPanel');
-  // Yesterday's quantile row hit counts
+  let html = '';
+
+  // ── Part 1: Yesterday hit counts ──
   if (v2F > 0 && DATA[v2F-1].a) {
     const prev = DATA[v2F-1];
     const prevActual = new Set(prev.a);
-    let html = '<div style="margin-bottom:4px"><span class="label">昨日分位命中:</span> ';
+    html += '<div style="margin-bottom:4px"><span class="label">昨日分位命中:</span> ';
     const rowHits = [];
     for (let r = 0; r < prev.g.length; r++) {
       let h = 0;
@@ -1032,33 +1034,81 @@ function v2UpdateInfoPanel() {
       html += `<span class="${cls}">q${QL[r].slice(1)}=${h}</span> `;
     }
     html += '</div>';
-    // Continuity: check day before yesterday too
     if (v2F > 1 && DATA[v2F-2].a) {
       const pp = DATA[v2F-2];
       const ppActual = new Set(pp.a);
       html += '<div><span class="label">前日分位命中:</span> ';
-      const ppHits = [];
       for (let r = 0; r < pp.g.length; r++) {
         let h = 0;
         for (let c = 0; c < NC; c++) if (pp.g[r][c] > 0 && ppActual.has(pp.g[r][c])) h++;
-        ppHits.push(h);
         const cls = h >= 7 ? 'hot' : h >= 5 ? 'val' : '';
         html += `<span class="${cls}">q${QL[r].slice(1)}=${h}</span> `;
       }
       html += '</div>';
-      // Continuity analysis
-      html += '<div><span class="label">连续≥7:</span> ';
-      for (let r = 0; r < 9; r++) {
-        if (rowHits[r] >= 7 && ppHits[r] >= 7) {
-          html += `<span class="hot">q${QL[r].slice(1)}★</span> `;
-        }
-      }
-      html += '<span style="color:#4a6070"> (q0.4有边缘持续性p=0.02, 其他=随机)</span></div>';
     }
-    panel.innerHTML = html;
-  } else {
-    panel.innerHTML = '<span class="label">昨日命中:</span> 无数据';
   }
+
+  // ── Part 1b: Yesterday actual draw numbers ──
+  if (v2F > 0 && DATA[v2F-1].a) {
+    const yestActual = [...DATA[v2F-1].a].sort((a,b)=>a-b);
+    // Mark which ones are in today's grid
+    const todayNums = new Set();
+    for (const r of f.g) for (const v of r) if (v > 0) todayNums.add(v);
+    html += '<div><span class="label">昨日开奖:</span> ';
+    for (const n of yestActual) {
+      if (todayNums.has(n)) html += `<span class="hot">${n}</span> `;
+      else html += `<span>${n}</span> `;
+    }
+    html += '<span style="color:#4a6070;font-size:10px;margin-left:4px">(红=今日表中也有)</span></div>';
+  }
+
+  // ── Part 2: Day-over-day delta per quantile ──
+  if (v2F > 0) {
+    const today = f.g;
+    const yest = DATA[v2F-1].g;
+    // Collect today and yesterday numbers per quantile row
+    const todayAllNums = new Set();
+    const yestAllNums = new Set();
+    for (let r = 0; r < today.length; r++) for (let c = 0; c < NC; c++) {
+      if (today[r][c] > 0) todayAllNums.add(today[r][c]);
+      if (yest[r][c] > 0) yestAllNums.add(yest[r][c]);
+    }
+    const brandNew = [...todayAllNums].filter(n => !yestAllNums.has(n)).sort((a,b)=>a-b);
+    const removed = [...yestAllNums].filter(n => !todayAllNums.has(n)).sort((a,b)=>a-b);
+    const kept = [...todayAllNums].filter(n => yestAllNums.has(n)).sort((a,b)=>a-b);
+
+    html += '<div style="border-top:1px solid #253545;margin-top:6px;padding-top:6px">';
+    html += `<div><span class="label">今日新增:</span> <span style="color:#22c55e;font-weight:600">${brandNew.length}个</span> `;
+    html += brandNew.map(n => `<span style="color:#22c55e">${n}</span>`).join(' ');
+    html += '</div>';
+    html += `<div><span class="label">今日移除:</span> <span style="color:#e94560;opacity:.6">${removed.length}个</span> `;
+    html += removed.map(n => `<span style="color:#e94560;opacity:.6;text-decoration:line-through">${n}</span>`).join(' ');
+    html += '</div>';
+    html += `<div><span class="label">保留号码:</span> <span style="color:#4a6070">${kept.length}个</span></div>`;
+
+    // Per-quantile delta detail
+    html += '<div style="margin-top:6px;font-size:10px;line-height:1.9">';
+    for (let r = 0; r < today.length; r++) {
+      const tSet = new Set(); const ySet = new Set();
+      for (let c = 0; c < NC; c++) {
+        if (today[r][c] > 0) tSet.add(today[r][c]);
+        if (yest[r][c] > 0) ySet.add(yest[r][c]);
+      }
+      const qNew = [...tSet].filter(n => !ySet.has(n)).sort((a,b)=>a-b);
+      const qRem = [...ySet].filter(n => !tSet.has(n)).sort((a,b)=>a-b);
+      if (qNew.length === 0 && qRem.length === 0) continue;
+      html += `<span style="color:#5a7a8a;min-width:40px;display:inline-block">${QL[r]}:</span>`;
+      if (qNew.length > 0)
+        html += `<span style="color:#22c55e">+${qNew.join(',')}</span> `;
+      if (qRem.length > 0)
+        html += `<span style="color:#e94560;opacity:.6">-${qRem.join(',')}</span>`;
+      html += '<br>';
+    }
+    html += '</div></div>';
+  }
+
+  if (!html) html = '<span class="label">日间变动:</span> 无昨日数据';
+  panel.innerHTML = html;
 }
 
 // ═══════ Yesterday Grid ═══════
