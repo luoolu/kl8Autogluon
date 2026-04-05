@@ -173,6 +173,28 @@ td.hl-z2{box-shadow:0 0 0 2px #fb923c,0 0 8px rgba(251,146,60,.4)!important}
 .cell-tip .tip-d1{background:rgba(59,130,246,.3);color:#3b82f6}
 .cell-tip .tip-cons{background:rgba(0,229,255,.3);color:#00e5ff}
 
+/* Yesterday comparison */
+.yest-section{max-width:900px;width:100%;margin:8px 0}
+.yest-toggle{cursor:pointer;color:#4a6070;font-size:12px;padding:6px 0;display:flex;align-items:center;gap:6px}
+.yest-toggle:hover{color:#d4dde8}
+.yest-toggle .arrow{transition:transform .2s;font-size:10px}
+.yest-toggle .arrow.open{transform:rotate(90deg)}
+.yest-content{display:none;padding:8px 0}
+.yest-content.open{display:block}
+.yest-nums{font-size:12px;color:#8899aa;margin-bottom:8px;line-height:1.8}
+.yest-nums .hit-num{color:#e94560;font-weight:700}
+table.yest-grid{border-collapse:separate;border-spacing:2px;margin:0 auto}
+table.yest-grid th{font-size:9px;color:#4a6070;padding:2px 0;min-width:32px;text-align:center}
+table.yest-grid th.ql{text-align:right;padding-right:4px;min-width:36px;font-size:10px}
+table.yest-grid th.rc{font-size:10px;min-width:24px}
+table.yest-grid th.rc.hot{color:#e94560;font-weight:700}
+table.yest-grid th.rc.warm{color:#d4dde8}
+table.yest-grid th.rc.cold{color:#4a6070}
+table.yest-grid td{width:32px;height:26px;text-align:center;vertical-align:middle;border-radius:4px;font-size:10px;cursor:default}
+table.yest-grid td.hit{background:#e94560;color:#fff;font-weight:700;font-size:11px}
+table.yest-grid td.miss{background:#1a2a3a;color:#334455;opacity:.5}
+table.yest-grid td.empty{background:#111a24;opacity:.2}
+
 /* V3 Insights */
 .insights{max-width:900px;width:100%;padding:0 16px}
 .insights h2{color:#e94560;font-size:16px;margin:20px 0 8px;border-bottom:1px solid #253545;padding-bottom:4px}
@@ -263,6 +285,18 @@ td.hl-z2{box-shadow:0 0 0 2px #fb923c,0 0 8px rgba(251,146,60,.4)!important}
   </div>
   <!-- 昨日分位命中信息面板 -->
   <div class="info-panel" id="v2InfoPanel"></div>
+  <!-- 昨日命中表 (可折叠) -->
+  <div class="yest-section">
+    <div class="yest-toggle" id="v2YestToggle">
+      <span class="arrow" id="v2YestArrow">▶</span>
+      <span>昨日WE表命中对比 (点击展开)</span>
+      <span id="v2YestSummary" style="color:#e94560;font-weight:600"></span>
+    </div>
+    <div class="yest-content" id="v2YestContent">
+      <div class="yest-nums" id="v2YestNums"></div>
+      <table class="yest-grid" id="v2YestGrid"></table>
+    </div>
+  </div>
   <!-- 选号篮 — 始终显示 -->
   <div class="basket" id="v2Basket">
     <button class="basket-copy" id="v2CopyElim" title="复制剩余号码">📋 复制</button>
@@ -1027,6 +1061,85 @@ function v2UpdateInfoPanel() {
   }
 }
 
+// ═══════ Yesterday Grid ═══════
+function v2RenderYestGrid() {
+  const pi = v2F - 1;
+  const yestContent = document.getElementById('v2YestContent');
+  const yestNums = document.getElementById('v2YestNums');
+  const yestGrid = document.getElementById('v2YestGrid');
+  const yestSummary = document.getElementById('v2YestSummary');
+
+  if (pi < 0 || !DATA[pi].a) {
+    yestSummary.textContent = '(无数据)';
+    yestGrid.innerHTML = '';
+    yestNums.innerHTML = '';
+    return;
+  }
+
+  const prev = DATA[pi];
+  const prevActual = new Set(prev.a);
+
+  // Summary: total hits
+  let totalH = 0, totalT = 0;
+  for (let r = 0; r < prev.g.length; r++)
+    for (let c = 0; c < NC; c++) {
+      const v = prev.g[r][c];
+      if (v === 0) continue;
+      totalT++;
+      if (prevActual.has(v)) totalH++;
+    }
+  yestSummary.textContent = `${prev.d}: ${totalH}/${totalT} (${(totalH/totalT*100).toFixed(0)}%)`;
+
+  // Actual numbers display
+  const sorted = [...prevActual].sort((a,b) => a - b);
+  let numHtml = '<span style="color:#4a6070">昨日开奖:</span> ';
+  // Check which of today's grid numbers are in yesterday's actual
+  const todayGrid = DATA[v2F];
+  const todayNums = new Set();
+  if (todayGrid) for (const r of todayGrid.g) for (const v of r) if (v > 0) todayNums.add(v);
+
+  for (const n of sorted) {
+    const inToday = todayNums.has(n);
+    numHtml += inToday
+      ? `<span class="hit-num" title="${n} 也在今日表中">${n}</span> `
+      : `<span>${n}</span> `;
+  }
+  numHtml += `<span style="color:#4a6070;margin-left:8px">(红色=今日表中也有)</span>`;
+  yestNums.innerHTML = numHtml;
+
+  // Build mini grid
+  let h = '<thead><tr><th class="ql"></th>';
+  for (let c = 0; c < NC; c++) h += `<th>#${c+1}</th>`;
+  h += '<th class="rc">命中</th></tr></thead><tbody>';
+  for (let r = 0; r < prev.g.length; r++) {
+    h += `<tr><th class="ql">${QL[r]}</th>`;
+    let rh = 0;
+    for (let c = 0; c < NC; c++) {
+      const v = prev.g[r][c];
+      if (v === 0) { h += '<td class="empty"></td>'; continue; }
+      const isHit = prevActual.has(v);
+      if (isHit) rh++;
+      // Also mark if this number is in today's grid
+      const inTodayMark = todayNums.has(v) ? ' style="text-decoration:underline"' : '';
+      h += `<td class="${isHit ? 'hit' : 'miss'}"${inTodayMark}>${v}</td>`;
+    }
+    const rc_cls = rh >= 7 ? 'hot' : rh >= 5 ? 'warm' : 'cold';
+    h += `<th class="rc ${rc_cls}">${rh}</th></tr>`;
+  }
+  h += '</tbody>';
+  yestGrid.innerHTML = h;
+}
+
+// Toggle collapse
+document.getElementById('v2YestToggle').addEventListener('click', () => {
+  const content = document.getElementById('v2YestContent');
+  const arrow = document.getElementById('v2YestArrow');
+  const isOpen = content.classList.contains('open');
+  content.classList.toggle('open');
+  arrow.classList.toggle('open');
+  if (!isOpen) v2RenderYestGrid();
+});
+
 // Right-click to sweep-eliminate
 document.getElementById('v2Grid').addEventListener('contextmenu', e => {
   e.preventDefault();
@@ -1139,7 +1252,14 @@ document.getElementById('v2Grid').addEventListener('mouseleave', () => { tip.sty
 
 // Re-apply filters after v2Render
 const origV2Render = v2Render;
-v2Render = function() { origV2Render(); v2ApplyElimAndFilters(); };
+v2Render = function() {
+  origV2Render();
+  v2ApplyElimAndFilters();
+  // Refresh yesterday grid if open
+  if (document.getElementById('v2YestContent').classList.contains('open')) {
+    v2RenderYestGrid();
+  }
+};
 
 document.getElementById('v1Grid').addEventListener('click', onCellClick);
 document.getElementById('numBadge').addEventListener('click', clearHighlight);
