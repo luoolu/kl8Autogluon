@@ -195,6 +195,20 @@ table.yest-grid td.hit{background:#e94560;color:#fff;font-weight:700;font-size:1
 table.yest-grid td.miss{background:#1a2a3a;color:#334455;opacity:.5}
 table.yest-grid td.empty{background:#111a24;opacity:.2}
 
+/* Copy buttons row */
+.copy-row{display:flex;align-items:center;gap:4px;margin:3px 0;flex-wrap:wrap}
+.copy-label{color:#4a6070;font-size:10px;min-width:60px}
+.copy-nums{color:#d4dde8;font-size:11px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.copy-btn{background:#1a2a3a;border:1px solid #354555;color:#8899aa;padding:2px 8px;border-radius:3px;cursor:pointer;font-size:10px;font-family:inherit;white-space:nowrap;flex-shrink:0}
+.copy-btn:hover{border-color:#00d4ff;color:#00d4ff}
+/* Stats table */
+.stats-tbl{font-size:10px;width:100%;border-collapse:collapse}
+.stats-tbl th{color:#4a6070;text-align:left;padding:2px 6px;font-weight:600;border-bottom:1px solid #253545}
+.stats-tbl td{padding:2px 6px;color:#8899aa}
+.stats-tbl td.rate{color:#d4dde8;font-weight:600}
+.stats-tbl td.good{color:#22c55e;font-weight:600}
+.stats-tbl td.bad{color:#e94560}
+
 /* V3 Insights */
 .insights{max-width:900px;width:100%;padding:0 16px}
 .insights h2{color:#e94560;font-size:16px;margin:20px 0 8px;border-bottom:1px solid #253545;padding-bottom:4px}
@@ -285,6 +299,11 @@ table.yest-grid td.empty{background:#111a24;opacity:.2}
   </div>
   <!-- 昨日分位命中信息面板 -->
   <div class="info-panel" id="v2InfoPanel"></div>
+  <!-- 一键复制 + 命中率统计 -->
+  <div class="info-panel" id="v2StatsPanel" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start">
+    <div style="flex:1;min-width:280px" id="v2CopySection"></div>
+    <div style="flex:1;min-width:280px" id="v2HitStats"></div>
+  </div>
   <!-- 昨日命中表 (可折叠) -->
   <div class="yest-section">
     <div class="yest-toggle" id="v2YestToggle">
@@ -1110,6 +1129,164 @@ function v2UpdateInfoPanel() {
   if (!html) html = '<span class="label">日间变动:</span> 无昨日数据';
   panel.innerHTML = html;
 }
+
+// ═══════ Copy & Stats Panel ═══════
+function v2UpdateStatsPanel() {
+  const fn = v2GetFilterNums();
+  const copyEl = document.getElementById('v2CopySection');
+  const statsEl = document.getElementById('v2HitStats');
+
+  // ── Copy section ──
+  const categories = [
+    {id:'new', label:'今日新增', nums: fn.newnum, color:'#22c55e'},
+    {id:'hot', label:'热号(5期≥3)', nums: fn.hot, color:'#e94560'},
+    {id:'cold', label:'冷号(≥8期)', nums: fn.cold, color:'#a855f7'},
+    {id:'consensus', label:'共识号码', nums: fn.consensus, color:'#00e5ff'},
+    {id:'top20', label:'Top20', nums: fn.top20, color:'#f59e0b'},
+    {id:'d1', label:'昨日开奖', nums: fn.d1, color:'#3b82f6'},
+  ];
+
+  // Also compute "brand new" = numbers in today's grid not in yesterday's
+  let brandNew = new Set();
+  if (v2F > 0) {
+    const todayAll = new Set(); const yestAll = new Set();
+    const f = DATA[v2F]; const y = DATA[v2F-1];
+    for (const r of f.g) for (const v of r) if (v > 0) todayAll.add(v);
+    for (const r of y.g) for (const v of r) if (v > 0) yestAll.add(v);
+    todayAll.forEach(n => { if (!yestAll.has(n)) brandNew.add(n); });
+  }
+  categories.unshift({id:'brand', label:'当日新增', nums: brandNew, color:'#4ade80'});
+
+  let copyHtml = '<div style="font-size:11px;color:#5a7a8a;margin-bottom:4px;font-weight:600">一键复制</div>';
+  for (const cat of categories) {
+    if (!cat.nums || cat.nums.size === 0) continue;
+    const sorted = [...cat.nums].sort((a,b)=>a-b);
+    copyHtml += `<div class="copy-row">`;
+    copyHtml += `<span class="copy-label" style="color:${cat.color}">${cat.label}(${sorted.length})</span>`;
+    copyHtml += `<span class="copy-nums">${sorted.join(', ')}</span>`;
+    copyHtml += `<span class="copy-btn" data-copy="${sorted.join(', ')}" title="复制到剪贴板">📋</span>`;
+    copyHtml += `</div>`;
+  }
+  // Combinations
+  const combos = [
+    {label:'新增∩热号', nums: new Set([...brandNew].filter(n => fn.hot && fn.hot.has(n)))},
+    {label:'新增∩冷号', nums: new Set([...brandNew].filter(n => fn.cold && fn.cold.has(n)))},
+    {label:'共识∩热号', nums: new Set([...(fn.consensus||[])].filter(n => fn.hot && fn.hot.has(n)))},
+  ];
+  for (const c of combos) {
+    if (c.nums.size === 0) continue;
+    const sorted = [...c.nums].sort((a,b)=>a-b);
+    copyHtml += `<div class="copy-row">`;
+    copyHtml += `<span class="copy-label" style="color:#8899aa">${c.label}(${sorted.length})</span>`;
+    copyHtml += `<span class="copy-nums">${sorted.join(', ')}</span>`;
+    copyHtml += `<span class="copy-btn" data-copy="${sorted.join(', ')}" title="复制">📋</span>`;
+    copyHtml += `</div>`;
+  }
+  copyEl.innerHTML = copyHtml;
+
+  // Attach copy handlers
+  copyEl.querySelectorAll('.copy-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      navigator.clipboard.writeText(btn.dataset.copy).then(() => {
+        btn.textContent = '✓'; setTimeout(() => btn.textContent = '📋', 1200);
+      });
+    });
+  });
+
+  // ── Hit rate stats (computed from DATA history) ──
+  // Look back N days from current position to compute historical hit rates
+  const lookback = Math.min(30, v2F);
+  if (lookback < 5) { statsEl.innerHTML = '<span style="color:#4a6070">命中率统计: 数据不足</span>'; return; }
+
+  // For each historical day, compute the category sets and check against actual
+  const catStats = {};
+  const catKeys = ['brand', 'hot', 'cold', 'consensus', 'new', 'brand+hot', 'brand+cold', 'hot+cold'];
+  for (const k of catKeys) catStats[k] = {hits: 0, total: 0};
+
+  for (let di = v2F - lookback; di < v2F; di++) {
+    if (di < 1 || !DATA[di].a) continue;
+    const day = DATA[di];
+    const actual = new Set(day.a);
+    const prev = DATA[di-1];
+
+    // Brand new
+    const tAll = new Set(); const yAll = new Set();
+    for (const r of day.g) for (const v of r) if (v > 0) tAll.add(v);
+    for (const r of prev.g) for (const v of r) if (v > 0) yAll.add(v);
+    const dBrand = new Set([...tAll].filter(n => !yAll.has(n)));
+
+    // Hot (5 periods back)
+    const hc = {};
+    for (let off = 1; off <= 5; off++) {
+      const pi2 = di - off;
+      if (pi2 >= 0 && DATA[pi2].a) DATA[pi2].a.forEach(n => { hc[n] = (hc[n]||0)+1; });
+    }
+    const dHot = new Set(Object.entries(hc).filter(([_,c])=>c>=3).map(([n])=>+n));
+
+    // Cold (not in last 8)
+    const recent8 = new Set();
+    for (let off = 1; off <= 8; off++) {
+      const pi2 = di - off;
+      if (pi2 >= 0 && DATA[pi2].a) DATA[pi2].a.forEach(n => recent8.add(n));
+    }
+    const dCold = new Set();
+    for (let n = 1; n <= 80; n++) if (!recent8.has(n)) dCold.add(n);
+
+    // Consensus
+    const dCons = new Set();
+    const qNums2 = {};
+    for (let r = 0; r < day.g.length; r++) {
+      qNums2[r] = new Set();
+      for (let c = 0; c < NC; c++) if (day.g[r][c] > 0) qNums2[r].add(day.g[r][c]);
+    }
+    for (let r = 0; r < day.g.length; r++)
+      for (let r2 = r+1; r2 < day.g.length; r2++)
+        for (const n of qNums2[r]) if (qNums2[r2].has(n)) dCons.add(n);
+
+    // New (in top20 today, not in top20 yesterday)
+    const freqT = {}; const freqY = {};
+    for (const r of day.g) for (const v of r) if (v>0) freqT[v]=(freqT[v]||0)+1;
+    for (const r of prev.g) for (const v of r) if (v>0) freqY[v]=(freqY[v]||0)+1;
+    const t20t = new Set(Object.entries(freqT).sort((a,b)=>b[1]-a[1]).slice(0,20).map(([n])=>+n));
+    const t20y = new Set(Object.entries(freqY).sort((a,b)=>b[1]-a[1]).slice(0,20).map(([n])=>+n));
+    const dNew = new Set([...t20t].filter(n => !t20y.has(n)));
+
+    const sets = {brand:dBrand, hot:dHot, cold:dCold, consensus:dCons, 'new':dNew,
+      'brand+hot': new Set([...dBrand].filter(n=>dHot.has(n))),
+      'brand+cold': new Set([...dBrand].filter(n=>dCold.has(n))),
+      'hot+cold': new Set([...dHot].filter(n=>dCold.has(n))),
+    };
+
+    for (const [k, s] of Object.entries(sets)) {
+      if (!catStats[k]) continue;
+      for (const n of s) {
+        catStats[k].total++;
+        if (actual.has(n)) catStats[k].hits++;
+      }
+    }
+  }
+
+  let sHtml = `<div style="font-size:11px;color:#5a7a8a;margin-bottom:4px;font-weight:600">近${lookback}天命中率统计</div>`;
+  sHtml += '<table class="stats-tbl"><tr><th>类别</th><th>命中/总</th><th>命中率</th><th>vs25%</th></tr>';
+  const labels = {brand:'当日新增', hot:'热号', cold:'冷号', consensus:'共识',
+    'new':'新进Top20', 'brand+hot':'新增∩热号', 'brand+cold':'新增∩冷号', 'hot+cold':'热号∩冷号'};
+  for (const k of catKeys) {
+    const s = catStats[k];
+    if (s.total < 5) continue;
+    const rate = s.hits / s.total;
+    const lift = rate - 0.25;
+    const cls = rate >= 0.27 ? 'good' : rate < 0.23 ? 'bad' : 'rate';
+    sHtml += `<tr><td>${labels[k]||k}</td><td>${s.hits}/${s.total}</td>`;
+    sHtml += `<td class="${cls}">${(rate*100).toFixed(1)}%</td>`;
+    sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td></tr>`;
+  }
+  sHtml += '</table>';
+  statsEl.innerHTML = sHtml;
+}
+
+// Hook into v2ApplyElimAndFilters to also update stats
+const origApplyElim = v2ApplyElimAndFilters;
+v2ApplyElimAndFilters = function() { origApplyElim(); v2UpdateStatsPanel(); };
 
 // ═══════ Yesterday Grid ═══════
 function v2RenderYestGrid() {
