@@ -102,6 +102,53 @@ tr.q-hidden th.rc{opacity:.08}
 .hints{font-size:10px;color:#334455;margin-top:10px;text-align:center}
 .hints kbd{background:#1a2a3a;border:1px solid #253545;border-radius:3px;padding:1px 4px;font-family:inherit}
 
+/* Sweep-eliminate */
+td.eliminated{opacity:.08!important;pointer-events:auto;text-decoration:line-through}
+td.eliminated:hover{opacity:.25!important}
+
+/* Filter highlights */
+td.hl-consensus{box-shadow:0 0 0 2px #00e5ff,0 0 8px rgba(0,229,255,.4)!important}
+td.hl-d1{box-shadow:0 0 0 2px #3b82f6,0 0 8px rgba(59,130,246,.4)!important}
+td.hl-hot{box-shadow:0 0 0 2px #e94560,0 0 8px rgba(233,69,96,.4)!important}
+td.hl-cold{box-shadow:0 0 0 2px #a855f7,0 0 8px rgba(168,85,247,.4)!important}
+td.hl-top20{box-shadow:0 0 0 2px #f59e0b,0 0 8px rgba(245,158,11,.4)!important}
+td.hl-new{box-shadow:0 0 0 2px #22c55e,0 0 8px rgba(34,197,94,.4)!important}
+td.hl-z2{box-shadow:0 0 0 2px #fb923c,0 0 8px rgba(251,146,60,.4)!important}
+
+/* Filter toolbar */
+.filter-bar{display:flex;gap:4px;margin:6px 0;flex-wrap:wrap;justify-content:center}
+.filter-btn{padding:4px 10px;border-radius:5px;cursor:pointer;font-size:11px;font-family:inherit;border:1px solid;transition:all .12s;opacity:.4}
+.filter-btn.on{opacity:1}
+.filter-btn[data-f=consensus]{border-color:#00e5ff;color:#00e5ff}
+.filter-btn[data-f=consensus].on{background:rgba(0,229,255,.15)}
+.filter-btn[data-f=d1]{border-color:#3b82f6;color:#3b82f6}
+.filter-btn[data-f=d1].on{background:rgba(59,130,246,.15)}
+.filter-btn[data-f=hot]{border-color:#e94560;color:#e94560}
+.filter-btn[data-f=hot].on{background:rgba(233,69,96,.15)}
+.filter-btn[data-f=cold]{border-color:#a855f7;color:#a855f7}
+.filter-btn[data-f=cold].on{background:rgba(168,85,247,.15)}
+.filter-btn[data-f=top20]{border-color:#f59e0b;color:#f59e0b}
+.filter-btn[data-f=top20].on{background:rgba(245,158,11,.15)}
+.filter-btn[data-f=newnum]{border-color:#22c55e;color:#22c55e}
+.filter-btn[data-f=newnum].on{background:rgba(34,197,94,.15)}
+.filter-btn[data-f=z2]{border-color:#fb923c;color:#fb923c}
+.filter-btn[data-f=z2].on{background:rgba(251,146,60,.15)}
+
+/* Selection basket */
+.basket{background:#152535;border:1px solid #253545;border-radius:8px;padding:10px 16px;margin:10px 0;font-size:12px;max-width:900px;width:100%;display:none}
+.basket.show{display:block}
+.basket-title{color:#00d4ff;font-weight:600;margin-bottom:4px}
+.basket-nums{color:#d4dde8;font-weight:600;letter-spacing:1px;margin:4px 0}
+.basket-meta{color:#4a6070;font-size:11px}
+.basket-copy{background:#253545;border:1px solid #354555;color:#00d4ff;padding:3px 10px;border-radius:4px;cursor:pointer;font-size:11px;font-family:inherit;margin-left:8px}
+
+/* Info panel */
+.info-panel{background:#152535;border:1px solid #253545;border-radius:8px;padding:10px 16px;margin:6px 0;font-size:11px;max-width:900px;width:100%;color:#8899aa;line-height:1.8}
+.info-panel .label{color:#4a6070;display:inline-block;min-width:80px}
+.info-panel .val{color:#d4dde8;font-weight:600}
+.info-panel .hot{color:#e94560}
+.info-panel .good{color:#22c55e}
+
 /* V3 Insights */
 .insights{max-width:900px;width:100%;padding:0 16px}
 .insights h2{color:#e94560;font-size:16px;margin:20px 0 8px;border-bottom:1px solid #253545;padding-bottom:4px}
@@ -178,7 +225,27 @@ tr.q-hidden th.rc{opacity:.08}
     <div class="v2-legend-item"><div class="v2-legend-swatch dot-2"></div>D-2命中标记</div>
     <div class="v2-legend-item"><div class="v2-legend-swatch dot-3"></div>D-3命中标记</div>
   </div>
-  <div class="hints"><kbd>←</kbd><kbd>→</kbd> 翻页 <kbd>F</kbd> 固定格子 <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 隐藏D-1/2/3 | 点击分位按钮隐藏行 | 点击格子高亮同号码</div>
+  <!-- v6.6.0: 选号滤镜工具栏 -->
+  <div class="filter-bar" id="v2Filters">
+    <div class="filter-btn" data-f="d1" title="昨日已开奖号码 (D)">D 昨日开奖</div>
+    <div class="filter-btn" data-f="consensus" title="相邻分位共识号码 (C)">C 共识</div>
+    <div class="filter-btn" data-f="hot" title="热号: 近5期≥3次 (H)">H 热号</div>
+    <div class="filter-btn" data-f="cold" title="冷号: ≥8期未出 (O)">O 冷号</div>
+    <div class="filter-btn" data-f="top20" title="校准信号Top-20 (T)">T Top20</div>
+    <div class="filter-btn" data-f="newnum" title="首日新进信号号码 (N)">N 新进</div>
+    <div class="filter-btn" data-f="z2" title="Z2区号码21-40 (Z)">Z Z2区</div>
+    <button class="btn" id="v2SweepUndo" title="撤销消除 (U)" style="font-size:11px;padding:4px 10px">U 撤销</button>
+    <button class="btn" id="v2SweepReset" title="重置所有 (R)" style="font-size:11px;padding:4px 10px">R 重置</button>
+  </div>
+  <!-- 昨日分位命中信息面板 -->
+  <div class="info-panel" id="v2InfoPanel"></div>
+  <!-- 选号篮 -->
+  <div class="basket" id="v2Basket">
+    <span class="basket-title">已消除号码:</span> <span id="v2ElimList">-</span>
+    <span class="basket-meta" id="v2ElimCount"></span>
+    <button class="basket-copy" id="v2CopyElim" title="复制未消除号码列表">复制剩余号码</button>
+  </div>
+  <div class="hints"><kbd>←</kbd><kbd>→</kbd> 翻页 <kbd>F</kbd> 固定 <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> D-1/2/3 | <kbd>D</kbd>昨开 <kbd>C</kbd>共识 <kbd>H</kbd>热 <kbd>O</kbd>冷 <kbd>T</kbd>Top20 <kbd>N</kbd>新 <kbd>Z</kbd>Z2 | <kbd>U</kbd>撤销 <kbd>R</kbd>重置 | 右键消号</div>
 </div>
 
 <!-- V3 -->
@@ -701,7 +768,6 @@ v2Render();
 function onCellClick(e) {
   const td = e.target.closest('td');
   if (!td) return;
-  // Don't trigger on hidden rows
   if (td.closest('tr.q-hidden')) return;
   const v = parseInt(td.textContent);
   if (isNaN(v) || v < 1 || v > 80) return;
@@ -710,14 +776,240 @@ function onCellClick(e) {
     clearHighlight();
   } else {
     selectedNum = v;
-    // Re-apply highlights on both grids
     postRender('v1', v1QHidden);
     postRender('v2', v2QHidden);
   }
 }
 
+// ═══════ V2 Sweep-Eliminate (右键消号) ═══════
+const v2Eliminated = new Set(); // eliminated numbers
+const v2ElimHistory = [];       // undo stack
+const v2Filters = { d1:false, consensus:false, hot:false, cold:false, top20:false, newnum:false, z2:false };
+
+function v2SweepNum(num) {
+  if (v2Eliminated.has(num)) {
+    v2Eliminated.delete(num);
+  } else {
+    v2Eliminated.add(num);
+    v2ElimHistory.push(num);
+  }
+  v2ApplyElimAndFilters();
+}
+
+function v2UndoElim() {
+  if (v2ElimHistory.length > 0) {
+    const last = v2ElimHistory.pop();
+    v2Eliminated.delete(last);
+    v2ApplyElimAndFilters();
+  }
+}
+
+function v2ResetAll() {
+  v2Eliminated.clear();
+  v2ElimHistory.length = 0;
+  Object.keys(v2Filters).forEach(k => v2Filters[k] = false);
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('on'));
+  selectedNum = null;
+  v2ApplyElimAndFilters();
+}
+
+function v2GetFilterNums() {
+  const f = DATA[v2F]; if (!f) return {};
+  const nums = {};
+  // D-1: yesterday's actual draw
+  if (v2F > 0 && DATA[v2F-1].a) nums.d1 = new Set(DATA[v2F-1].a);
+  else nums.d1 = new Set();
+  // Consensus: number appears in ≥2 adjacent quantile rows at same position
+  nums.consensus = new Set();
+  for (let c = 0; c < NC; c++) {
+    for (let r = 0; r < f.g.length - 1; r++) {
+      if (f.g[r][c] === f.g[r+1][c] && f.g[r][c] !== 0) nums.consensus.add(f.g[r][c]);
+    }
+  }
+  // Also: same number in ≥2 different quantile rows (any position)
+  const qNums = {};
+  for (let r = 0; r < f.g.length; r++) {
+    const s = new Set();
+    for (let c = 0; c < NC; c++) if (f.g[r][c] > 0) s.add(f.g[r][c]);
+    qNums[r] = s;
+  }
+  for (let r = 0; r < f.g.length; r++) {
+    for (let r2 = r+1; r2 < f.g.length; r2++) {
+      for (const n of qNums[r]) if (qNums[r2].has(n)) nums.consensus.add(n);
+    }
+  }
+  // Hot: appears in ≥3 of last 5 actuals
+  const hotCount = {};
+  for (let off = 1; off <= 5; off++) {
+    const pi = v2F - off;
+    if (pi >= 0 && DATA[pi].a) DATA[pi].a.forEach(n => { hotCount[n] = (hotCount[n]||0)+1; });
+  }
+  nums.hot = new Set(Object.entries(hotCount).filter(([_,c]) => c >= 3).map(([n]) => +n));
+  // Cold: not in last 8 actuals
+  const recentAll = new Set();
+  for (let off = 1; off <= 8; off++) {
+    const pi = v2F - off;
+    if (pi >= 0 && DATA[pi].a) DATA[pi].a.forEach(n => recentAll.add(n));
+  }
+  nums.cold = new Set();
+  for (let n = 1; n <= 80; n++) if (!recentAll.has(n)) nums.cold.add(n);
+  // Z2: numbers 21-40
+  nums.z2 = new Set(); for (let n = 21; n <= 40; n++) nums.z2.add(n);
+  // Top20 and newnum: from daily_report if available (approximate from grid)
+  nums.top20 = new Set(); nums.newnum = new Set();
+  // Approximate top20: numbers with highest frequency across all quantile rows
+  const freqMap = {};
+  for (let r = 0; r < f.g.length; r++) for (let c = 0; c < NC; c++) {
+    const v = f.g[r][c]; if (v > 0) freqMap[v] = (freqMap[v]||0) + 1;
+  }
+  const sorted = Object.entries(freqMap).sort((a,b) => b[1]-a[1]);
+  sorted.slice(0, 20).forEach(([n]) => nums.top20.add(+n));
+  // New: numbers in top20 today but not yesterday
+  if (v2F > 0) {
+    const pf = DATA[v2F-1];
+    const prevFreq = {};
+    for (let r = 0; r < pf.g.length; r++) for (let c = 0; c < NC; c++) {
+      const v = pf.g[r][c]; if (v > 0) prevFreq[v] = (prevFreq[v]||0) + 1;
+    }
+    const prevTop = new Set(Object.entries(prevFreq).sort((a,b) => b[1]-a[1]).slice(0,20).map(([n]) => +n));
+    nums.top20.forEach(n => { if (!prevTop.has(n)) nums.newnum.add(n); });
+  }
+  return nums;
+}
+
+function v2ApplyElimAndFilters() {
+  const filterNums = v2GetFilterNums();
+  const grid = document.getElementById('v2Grid');
+  grid.querySelectorAll('td').forEach(td => {
+    const v = parseInt(td.textContent);
+    if (isNaN(v) || v < 1 || v > 80) return;
+    // Remove all filter classes
+    td.classList.remove('eliminated','hl-consensus','hl-d1','hl-hot','hl-cold','hl-top20','hl-new','hl-z2');
+    // Eliminated?
+    if (v2Eliminated.has(v)) { td.classList.add('eliminated'); return; }
+    // Apply active filters
+    if (v2Filters.d1 && filterNums.d1 && filterNums.d1.has(v)) td.classList.add('hl-d1');
+    if (v2Filters.consensus && filterNums.consensus && filterNums.consensus.has(v)) td.classList.add('hl-consensus');
+    if (v2Filters.hot && filterNums.hot && filterNums.hot.has(v)) td.classList.add('hl-hot');
+    if (v2Filters.cold && filterNums.cold && filterNums.cold.has(v)) td.classList.add('hl-cold');
+    if (v2Filters.top20 && filterNums.top20 && filterNums.top20.has(v)) td.classList.add('hl-top20');
+    if (v2Filters.newnum && filterNums.newnum && filterNums.newnum.has(v)) td.classList.add('hl-new');
+    if (v2Filters.z2 && filterNums.z2 && filterNums.z2.has(v)) td.classList.add('hl-z2');
+  });
+  // Update basket
+  const basketEl = document.getElementById('v2Basket');
+  if (v2Eliminated.size > 0) {
+    basketEl.classList.add('show');
+    document.getElementById('v2ElimList').textContent = [...v2Eliminated].sort((a,b)=>a-b).join(', ');
+    document.getElementById('v2ElimCount').textContent = `(${v2Eliminated.size}个消除, 剩余${80-v2Eliminated.size}个)`;
+  } else {
+    basketEl.classList.remove('show');
+  }
+  // Update info panel
+  v2UpdateInfoPanel();
+}
+
+function v2UpdateInfoPanel() {
+  const f = DATA[v2F]; if (!f) return;
+  const panel = document.getElementById('v2InfoPanel');
+  // Yesterday's quantile row hit counts
+  if (v2F > 0 && DATA[v2F-1].a) {
+    const prev = DATA[v2F-1];
+    const prevActual = new Set(prev.a);
+    let html = '<div style="margin-bottom:4px"><span class="label">昨日分位命中:</span> ';
+    const rowHits = [];
+    for (let r = 0; r < prev.g.length; r++) {
+      let h = 0;
+      for (let c = 0; c < NC; c++) if (prev.g[r][c] > 0 && prevActual.has(prev.g[r][c])) h++;
+      rowHits.push(h);
+      const cls = h >= 7 ? 'hot' : h >= 5 ? 'val' : '';
+      html += `<span class="${cls}">q${QL[r].slice(1)}=${h}</span> `;
+    }
+    html += '</div>';
+    // Continuity: check day before yesterday too
+    if (v2F > 1 && DATA[v2F-2].a) {
+      const pp = DATA[v2F-2];
+      const ppActual = new Set(pp.a);
+      html += '<div><span class="label">前日分位命中:</span> ';
+      const ppHits = [];
+      for (let r = 0; r < pp.g.length; r++) {
+        let h = 0;
+        for (let c = 0; c < NC; c++) if (pp.g[r][c] > 0 && ppActual.has(pp.g[r][c])) h++;
+        ppHits.push(h);
+        const cls = h >= 7 ? 'hot' : h >= 5 ? 'val' : '';
+        html += `<span class="${cls}">q${QL[r].slice(1)}=${h}</span> `;
+      }
+      html += '</div>';
+      // Continuity analysis
+      html += '<div><span class="label">连续≥7:</span> ';
+      for (let r = 0; r < 9; r++) {
+        if (rowHits[r] >= 7 && ppHits[r] >= 7) {
+          html += `<span class="hot">q${QL[r].slice(1)}★</span> `;
+        }
+      }
+      html += '<span style="color:#4a6070"> (q0.4有边缘持续性p=0.02, 其他=随机)</span></div>';
+    }
+    panel.innerHTML = html;
+  } else {
+    panel.innerHTML = '<span class="label">昨日命中:</span> 无数据';
+  }
+}
+
+// Right-click to sweep-eliminate
+document.getElementById('v2Grid').addEventListener('contextmenu', e => {
+  e.preventDefault();
+  const td = e.target.closest('td');
+  if (!td) return;
+  const v = parseInt(td.textContent);
+  if (isNaN(v) || v < 1 || v > 80) return;
+  v2SweepNum(v);
+});
+
+// Left-click: also sweep in V2 (alt+click or simple click toggle)
+document.getElementById('v2Grid').addEventListener('click', e => {
+  const td = e.target.closest('td');
+  if (!td) return;
+  if (td.closest('tr.q-hidden')) return;
+  const v = parseInt(td.textContent);
+  if (isNaN(v) || v < 1 || v > 80) return;
+  // Shift+click = sweep eliminate
+  if (e.shiftKey) { v2SweepNum(v); return; }
+  // Normal click = highlight (existing behavior)
+  if (selectedNum === v) { clearHighlight(); }
+  else { selectedNum = v; postRender('v1', v1QHidden); postRender('v2', v2QHidden); }
+});
+
+// Filter button clicks
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const f = btn.dataset.f;
+    v2Filters[f] = !v2Filters[f];
+    btn.classList.toggle('on');
+    v2ApplyElimAndFilters();
+  });
+});
+
+document.getElementById('v2SweepUndo').addEventListener('click', v2UndoElim);
+document.getElementById('v2SweepReset').addEventListener('click', v2ResetAll);
+document.getElementById('v2CopyElim').addEventListener('click', () => {
+  const remaining = [];
+  const f = DATA[v2F]; if (!f) return;
+  const allNums = new Set();
+  for (const r of f.g) for (const v of r) if (v > 0) allNums.add(v);
+  for (const n of [...allNums].sort((a,b)=>a-b)) {
+    if (!v2Eliminated.has(n)) remaining.push(n);
+  }
+  navigator.clipboard.writeText(remaining.join(', ')).then(() => {
+    const btn = document.getElementById('v2CopyElim');
+    btn.textContent = '已复制!'; setTimeout(() => btn.textContent = '复制剩余号码', 1500);
+  });
+});
+
+// Re-apply filters after v2Render
+const origV2Render = v2Render;
+v2Render = function() { origV2Render(); v2ApplyElimAndFilters(); };
+
 document.getElementById('v1Grid').addEventListener('click', onCellClick);
-document.getElementById('v2Grid').addEventListener('click', onCellClick);
 document.getElementById('numBadge').addEventListener('click', clearHighlight);
 
 // ═══════ Keys ═══════
@@ -733,6 +1025,12 @@ document.addEventListener('keydown', e => {
     const km={f:'fixed','1':'hide1','2':'hide2','3':'hide3'};
     const id=km[e.key.toLowerCase()];
     if(id){e.preventDefault();v2Show[id]=!v2Show[id];document.querySelector(`.toggle-btn[data-id="${id}"]`).classList.toggle('on');v2Render();}
+    // Filter shortcuts
+    const fk={d:'d1',c:'consensus',h:'hot',o:'cold',t:'top20',n:'newnum',z:'z2'};
+    const fid=fk[e.key.toLowerCase()];
+    if(fid){e.preventDefault();v2Filters[fid]=!v2Filters[fid];document.querySelector(`.filter-btn[data-f="${fid}"]`).classList.toggle('on');v2ApplyElimAndFilters();}
+    if(e.key.toLowerCase()==='u'){e.preventDefault();v2UndoElim();}
+    if(e.key.toLowerCase()==='r'){e.preventDefault();v2ResetAll();}
   }
 });
 </script>
