@@ -1105,8 +1105,9 @@ function v2UpdateInfoPanel() {
     html += '</div>';
     html += `<div><span class="label">保留号码:</span> <span style="color:#4a6070">${kept.length}个</span></div>`;
 
-    // Per-quantile delta detail
+    // Per-quantile delta detail with counts
     html += '<div style="margin-top:6px;font-size:10px;line-height:1.9">';
+    html += '<div style="display:flex;flex-wrap:wrap;gap:0">';
     for (let r = 0; r < today.length; r++) {
       const tSet = new Set(); const ySet = new Set();
       for (let c = 0; c < NC; c++) {
@@ -1115,13 +1116,18 @@ function v2UpdateInfoPanel() {
       }
       const qNew = [...tSet].filter(n => !ySet.has(n)).sort((a,b)=>a-b);
       const qRem = [...ySet].filter(n => !tSet.has(n)).sort((a,b)=>a-b);
-      if (qNew.length === 0 && qRem.length === 0) continue;
-      html += `<span style="color:#5a7a8a;min-width:40px;display:inline-block">${QL[r]}:</span>`;
+      const qKept = [...tSet].filter(n => ySet.has(n));
+      const chgPct = tSet.size > 0 ? (qNew.length / tSet.size * 100).toFixed(0) : 0;
+      // Color intensity by change amount
+      const chgColor = qNew.length >= 5 ? '#e94560' : qNew.length >= 3 ? '#f59e0b' : '#4a6070';
+      html += `<div style="flex:0 0 100%;display:flex;align-items:baseline;gap:4px">`;
+      html += `<span style="color:#5a7a8a;min-width:36px">${QL[r]}</span>`;
+      html += `<span style="color:${chgColor};min-width:55px;font-weight:600">变${qNew.length}个(${chgPct}%)</span>`;
       if (qNew.length > 0)
         html += `<span style="color:#22c55e">+${qNew.join(',')}</span> `;
       if (qRem.length > 0)
-        html += `<span style="color:#e94560;opacity:.6">-${qRem.join(',')}</span>`;
-      html += '<br>';
+        html += `<span style="color:#e94560;opacity:.5;margin-left:4px">-${qRem.join(',')}</span>`;
+      html += '</div>';
     }
     html += '</div></div>';
   }
