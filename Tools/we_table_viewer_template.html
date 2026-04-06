@@ -265,9 +265,14 @@ table.yest-grid td.empty{background:#111a24;opacity:.2}
   <div class="header"><div class="date" id="v2Date">-</div><div class="stats" id="v2Stats">-</div></div>
   <div class="v2-toggles">
     <div class="toggle-btn on" data-id="fixed" title="标记18个固定格子 (F)">⊞ 固定格子</div>
-    <div class="toggle-btn" data-id="hide1" title="隐藏D-1已命中格子 (1)">🚫 D-1</div>
-    <div class="toggle-btn" data-id="hide2" title="隐藏D-2已命中格子 (2)">🚫 D-2</div>
-    <div class="toggle-btn" data-id="hide3" title="隐藏D-3已命中格子 (3)">🚫 D-3</div>
+    <div class="toggle-btn" data-id="hide1" title="隐藏D-1已命中格子 (1)">🚫 D-1格</div>
+    <div class="toggle-btn" data-id="hide2" title="隐藏D-2已命中格子 (2)">🚫 D-2格</div>
+    <div class="toggle-btn" data-id="hide3" title="隐藏D-3已命中格子 (3)">🚫 D-3格</div>
+    <span style="color:#253545;margin:0 2px">|</span>
+    <div class="toggle-btn" data-id="elim1" title="消除D-1开奖号码 (!)">✗ D-1号<span class="cnt" id="elim1Cnt"></span></div>
+    <div class="toggle-btn" data-id="elim2" title="消除D-2开奖号码 (@)">✗ D-2号<span class="cnt" id="elim2Cnt"></span></div>
+    <div class="toggle-btn" data-id="elim3" title="消除D-3开奖号码 (#)">✗ D-3号<span class="cnt" id="elim3Cnt"></span></div>
+    <div class="toggle-btn" data-id="elimFixed" title="消除非固定格子号码">✗ 非固定</div>
   </div>
   <div class="q-toggles" id="v2QToggles"></div>
   <div><table class="we-grid" id="v2Grid"></table></div>
@@ -1490,6 +1495,74 @@ document.querySelectorAll('.filter-btn').forEach(btn => {
     v2ApplyElimAndFilters();
   });
 });
+
+// Elim-toggle buttons (number-level elimination of D-1/D-2/D-3/non-fixed)
+const v2ElimToggles = {elim1: false, elim2: false, elim3: false, elimFixed: false};
+
+function v2GetElimNums(toggleId) {
+  const fn = v2GetFilterNums();
+  if (toggleId === 'elim1') return fn.d1 || new Set();
+  if (toggleId === 'elim2') {
+    const s = new Set();
+    for (let off = 1; off <= 2; off++) {
+      const pi = v2F - off;
+      if (pi >= 0 && DATA[pi].a) DATA[pi].a.forEach(n => s.add(n));
+    }
+    return s;
+  }
+  if (toggleId === 'elim3') {
+    const s = new Set();
+    for (let off = 1; off <= 3; off++) {
+      const pi = v2F - off;
+      if (pi >= 0 && DATA[pi].a) DATA[pi].a.forEach(n => s.add(n));
+    }
+    return s;
+  }
+  if (toggleId === 'elimFixed') {
+    // Non-fixed cell numbers
+    const f = DATA[v2F]; if (!f) return new Set();
+    const fixedNums = new Set();
+    const allNums = new Set();
+    for (let r = 0; r < f.g.length; r++) for (let c = 0; c < NC; c++) {
+      const v = f.g[r][c]; if (v <= 0) continue;
+      allNums.add(v);
+      if (FIXED_CELLS.has(`${r}_${c}`)) fixedNums.add(v);
+    }
+    return new Set([...allNums].filter(n => !fixedNums.has(n)));
+  }
+  return new Set();
+}
+
+function v2ToggleElim(toggleId) {
+  const isOn = v2ElimToggles[toggleId];
+  const nums = v2GetElimNums(toggleId);
+  if (isOn) {
+    // Turn off: remove these numbers from eliminated
+    nums.forEach(n => v2Eliminated.delete(n));
+  } else {
+    // Turn on: add these numbers to eliminated
+    nums.forEach(n => { v2Eliminated.add(n); v2ElimHistory.push(n); });
+  }
+  v2ElimToggles[toggleId] = !isOn;
+  document.querySelector(`.toggle-btn[data-id="${toggleId}"]`).classList.toggle('on');
+  v2ApplyElimAndFilters();
+}
+
+// Update elim toggle counts
+function v2UpdateElimCounts() {
+  for (const tid of ['elim1', 'elim2', 'elim3']) {
+    const cnt = document.getElementById(tid + 'Cnt');
+    if (cnt) cnt.textContent = `(${v2GetElimNums(tid).size})`;
+  }
+}
+
+document.querySelectorAll('.toggle-btn[data-id^="elim"]').forEach(btn => {
+  btn.addEventListener('click', () => v2ToggleElim(btn.dataset.id));
+});
+
+// Hook elim counts into render
+const origApplyElim2 = v2ApplyElimAndFilters;
+v2ApplyElimAndFilters = function() { origApplyElim2(); v2UpdateElimCounts(); };
 
 document.getElementById('v2SweepUndo').addEventListener('click', v2UndoElim);
 document.getElementById('v2SweepReset').addEventListener('click', v2ResetAll);
