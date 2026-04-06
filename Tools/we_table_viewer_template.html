@@ -195,6 +195,13 @@ table.yest-grid td.hit{background:#e94560;color:#fff;font-weight:700;font-size:1
 table.yest-grid td.miss{background:#1a2a3a;color:#334455;opacity:.5}
 table.yest-grid td.empty{background:#111a24;opacity:.2}
 
+/* Sparkline bars */
+.spark-row{display:flex;align-items:flex-end;gap:1px;height:24px}
+.spark-bar{width:4px;border-radius:1px 1px 0 0;transition:height .2s}
+.spark-bar.hot{background:#e94560}
+.spark-bar.warm{background:#d4dde8}
+.spark-bar.cold{background:#334455}
+
 /* Copy buttons row */
 .copy-row{display:flex;align-items:center;gap:4px;margin:3px 0;flex-wrap:wrap}
 .copy-label{color:#4a6070;font-size:10px;min-width:60px}
@@ -1070,6 +1077,32 @@ function v2UpdateInfoPanel() {
       }
       html += '</div>';
     }
+  }
+
+  // ── Part 1a2: Sparkline per quantile (last 14 days) ──
+  const sparkDays = Math.min(14, v2F);
+  if (sparkDays >= 3) {
+    html += '<div style="border-top:1px solid #253545;margin-top:4px;padding-top:4px">';
+    html += '<div style="font-size:10px;color:#4a6070;margin-bottom:2px">各分位近14天命中趋势:</div>';
+    html += '<div style="display:flex;gap:8px;flex-wrap:wrap">';
+    for (let r = 0; r < 9; r++) {
+      html += `<div style="display:flex;align-items:center;gap:3px">`;
+      html += `<span style="font-size:9px;color:#5a7a8a;min-width:28px">${QL[r]}</span>`;
+      html += `<div class="spark-row">`;
+      for (let sd = sparkDays; sd > 0; sd--) {
+        const di = v2F - sd;
+        if (di < 0 || !DATA[di].a) { html += '<div class="spark-bar cold" style="height:2px"></div>'; continue; }
+        const gd = DATA[di];
+        const actual = new Set(gd.a);
+        let h = 0;
+        for (let c = 0; c < NC; c++) if (gd.g[r][c] > 0 && actual.has(gd.g[r][c])) h++;
+        const barH = Math.max(2, h * 2.5);
+        const cls = h >= 7 ? 'hot' : h >= 5 ? 'warm' : 'cold';
+        html += `<div class="spark-bar ${cls}" style="height:${barH}px" title="${DATA[di].d}: ${h}命中"></div>`;
+      }
+      html += '</div></div>';
+    }
+    html += '</div></div>';
   }
 
   // ── Part 1b: Yesterday actual draw numbers ──
