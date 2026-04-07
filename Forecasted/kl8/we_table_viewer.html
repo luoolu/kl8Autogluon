@@ -1793,12 +1793,14 @@ function v2UpdateStatsPanel() {
   }
 
   // ── 高密度可达性 (Information-theoretic limits) ──
-  // For each quantile/column combo, count days achieving target density
+  // Multiple target densities ranging from achievable to ideal
   const targets = [
-    {label: '8中8/16-pool', minHits: 8, poolMin: 12, poolMax: 18, desc: '50%密度'},
-    {label: '7中16-pool', minHits: 7, poolMin: 14, poolMax: 18, desc: '~44%'},
-    {label: '9中19-pool', minHits: 9, poolMin: 17, poolMax: 22, desc: '~47%'},
-    {label: '10中25-pool', minHits: 10, poolMin: 22, poolMax: 28, desc: '~40%'},
+    {label: '8中16', minHits: 8, poolMin: 12, poolMax: 18, desc: '50%密度'},
+    {label: '9中19', minHits: 9, poolMin: 17, poolMax: 21, desc: '~47%'},
+    {label: '10中25', minHits: 10, poolMin: 22, poolMax: 28, desc: '~40%'},
+    {label: '12中30', minHits: 12, poolMin: 27, poolMax: 33, desc: '~40%'},
+    {label: '15中40', minHits: 15, poolMin: 36, poolMax: 44, desc: '~37%'},
+    {label: '18中50', minHits: 18, poolMin: 46, poolMax: 54, desc: '~36%'},
   ];
   // For each target, find best single-quantile / 2-q / 3-col combo
   const dedupQuantilePool = (grid, qcombo) => {
@@ -1814,8 +1816,8 @@ function v2UpdateStatsPanel() {
     return seen;
   };
 
-  sHtml += '<tr><td colspan="5" style="border-top:2px solid #f59e0b;padding-top:6px;color:#f59e0b;font-weight:700">⚡ 高密度可达性 (近30天)</td></tr>';
-  sHtml += '<tr><th>目标</th><th>最佳组合</th><th>达成天数</th><th>频率</th><th>今日池</th></tr>';
+  sHtml += '<tr><td colspan="5" style="border-top:2px solid #f59e0b;padding-top:6px;color:#f59e0b;font-weight:700">⚡ 高密度可达性 (近30天) — 类型/组合/今日号码</td></tr>';
+  sHtml += '<tr><th>目标</th><th>组合类型与号码</th><th>达成</th><th>频率</th><th>今日命中率</th></tr>';
 
   for (const tgt of targets) {
     let bestCombo = null;
@@ -1895,48 +1897,68 @@ function v2UpdateStatsPanel() {
       if (days > bestDays) { bestDays = days; bestCombo = [qi]; bestType = 'qXcol'; }
     }
 
-    // Display
-    let comboLabel = '—';
+    // Build combo display with type label and full numbers
+    let typeLabel = '—';
+    let comboDetails = '';
     let todayPool = [];
-    if (bestCombo) {
-      const fToday = DATA[v2F];
-      if (bestType === 'q' || bestType === '2q') {
-        comboLabel = bestCombo.map(i => QL[i]).join('+');
-        if (fToday) {
-          const seen = new Set();
-          for (const qi of bestCombo) for (const v of fToday.g[qi]) if (v >= 1 && v <= 80) seen.add(v);
-          todayPool = [...seen].sort((a,b)=>a-b);
-        }
+    const fToday = DATA[v2F];
+    if (bestCombo && fToday) {
+      if (bestType === 'q') {
+        typeLabel = '<span style="color:#00d4ff">单分位</span>';
+        comboDetails = QL[bestCombo[0]] + '行';
+        const seen = new Set();
+        for (const v of fToday.g[bestCombo[0]]) if (v >= 1 && v <= 80) seen.add(v);
+        todayPool = [...seen].sort((a,b)=>a-b);
+      } else if (bestType === '2q') {
+        typeLabel = '<span style="color:#00d4ff">2分位</span>';
+        comboDetails = bestCombo.map(i => QL[i]).join('+') + '行';
+        const seen = new Set();
+        for (const qi of bestCombo) for (const v of fToday.g[qi]) if (v >= 1 && v <= 80) seen.add(v);
+        todayPool = [...seen].sort((a,b)=>a-b);
       } else if (bestType === '3c') {
-        comboLabel = bestCombo.sort((a,b)=>a-b).map(c => '#' + (c+1)).join('+');
-        if (fToday) {
-          const seen = new Set();
-          for (const c of bestCombo) for (let r = 0; r < 9; r++) {
-            const v = fToday.g[r][c]; if (v >= 1 && v <= 80) seen.add(v);
-          }
-          todayPool = [...seen].sort((a,b)=>a-b);
+        typeLabel = '<span style="color:#f59e0b">3列</span>';
+        const sortedCols = [...bestCombo].sort((a,b)=>a-b);
+        comboDetails = '第' + sortedCols.map(c => (c+1)).join(',') + '列';
+        const seen = new Set();
+        for (const c of bestCombo) for (let r = 0; r < 9; r++) {
+          const v = fToday.g[r][c]; if (v >= 1 && v <= 80) seen.add(v);
         }
+        todayPool = [...seen].sort((a,b)=>a-b);
       } else if (bestType === 'qXcol') {
-        const top10Cols = colRanked.slice(0, 10).map(r => r.c);
-        comboLabel = `${QL[bestCombo[0]]}∩top10列`;
-        if (fToday) {
-          const seen = new Set();
-          for (const c of top10Cols) {
-            const v = fToday.g[bestCombo[0]][c];
-            if (v >= 1 && v <= 80) seen.add(v);
-          }
-          todayPool = [...seen].sort((a,b)=>a-b);
+        const top10Cols = colRanked.slice(0, 10).map(r => r.c).sort((a,b)=>a-b);
+        typeLabel = '<span style="color:#22c55e">分位×列</span>';
+        comboDetails = `${QL[bestCombo[0]]}行 ∩ 第${top10Cols.map(c=>c+1).join(',')}列`;
+        const seen = new Set();
+        for (const c of top10Cols) {
+          const v = fToday.g[bestCombo[0]][c];
+          if (v >= 1 && v <= 80) seen.add(v);
         }
+        todayPool = [...seen].sort((a,b)=>a-b);
       }
+    }
+
+    // Compute today's actual hit if available
+    let todayHits = -1;
+    if (fToday && fToday.a && todayPool.length > 0) {
+      const tas = new Set(fToday.a);
+      todayHits = 0;
+      for (const n of todayPool) if (tas.has(n)) todayHits++;
     }
 
     const freq = bestDays / lookback;
     const cls = bestDays >= lookback * 0.1 ? 'good' : bestDays >= lookback * 0.05 ? 'rate' : 'bad';
-    sHtml += `<tr><td>${tgt.label}<br><span style="font-size:9px;color:#5a7a8a">${tgt.desc}</span></td>`;
-    sHtml += `<td>${comboLabel}</td>`;
-    sHtml += `<td class="${cls}">${bestDays}/${lookback}天</td>`;
+    const todayLabel = todayHits >= 0
+      ? `${todayHits}/${todayPool.length} (${(todayHits/todayPool.length*100).toFixed(0)}%)`
+      : `${todayPool.length}号未开`;
+    const todayCls = todayHits >= 0 && (todayHits/todayPool.length) >= 0.4 ? 'good' :
+                     todayHits >= 0 && (todayHits/todayPool.length) >= 0.3 ? 'rate' : '';
+
+    sHtml += `<tr><td><strong style="color:#f59e0b">${tgt.label}</strong><br><span style="font-size:9px;color:#5a7a8a">${tgt.desc}</span></td>`;
+    sHtml += `<td>${typeLabel} <strong>${comboDetails}</strong>`;
+    sHtml += `<br><span class="pool-cell" data-pool="${todayPool.join(',')}" title="${todayPool.join(',')}\n点击复制" style="font-size:9px">[${todayPool.length}]: ${todayPool.slice(0,12).join(',')}${todayPool.length>12?'…':''}</span></td>`;
+    sHtml += `<td class="${cls}">${bestDays}/${lookback}</td>`;
     sHtml += `<td class="${cls}">${(freq*100).toFixed(0)}%</td>`;
-    sHtml += `<td class="pool-cell" data-pool="${todayPool.join(',')}" title="${todayPool.join(',')}\n点击复制">${todayPool.length}个</td></tr>`;
+    sHtml += `<td class="${todayCls}">${todayLabel}</td></tr>`;
   }
 
   // ── 去重模式行/列命中 (近30天历史回测) ──
