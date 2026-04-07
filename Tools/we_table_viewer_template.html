@@ -1792,6 +1792,153 @@ function v2UpdateStatsPanel() {
     sHtml += `<td class="pool-cell" data-pool="${pool.join(',')}" title="${pool.join(',')}\n点击复制">${pool.length}: ${pool.slice(0,8).join(',')}${pool.length>8?'…':''}</td></tr>`;
   }
 
+  // ── 高密度可达性 (Information-theoretic limits) ──
+  // For each quantile/column combo, count days achieving target density
+  const targets = [
+    {label: '8中8/16-pool', minHits: 8, poolMin: 12, poolMax: 18, desc: '50%密度'},
+    {label: '7中16-pool', minHits: 7, poolMin: 14, poolMax: 18, desc: '~44%'},
+    {label: '9中19-pool', minHits: 9, poolMin: 17, poolMax: 22, desc: '~47%'},
+    {label: '10中25-pool', minHits: 10, poolMin: 22, poolMax: 28, desc: '~40%'},
+  ];
+  // For each target, find best single-quantile / 2-q / 3-col combo
+  const dedupQuantilePool = (grid, qcombo) => {
+    const seen = new Set();
+    for (const qi of qcombo) for (const v of grid[qi]) if (v >= 1 && v <= 80) seen.add(v);
+    return seen;
+  };
+  const colDedupPool = (grid, ccombo) => {
+    const seen = new Set();
+    for (const c of ccombo) for (let r = 0; r < 9; r++) {
+      const v = grid[r][c]; if (v >= 1 && v <= 80) seen.add(v);
+    }
+    return seen;
+  };
+
+  sHtml += '<tr><td colspan="5" style="border-top:2px solid #f59e0b;padding-top:6px;color:#f59e0b;font-weight:700">⚡ 高密度可达性 (近30天)</td></tr>';
+  sHtml += '<tr><th>目标</th><th>最佳组合</th><th>达成天数</th><th>频率</th><th>今日池</th></tr>';
+
+  for (const tgt of targets) {
+    let bestCombo = null;
+    let bestDays = 0;
+    let bestType = '';
+
+    // Test single quantiles
+    for (let qi = 0; qi < 9; qi++) {
+      let days = 0;
+      for (let di = v2F - lookback; di < v2F; di++) {
+        if (di < 0 || !DATA[di].a) continue;
+        const day = DATA[di]; const actual = new Set(day.a);
+        const pool = new Set();
+        for (const v of day.g[qi]) if (v >= 1 && v <= 80) pool.add(v);
+        if (pool.size < tgt.poolMin || pool.size > tgt.poolMax) continue;
+        let hits = 0;
+        for (const n of pool) if (actual.has(n)) hits++;
+        if (hits >= tgt.minHits) days++;
+      }
+      if (days > bestDays) { bestDays = days; bestCombo = [qi]; bestType = 'q'; }
+    }
+
+    // Test 2-quantile combos
+    for (let qi = 0; qi < 9; qi++) for (let qj = qi+1; qj < 9; qj++) {
+      let days = 0;
+      for (let di = v2F - lookback; di < v2F; di++) {
+        if (di < 0 || !DATA[di].a) continue;
+        const day = DATA[di]; const actual = new Set(day.a);
+        const pool = dedupQuantilePool(day.g, [qi, qj]);
+        if (pool.size < tgt.poolMin || pool.size > tgt.poolMax) continue;
+        let hits = 0;
+        for (const n of pool) if (actual.has(n)) hits++;
+        if (hits >= tgt.minHits) days++;
+      }
+      if (days > bestDays) { bestDays = days; bestCombo = [qi, qj]; bestType = '2q'; }
+    }
+
+    // Test 3-column combos (limited to top12 cols by single col rate)
+    const topCols2 = colRanked.slice(0, 12).map(r => r.c);
+    for (let i = 0; i < topCols2.length; i++)
+      for (let j = i+1; j < topCols2.length; j++)
+        for (let k = j+1; k < topCols2.length; k++) {
+          const cols = [topCols2[i], topCols2[j], topCols2[k]];
+          let days = 0;
+          for (let di = v2F - lookback; di < v2F; di++) {
+            if (di < 0 || !DATA[di].a) continue;
+            const day = DATA[di]; const actual = new Set(day.a);
+            const pool = colDedupPool(day.g, cols);
+            if (pool.size < tgt.poolMin || pool.size > tgt.poolMax) continue;
+            let hits = 0;
+            for (const n of pool) if (actual.has(n)) hits++;
+            if (hits >= tgt.minHits) days++;
+          }
+          if (days > bestDays) { bestDays = days; bestCombo = cols; bestType = '3c'; }
+        }
+
+    // Test quantile × column intersection (1q ∩ 5col-union)
+    for (let qi = 0; qi < 9; qi++) {
+      const qPool = new Set();
+      // For each day check 1q rows AND restrict to top10 cols
+      const top10Cols = colRanked.slice(0, 10).map(r => r.c);
+      let days = 0;
+      for (let di = v2F - lookback; di < v2F; di++) {
+        if (di < 0 || !DATA[di].a) continue;
+        const day = DATA[di]; const actual = new Set(day.a);
+        // Take quantile qi numbers but only at top10 column positions
+        const pool = new Set();
+        for (const c of top10Cols) {
+          const v = day.g[qi][c];
+          if (v >= 1 && v <= 80) pool.add(v);
+        }
+        if (pool.size < tgt.poolMin || pool.size > tgt.poolMax) continue;
+        let hits = 0;
+        for (const n of pool) if (actual.has(n)) hits++;
+        if (hits >= tgt.minHits) days++;
+      }
+      if (days > bestDays) { bestDays = days; bestCombo = [qi]; bestType = 'qXcol'; }
+    }
+
+    // Display
+    let comboLabel = '—';
+    let todayPool = [];
+    if (bestCombo) {
+      const fToday = DATA[v2F];
+      if (bestType === 'q' || bestType === '2q') {
+        comboLabel = bestCombo.map(i => QL[i]).join('+');
+        if (fToday) {
+          const seen = new Set();
+          for (const qi of bestCombo) for (const v of fToday.g[qi]) if (v >= 1 && v <= 80) seen.add(v);
+          todayPool = [...seen].sort((a,b)=>a-b);
+        }
+      } else if (bestType === '3c') {
+        comboLabel = bestCombo.sort((a,b)=>a-b).map(c => '#' + (c+1)).join('+');
+        if (fToday) {
+          const seen = new Set();
+          for (const c of bestCombo) for (let r = 0; r < 9; r++) {
+            const v = fToday.g[r][c]; if (v >= 1 && v <= 80) seen.add(v);
+          }
+          todayPool = [...seen].sort((a,b)=>a-b);
+        }
+      } else if (bestType === 'qXcol') {
+        const top10Cols = colRanked.slice(0, 10).map(r => r.c);
+        comboLabel = `${QL[bestCombo[0]]}∩top10列`;
+        if (fToday) {
+          const seen = new Set();
+          for (const c of top10Cols) {
+            const v = fToday.g[bestCombo[0]][c];
+            if (v >= 1 && v <= 80) seen.add(v);
+          }
+          todayPool = [...seen].sort((a,b)=>a-b);
+        }
+      }
+    }
+
+    const freq = bestDays / lookback;
+    const cls = bestDays >= lookback * 0.1 ? 'good' : bestDays >= lookback * 0.05 ? 'rate' : 'bad';
+    sHtml += `<tr><td>${tgt.label}<br><span style="font-size:9px;color:#5a7a8a">${tgt.desc}</span></td>`;
+    sHtml += `<td>${comboLabel}</td>`;
+    sHtml += `<td class="${cls}">${bestDays}/${lookback}天</td>`;
+    sHtml += `<td class="${cls}">${(freq*100).toFixed(0)}%</td>`;
+    sHtml += `<td class="pool-cell" data-pool="${todayPool.join(',')}" title="${todayPool.join(',')}\n点击复制">${todayPool.length}个</td></tr>`;
+  }
+
   // ── 去重模式行/列命中 (近30天历史回测) ──
   let dedupRowStats, dedupColStats;
   try {
