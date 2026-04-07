@@ -1585,6 +1585,22 @@ function v2UpdateStatsPanel() {
   }
   colRanked.sort((a, b) => b.rate - a.rate);
 
+  // ── Pre-compute today's column number sets (for pool display) ──
+  const todayColNums = [];
+  const fToday = DATA[v2F];
+  for (let c = 0; c < NC; c++) {
+    const s = new Set();
+    if (fToday) for (let r = 0; r < fToday.g.length; r++) {
+      if (fToday.g[r][c] > 0) s.add(fToday.g[r][c]);
+    }
+    todayColNums.push(s);
+  }
+  function getTodayPool(cols) {
+    const u = new Set();
+    for (const c of cols) for (const n of todayColNums[c]) u.add(n);
+    return [...u].sort((a,b)=>a-b);
+  }
+
   sHtml += '<tr><td colspan="5" style="border-top:1px solid #253545;padding-top:4px;color:#5a7a8a;font-weight:600">各列命中率排名 (Top10/Bottom5) — 含今日号码池</td></tr>';
   sHtml += '<tr><th>列</th><th>命中/总</th><th>命中率</th><th>vs25%</th><th>今日池</th></tr>';
   for (const r of colRanked.slice(0, 10)) {
@@ -1605,22 +1621,6 @@ function v2UpdateStatsPanel() {
     sHtml += `<td class="${cls}">${(r.rate*100).toFixed(1)}%</td>`;
     sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td>`;
     sHtml += `<td class="pool-cell" data-pool="${pool.join(',')}" title="${pool.join(',')}\n点击复制">${pool.length}个</td></tr>`;
-  }
-
-  // ── Pre-compute today's column number sets ──
-  const todayColNums = [];
-  const fToday = DATA[v2F];
-  for (let c = 0; c < NC; c++) {
-    const s = new Set();
-    if (fToday) for (let r = 0; r < fToday.g.length; r++) {
-      if (fToday.g[r][c] > 0) s.add(fToday.g[r][c]);
-    }
-    todayColNums.push(s);
-  }
-  function getTodayPool(cols) {
-    const u = new Set();
-    for (const c of cols) for (const n of todayColNums[c]) u.add(n);
-    return [...u].sort((a,b)=>a-b);
   }
 
   // ── Pre-compute per-day column number sets (cache for combos) ──
