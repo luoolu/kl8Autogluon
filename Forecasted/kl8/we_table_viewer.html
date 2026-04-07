@@ -1234,39 +1234,63 @@ function v2UpdateInfoPanel() {
   const panel = document.getElementById('v2InfoPanel');
   let html = '';
 
-  // ── Part 1: Yesterday hit counts ──
+  // ── Part 1: Yesterday hit counts (dedup-aware) ──
+  function _quantileHits(grid, actualSet, dedup) {
+    const seen = new Set();
+    const out = [];
+    for (let r = 0; r < grid.length; r++) {
+      let raw = 0, uniq = 0, ut = 0;
+      for (let c = 0; c < NC; c++) {
+        const v = grid[r][c];
+        if (v === 0) continue;
+        const isHit = actualSet.has(v);
+        if (isHit) raw++;
+        if (!seen.has(v)) {
+          ut++;
+          if (isHit) uniq++;
+          seen.add(v);
+        }
+      }
+      out.push({raw, uniq, ut});
+    }
+    return out;
+  }
+
+  const dedupOn2 = v2Show.dedup;
   if (v2F > 0 && DATA[v2F-1].a) {
     const prev = DATA[v2F-1];
     const prevActual = new Set(prev.a);
-    html += '<div style="margin-bottom:4px"><span class="label">昨日分位命中:</span> ';
-    const rowHits = [];
-    for (let r = 0; r < prev.g.length; r++) {
-      let h = 0;
-      for (let c = 0; c < NC; c++) if (prev.g[r][c] > 0 && prevActual.has(prev.g[r][c])) h++;
-      rowHits.push(h);
+    const yh = _quantileHits(prev.g, prevActual, dedupOn2);
+    const lbl = dedupOn2 ? '昨日分位(去重):' : '昨日分位命中:';
+    html += `<div style="margin-bottom:4px"><span class="label">${lbl}</span> `;
+    for (let r = 0; r < yh.length; r++) {
+      const h = dedupOn2 ? yh[r].uniq : yh[r].raw;
       const cls = h >= 7 ? 'hot' : h >= 5 ? 'val' : '';
-      html += `<span class="${cls}">q${QL[r].slice(1)}=${h}</span> `;
+      const txt = dedupOn2 ? `q${QL[r].slice(1)}=${yh[r].uniq}/${yh[r].ut}` : `q${QL[r].slice(1)}=${h}`;
+      html += `<span class="${cls}" title="原始${yh[r].raw} 去重${yh[r].uniq}/${yh[r].ut}">${txt}</span> `;
     }
     html += '</div>';
     if (v2F > 1 && DATA[v2F-2].a) {
       const pp = DATA[v2F-2];
       const ppActual = new Set(pp.a);
-      html += '<div><span class="label">前日分位命中:</span> ';
-      for (let r = 0; r < pp.g.length; r++) {
-        let h = 0;
-        for (let c = 0; c < NC; c++) if (pp.g[r][c] > 0 && ppActual.has(pp.g[r][c])) h++;
+      const ph = _quantileHits(pp.g, ppActual, dedupOn2);
+      const lbl2 = dedupOn2 ? '前日分位(去重):' : '前日分位命中:';
+      html += `<div><span class="label">${lbl2}</span> `;
+      for (let r = 0; r < ph.length; r++) {
+        const h = dedupOn2 ? ph[r].uniq : ph[r].raw;
         const cls = h >= 7 ? 'hot' : h >= 5 ? 'val' : '';
-        html += `<span class="${cls}">q${QL[r].slice(1)}=${h}</span> `;
+        const txt = dedupOn2 ? `q${QL[r].slice(1)}=${ph[r].uniq}/${ph[r].ut}` : `q${QL[r].slice(1)}=${h}`;
+        html += `<span class="${cls}" title="原始${ph[r].raw} 去重${ph[r].uniq}/${ph[r].ut}">${txt}</span> `;
       }
       html += '</div>';
     }
   }
 
-  // ── Part 1a2: Sparkline per quantile (last 14 days) ──
+  // ── Part 1a2: Sparkline per quantile (last 14 days, dedup-aware) ──
   const sparkDays = Math.min(14, v2F);
   if (sparkDays >= 3) {
     html += '<div style="border-top:1px solid #253545;margin-top:4px;padding-top:4px">';
-    html += '<div style="font-size:10px;color:#4a6070;margin-bottom:2px">各分位近14天命中趋势:</div>';
+    html += `<div style="font-size:10px;color:#4a6070;margin-bottom:2px">各分位近14天命中趋势${dedupOn2 ? '(去重)' : ''}:</div>`;
     html += '<div style="display:flex;gap:8px;flex-wrap:wrap">';
     for (let r = 0; r < 9; r++) {
       html += `<div style="display:flex;align-items:center;gap:3px">`;
@@ -1278,7 +1302,20 @@ function v2UpdateInfoPanel() {
         const gd = DATA[di];
         const actual = new Set(gd.a);
         let h = 0;
-        for (let c = 0; c < NC; c++) if (gd.g[r][c] > 0 && actual.has(gd.g[r][c])) h++;
+        if (dedupOn2) {
+          // Dedup: only count first-occurrence cells across whole grid up to row r
+          const seen = new Set();
+          for (let rr = 0; rr < r; rr++) for (let c = 0; c < NC; c++) if (gd.g[rr][c] > 0) seen.add(gd.g[rr][c]);
+          for (let c = 0; c < NC; c++) {
+            const v = gd.g[r][c];
+            if (v > 0 && !seen.has(v)) {
+              if (actual.has(v)) h++;
+              seen.add(v);
+            }
+          }
+        } else {
+          for (let c = 0; c < NC; c++) if (gd.g[r][c] > 0 && actual.has(gd.g[r][c])) h++;
+        }
         const barH = Math.max(2, h * 2.5);
         const cls = h >= 7 ? 'hot' : h >= 5 ? 'warm' : 'cold';
         html += `<div class="spark-bar ${cls}" style="height:${barH}px" title="${DATA[di].d}: ${h}命中"></div>`;
@@ -1877,17 +1914,29 @@ function v2RenderYestGrid() {
 
   const prev = DATA[pi];
   const prevActual = new Set(prev.a);
+  const dedupOn = v2Show.dedup;
 
-  // Summary: total hits
+  // Summary: total hits (raw + dedup)
   let totalH = 0, totalT = 0;
+  let uniqH = 0, uniqT = 0;
+  const seenSummary = new Set();
   for (let r = 0; r < prev.g.length; r++)
     for (let c = 0; c < NC; c++) {
       const v = prev.g[r][c];
       if (v === 0) continue;
       totalT++;
       if (prevActual.has(v)) totalH++;
+      if (!seenSummary.has(v)) {
+        seenSummary.add(v);
+        uniqT++;
+        if (prevActual.has(v)) uniqH++;
+      }
     }
-  yestSummary.textContent = `${prev.d}: ${totalH}/${totalT} (${(totalH/totalT*100).toFixed(0)}%)`;
+  if (dedupOn) {
+    yestSummary.textContent = `${prev.d}: 去重 ${uniqH}/${uniqT} (${(uniqH/uniqT*100).toFixed(0)}%) | 原始 ${totalH}/${totalT}`;
+  } else {
+    yestSummary.textContent = `${prev.d}: ${totalH}/${totalT} (${(totalH/totalT*100).toFixed(0)}%) | 去重 ${uniqH}/${uniqT}(${(uniqH/uniqT*100).toFixed(0)}%)`;
+  }
 
   // Actual numbers display
   const sorted = [...prevActual].sort((a,b) => a - b);
@@ -1906,24 +1955,33 @@ function v2RenderYestGrid() {
   numHtml += `<span style="color:#4a6070;margin-left:8px">(红色=今日表中也有)</span>`;
   yestNums.innerHTML = numHtml;
 
-  // Build mini grid
+  // Build mini grid (dedup-aware)
+  const seenGrid = new Set();
   let h = '<thead><tr><th class="ql"></th>';
   for (let c = 0; c < NC; c++) h += `<th>#${c+1}</th>`;
   h += '<th class="rc">命中</th></tr></thead><tbody>';
   for (let r = 0; r < prev.g.length; r++) {
     h += `<tr><th class="ql">${QL[r]}</th>`;
-    let rh = 0;
+    let rhRaw = 0, rhUniq = 0, rUniqT = 0;
     for (let c = 0; c < NC; c++) {
       const v = prev.g[r][c];
       if (v === 0) { h += '<td class="empty"></td>'; continue; }
       const isHit = prevActual.has(v);
-      if (isHit) rh++;
-      // Also mark if this number is in today's grid
+      const isFirst = !seenGrid.has(v);
+      if (isHit) rhRaw++;
+      if (isFirst) {
+        rUniqT++;
+        if (isHit) rhUniq++;
+        seenGrid.add(v);
+      }
       const inTodayMark = todayNums.has(v) ? ' style="text-decoration:underline"' : '';
-      h += `<td class="${isHit ? 'hit' : 'miss'}"${inTodayMark}>${v}</td>`;
+      const dedupCls = (dedupOn && !isFirst) ? ' dedup-hidden' : '';
+      h += `<td class="${isHit ? 'hit' : 'miss'}${dedupCls}"${inTodayMark}>${v}</td>`;
     }
-    const rc_cls = rh >= 7 ? 'hot' : rh >= 5 ? 'warm' : 'cold';
-    h += `<th class="rc ${rc_cls}">${rh}</th></tr>`;
+    const rhDisplay = dedupOn ? `${rhUniq}/${rUniqT}` : rhRaw;
+    const cntForCls = dedupOn ? rhUniq : rhRaw;
+    const rc_cls = cntForCls >= 7 ? 'hot' : cntForCls >= 5 ? 'warm' : 'cold';
+    h += `<th class="rc ${rc_cls}" title="${dedupOn ? `去重${rhUniq}/${rUniqT} 原始${rhRaw}` : rhRaw + '命中'}">${rhDisplay}</th></tr>`;
   }
   h += '</tbody>';
   yestGrid.innerHTML = h;
