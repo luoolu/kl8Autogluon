@@ -1010,17 +1010,18 @@ function v2ApplyElimAndFilters() {
     if (v2Filters.z2 && filterNums.z2 && filterNums.z2.has(v)) td.classList.add('hl-z2');
   });
   // Apply dedup (keep first occurrence of each number)
-  if (v2Show.dedup) {
+  const fDay = DATA[v2F];
+  if (v2Show.dedup && fDay) {
     const seen = new Set();
-    for (let r = 0; r < f.g.length; r++) {
+    for (let r = 0; r < fDay.g.length; r++) {
       for (let c = 0; c < NC; c++) {
         const cl = document.getElementById(`v2c${r}_${c}`);
         if (!cl) continue;
         cl.classList.remove('dedup-hidden');
-        const v = f.g[r][c];
-        if (v <= 0) continue;
-        if (seen.has(v)) cl.classList.add('dedup-hidden');
-        else seen.add(v);
+        const vv = fDay.g[r][c];
+        if (vv <= 0) continue;
+        if (seen.has(vv)) cl.classList.add('dedup-hidden');
+        else seen.add(vv);
       }
     }
   } else {
@@ -1028,22 +1029,20 @@ function v2ApplyElimAndFilters() {
   }
 
   // Apply diff markers (changed/unchanged vs yesterday)
-  if (v2Show.showDiff && v2F > 0) {
+  if (v2Show.showDiff && v2F > 0 && fDay) {
     const yest = DATA[v2F - 1];
-    const grid = document.getElementById('v2Grid');
-    for (let r = 0; r < f.g.length && r < yest.g.length; r++) {
+    for (let r = 0; r < fDay.g.length && r < yest.g.length; r++) {
       for (let c = 0; c < NC; c++) {
         const cl = document.getElementById(`v2c${r}_${c}`);
         if (!cl) continue;
         cl.classList.remove('cell-changed', 'cell-unchanged');
-        const tv = f.g[r][c], yv = yest.g[r][c];
+        const tv = fDay.g[r][c], yv = yest.g[r][c];
         if (tv === 0) continue;
         if (tv !== yv) cl.classList.add('cell-changed');
         else cl.classList.add('cell-unchanged');
       }
     }
   } else {
-    // Clear diff markers
     document.querySelectorAll('#v2Grid td').forEach(td => {
       td.classList.remove('cell-changed', 'cell-unchanged');
     });
