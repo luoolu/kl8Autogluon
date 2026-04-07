@@ -682,21 +682,45 @@ function v2Render() {
   }
 
   let tH=0, tT=0, fixedH=0, fixedT=0, hiddenCount=0;
+  let tHRaw=0, tTRaw=0;  // Always-raw counts for non-dedup display
+  const dedupSeen = new Set();
 
   for (let r = 0; r < f.g.length; r++) {
-    let rh = 0;
+    let rhRaw = 0;       // raw hits in this row (all duplicates)
+    let rhUnique = 0;    // unique-first-occurrence hits in this row
+    let rUniqueTotal = 0; // unique-first-occurrence cells in this row
     for (let c = 0; c < f.g[r].length; c++) {
       const v = f.g[r][c];
       const cell = document.getElementById(`v2c${r}_${c}`);
       const key = `${r},${c}`;
 
       if (v === 0) { cell.innerHTML = ''; cell.className = 'empty'; continue; }
-      tT++;
 
       const isHit = as && as.has(v);
       const isFixed = FIXED_CELLS.has(key);
-      if (isHit) { tH++; rh++; }
+      const isFirstOcc = !dedupSeen.has(v);
+
+      // Raw counts (always)
+      tTRaw++;
+      if (isHit) { tHRaw++; rhRaw++; }
+
+      // Fixed cell counts (position-based, always raw)
       if (isFixed) { fixedT++; if (isHit) fixedH++; }
+
+      // Dedup counts (only first occurrence)
+      if (isFirstOcc) {
+        rUniqueTotal++;
+        if (isHit) rhUnique++;
+        dedupSeen.add(v);
+      }
+
+      // Total tH/tT depends on dedup mode
+      if (v2Show.dedup) {
+        if (isFirstOcc) { tT++; if (isHit) tH++; }
+      } else {
+        tT++;
+        if (isHit) tH++;
+      }
 
       // Check if this cell should be hidden (past-day hit at same position)
       let shouldHide = false;
@@ -743,8 +767,18 @@ function v2Render() {
     }
 
     const rc = document.getElementById(`v2rc${r}`);
-    rc.textContent = fu ? '' : rh;
-    rc.className = 'rc ' + (rh >= 7 ? 'hot' : rh >= 5 ? 'warm' : 'cold');
+    if (fu) {
+      rc.textContent = '';
+    } else if (v2Show.dedup) {
+      rc.textContent = `${rhUnique}/${rUniqueTotal}`;
+    } else {
+      rc.textContent = rhRaw;
+    }
+    const cntForCls = v2Show.dedup ? rhUnique : rhRaw;
+    rc.className = 'rc row-cnt ' + (cntForCls >= 7 ? 'hot' : cntForCls >= 5 ? 'warm' : 'cold');
+    rc.title = v2Show.dedup
+      ? `去重模式: ${rhUnique}命中 / ${rUniqueTotal}unique (原始${rhRaw}命中)\n点击复制此分位号码`
+      : `${rhRaw}个命中\n点击复制此分位号码`;
   }
 
   // Compute dedup stats: total cells filled vs unique numbers
@@ -761,14 +795,16 @@ function v2Render() {
   if (fu) {
     document.getElementById('v2Stats').innerHTML = '<span style="color:#7799bb">预测日 — 固定格子 + 过去命中</span>' + dedupInfo;
   } else {
-    const pct = (tH/tT*100).toFixed(0);
-    // Hit rate on unique numbers
+    const pct = tT > 0 ? (tH/tT*100).toFixed(0) : '0';
+    const modeLabel = v2Show.dedup ? '<span style="color:#00d4ff">去重</span> ' : '';
+    // Always-shown raw and unique rates
     let uniqueHits = 0;
     for (const n of uniqueNums) if (as.has(n)) uniqueHits++;
     const upct = (uniqueHits/uniqueNums.size*100).toFixed(0);
+    const rawPct = (tHRaw/tTRaw*100).toFixed(0);
     document.getElementById('v2Stats').innerHTML =
-      `<span class="${pct>25?'up':''}">${tH}/${tT} (${pct}%)</span>` +
-      `<span style="color:#5a7a8a;font-size:11px"> | 总格${totalCells} 去重${uniqueNums.size}=${uniqueHits}/${uniqueNums.size}(${upct}%) 重${dupCount}</span>`;
+      `${modeLabel}<span class="${pct>25?'up':''}">${tH}/${tT} (${pct}%)</span>` +
+      `<span style="color:#5a7a8a;font-size:11px"> | 原始${tHRaw}/${tTRaw}(${rawPct}%) 去重${uniqueHits}/${uniqueNums.size}(${upct}%) 重${dupCount}</span>`;
   }
 
   // Summary
