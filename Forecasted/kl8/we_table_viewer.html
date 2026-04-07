@@ -102,6 +102,11 @@ tr.q-hidden th.rc{opacity:.08}
 .hints{font-size:10px;color:#334455;margin-top:10px;text-align:center}
 .hints kbd{background:#1a2a3a;border:1px solid #253545;border-radius:3px;padding:1px 4px;font-family:inherit}
 
+/* Clickable row/col headers */
+table.we-grid th.row-hdr,table.we-grid th.col-hdr,table.we-grid th.row-cnt{cursor:pointer;transition:color .15s,background .15s}
+table.we-grid th.row-hdr:hover,table.we-grid th.col-hdr:hover,table.we-grid th.row-cnt:hover{color:#00d4ff;background:rgba(0,212,255,.1)}
+table.we-grid th.row-hdr.copied,table.we-grid th.col-hdr.copied,table.we-grid th.row-cnt.copied{color:#22c55e}
+
 /* Dedup hidden cells */
 td.dedup-hidden{opacity:.1!important;text-decoration:line-through;pointer-events:auto}
 td.dedup-hidden:hover{opacity:.3!important}
@@ -600,12 +605,12 @@ document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{
 
 function mkGrid(id){
   let h='<thead><tr><th></th>';
-  for(let i=1;i<=NC;i++) h+=`<th>P${i}</th>`;
+  for(let i=1;i<=NC;i++) h+=`<th id="${id}ch${i-1}" class="col-hdr" data-col="${i-1}" title="点击复制此列号码">P${i}</th>`;
   h+='<th></th></tr></thead><tbody>';
   for(let r=0;r<QL.length;r++){
-    h+=`<tr><th class="ql${AQ.has(QL[r])?' active':''}">${QL[r]}</th>`;
+    h+=`<tr><th class="ql row-hdr${AQ.has(QL[r])?' active':''}" data-row="${r}" id="${id}qh${r}" title="点击复制此分位号码">${QL[r]}</th>`;
     for(let c=0;c<NC;c++) h+=`<td id="${id}c${r}_${c}"></td>`;
-    h+=`<th class="rc" id="${id}rc${r}"></th></tr>`;
+    h+=`<th class="rc row-cnt" id="${id}rc${r}" data-row="${r}" title="点击复制此分位号码"></th></tr>`;
   }
   document.getElementById(id+'Grid').innerHTML=h+'</tbody>';
 }
@@ -802,6 +807,78 @@ document.querySelectorAll('.toggle-btn').forEach(btn => {
     btn.classList.toggle('on');
     v2Render();
   });
+});
+
+// Click row/col headers to copy numbers (dedup-aware + elim-aware)
+function getRowNums(r, dedup) {
+  const f = DATA[v2F]; if (!f) return [];
+  const seen = new Set();
+  const out = [];
+  if (dedup) {
+    // Build seen up to but excluding this row's first occurrences
+    const seenAll = new Set();
+    for (let rr = 0; rr < r; rr++) for (let c = 0; c < NC; c++) {
+      const v = f.g[rr][c]; if (v > 0) seenAll.add(v);
+    }
+    for (let c = 0; c < NC; c++) {
+      const v = f.g[r][c];
+      if (v > 0 && !seenAll.has(v) && !v2Eliminated.has(v) && !seen.has(v)) {
+        seen.add(v); out.push(v); seenAll.add(v);
+      }
+    }
+  } else {
+    for (let c = 0; c < NC; c++) {
+      const v = f.g[r][c];
+      if (v > 0 && !v2Eliminated.has(v) && !seen.has(v)) { seen.add(v); out.push(v); }
+    }
+  }
+  return out.sort((a,b)=>a-b);
+}
+function getColNums(c, dedup) {
+  const f = DATA[v2F]; if (!f) return [];
+  const out = [];
+  const seen = new Set();
+  for (let r = 0; r < f.g.length; r++) {
+    const v = f.g[r][c];
+    if (v <= 0 || v2Eliminated.has(v) || seen.has(v)) continue;
+    if (dedup) {
+      // Check if v appeared earlier in scan order (any earlier row at any col, or earlier col in same row)
+      let earlier = false;
+      for (let rr = 0; rr < r && !earlier; rr++)
+        for (let cc = 0; cc < NC; cc++)
+          if (f.g[rr][cc] === v) { earlier = true; break; }
+      if (!earlier)
+        for (let cc = 0; cc < c; cc++)
+          if (f.g[r][cc] === v) { earlier = true; break; }
+      if (earlier) continue;
+    }
+    seen.add(v); out.push(v);
+  }
+  return out.sort((a,b)=>a-b);
+}
+
+function copyHeader(el, nums) {
+  if (!nums.length) return;
+  navigator.clipboard.writeText(nums.join(', ')).then(() => {
+    el.classList.add('copied');
+    const orig = el.textContent;
+    el.textContent = '✓';
+    setTimeout(() => { el.classList.remove('copied'); el.textContent = orig; }, 800);
+  });
+}
+
+document.getElementById('v2Grid').addEventListener('click', e => {
+  const th = e.target.closest('th');
+  if (!th) return;
+  if (th.classList.contains('row-hdr') || th.classList.contains('row-cnt')) {
+    e.stopPropagation();
+    const r = +th.dataset.row;
+    copyHeader(th, getRowNums(r, v2Show.dedup));
+  } else if (th.classList.contains('col-hdr')) {
+    e.stopPropagation();
+    const c = +th.dataset.col;
+    copyHeader(th, getColNums(c, v2Show.dedup));
+  }
 });
 
 document.getElementById('v2First').onclick=()=>{v2F=0;v2Render()};
@@ -1638,6 +1715,78 @@ function v2UpdateStatsPanel() {
     sHtml += `<td class="${cls}">${(p.rate*100).toFixed(1)}%</td>`;
     sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td>`;
     sHtml += `<td class="pool-cell" data-pool="${pool.join(',')}" title="${pool.join(',')}\n点击复制">${pool.length}: ${pool.slice(0,8).join(',')}${pool.length>8?'…':''}</td></tr>`;
+  }
+
+  // ── 去重模式行/列命中 (近30天历史回测) ──
+  const dedupRowStats = []; // index r → {hits, total}
+  const dedupColStats = []; // index c → {hits, total}
+  for (let r = 0; r < 9; r++) dedupRowStats.push({hits: 0, total: 0});
+  for (let c = 0; c < NC; c++) dedupColStats.push({hits: 0, total: 0});
+
+  for (let di = v2F - lookback; di < v2F; di++) {
+    if (di < 0 || !DATA[di].a) continue;
+    const day = DATA[di];
+    const actual = new Set(day.a);
+    const seenG = new Set();
+    // Scan in row-major order; only count first occurrence per row/col
+    for (let r = 0; r < day.g.length; r++) {
+      for (let c = 0; c < NC; c++) {
+        const v = day.g[r][c];
+        if (v <= 0 || seenG.has(v)) continue;
+        seenG.add(v);
+        dedupRowStats[r].total++;
+        dedupColStats[c].total++;
+        if (actual.has(v)) {
+          dedupRowStats[r].hits++;
+          dedupColStats[c].hits++;
+        }
+      }
+    }
+  }
+
+  sHtml += '<tr><td colspan="5" style="border-top:1px solid #253545;padding-top:4px;color:#5a7a8a;font-weight:600">去重后各分位命中率 (近30天)</td></tr>';
+  sHtml += '<tr><th>分位</th><th>命中/总</th><th>命中率</th><th>vs25%</th><th>今日剩余</th></tr>';
+  for (let r = 0; r < 9; r++) {
+    const s = dedupRowStats[r];
+    if (s.total < 5) continue;
+    const rate = s.hits / s.total;
+    const lift = rate - 0.25;
+    const cls = rate >= 0.27 ? 'good' : rate < 0.23 ? 'bad' : 'rate';
+    const todayRow = (function() {
+      const f = DATA[v2F]; if (!f) return [];
+      const seen = new Set();
+      const out = [];
+      for (let rr = 0; rr < r; rr++) for (let c = 0; c < NC; c++) if (f.g[rr][c] > 0) seen.add(f.g[rr][c]);
+      for (let c = 0; c < NC; c++) {
+        const v = f.g[r][c];
+        if (v > 0 && !seen.has(v)) { seen.add(v); out.push(v); }
+      }
+      return out.sort((a,b)=>a-b);
+    })();
+    sHtml += `<tr><td>${QL[r]}</td><td>${s.hits}/${s.total}</td>`;
+    sHtml += `<td class="${cls}">${(rate*100).toFixed(1)}%</td>`;
+    sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td>`;
+    sHtml += `<td class="pool-cell" data-pool="${todayRow.join(',')}" title="${todayRow.join(',')}\n点击复制">${todayRow.length}个</td></tr>`;
+  }
+
+  // Top dedup columns
+  const dedupColRanked = [];
+  for (let c = 0; c < NC; c++) {
+    if (dedupColStats[c].total > 0)
+      dedupColRanked.push({c, rate: dedupColStats[c].hits/dedupColStats[c].total, ...dedupColStats[c]});
+  }
+  dedupColRanked.sort((a,b) => b.rate - a.rate);
+  sHtml += '<tr><td colspan="5" style="border-top:1px solid #253545;padding-top:4px;color:#5a7a8a;font-weight:600">去重后各列命中率 Top10 (近30天)</td></tr>';
+  sHtml += '<tr><th>列</th><th>命中/总</th><th>命中率</th><th>vs25%</th><th>今日剩余</th></tr>';
+  for (const r of dedupColRanked.slice(0, 10)) {
+    const lift = r.rate - 0.25;
+    const cls = r.rate >= 0.27 ? 'good' : r.rate < 0.23 ? 'bad' : 'rate';
+    // Today's dedup column nums
+    const todayCol = getColNums(r.c, true);
+    sHtml += `<tr><td>#${r.c+1}</td><td>${r.hits}/${r.total}</td>`;
+    sHtml += `<td class="${cls}">${(r.rate*100).toFixed(1)}%</td>`;
+    sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td>`;
+    sHtml += `<td class="pool-cell" data-pool="${todayCol.join(',')}" title="${todayCol.join(',')}\n点击复制">${todayCol.length}个</td></tr>`;
   }
 
   sHtml += '</table>';
