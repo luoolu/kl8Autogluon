@@ -1484,35 +1484,90 @@ function v2UpdateStatsPanel() {
     sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td></tr>`;
   }
 
-  // ── Column pair combinations (top 5 by hit rate) ──
-  const pairStats = [];
-  for (let c1 = 0; c1 < NC; c1++) {
-    for (let c2 = c1+1; c2 < NC; c2++) {
-      let hits = 0, total = 0;
-      for (let di = v2F - lookback; di < v2F; di++) {
-        if (di < 0 || !DATA[di].a) continue;
-        const day = DATA[di];
-        const actual = new Set(day.a);
-        const nums = new Set();
-        for (let r = 0; r < day.g.length; r++) {
-          if (day.g[r][c1] > 0) nums.add(day.g[r][c1]);
-          if (day.g[r][c2] > 0) nums.add(day.g[r][c2]);
-        }
-        for (const n of nums) {
-          total++;
-          if (actual.has(n)) hits++;
-        }
-      }
-      if (total > 0) pairStats.push({c1, c2, rate: hits/total, hits, total});
+  // ── Pre-compute per-day column number sets (cache for combos) ──
+  const dayColCache = []; // [{actual, colNums:[Set,Set,...]}]
+  for (let di = v2F - lookback; di < v2F; di++) {
+    if (di < 0 || !DATA[di].a) continue;
+    const day = DATA[di];
+    const colNums = [];
+    for (let c = 0; c < NC; c++) {
+      const s = new Set();
+      for (let r = 0; r < day.g.length; r++) if (day.g[r][c] > 0) s.add(day.g[r][c]);
+      colNums.push(s);
     }
+    dayColCache.push({actual: new Set(day.a), colNums});
   }
+
+  function evalColCombo(cols) {
+    let hits = 0, total = 0;
+    for (const dc of dayColCache) {
+      const u = new Set();
+      for (const c of cols) for (const n of dc.colNums[c]) u.add(n);
+      for (const n of u) { total++; if (dc.actual.has(n)) hits++; }
+    }
+    return {hits, total, rate: total > 0 ? hits/total : 0};
+  }
+
+  // ── Column pair combinations (top 8 by hit rate) ──
+  const pairStats = [];
+  for (let c1 = 0; c1 < NC; c1++)
+    for (let c2 = c1+1; c2 < NC; c2++) {
+      const e = evalColCombo([c1, c2]);
+      if (e.total > 0) pairStats.push({cols:[c1,c2], ...e});
+    }
   pairStats.sort((a,b) => b.rate - a.rate);
-  sHtml += '<tr><td colspan="4" style="border-top:1px solid #253545;padding-top:4px;color:#5a7a8a;font-weight:600">列对组合 (Top8)</td></tr>';
+
+  sHtml += '<tr><td colspan="4" style="border-top:1px solid #253545;padding-top:4px;color:#5a7a8a;font-weight:600">列对组合 (Top6)</td></tr>';
   sHtml += '<tr><th>列对</th><th>命中/总</th><th>命中率</th><th>vs25%</th></tr>';
-  for (const p of pairStats.slice(0, 8)) {
+  for (const p of pairStats.slice(0, 6)) {
     const lift = p.rate - 0.25;
     const cls = p.rate >= 0.27 ? 'good' : p.rate < 0.23 ? 'bad' : 'rate';
-    sHtml += `<tr><td>#${p.c1+1}+#${p.c2+1}</td><td>${p.hits}/${p.total}</td>`;
+    sHtml += `<tr><td>${p.cols.map(c=>'#'+(c+1)).join('+')}</td><td>${p.hits}/${p.total}</td>`;
+    sHtml += `<td class="${cls}">${(p.rate*100).toFixed(1)}%</td>`;
+    sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td></tr>`;
+  }
+
+  // ── 3-column combos (限制在Top12列以加速) ──
+  const topCols = colRanked.slice(0, 12).map(r => r.c);
+  const triStats = [];
+  for (let i = 0; i < topCols.length; i++)
+    for (let j = i+1; j < topCols.length; j++)
+      for (let k = j+1; k < topCols.length; k++) {
+        const cols = [topCols[i], topCols[j], topCols[k]];
+        const e = evalColCombo(cols);
+        if (e.total > 0) triStats.push({cols, ...e});
+      }
+  triStats.sort((a,b) => b.rate - a.rate);
+
+  sHtml += '<tr><td colspan="4" style="border-top:1px solid #253545;padding-top:4px;color:#5a7a8a;font-weight:600">3列组合 Top6 (从Top12列搜索)</td></tr>';
+  sHtml += '<tr><th>列组</th><th>命中/总</th><th>命中率</th><th>vs25%</th></tr>';
+  for (const p of triStats.slice(0, 6)) {
+    const lift = p.rate - 0.25;
+    const cls = p.rate >= 0.27 ? 'good' : p.rate < 0.23 ? 'bad' : 'rate';
+    sHtml += `<tr><td>${p.cols.sort((a,b)=>a-b).map(c=>'#'+(c+1)).join('+')}</td><td>${p.hits}/${p.total}</td>`;
+    sHtml += `<td class="${cls}">${(p.rate*100).toFixed(1)}%</td>`;
+    sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td></tr>`;
+  }
+
+  // ── 4-column combos (限制在Top10列以加速, C(10,4)=210) ──
+  const top10Cols = colRanked.slice(0, 10).map(r => r.c);
+  const quadStats = [];
+  for (let i = 0; i < top10Cols.length; i++)
+    for (let j = i+1; j < top10Cols.length; j++)
+      for (let k = j+1; k < top10Cols.length; k++)
+        for (let l = k+1; l < top10Cols.length; l++) {
+          const cols = [top10Cols[i], top10Cols[j], top10Cols[k], top10Cols[l]];
+          const e = evalColCombo(cols);
+          if (e.total > 0) quadStats.push({cols, ...e});
+        }
+  quadStats.sort((a,b) => b.rate - a.rate);
+
+  sHtml += '<tr><td colspan="4" style="border-top:1px solid #253545;padding-top:4px;color:#5a7a8a;font-weight:600">4列组合 Top6 (从Top10列搜索)</td></tr>';
+  sHtml += '<tr><th>列组</th><th>命中/总</th><th>命中率</th><th>vs25%</th></tr>';
+  for (const p of quadStats.slice(0, 6)) {
+    const lift = p.rate - 0.25;
+    const cls = p.rate >= 0.27 ? 'good' : p.rate < 0.23 ? 'bad' : 'rate';
+    sHtml += `<tr><td>${p.cols.sort((a,b)=>a-b).map(c=>'#'+(c+1)).join('+')}</td><td>${p.hits}/${p.total}</td>`;
     sHtml += `<td class="${cls}">${(p.rate*100).toFixed(1)}%</td>`;
     sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td></tr>`;
   }
