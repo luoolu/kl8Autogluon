@@ -1466,22 +1466,42 @@ function v2UpdateStatsPanel() {
   }
   colRanked.sort((a, b) => b.rate - a.rate);
 
-  sHtml += '<tr><td colspan="4" style="border-top:1px solid #253545;padding-top:4px;color:#5a7a8a;font-weight:600">各列命中率排名 (Top10/Bottom5)</td></tr>';
-  sHtml += '<tr><th>列</th><th>命中/总</th><th>命中率</th><th>vs25%</th></tr>';
+  sHtml += '<tr><td colspan="5" style="border-top:1px solid #253545;padding-top:4px;color:#5a7a8a;font-weight:600">各列命中率排名 (Top10/Bottom5) — 含今日号码池</td></tr>';
+  sHtml += '<tr><th>列</th><th>命中/总</th><th>命中率</th><th>vs25%</th><th>今日池</th></tr>';
   for (const r of colRanked.slice(0, 10)) {
     const lift = r.rate - 0.25;
     const cls = r.rate >= 0.27 ? 'good' : r.rate < 0.23 ? 'bad' : 'rate';
+    const pool = getTodayPool([r.c]);
     sHtml += `<tr><td>#${r.c+1}</td><td>${r.hits}/${r.total}</td>`;
     sHtml += `<td class="${cls}">${(r.rate*100).toFixed(1)}%</td>`;
-    sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td></tr>`;
+    sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td>`;
+    sHtml += `<td style="font-size:9px;color:#7799aa" title="${pool.join(',')}">${pool.length}个</td></tr>`;
   }
-  sHtml += '<tr><td colspan="4" style="color:#5a7a8a;font-size:9px">— Bottom 5 —</td></tr>';
+  sHtml += '<tr><td colspan="5" style="color:#5a7a8a;font-size:9px">— Bottom 5 —</td></tr>';
   for (const r of colRanked.slice(-5).reverse()) {
     const lift = r.rate - 0.25;
     const cls = r.rate >= 0.27 ? 'good' : r.rate < 0.23 ? 'bad' : 'rate';
+    const pool = getTodayPool([r.c]);
     sHtml += `<tr><td>#${r.c+1}</td><td>${r.hits}/${r.total}</td>`;
     sHtml += `<td class="${cls}">${(r.rate*100).toFixed(1)}%</td>`;
-    sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td></tr>`;
+    sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td>`;
+    sHtml += `<td style="font-size:9px;color:#7799aa" title="${pool.join(',')}">${pool.length}个</td></tr>`;
+  }
+
+  // ── Pre-compute today's column number sets ──
+  const todayColNums = [];
+  const fToday = DATA[v2F];
+  for (let c = 0; c < NC; c++) {
+    const s = new Set();
+    if (fToday) for (let r = 0; r < fToday.g.length; r++) {
+      if (fToday.g[r][c] > 0) s.add(fToday.g[r][c]);
+    }
+    todayColNums.push(s);
+  }
+  function getTodayPool(cols) {
+    const u = new Set();
+    for (const c of cols) for (const n of todayColNums[c]) u.add(n);
+    return [...u].sort((a,b)=>a-b);
   }
 
   // ── Pre-compute per-day column number sets (cache for combos) ──
@@ -1517,14 +1537,16 @@ function v2UpdateStatsPanel() {
     }
   pairStats.sort((a,b) => b.rate - a.rate);
 
-  sHtml += '<tr><td colspan="4" style="border-top:1px solid #253545;padding-top:4px;color:#5a7a8a;font-weight:600">列对组合 (Top6)</td></tr>';
-  sHtml += '<tr><th>列对</th><th>命中/总</th><th>命中率</th><th>vs25%</th></tr>';
+  sHtml += '<tr><td colspan="5" style="border-top:1px solid #253545;padding-top:4px;color:#5a7a8a;font-weight:600">列对组合 (Top6) — 含今日号码池</td></tr>';
+  sHtml += '<tr><th>列对</th><th>命中/总</th><th>命中率</th><th>vs25%</th><th>今日池</th></tr>';
   for (const p of pairStats.slice(0, 6)) {
     const lift = p.rate - 0.25;
     const cls = p.rate >= 0.27 ? 'good' : p.rate < 0.23 ? 'bad' : 'rate';
+    const pool = getTodayPool(p.cols);
     sHtml += `<tr><td>${p.cols.map(c=>'#'+(c+1)).join('+')}</td><td>${p.hits}/${p.total}</td>`;
     sHtml += `<td class="${cls}">${(p.rate*100).toFixed(1)}%</td>`;
-    sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td></tr>`;
+    sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td>`;
+    sHtml += `<td style="font-size:9px;color:#7799aa" title="${pool.join(',')}">${pool.length}: ${pool.slice(0,8).join(',')}${pool.length>8?'…':''}</td></tr>`;
   }
 
   // ── 3-column combos (限制在Top12列以加速) ──
@@ -1539,14 +1561,17 @@ function v2UpdateStatsPanel() {
       }
   triStats.sort((a,b) => b.rate - a.rate);
 
-  sHtml += '<tr><td colspan="4" style="border-top:1px solid #253545;padding-top:4px;color:#5a7a8a;font-weight:600">3列组合 Top6 (从Top12列搜索)</td></tr>';
-  sHtml += '<tr><th>列组</th><th>命中/总</th><th>命中率</th><th>vs25%</th></tr>';
+  sHtml += '<tr><td colspan="5" style="border-top:1px solid #253545;padding-top:4px;color:#5a7a8a;font-weight:600">3列组合 Top6 (从Top12列搜索) — 含今日号码池</td></tr>';
+  sHtml += '<tr><th>列组</th><th>命中/总</th><th>命中率</th><th>vs25%</th><th>今日池</th></tr>';
   for (const p of triStats.slice(0, 6)) {
     const lift = p.rate - 0.25;
     const cls = p.rate >= 0.27 ? 'good' : p.rate < 0.23 ? 'bad' : 'rate';
-    sHtml += `<tr><td>${p.cols.sort((a,b)=>a-b).map(c=>'#'+(c+1)).join('+')}</td><td>${p.hits}/${p.total}</td>`;
+    const sortedCols = [...p.cols].sort((a,b)=>a-b);
+    const pool = getTodayPool(sortedCols);
+    sHtml += `<tr><td>${sortedCols.map(c=>'#'+(c+1)).join('+')}</td><td>${p.hits}/${p.total}</td>`;
     sHtml += `<td class="${cls}">${(p.rate*100).toFixed(1)}%</td>`;
-    sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td></tr>`;
+    sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td>`;
+    sHtml += `<td style="font-size:9px;color:#7799aa" title="${pool.join(',')}">${pool.length}: ${pool.slice(0,8).join(',')}${pool.length>8?'…':''}</td></tr>`;
   }
 
   // ── 4-column combos (限制在Top10列以加速, C(10,4)=210) ──
@@ -1562,14 +1587,17 @@ function v2UpdateStatsPanel() {
         }
   quadStats.sort((a,b) => b.rate - a.rate);
 
-  sHtml += '<tr><td colspan="4" style="border-top:1px solid #253545;padding-top:4px;color:#5a7a8a;font-weight:600">4列组合 Top6 (从Top10列搜索)</td></tr>';
-  sHtml += '<tr><th>列组</th><th>命中/总</th><th>命中率</th><th>vs25%</th></tr>';
+  sHtml += '<tr><td colspan="5" style="border-top:1px solid #253545;padding-top:4px;color:#5a7a8a;font-weight:600">4列组合 Top6 (从Top10列搜索) — 含今日号码池</td></tr>';
+  sHtml += '<tr><th>列组</th><th>命中/总</th><th>命中率</th><th>vs25%</th><th>今日池</th></tr>';
   for (const p of quadStats.slice(0, 6)) {
     const lift = p.rate - 0.25;
     const cls = p.rate >= 0.27 ? 'good' : p.rate < 0.23 ? 'bad' : 'rate';
-    sHtml += `<tr><td>${p.cols.sort((a,b)=>a-b).map(c=>'#'+(c+1)).join('+')}</td><td>${p.hits}/${p.total}</td>`;
+    const sortedCols = [...p.cols].sort((a,b)=>a-b);
+    const pool = getTodayPool(sortedCols);
+    sHtml += `<tr><td>${sortedCols.map(c=>'#'+(c+1)).join('+')}</td><td>${p.hits}/${p.total}</td>`;
     sHtml += `<td class="${cls}">${(p.rate*100).toFixed(1)}%</td>`;
-    sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td></tr>`;
+    sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td>`;
+    sHtml += `<td style="font-size:9px;color:#7799aa" title="${pool.join(',')}">${pool.length}: ${pool.slice(0,8).join(',')}${pool.length>8?'…':''}</td></tr>`;
   }
 
   sHtml += '</table>';
