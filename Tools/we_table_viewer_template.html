@@ -2026,6 +2026,34 @@ function v2UpdateStatsPanel() {
       dedupColRanked.push({c, rate: dedupColStats[c].hits/dedupColStats[c].total, ...dedupColStats[c]});
   }
   dedupColRanked.sort((a,b) => b.rate - a.rate);
+
+  // ── Dedup + D-1 freshness (排除昨日开奖) ──
+  const dedupFreshRowStats = [];
+  const dedupFreshColStats = [];
+  for (let r = 0; r < 9; r++) dedupFreshRowStats.push({hits: 0, total: 0});
+  for (let c = 0; c < NC; c++) dedupFreshColStats.push({hits: 0, total: 0});
+
+  for (let di = v2F - lookback; di < v2F; di++) {
+    if (di < 1 || !DATA[di].a || !DATA[di-1].a) continue;
+    const day = DATA[di];
+    const actual = new Set(day.a);
+    const yest = new Set(DATA[di-1].a);
+    const seenG = new Set();
+    for (let r = 0; r < day.g.length; r++) {
+      for (let c = 0; c < NC; c++) {
+        const v = day.g[r][c];
+        if (v <= 0 || seenG.has(v)) continue;
+        seenG.add(v);
+        if (yest.has(v)) continue; // exclude yesterday's drawn
+        dedupFreshRowStats[r].total++;
+        dedupFreshColStats[c].total++;
+        if (actual.has(v)) {
+          dedupFreshRowStats[r].hits++;
+          dedupFreshColStats[c].hits++;
+        }
+      }
+    }
+  }
   sHtml += '<tr><td colspan="5" style="border-top:2px solid #00d4ff;padding-top:6px;color:#00d4ff;font-weight:700">★ 去重后各列命中率 Top10 (近30天)</td></tr>';
   sHtml += '<tr><th>列</th><th>命中/总</th><th>命中率</th><th>vs25%</th><th>今日剩余</th></tr>';
   for (const r of dedupColRanked.slice(0, 10)) {
@@ -2033,6 +2061,60 @@ function v2UpdateStatsPanel() {
     const cls = r.rate >= 0.27 ? 'good' : r.rate < 0.23 ? 'bad' : 'rate';
     // Today's dedup column nums
     const todayCol = getColNums(r.c, true);
+    sHtml += `<tr><td>#${r.c+1}</td><td>${r.hits}/${r.total}</td>`;
+    sHtml += `<td class="${cls}">${(r.rate*100).toFixed(1)}%</td>`;
+    sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td>`;
+    sHtml += `<td class="pool-cell" data-pool="${todayCol.join(',')}" title="${todayCol.join(',')}\n点击复制">${todayCol.length}个</td></tr>`;
+  }
+
+  // ── 去重 + D-1新鲜度 行命中 ──
+  // Today's D-1 set for "今日剩余"
+  const yestActualSet = (v2F > 0 && DATA[v2F-1] && DATA[v2F-1].a) ? new Set(DATA[v2F-1].a) : new Set();
+
+  sHtml += '<tr><td colspan="5" style="border-top:2px solid #22c55e;padding-top:6px;color:#22c55e;font-weight:700">✓ 去重+D-1新鲜度 各分位命中率 (近30天)</td></tr>';
+  sHtml += '<tr><th>分位</th><th>命中/总</th><th>命中率</th><th>vs25%</th><th>今日剩余(去昨开)</th></tr>';
+  for (let r = 0; r < 9; r++) {
+    const s = dedupFreshRowStats[r];
+    if (s.total < 5) continue;
+    const rate = s.hits / s.total;
+    const lift = rate - 0.25;
+    const cls = rate >= 0.27 ? 'good' : rate < 0.23 ? 'bad' : 'rate';
+    // Today's dedup row pool excluding yesterday's draws
+    const todayRow = (function() {
+      const f = DATA[v2F]; if (!f) return [];
+      const seen = new Set();
+      const out = [];
+      for (let rr = 0; rr < r; rr++) for (let c = 0; c < NC; c++) if (f.g[rr][c] > 0) seen.add(f.g[rr][c]);
+      for (let c = 0; c < NC; c++) {
+        const v = f.g[r][c];
+        if (v > 0 && !seen.has(v) && !yestActualSet.has(v)) {
+          seen.add(v); out.push(v);
+        }
+      }
+      return out.sort((a,b)=>a-b);
+    })();
+    sHtml += `<tr><td>${QL[r]}</td><td>${s.hits}/${s.total}</td>`;
+    sHtml += `<td class="${cls}">${(rate*100).toFixed(1)}%</td>`;
+    sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td>`;
+    sHtml += `<td class="pool-cell" data-pool="${todayRow.join(',')}" title="${todayRow.join(',')}\n点击复制">${todayRow.length}个</td></tr>`;
+  }
+
+  // Top dedup+fresh columns
+  const dedupFreshColRanked = [];
+  for (let c = 0; c < NC; c++) {
+    if (dedupFreshColStats[c].total > 0)
+      dedupFreshColRanked.push({c, rate: dedupFreshColStats[c].hits/dedupFreshColStats[c].total, ...dedupFreshColStats[c]});
+  }
+  dedupFreshColRanked.sort((a,b) => b.rate - a.rate);
+
+  sHtml += '<tr><td colspan="5" style="border-top:2px solid #22c55e;padding-top:6px;color:#22c55e;font-weight:700">✓ 去重+D-1新鲜度 各列命中率 Top10 (近30天)</td></tr>';
+  sHtml += '<tr><th>列</th><th>命中/总</th><th>命中率</th><th>vs25%</th><th>今日剩余(去昨开)</th></tr>';
+  for (const r of dedupFreshColRanked.slice(0, 10)) {
+    const lift = r.rate - 0.25;
+    const cls = r.rate >= 0.27 ? 'good' : r.rate < 0.23 ? 'bad' : 'rate';
+    // Today's dedup column nums minus yesterday's
+    const todayColAll = getColNums(r.c, true);
+    const todayCol = todayColAll.filter(n => !yestActualSet.has(n));
     sHtml += `<tr><td>#${r.c+1}</td><td>${r.hits}/${r.total}</td>`;
     sHtml += `<td class="${cls}">${(r.rate*100).toFixed(1)}%</td>`;
     sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td>`;
