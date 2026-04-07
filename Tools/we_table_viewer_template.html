@@ -102,6 +102,10 @@ tr.q-hidden th.rc{opacity:.08}
 .hints{font-size:10px;color:#334455;margin-top:10px;text-align:center}
 .hints kbd{background:#1a2a3a;border:1px solid #253545;border-radius:3px;padding:1px 4px;font-family:inherit}
 
+/* Dedup hidden cells */
+td.dedup-hidden{opacity:.1!important;text-decoration:line-through;pointer-events:auto}
+td.dedup-hidden:hover{opacity:.3!important}
+
 /* Cell changed/unchanged markers */
 td.cell-changed{border:2px solid #f59e0b!important;color:#f59e0b!important;opacity:1!important}
 td.cell-changed.future{border-color:#f59e0b!important;color:#f59e0b!important;font-weight:700}
@@ -291,6 +295,7 @@ table.yest-grid td.empty{background:#111a24;opacity:.2}
     <div class="toggle-btn" data-id="elimFixed" title="消除非固定格子号码">✗ 非固定</div>
     <span style="color:#253545;margin:0 2px">|</span>
     <div class="toggle-btn" data-id="showDiff" title="高亮变动格子 (G)">Δ 变动</div>
+    <div class="toggle-btn" data-id="dedup" title="重复号码只保留一个 (X)">⚯ 去重</div>
   </div>
   <div class="q-toggles" id="v2QToggles"></div>
   <div><table class="we-grid" id="v2Grid"></table></div>
@@ -639,7 +644,7 @@ document.getElementById('v1Speed').oninput=e=>{v1Fps=+e.target.value;document.ge
 
 // ═══════ V2 ═══════
 let v2F = DATA.length - 1;
-let v2Show = { fixed: true, hide1: false, hide2: false, hide3: false, showDiff: false };
+let v2Show = { fixed: true, hide1: false, hide2: false, hide3: false, showDiff: false, dedup: false };
 
 function v2Render() {
   const f = DATA[v2F]; if(!f) return;
@@ -1004,6 +1009,24 @@ function v2ApplyElimAndFilters() {
     if (v2Filters.newnum && filterNums.newnum && filterNums.newnum.has(v)) td.classList.add('hl-new');
     if (v2Filters.z2 && filterNums.z2 && filterNums.z2.has(v)) td.classList.add('hl-z2');
   });
+  // Apply dedup (keep first occurrence of each number)
+  if (v2Show.dedup) {
+    const seen = new Set();
+    for (let r = 0; r < f.g.length; r++) {
+      for (let c = 0; c < NC; c++) {
+        const cl = document.getElementById(`v2c${r}_${c}`);
+        if (!cl) continue;
+        cl.classList.remove('dedup-hidden');
+        const v = f.g[r][c];
+        if (v <= 0) continue;
+        if (seen.has(v)) cl.classList.add('dedup-hidden');
+        else seen.add(v);
+      }
+    }
+  } else {
+    document.querySelectorAll('#v2Grid td.dedup-hidden').forEach(td => td.classList.remove('dedup-hidden'));
+  }
+
   // Apply diff markers (changed/unchanged vs yesterday)
   if (v2Show.showDiff && v2F > 0) {
     const yest = DATA[v2F - 1];
@@ -1906,7 +1929,7 @@ document.addEventListener('keydown', e => {
   else if(e.key==='Home'){e.preventDefault();if(isV1){v1Stop();v1Render(0);}else{v2F=0;v2Render();}}
   else if(e.key==='End'){e.preventDefault();if(isV1){v1Stop();v1Render(DATA.length-1);}else{v2F=DATA.length-1;v2Render();}}
   else if(!isV1){
-    const km={f:'fixed','1':'hide1','2':'hide2','3':'hide3',g:'showDiff'};
+    const km={f:'fixed','1':'hide1','2':'hide2','3':'hide3',g:'showDiff',x:'dedup'};
     const id=km[e.key.toLowerCase()];
     if(id){e.preventDefault();v2Show[id]=!v2Show[id];document.querySelector(`.toggle-btn[data-id="${id}"]`).classList.toggle('on');v2Render();}
     // Filter shortcuts
