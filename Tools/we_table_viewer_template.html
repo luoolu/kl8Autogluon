@@ -2112,13 +2112,116 @@ function v2UpdateStatsPanel() {
   for (const r of dedupFreshColRanked.slice(0, 10)) {
     const lift = r.rate - 0.25;
     const cls = r.rate >= 0.27 ? 'good' : r.rate < 0.23 ? 'bad' : 'rate';
-    // Today's dedup column nums minus yesterday's
     const todayColAll = getColNums(r.c, true);
     const todayCol = todayColAll.filter(n => !yestActualSet.has(n));
     sHtml += `<tr><td>#${r.c+1}</td><td>${r.hits}/${r.total}</td>`;
     sHtml += `<td class="${cls}">${(r.rate*100).toFixed(1)}%</td>`;
     sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td>`;
     sHtml += `<td class="pool-cell" data-pool="${todayCol.join(',')}" title="${todayCol.join(',')}\n点击复制">${todayCol.length}个</td></tr>`;
+  }
+
+  // ── 去重+D1 多列组合 (2-col, 3-col, 4-col) ──
+  function evalDedupFreshCombo(cols) {
+    let h = 0, t = 0;
+    const poolSizes = [];
+    for (let di = v2F - lookback; di < v2F; di++) {
+      if (di < 1 || !DATA[di].a || !DATA[di-1].a) continue;
+      const day = DATA[di];
+      const actual = new Set(day.a);
+      const yest = new Set(DATA[di-1].a);
+      const pool = new Set();
+      for (const c of cols) for (let r = 0; r < 9; r++) {
+        const v = day.g[r][c];
+        if (v >= 1 && v <= 80 && !yest.has(v)) pool.add(v);
+      }
+      poolSizes.push(pool.size);
+      for (const n of pool) {
+        t++;
+        if (actual.has(n)) h++;
+      }
+    }
+    return {hits: h, total: t, rate: t > 0 ? h/t : 0};
+  }
+  function todayDedupFreshCols(cols) {
+    const f = DATA[v2F]; if (!f) return [];
+    const seen = new Set();
+    for (const c of cols) for (let r = 0; r < 9; r++) {
+      const v = f.g[r][c];
+      if (v >= 1 && v <= 80 && !yestActualSet.has(v)) seen.add(v);
+    }
+    return [...seen].sort((a,b)=>a-b);
+  }
+
+  // Top12 cols by single-col dedup+D1 rate as search basis
+  const top12Fresh = dedupFreshColRanked.slice(0, 12).map(r => r.c);
+
+  // 2-col combos
+  const pair2Fresh = [];
+  for (let i = 0; i < top12Fresh.length; i++)
+    for (let j = i+1; j < top12Fresh.length; j++) {
+      const e = evalDedupFreshCombo([top12Fresh[i], top12Fresh[j]]);
+      if (e.total > 5) pair2Fresh.push({cols: [top12Fresh[i], top12Fresh[j]], ...e});
+    }
+  pair2Fresh.sort((a,b) => b.rate - a.rate);
+  sHtml += '<tr><td colspan="5" style="border-top:2px solid #22c55e;padding-top:6px;color:#22c55e;font-weight:700">✓ 去重+D-1 列对组合 Top6</td></tr>';
+  sHtml += '<tr><th>列对</th><th>命中/总</th><th>命中率</th><th>vs25%</th><th>今日剩余</th></tr>';
+  for (const p of pair2Fresh.slice(0, 6)) {
+    const lift = p.rate - 0.25;
+    const cls = p.rate >= 0.27 ? 'good' : p.rate < 0.23 ? 'bad' : 'rate';
+    const sortedCols = [...p.cols].sort((a,b)=>a-b);
+    const pool = todayDedupFreshCols(sortedCols);
+    sHtml += `<tr><td>${sortedCols.map(c=>'#'+(c+1)).join('+')}</td><td>${p.hits}/${p.total}</td>`;
+    sHtml += `<td class="${cls}">${(p.rate*100).toFixed(1)}%</td>`;
+    sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td>`;
+    sHtml += `<td class="pool-cell" data-pool="${pool.join(',')}" title="${pool.join(',')}\n点击复制">${pool.length}: ${pool.slice(0,8).join(',')}${pool.length>8?'…':''}</td></tr>`;
+  }
+
+  // 3-col combos
+  const tri3Fresh = [];
+  for (let i = 0; i < top12Fresh.length; i++)
+    for (let j = i+1; j < top12Fresh.length; j++)
+      for (let k = j+1; k < top12Fresh.length; k++) {
+        const cols = [top12Fresh[i], top12Fresh[j], top12Fresh[k]];
+        const e = evalDedupFreshCombo(cols);
+        if (e.total > 5) tri3Fresh.push({cols, ...e});
+      }
+  tri3Fresh.sort((a,b) => b.rate - a.rate);
+  sHtml += '<tr><td colspan="5" style="border-top:2px solid #22c55e;padding-top:6px;color:#22c55e;font-weight:700">✓ 去重+D-1 3列组合 Top6 (从Top12)</td></tr>';
+  sHtml += '<tr><th>列组</th><th>命中/总</th><th>命中率</th><th>vs25%</th><th>今日剩余</th></tr>';
+  for (const p of tri3Fresh.slice(0, 6)) {
+    const lift = p.rate - 0.25;
+    const cls = p.rate >= 0.27 ? 'good' : p.rate < 0.23 ? 'bad' : 'rate';
+    const sortedCols = [...p.cols].sort((a,b)=>a-b);
+    const pool = todayDedupFreshCols(sortedCols);
+    sHtml += `<tr><td>${sortedCols.map(c=>'#'+(c+1)).join('+')}</td><td>${p.hits}/${p.total}</td>`;
+    sHtml += `<td class="${cls}">${(p.rate*100).toFixed(1)}%</td>`;
+    sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td>`;
+    sHtml += `<td class="pool-cell" data-pool="${pool.join(',')}" title="${pool.join(',')}\n点击复制">${pool.length}: ${pool.slice(0,8).join(',')}${pool.length>8?'…':''}</td></tr>`;
+  }
+
+  // 4-col combos (limit top10)
+  const top10Fresh = dedupFreshColRanked.slice(0, 10).map(r => r.c);
+  const quad4Fresh = [];
+  for (let i = 0; i < top10Fresh.length; i++)
+    for (let j = i+1; j < top10Fresh.length; j++)
+      for (let k = j+1; k < top10Fresh.length; k++)
+        for (let l = k+1; l < top10Fresh.length; l++) {
+          const cols = [top10Fresh[i], top10Fresh[j], top10Fresh[k], top10Fresh[l]];
+          const e = evalDedupFreshCombo(cols);
+          if (e.total > 5) quad4Fresh.push({cols, ...e});
+        }
+  quad4Fresh.sort((a,b) => b.rate - a.rate);
+  sHtml += '<tr><td colspan="5" style="border-top:2px solid #22c55e;padding-top:6px;color:#22c55e;font-weight:700">✓ 去重+D-1 4列组合 Top6 (从Top10)</td></tr>';
+  sHtml += '<tr><th>列组</th><th>命中/总</th><th>命中率</th><th>vs25%</th><th>今日剩余</th></tr>';
+  for (const p of quad4Fresh.slice(0, 6)) {
+    const lift = p.rate - 0.25;
+    const cls = p.rate >= 0.27 ? 'good' : p.rate < 0.23 ? 'bad' : 'rate';
+    const sortedCols = [...p.cols].sort((a,b)=>a-b);
+    const pool = todayDedupFreshCols(sortedCols);
+    sHtml += `<tr><td>${sortedCols.map(c=>'#'+(c+1)).join('+')}</td><td>${p.hits}/${p.total}</td>`;
+    sHtml += `<td class="${cls}">${(p.rate*100).toFixed(1)}%</td>`;
+    sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td>`;
+    sHtml += `<td class="pool-cell" data-pool="${pool.join(',')}" title="${pool.join(',')}\n点击复制">${pool.length}: ${pool.slice(0,8).join(',')}${pool.length>8?'…':''}</td></tr>`;
   }
 
   sHtml += '</table>';
