@@ -103,9 +103,13 @@ tr.q-hidden th.rc{opacity:.08}
 .hints kbd{background:#1a2a3a;border:1px solid #253545;border-radius:3px;padding:1px 4px;font-family:inherit}
 
 /* Clickable row/col headers */
-table.we-grid th.row-hdr,table.we-grid th.col-hdr,table.we-grid th.row-cnt{cursor:pointer;transition:color .15s,background .15s}
-table.we-grid th.row-hdr:hover,table.we-grid th.col-hdr:hover,table.we-grid th.row-cnt:hover{color:#00d4ff;background:rgba(0,212,255,.1)}
-table.we-grid th.row-hdr.copied,table.we-grid th.col-hdr.copied,table.we-grid th.row-cnt.copied{color:#22c55e}
+table.we-grid th.row-hdr,table.we-grid th.col-hdr,table.we-grid th.row-cnt,table.we-grid th.col-cnt{cursor:pointer;transition:color .15s,background .15s}
+table.we-grid th.row-hdr:hover,table.we-grid th.col-hdr:hover,table.we-grid th.row-cnt:hover,table.we-grid th.col-cnt:hover{color:#00d4ff;background:rgba(0,212,255,.1)}
+table.we-grid th.row-hdr.copied,table.we-grid th.col-hdr.copied,table.we-grid th.row-cnt.copied,table.we-grid th.col-cnt.copied{color:#22c55e}
+table.we-grid th.col-cnt{font-size:11px;padding:4px 0;min-width:40px}
+table.we-grid th.col-cnt.hot{color:#e94560;font-weight:700}
+table.we-grid th.col-cnt.warm{color:#d4dde8;font-weight:600}
+table.we-grid th.col-cnt.cold{color:#4a6070}
 
 /* Dedup hidden cells */
 td.dedup-hidden{opacity:.1!important;text-decoration:line-through;pointer-events:auto}
@@ -612,6 +616,10 @@ function mkGrid(id){
     for(let c=0;c<NC;c++) h+=`<td id="${id}c${r}_${c}"></td>`;
     h+=`<th class="rc row-cnt" id="${id}rc${r}" data-row="${r}" title="点击复制此分位号码"></th></tr>`;
   }
+  // Column hit count footer row
+  h += '<tr><th class="rc" style="font-size:10px;color:#4a6070">命中</th>';
+  for(let c=0;c<NC;c++) h+=`<th class="rc col-cnt" id="${id}cc${c}" data-col="${c}" title="点击复制此列号码"></th>`;
+  h += '<th></th></tr>';
   document.getElementById(id+'Grid').innerHTML=h+'</tbody>';
 }
 
@@ -684,6 +692,10 @@ function v2Render() {
   let tH=0, tT=0, fixedH=0, fixedT=0, hiddenCount=0;
   let tHRaw=0, tTRaw=0;  // Always-raw counts for non-dedup display
   const dedupSeen = new Set();
+  // Per-column hit tracking
+  const colRawHits = new Array(NC).fill(0);
+  const colUniqHits = new Array(NC).fill(0);
+  const colUniqTotal = new Array(NC).fill(0);
 
   for (let r = 0; r < f.g.length; r++) {
     let rhRaw = 0;       // raw hits in this row (all duplicates)
@@ -702,7 +714,7 @@ function v2Render() {
 
       // Raw counts (always)
       tTRaw++;
-      if (isHit) { tHRaw++; rhRaw++; }
+      if (isHit) { tHRaw++; rhRaw++; colRawHits[c]++; }
 
       // Fixed cell counts (position-based, always raw)
       if (isFixed) { fixedT++; if (isHit) fixedH++; }
@@ -711,6 +723,8 @@ function v2Render() {
       if (isFirstOcc) {
         rUniqueTotal++;
         if (isHit) rhUnique++;
+        colUniqTotal[c]++;
+        if (isHit) colUniqHits[c]++;
         dedupSeen.add(v);
       }
 
@@ -779,6 +793,26 @@ function v2Render() {
     rc.title = v2Show.dedup
       ? `去重模式: ${rhUnique}命中 / ${rUniqueTotal}unique (原始${rhRaw}命中)\n点击复制此分位号码`
       : `${rhRaw}个命中\n点击复制此分位号码`;
+  }
+
+  // Render column count footer
+  for (let c = 0; c < NC; c++) {
+    const cc = document.getElementById(`v2cc${c}`);
+    if (!cc) continue;
+    if (fu) {
+      cc.textContent = '';
+      cc.className = 'rc col-cnt cold';
+    } else if (v2Show.dedup) {
+      cc.textContent = `${colUniqHits[c]}/${colUniqTotal[c]}`;
+      const h = colUniqHits[c];
+      cc.className = 'rc col-cnt ' + (h >= 4 ? 'hot' : h >= 2 ? 'warm' : 'cold');
+      cc.title = `去重模式: ${colUniqHits[c]}/${colUniqTotal[c]} (原始${colRawHits[c]})\n点击复制此列号码`;
+    } else {
+      cc.textContent = colRawHits[c];
+      const h = colRawHits[c];
+      cc.className = 'rc col-cnt ' + (h >= 4 ? 'hot' : h >= 2 ? 'warm' : 'cold');
+      cc.title = `${colRawHits[c]}个命中\n点击复制此列号码`;
+    }
   }
 
   // Compute dedup stats: total cells filled vs unique numbers
@@ -910,7 +944,7 @@ document.getElementById('v2Grid').addEventListener('click', e => {
     e.stopPropagation();
     const r = +th.dataset.row;
     copyHeader(th, getRowNums(r, v2Show.dedup));
-  } else if (th.classList.contains('col-hdr')) {
+  } else if (th.classList.contains('col-hdr') || th.classList.contains('col-cnt')) {
     e.stopPropagation();
     const c = +th.dataset.col;
     copyHeader(th, getColNums(c, v2Show.dedup));
