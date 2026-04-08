@@ -2476,19 +2476,43 @@ function v2UpdateStatsPanel() {
     return;
   }
 
-  // Wire up pool-cell click-to-copy
-  statsEl.querySelectorAll('.pool-cell').forEach(cell => {
-    cell.addEventListener('click', () => {
-      const pool = cell.dataset.pool;
-      if (!pool) return;
-      navigator.clipboard.writeText(pool.split(',').join(', ')).then(() => {
-        const orig = cell.textContent;
-        cell.classList.add('copied');
-        cell.textContent = '✓ 已复制';
-        setTimeout(() => { cell.classList.remove('copied'); cell.textContent = orig; }, 1000);
-      });
+}
+
+// Event delegation for pool-cell clicks (robust across panel re-renders)
+if (!window._v2PoolClickAttached) {
+  window._v2PoolClickAttached = true;
+  document.getElementById('v2HitStats').addEventListener('click', e => {
+    const cell = e.target.closest('.pool-cell');
+    if (!cell) return;
+    const pool = cell.dataset.pool;
+    if (!pool || pool.length === 0) return;
+    navigator.clipboard.writeText(pool.split(',').join(', ')).then(() => {
+      const origHtml = cell.innerHTML;
+      cell.classList.add('copied');
+      cell.innerHTML = '<span style="color:#22c55e;font-weight:700">✓ 已复制 ' + pool.split(',').length + '个</span>';
+      setTimeout(() => {
+        cell.classList.remove('copied');
+        cell.innerHTML = origHtml;
+      }, 900);
+    }).catch(err => {
+      console.error('Copy failed:', err);
+      cell.innerHTML = '<span style="color:#e94560">复制失败</span>';
     });
   });
+  // Also attach to copy section (一键复制)
+  const copyEl = document.getElementById('v2CopySection');
+  if (copyEl) {
+    copyEl.addEventListener('click', e => {
+      const btn = e.target.closest('.copy-btn');
+      if (!btn || !btn.dataset.copy) return;
+      navigator.clipboard.writeText(btn.dataset.copy).then(() => {
+        const orig = btn.textContent;
+        btn.textContent = '✓';
+        btn.style.color = '#22c55e';
+        setTimeout(() => { btn.textContent = orig; btn.style.color = ''; }, 800);
+      });
+    });
+  }
 }
 
 // Hook into v2ApplyElimAndFilters to also update stats
