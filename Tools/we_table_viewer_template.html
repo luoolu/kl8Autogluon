@@ -2199,6 +2199,111 @@ function v2UpdateStatsPanel() {
     sHtml += `<td class="pool-cell" data-pool="${pool.join(',')}" title="${pool.join(',')}\n点击复制">${pool.length}: ${pool.slice(0,8).join(',')}${pool.length>8?'…':''}</td></tr>`;
   }
 
+  // ── 高命中数量列组合 (dedup only, target ≥K hits) ──
+  function evalDedupOnlyComboAllStats(cols) {
+    let h = 0, t = 0;
+    let daysGe = {7:0, 8:0, 9:0, 10:0, 11:0, 12:0};
+    let nDays = 0;
+    let avgHits = 0;
+    let avgPool = 0;
+    for (let di = v2F - lookback; di < v2F; di++) {
+      if (di < 0 || !DATA[di].a) continue;
+      const day = DATA[di];
+      const actual = new Set(day.a);
+      const pool = new Set();
+      for (const c of cols) for (let r = 0; r < 9; r++) {
+        const v = day.g[r][c];
+        if (v >= 1 && v <= 80) pool.add(v);
+      }
+      let dayHits = 0;
+      for (const n of pool) {
+        t++;
+        if (actual.has(n)) { h++; dayHits++; }
+      }
+      avgHits += dayHits;
+      avgPool += pool.size;
+      nDays++;
+      for (const k of [7,8,9,10,11,12]) if (dayHits >= k) daysGe[k]++;
+    }
+    return {
+      hits: h, total: t, rate: t > 0 ? h/t : 0,
+      avgHits: nDays > 0 ? avgHits/nDays : 0,
+      avgPool: nDays > 0 ? avgPool/nDays : 0,
+      daysGe, nDays,
+    };
+  }
+  function todayDedupOnlyCols(cols) {
+    const f = DATA[v2F]; if (!f) return [];
+    const seen = new Set();
+    for (const c of cols) for (let r = 0; r < 9; r++) {
+      const v = f.g[r][c];
+      if (v >= 1 && v <= 80) seen.add(v);
+    }
+    return [...seen].sort((a,b)=>a-b);
+  }
+
+  // Reuse same column combo search space as dedup+D1
+  const evaluatedDedupOnly = [];
+  // Build combo search list once (reuse if not yet built — define here)
+  const _combosPool = [];
+  const _wide14 = colRanked.slice(0, 14).map(r => r.c);
+  for (let i = 0; i < _wide14.length; i++)
+    for (let j = i+1; j < _wide14.length; j++)
+      for (let k = j+1; k < _wide14.length; k++)
+        _combosPool.push([_wide14[i], _wide14[j], _wide14[k]]);
+  for (let i = 0; i < _wide14.length; i++)
+    for (let j = i+1; j < _wide14.length; j++)
+      for (let k = j+1; k < _wide14.length; k++)
+        for (let l = k+1; l < _wide14.length; l++)
+          _combosPool.push([_wide14[i], _wide14[j], _wide14[k], _wide14[l]]);
+  const _top10For5 = colRanked.slice(0, 10).map(r => r.c);
+  for (let i = 0; i < _top10For5.length; i++)
+    for (let j = i+1; j < _top10For5.length; j++)
+      for (let k = j+1; k < _top10For5.length; k++)
+        for (let l = k+1; l < _top10For5.length; l++)
+          for (let m = l+1; m < _top10For5.length; m++)
+            _combosPool.push([_top10For5[i], _top10For5[j], _top10For5[k], _top10For5[l], _top10For5[m]]);
+  const _top9For6 = colRanked.slice(0, 9).map(r => r.c);
+  for (let i = 0; i < _top9For6.length; i++)
+    for (let j = i+1; j < _top9For6.length; j++)
+      for (let k = j+1; k < _top9For6.length; k++)
+        for (let l = k+1; l < _top9For6.length; l++)
+          for (let m = l+1; m < _top9For6.length; m++)
+            for (let n = m+1; n < _top9For6.length; n++)
+              _combosPool.push([_top9For6[i], _top9For6[j], _top9For6[k], _top9For6[l], _top9For6[m], _top9For6[n]]);
+
+  for (const combo of _combosPool) {
+    const e = evalDedupOnlyComboAllStats(combo);
+    if (e.nDays > 5) evaluatedDedupOnly.push({cols: combo, ...e});
+  }
+
+  sHtml += '<tr><td colspan="5" style="border-top:2px solid #00d4ff;padding-top:6px;color:#00d4ff;font-weight:700">⚡ 仅去重 高命中数量列组合 (按≥K天数)</td></tr>';
+  sHtml += '<tr><th>目标</th><th>最佳列组</th><th>达成天数</th><th>avg命中</th><th>今日剩余</th></tr>';
+  for (const tgtK of [7, 8, 9, 10, 11, 12]) {
+    let best = null;
+    for (const e of evaluatedDedupOnly) {
+      if (!best || e.daysGe[tgtK] > best.daysGe[tgtK] ||
+          (e.daysGe[tgtK] === best.daysGe[tgtK] && e.avgHits > best.avgHits)) {
+        best = e;
+      }
+    }
+    if (!best || best.daysGe[tgtK] === 0) {
+      sHtml += `<tr><td>≥${tgtK}命中</td><td colspan="4" style="color:#5a7a8a">—</td></tr>`;
+      continue;
+    }
+    const sortedCols = [...best.cols].sort((a,b)=>a-b);
+    const pool = todayDedupOnlyCols(sortedCols);
+    const freq = best.daysGe[tgtK] / best.nDays;
+    const cls = freq >= 0.3 ? 'good' : freq >= 0.15 ? 'rate' : 'bad';
+    const colLabel = sortedCols.map(c => '#'+(c+1)).join('+');
+    sHtml += `<tr><td><strong style="color:#00d4ff">≥${tgtK}命中</strong></td>`;
+    sHtml += `<td><span style="font-size:10px">${colLabel}</span><br>`;
+    sHtml += `<span class="pool-cell" data-pool="${pool.join(',')}" title="${pool.join(',')}\n点击复制" style="font-size:9px">[${pool.length}]: ${pool.slice(0,10).join(',')}${pool.length>10?'…':''}</span></td>`;
+    sHtml += `<td class="${cls}">${best.daysGe[tgtK]}/${best.nDays}天 (${(freq*100).toFixed(0)}%)</td>`;
+    sHtml += `<td class="${cls}">${best.avgHits.toFixed(1)}/${best.avgPool.toFixed(0)}</td>`;
+    sHtml += `<td class="pool-cell" data-pool="${pool.join(',')}" title="${pool.join(',')}\n点击复制">${pool.length}个</td></tr>`;
+  }
+
   // ── 高命中数量列组合 (dedup+D1, target ≥K hits) ──
   // For each K=7..12, find the column combination achieving most days with hits>=K
   function evalDedupFreshComboAllStats(cols) {
