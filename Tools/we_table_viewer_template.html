@@ -742,12 +742,12 @@ function v2Render() {
       if (v2Show.hide2 && pastHitCells[1].has(key)) shouldHide = true;
       if (v2Show.hide3 && pastHitCells[2].has(key)) shouldHide = true;
 
-      // Dots for past hits (only if not hidden)
+      // Dots for past hits (only show when corresponding button is ON)
       const dots = [];
       if (!shouldHide) {
-        for (let off = 0; off < 3; off++) {
-          if (pastHitCells[off].has(key)) dots.push(off + 1);
-        }
+        if (v2Show.hide1 && pastHitCells[0].has(key)) dots.push(1);
+        if (v2Show.hide2 && pastHitCells[1].has(key)) dots.push(2);
+        if (v2Show.hide3 && pastHitCells[2].has(key)) dots.push(3);
       }
 
       // Build class
@@ -827,7 +827,7 @@ function v2Render() {
 
   // Stats
   if (fu) {
-    document.getElementById('v2Stats').innerHTML = '<span style="color:#7799bb">预测日 — 固定格子 + 过去命中</span>' + dedupInfo;
+    document.getElementById('v2Stats').innerHTML = '<span style="color:#7799bb">预测日</span>' + dedupInfo;
   } else {
     const pct = tT > 0 ? (tH/tT*100).toFixed(0) : '0';
     const modeLabel = v2Show.dedup ? '<span style="color:#00d4ff">去重</span> ' : '';
@@ -851,13 +851,10 @@ function v2Render() {
   for (let off = 0; off < 3; off++) {
     const hideKey = 'hide' + (off+1);
     if (!past[off]) continue;
+    if (!v2Show[hideKey]) continue; // Only show when button is ON
     const n = pastHitCells[off].size;
     const label = `D-${off+1}`;
-    if (v2Show[hideKey]) {
-      parts.push(`${label} <span class="val">${past[off].d.slice(5)} ${n}格已隐藏</span>`);
-    } else {
-      parts.push(`${label} <span class="val">${past[off].d.slice(5)} ${n}格命中</span>`);
-    }
+    parts.push(`${label} <span class="val">${past[off].d.slice(5)} ${n}格已隐藏</span>`);
   }
   if (hiddenCount > 0) parts.push(`隐藏总计 <span class="val hot">${hiddenCount}</span>`);
   document.getElementById('v2Summary').innerHTML = parts.join(' │ ');
