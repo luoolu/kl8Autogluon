@@ -1661,6 +1661,130 @@ function v2UpdateStatsPanel() {
     sHtml += `<td class="${clsR}">${(rr*100).toFixed(1)}%(${sr.hits}/${sr.total})</td>`;
     sHtml += `<td class="${clsD}">${diff>=0?'+':''}${(diff*100).toFixed(1)}pp</td></tr>`;
   }
+  // ── 去重后行列变动命中 ──
+  // Per-row and per-col: dedup-aware new/removed numbers and their hit rates
+  const ddRowNew = []; const ddRowRem = [];
+  const ddColNew = []; const ddColRem = [];
+  for (let r = 0; r < 9; r++) { ddRowNew.push({h:0,t:0}); ddRowRem.push({h:0,t:0}); }
+  for (let c = 0; c < NC; c++) { ddColNew.push({h:0,t:0}); ddColRem.push({h:0,t:0}); }
+
+  for (let di = v2F - lookback; di < v2F; di++) {
+    if (di < 1 || !DATA[di].a) continue;
+    const day = DATA[di];
+    const prev = DATA[di-1];
+    const actual = new Set(day.a);
+    // Build dedup sets for today and yesterday
+    const tSeen = new Set(); const ySeen = new Set();
+    for (let r = 0; r < day.g.length; r++) for (let c = 0; c < NC; c++) {
+      const v = day.g[r][c]; if (v >= 1 && v <= 80) tSeen.add(v);
+      const yv = prev.g[r][c]; if (yv >= 1 && yv <= 80) ySeen.add(yv);
+    }
+    // Per-row: which dedup-unique numbers in this row are new/removed vs yesterday
+    const tRowSeen = new Set(); const yRowSeen = new Set();
+    for (let r = 0; r < day.g.length; r++) {
+      const tRowNums = new Set(); const yRowNums = new Set();
+      for (let c = 0; c < NC; c++) {
+        const tv = day.g[r][c];
+        if (tv >= 1 && tv <= 80 && !tRowSeen.has(tv)) { tRowNums.add(tv); tRowSeen.add(tv); }
+        const yv = prev.g[r][c];
+        if (yv >= 1 && yv <= 80 && !yRowSeen.has(yv)) { yRowNums.add(yv); yRowSeen.add(yv); }
+      }
+      for (const n of tRowNums) {
+        if (!ySeen.has(n)) { ddRowNew[r].t++; if (actual.has(n)) ddRowNew[r].h++; }
+      }
+      for (const n of yRowNums) {
+        if (!tSeen.has(n)) { ddRowRem[r].t++; if (actual.has(n)) ddRowRem[r].h++; }
+      }
+    }
+    // Per-col: dedup-unique numbers per column that are new/removed
+    for (let c = 0; c < NC; c++) {
+      const tColNums = new Set(); const yColNums = new Set();
+      for (let r = 0; r < day.g.length; r++) {
+        const tv = day.g[r][c]; if (tv >= 1 && tv <= 80) tColNums.add(tv);
+        const yv = prev.g[r][c]; if (yv >= 1 && yv <= 80) yColNums.add(yv);
+      }
+      for (const n of tColNums) {
+        if (!ySeen.has(n)) { ddColNew[c].t++; if (actual.has(n)) ddColNew[c].h++; }
+      }
+      for (const n of yColNums) {
+        if (!tSeen.has(n)) { ddColRem[c].t++; if (actual.has(n)) ddColRem[c].h++; }
+      }
+    }
+  }
+
+  sHtml += '<tr><td colspan="5" style="border-top:2px solid #ff6b81;padding-top:6px;color:#ff6b81;font-weight:700">◇ 去重后分位变动命中率 (新增/移除 vs 昨)</td></tr>';
+  sHtml += '<tr><th>分位</th><th>新增命中率</th><th>移除命中率</th><th>差值</th><th>今日新增</th></tr>';
+  for (let r = 0; r < 9; r++) {
+    const sn = ddRowNew[r]; const sr2 = ddRowRem[r];
+    if (sn.t < 3 && sr2.t < 3) continue;
+    const rn = sn.t > 0 ? sn.h / sn.t : 0;
+    const rr = sr2.t > 0 ? sr2.h / sr2.t : 0;
+    const diff = rn - rr;
+    const clsN = rn >= 0.27 ? 'good' : rn < 0.23 ? 'bad' : 'rate';
+    const clsR = rr >= 0.27 ? 'good' : rr < 0.23 ? 'bad' : 'rate';
+    const clsD = diff > 0.02 ? 'good' : diff < -0.02 ? 'bad' : 'rate';
+    // Today's new numbers for this row (dedup)
+    const todayNewRow = (function() {
+      const f = DATA[v2F]; if (!f || v2F < 1) return [];
+      const y = DATA[v2F-1]; if (!y) return [];
+      const tAll = new Set(); const yAll = new Set();
+      for (let rr = 0; rr < f.g.length; rr++) for (let c = 0; c < NC; c++) {
+        if (f.g[rr][c] >= 1 && f.g[rr][c] <= 80) tAll.add(f.g[rr][c]);
+        if (y.g[rr][c] >= 1 && y.g[rr][c] <= 80) yAll.add(y.g[rr][c]);
+      }
+      const out = [];
+      const seen = new Set();
+      for (let rr = 0; rr < r; rr++) for (let c = 0; c < NC; c++) if (f.g[rr][c] >= 1) seen.add(f.g[rr][c]);
+      for (let c = 0; c < NC; c++) {
+        const v = f.g[r][c];
+        if (v >= 1 && v <= 80 && !seen.has(v) && !yAll.has(v)) { out.push(v); seen.add(v); }
+      }
+      return out.sort((a,b)=>a-b);
+    })();
+    sHtml += `<tr><td>${QL[r]}</td>`;
+    sHtml += `<td class="${clsN}">${(rn*100).toFixed(1)}%(${sn.h}/${sn.t})</td>`;
+    sHtml += `<td class="${clsR}">${(rr*100).toFixed(1)}%(${sr2.h}/${sr2.t})</td>`;
+    sHtml += `<td class="${clsD}">${diff>=0?'+':''}${(diff*100).toFixed(1)}pp</td>`;
+    sHtml += `<td class="pool-cell" data-pool="${todayNewRow.join(',')}" title="${todayNewRow.join(',')}\n点击复制">${todayNewRow.length}个</td></tr>`;
+  }
+
+  // Column delta (top 10 by new hit rate)
+  const ddColRanked = [];
+  for (let c = 0; c < NC; c++) {
+    if (ddColNew[c].t >= 3) {
+      ddColRanked.push({c, rate: ddColNew[c].h/ddColNew[c].t, ...ddColNew[c], remRate: ddColRem[c].t > 0 ? ddColRem[c].h/ddColRem[c].t : 0});
+    }
+  }
+  ddColRanked.sort((a,b) => b.rate - a.rate);
+
+  sHtml += '<tr><td colspan="5" style="border-top:2px solid #ff6b81;padding-top:6px;color:#ff6b81;font-weight:700">◇ 去重后各列变动命中率 Top10 (新增号码)</td></tr>';
+  sHtml += '<tr><th>列</th><th>新增命中率</th><th>移除命中率</th><th>差值</th><th>今日新增</th></tr>';
+  for (const r of ddColRanked.slice(0, 10)) {
+    const diff = r.rate - r.remRate;
+    const clsN = r.rate >= 0.27 ? 'good' : r.rate < 0.23 ? 'bad' : 'rate';
+    const clsR = r.remRate >= 0.27 ? 'good' : r.remRate < 0.23 ? 'bad' : 'rate';
+    const clsD = diff > 0.02 ? 'good' : diff < -0.02 ? 'bad' : 'rate';
+    // Today's new numbers in this column
+    const todayNewCol = (function() {
+      const f = DATA[v2F]; if (!f || v2F < 1) return [];
+      const y = DATA[v2F-1]; if (!y) return [];
+      const yAll = new Set();
+      for (let rr = 0; rr < y.g.length; rr++) for (let cc = 0; cc < NC; cc++) {
+        if (y.g[rr][cc] >= 1 && y.g[rr][cc] <= 80) yAll.add(y.g[rr][cc]);
+      }
+      const out = new Set();
+      for (let rr = 0; rr < f.g.length; rr++) {
+        const v = f.g[rr][r.c]; if (v >= 1 && v <= 80 && !yAll.has(v)) out.add(v);
+      }
+      return [...out].sort((a,b)=>a-b);
+    })();
+    sHtml += `<tr><td>#${r.c+1}</td>`;
+    sHtml += `<td class="${clsN}">${(r.rate*100).toFixed(1)}%(${r.h}/${r.t})</td>`;
+    sHtml += `<td class="${clsR}">${(r.remRate*100).toFixed(1)}%</td>`;
+    sHtml += `<td class="${clsD}">${diff>=0?'+':''}${(diff*100).toFixed(1)}pp</td>`;
+    sHtml += `<td class="pool-cell" data-pool="${todayNewCol.join(',')}" title="${todayNewCol.join(',')}\n点击复制">${todayNewCol.length}个</td></tr>`;
+  }
+
   // ── Column hit rate stats (per #1-#20 across all quantile rows) ──
   // Compute over the same lookback window
   const colStats = {};
