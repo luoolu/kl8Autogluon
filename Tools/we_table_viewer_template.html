@@ -341,12 +341,12 @@ table.yest-grid td.empty{background:#111a24;opacity:.2}
   <div class="filter-bar" id="v2Filters">
     <div class="filter-btn" data-f="d1" title="昨日已开奖号码 — 高亮显示 (D)&#10;双击: 消除这些号码">D 昨开<span class="cnt"></span></div>
     <div class="filter-btn" data-f="consensus" title="跨分位共识号码 — 高亮显示 (C)&#10;同号码出现在≥2行">C 共识<span class="cnt"></span></div>
-    <div class="filter-btn" data-f="hot" title="热号: 近5期出现≥3次 (H)">H 热号<span class="cnt"></span></div>
-    <div class="filter-btn" data-f="cold" title="冷号: 连续≥8期未出 (O)">O 冷号<span class="cnt"></span></div>
+    <div class="filter-btn" data-f="hot" title="热号(警示): 近5期≥3次, 命中率<25%! (H)">H ⚠热号<span class="cnt"></span></div>
+    <div class="filter-btn" data-f="cold" title="冷号: 连续≥4期未出, 命中率26%+ (O)">O 冷号<span class="cnt"></span></div>
     <div class="filter-btn" data-f="top20" title="表中出现频率最高的20个号码 (T)">T Top20<span class="cnt"></span></div>
     <div class="filter-btn" data-f="newnum" title="今日新出现(昨日不在Top20) (N)">N 新进<span class="cnt"></span></div>
     <div class="filter-btn" data-f="z2" title="Z2区号码 21-40 (Z)">Z Z2区<span class="cnt"></span></div>
-    <div class="filter-btn" data-f="overdue" title="遗漏号: ≥8期未出">遗漏<span class="cnt"></span></div>
+    <div class="filter-btn" data-f="overdue" title="遗漏号: ≥4期未出 (E24: 26%+ p=0.04)">遗漏<span class="cnt"></span></div>
     <div class="filter-btn" data-f="top5" title="引擎Top-5号码">Top5<span class="cnt"></span></div>
     <div class="filter-btn" data-f="top10" title="引擎Top-10号码">Top10<span class="cnt"></span></div>
     <div class="filter-btn" data-f="tierA" title="A/S级号码">A级<span class="cnt"></span></div>
@@ -1137,9 +1137,9 @@ function v2GetFilterNums() {
     if (pi >= 0 && DATA[pi].a) DATA[pi].a.forEach(n => { hotCount[n] = (hotCount[n]||0)+1; });
   }
   nums.hot = new Set(Object.entries(hotCount).filter(([_,c]) => c >= 3).map(([n]) => +n));
-  // Cold: not in last 8 actuals
+  // Cold: not in last 4 actuals (E24: ≥4期=26.0% p=0.04, best threshold)
   const recentAll = new Set();
-  for (let off = 1; off <= 8; off++) {
+  for (let off = 1; off <= 4; off++) {
     const pi = v2F - off;
     if (pi >= 0 && DATA[pi].a) DATA[pi].a.forEach(n => recentAll.add(n));
   }
@@ -1176,10 +1176,10 @@ function v2GetFilterNums() {
   for (const grp of ['ah_A','ah_B','ah_C','ah_D','ah_E','ah_F','ah_G','ah_H']) {
     if (sig[grp]) sig[grp].forEach(n => nums.allhit.add(n));
   }
-  // Overdue: compute from DATA actuals (not in last 8 draws)
+  // Overdue: compute from DATA actuals (not in last 4 draws, E24 optimal)
   nums.overdue = new Set();
   const recentDraws = new Set();
-  for (let off = 1; off <= 8; off++) {
+  for (let off = 1; off <= 4; off++) {
     const pi = v2F - off;
     if (pi >= 0 && DATA[pi].a) DATA[pi].a.forEach(n => recentDraws.add(n));
   }
