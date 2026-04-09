@@ -133,6 +133,11 @@ td.hl-cold{box-shadow:0 0 0 2px #a855f7,0 0 8px rgba(168,85,247,.4)!important}
 td.hl-top20{box-shadow:0 0 0 2px #f59e0b,0 0 8px rgba(245,158,11,.4)!important}
 td.hl-new{box-shadow:0 0 0 2px #22c55e,0 0 8px rgba(34,197,94,.4)!important}
 td.hl-z2{box-shadow:0 0 0 2px #fb923c,0 0 8px rgba(251,146,60,.4)!important}
+td.hl-overdue{box-shadow:0 0 0 2px #c084fc,0 0 8px rgba(192,132,252,.4)!important}
+td.hl-top5{box-shadow:0 0 0 2px #fbbf24,0 0 10px rgba(251,191,36,.5)!important;font-weight:700}
+td.hl-top10{box-shadow:0 0 0 2px #f59e0b,0 0 8px rgba(245,158,11,.4)!important}
+td.hl-tierA{box-shadow:0 0 0 3px #e94560,0 0 12px rgba(233,69,96,.5)!important;font-weight:700}
+td.hl-allhit{box-shadow:0 0 0 2px #06b6d4,0 0 8px rgba(6,182,212,.4)!important}
 
 /* Filter toolbar */
 .filter-bar{display:flex;gap:4px;margin:6px 0;flex-wrap:wrap;justify-content:center}
@@ -152,6 +157,16 @@ td.hl-z2{box-shadow:0 0 0 2px #fb923c,0 0 8px rgba(251,146,60,.4)!important}
 .filter-btn[data-f=newnum].on{background:rgba(34,197,94,.15)}
 .filter-btn[data-f=z2]{border-color:#fb923c;color:#fb923c}
 .filter-btn[data-f=z2].on{background:rgba(251,146,60,.15)}
+.filter-btn[data-f=overdue]{border-color:#c084fc;color:#c084fc}
+.filter-btn[data-f=overdue].on{background:rgba(192,132,252,.15)}
+.filter-btn[data-f=top5]{border-color:#fbbf24;color:#fbbf24}
+.filter-btn[data-f=top5].on{background:rgba(251,191,36,.15)}
+.filter-btn[data-f=top10]{border-color:#f59e0b;color:#f59e0b}
+.filter-btn[data-f=top10].on{background:rgba(245,158,11,.15)}
+.filter-btn[data-f=tierA]{border-color:#e94560;color:#e94560}
+.filter-btn[data-f=tierA].on{background:rgba(233,69,96,.15)}
+.filter-btn[data-f=allhit]{border-color:#06b6d4;color:#06b6d4}
+.filter-btn[data-f=allhit].on{background:rgba(6,182,212,.15)}
 
 /* Selection basket */
 .basket{background:#152535;border:1px solid #253545;border-radius:8px;padding:12px 16px;margin:8px 0;font-size:12px;max-width:900px;width:100%}
@@ -331,6 +346,11 @@ table.yest-grid td.empty{background:#111a24;opacity:.2}
     <div class="filter-btn" data-f="top20" title="表中出现频率最高的20个号码 (T)">T Top20<span class="cnt"></span></div>
     <div class="filter-btn" data-f="newnum" title="今日新出现(昨日不在Top20) (N)">N 新进<span class="cnt"></span></div>
     <div class="filter-btn" data-f="z2" title="Z2区号码 21-40 (Z)">Z Z2区<span class="cnt"></span></div>
+    <div class="filter-btn" data-f="overdue" title="遗漏号: ≥8期未出">遗漏<span class="cnt"></span></div>
+    <div class="filter-btn" data-f="top5" title="引擎Top-5号码">Top5<span class="cnt"></span></div>
+    <div class="filter-btn" data-f="top10" title="引擎Top-10号码">Top10<span class="cnt"></span></div>
+    <div class="filter-btn" data-f="tierA" title="A/S级号码">A级<span class="cnt"></span></div>
+    <div class="filter-btn" data-f="allhit" title="全中组A~H号码">全中<span class="cnt"></span></div>
     <button class="btn" id="v2SweepUndo" title="撤销上一次消除 (U)" style="font-size:11px;padding:4px 10px">↩ 撤销</button>
     <button class="btn" id="v2SweepReset" title="重置全部消除和滤镜 (R)" style="font-size:11px;padding:4px 10px">⟳ 重置</button>
   </div>
@@ -1056,7 +1076,7 @@ function onCellClick(e) {
 // ═══════ V2 Sweep-Eliminate (右键消号) ═══════
 const v2Eliminated = new Set(); // eliminated numbers
 const v2ElimHistory = [];       // undo stack
-const v2Filters = { d1:false, consensus:false, hot:false, cold:false, top20:false, newnum:false, z2:false };
+const v2Filters = { d1:false, consensus:false, hot:false, cold:false, top20:false, newnum:false, z2:false, overdue:false, top5:false, top10:false, tierA:false, allhit:false };
 
 function v2SweepNum(num) {
   if (v2Eliminated.has(num)) {
@@ -1146,6 +1166,25 @@ function v2GetFilterNums() {
     const prevTop = new Set(Object.entries(prevFreq).sort((a,b) => b[1]-a[1]).slice(0,20).map(([n]) => +n));
     nums.top20.forEach(n => { if (!prevTop.has(n)) nums.newnum.add(n); });
   }
+  // Engine signals from daily_report.json (embedded in DATA.s)
+  const sig = f.s || {};
+  nums.top5 = new Set(sig.top5 || []);
+  nums.top10 = new Set(sig.top10 || []);
+  nums.tierA = new Set([...(sig.tier_A || []), ...(sig.tier_S || [])]);
+  // Allhit groups union
+  nums.allhit = new Set();
+  for (const grp of ['ah_A','ah_B','ah_C','ah_D','ah_E','ah_F','ah_G','ah_H']) {
+    if (sig[grp]) sig[grp].forEach(n => nums.allhit.add(n));
+  }
+  // Overdue: compute from DATA actuals (not in last 8 draws)
+  nums.overdue = new Set();
+  const recentDraws = new Set();
+  for (let off = 1; off <= 8; off++) {
+    const pi = v2F - off;
+    if (pi >= 0 && DATA[pi].a) DATA[pi].a.forEach(n => recentDraws.add(n));
+  }
+  for (let n = 1; n <= 80; n++) if (!recentDraws.has(n)) nums.overdue.add(n);
+
   return nums;
 }
 
@@ -1156,7 +1195,7 @@ function v2ApplyElimAndFilters() {
     const v = parseInt(td.textContent);
     if (isNaN(v) || v < 1 || v > 80) return;
     // Remove all filter classes
-    td.classList.remove('eliminated','hl-consensus','hl-d1','hl-hot','hl-cold','hl-top20','hl-new','hl-z2');
+    td.classList.remove('eliminated','hl-consensus','hl-d1','hl-hot','hl-cold','hl-top20','hl-new','hl-z2','hl-overdue','hl-top5','hl-top10','hl-tierA','hl-allhit');
     // Eliminated?
     if (v2Eliminated.has(v)) { td.classList.add('eliminated'); return; }
     // Apply active filters
@@ -1167,6 +1206,11 @@ function v2ApplyElimAndFilters() {
     if (v2Filters.top20 && filterNums.top20 && filterNums.top20.has(v)) td.classList.add('hl-top20');
     if (v2Filters.newnum && filterNums.newnum && filterNums.newnum.has(v)) td.classList.add('hl-new');
     if (v2Filters.z2 && filterNums.z2 && filterNums.z2.has(v)) td.classList.add('hl-z2');
+    if (v2Filters.overdue && filterNums.overdue && filterNums.overdue.has(v)) td.classList.add('hl-overdue');
+    if (v2Filters.top5 && filterNums.top5 && filterNums.top5.has(v)) td.classList.add('hl-top5');
+    if (v2Filters.top10 && filterNums.top10 && filterNums.top10.has(v)) td.classList.add('hl-top10');
+    if (v2Filters.tierA && filterNums.tierA && filterNums.tierA.has(v)) td.classList.add('hl-tierA');
+    if (v2Filters.allhit && filterNums.allhit && filterNums.allhit.has(v)) td.classList.add('hl-allhit');
   });
   // Apply dedup (keep first occurrence of each number)
   const fDay = DATA[v2F];
