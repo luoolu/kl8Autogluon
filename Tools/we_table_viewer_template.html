@@ -2271,6 +2271,58 @@ function v2UpdateStatsPanel() {
       for (const n of c.hot) s.delete(n);
       return s;
     }},
+    {label: '去重-仅排D3回声', id: 'dedup_minus_d3', fn: c => {
+      const s = new Set(c.all);
+      for (const n of c.d3) s.delete(n);
+      return s;
+    }},
+    {label: '去重-D3-热号', id: 'dedup_minus_d3hot', fn: c => {
+      const s = new Set(c.all);
+      for (const n of c.d3) s.delete(n);
+      for (const n of c.hot) s.delete(n);
+      return s;
+    }},
+    {label: '去重-D3-≥4行', id: 'dedup_minus_d3hi4', fn: c => {
+      const s = new Set(c.all);
+      for (const n of c.d3) s.delete(n);
+      for (const n of c.hi4) s.delete(n);
+      return s;
+    }},
+    {label: '去重-昨开-热号', id: 'dedup_minus_d1hot', fn: c => {
+      const s = new Set(c.all);
+      for (const n of c.d1) s.delete(n);
+      for (const n of c.hot) s.delete(n);
+      return s;
+    }},
+    {label: '去重-昨开-D3-热号', id: 'dedup_minus_d1d3hot', fn: c => {
+      const s = new Set(c.all);
+      for (const n of c.d1) s.delete(n);
+      for (const n of c.d3) s.delete(n);
+      for (const n of c.hot) s.delete(n);
+      return s;
+    }},
+    {label: '(去重-负信号)∩冷号', id: 'clean_and_cold', fn: c => {
+      const s = new Set(c.all);
+      for (const n of c.d1) s.delete(n);
+      for (const n of c.d2) s.delete(n);
+      for (const n of c.d3) s.delete(n);
+      for (const n of c.hi4) s.delete(n);
+      for (const n of c.hot) s.delete(n);
+      const r = new Set();
+      for (const n of s) if (c.cold.has(n)) r.add(n);
+      return r;
+    }},
+    {label: '(去重-负信号)∩新进', id: 'clean_and_new', fn: c => {
+      const s = new Set(c.all);
+      for (const n of c.d1) s.delete(n);
+      for (const n of c.d2) s.delete(n);
+      for (const n of c.d3) s.delete(n);
+      for (const n of c.hi4) s.delete(n);
+      for (const n of c.hot) s.delete(n);
+      const r = new Set();
+      for (const n of s) if (c.newN.has(n)) r.add(n);
+      return r;
+    }},
   ];
 
   const comboStats = {};
