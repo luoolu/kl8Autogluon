@@ -293,7 +293,7 @@ table.yest-grid td.empty{background:#111a24;opacity:.2}
 <div class="view" id="viewV2">
   <div class="header"><div class="date" id="v2Date">-</div><div class="stats" id="v2Stats">-</div></div>
   <div class="v2-toggles">
-    <div class="toggle-btn on" data-id="fixed" title="标记18个固定格子 (F)">⊞ 固定格子</div>
+    <div class="toggle-btn" data-id="fixed" title="标记18个固定格子 (F)">⊞ 固定格子</div>
     <div class="toggle-btn" data-id="hide1" title="隐藏D-1已命中格子 (1)">🚫 D-1格</div>
     <div class="toggle-btn" data-id="hide2" title="隐藏D-2已命中格子 (2)">🚫 D-2格</div>
     <div class="toggle-btn" data-id="hide3" title="隐藏D-3已命中格子 (3)">🚫 D-3格</div>
@@ -657,7 +657,7 @@ document.getElementById('v1Speed').oninput=e=>{v1Fps=+e.target.value;document.ge
 
 // ═══════ V2 ═══════
 let v2F = DATA.length - 1;
-let v2Show = { fixed: true, hide1: false, hide2: false, hide3: false, showDiff: false, dedup: false };
+let v2Show = { fixed: false, hide1: false, hide2: false, hide3: false, showDiff: false, dedup: false };
 
 function v2Render() {
   const f = DATA[v2F]; if(!f) return;
