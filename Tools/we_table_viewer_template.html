@@ -138,6 +138,9 @@ td.hl-top5{box-shadow:0 0 0 2px #fbbf24,0 0 10px rgba(251,191,36,.5)!important;f
 td.hl-top10{box-shadow:0 0 0 2px #f59e0b,0 0 8px rgba(245,158,11,.4)!important}
 td.hl-tierA{box-shadow:0 0 0 3px #e94560,0 0 12px rgba(233,69,96,.5)!important;font-weight:700}
 td.hl-allhit{box-shadow:0 0 0 2px #06b6d4,0 0 8px rgba(6,182,212,.4)!important}
+td.hl-d2echo{box-shadow:0 0 0 2px #ef4444,0 0 8px rgba(239,68,68,.4)!important;opacity:.6}
+td.hl-d3echo{box-shadow:0 0 0 2px #dc2626,0 0 10px rgba(220,38,38,.5)!important;opacity:.5}
+td.hl-hi4row{box-shadow:0 0 0 2px #f97316,0 0 8px rgba(249,115,22,.4)!important;opacity:.6}
 
 /* Filter toolbar */
 .filter-bar{display:flex;gap:4px;margin:6px 0;flex-wrap:wrap;justify-content:center}
@@ -159,6 +162,12 @@ td.hl-allhit{box-shadow:0 0 0 2px #06b6d4,0 0 8px rgba(6,182,212,.4)!important}
 .filter-btn[data-f=z2].on{background:rgba(251,146,60,.15)}
 .filter-btn[data-f=overdue]{border-color:#c084fc;color:#c084fc}
 .filter-btn[data-f=overdue].on{background:rgba(192,132,252,.15)}
+.filter-btn[data-f=d2echo]{border-color:#ef4444;color:#ef4444}
+.filter-btn[data-f=d2echo].on{background:rgba(239,68,68,.15)}
+.filter-btn[data-f=d3echo]{border-color:#dc2626;color:#dc2626}
+.filter-btn[data-f=d3echo].on{background:rgba(220,38,38,.15)}
+.filter-btn[data-f=hi4row]{border-color:#f97316;color:#f97316}
+.filter-btn[data-f=hi4row].on{background:rgba(249,115,22,.15)}
 .filter-btn[data-f=top5]{border-color:#fbbf24;color:#fbbf24}
 .filter-btn[data-f=top5].on{background:rgba(251,191,36,.15)}
 .filter-btn[data-f=top10]{border-color:#f59e0b;color:#f59e0b}
@@ -347,6 +356,9 @@ table.yest-grid td.empty{background:#111a24;opacity:.2}
     <div class="filter-btn" data-f="newnum" title="今日新出现(昨日不在Top20) (N)">N 新进<span class="cnt"></span></div>
     <div class="filter-btn" data-f="z2" title="Z2区号码 21-40 (Z)">Z Z2区<span class="cnt"></span></div>
     <div class="filter-btn" data-f="overdue" title="遗漏号: ≥4期未出 (E24: 26%+ p=0.04)">遗漏<span class="cnt"></span></div>
+    <div class="filter-btn" data-f="d2echo" title="⚠D-2回声(负): 2天前开奖号码, 命中率24.0%">⚠D-2回<span class="cnt"></span></div>
+    <div class="filter-btn" data-f="d3echo" title="⚠D-3回声(负): 3天前开奖号码, 命中率23.2%!">⚠D-3回<span class="cnt"></span></div>
+    <div class="filter-btn" data-f="hi4row" title="⚠出现≥4行(负): 多行共有号码24.1%">⚠≥4行<span class="cnt"></span></div>
     <div class="filter-btn" data-f="top5" title="引擎Top-5号码">Top5<span class="cnt"></span></div>
     <div class="filter-btn" data-f="top10" title="引擎Top-10号码">Top10<span class="cnt"></span></div>
     <div class="filter-btn" data-f="tierA" title="A/S级号码">A级<span class="cnt"></span></div>
@@ -1076,7 +1088,7 @@ function onCellClick(e) {
 // ═══════ V2 Sweep-Eliminate (右键消号) ═══════
 const v2Eliminated = new Set(); // eliminated numbers
 const v2ElimHistory = [];       // undo stack
-const v2Filters = { d1:false, consensus:false, hot:false, cold:false, top20:false, newnum:false, z2:false, overdue:false, top5:false, top10:false, tierA:false, allhit:false };
+const v2Filters = { d1:false, consensus:false, hot:false, cold:false, top20:false, newnum:false, z2:false, overdue:false, top5:false, top10:false, tierA:false, allhit:false, d2echo:false, d3echo:false, hi4row:false };
 
 function v2SweepNum(num) {
   if (v2Eliminated.has(num)) {
@@ -1176,6 +1188,23 @@ function v2GetFilterNums() {
   for (const grp of ['ah_A','ah_B','ah_C','ah_D','ah_E','ah_F','ah_G','ah_H']) {
     if (sig[grp]) sig[grp].forEach(n => nums.allhit.add(n));
   }
+  // D-2 echo (negative: numbers drawn 2 days ago, hit rate 24.0%)
+  nums.d2echo = new Set();
+  if (v2F >= 2 && DATA[v2F-2] && DATA[v2F-2].a) DATA[v2F-2].a.forEach(n => nums.d2echo.add(n));
+  // D-3 echo (negative: numbers drawn 3 days ago, hit rate 23.2%!)
+  nums.d3echo = new Set();
+  if (v2F >= 3 && DATA[v2F-3] && DATA[v2F-3].a) DATA[v2F-3].a.forEach(n => nums.d3echo.add(n));
+  // Hi-4-row (negative: numbers in ≥4 quantile rows, hit rate 24.1%)
+  nums.hi4row = new Set();
+  const rowCnt = {};
+  for (let r = 0; r < f.g.length; r++) {
+    const seen = new Set();
+    for (let c = 0; c < NC; c++) {
+      const v = f.g[r][c]; if (v >= 1 && v <= 80 && !seen.has(v)) { rowCnt[v] = (rowCnt[v]||0)+1; seen.add(v); }
+    }
+  }
+  for (const [n, c] of Object.entries(rowCnt)) if (c >= 4) nums.hi4row.add(+n);
+
   // Overdue: compute from DATA actuals (not in last 4 draws, E24 optimal)
   nums.overdue = new Set();
   const recentDraws = new Set();
@@ -1195,7 +1224,7 @@ function v2ApplyElimAndFilters() {
     const v = parseInt(td.textContent);
     if (isNaN(v) || v < 1 || v > 80) return;
     // Remove all filter classes
-    td.classList.remove('eliminated','hl-consensus','hl-d1','hl-hot','hl-cold','hl-top20','hl-new','hl-z2','hl-overdue','hl-top5','hl-top10','hl-tierA','hl-allhit');
+    td.classList.remove('eliminated','hl-consensus','hl-d1','hl-hot','hl-cold','hl-top20','hl-new','hl-z2','hl-overdue','hl-top5','hl-top10','hl-tierA','hl-allhit','hl-d2echo','hl-d3echo','hl-hi4row');
     // Eliminated?
     if (v2Eliminated.has(v)) { td.classList.add('eliminated'); return; }
     // Apply active filters
@@ -1211,6 +1240,9 @@ function v2ApplyElimAndFilters() {
     if (v2Filters.top10 && filterNums.top10 && filterNums.top10.has(v)) td.classList.add('hl-top10');
     if (v2Filters.tierA && filterNums.tierA && filterNums.tierA.has(v)) td.classList.add('hl-tierA');
     if (v2Filters.allhit && filterNums.allhit && filterNums.allhit.has(v)) td.classList.add('hl-allhit');
+    if (v2Filters.d2echo && filterNums.d2echo && filterNums.d2echo.has(v)) td.classList.add('hl-d2echo');
+    if (v2Filters.d3echo && filterNums.d3echo && filterNums.d3echo.has(v)) td.classList.add('hl-d3echo');
+    if (v2Filters.hi4row && filterNums.hi4row && filterNums.hi4row.has(v)) td.classList.add('hl-hi4row');
   });
   // Apply dedup (keep first occurrence of each number)
   const fDay = DATA[v2F];
