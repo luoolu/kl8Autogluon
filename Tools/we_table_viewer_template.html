@@ -2468,6 +2468,147 @@ function v2UpdateStatsPanel() {
     sHtml += `<td class="pool-cell" data-pool="${pool.join(',')}" title="${pool.join(',')}\n点击复制">${pool.length}: ${pool.slice(0,8).join(',')}${pool.length>8?'…':''}</td></tr>`;
   }
 
+  // ── D-2 / D-3 新鲜度多列组合 + 高命中数量 ──
+  // Generic function: freshness over last K days
+  function buildYestK(di, k) {
+    const s = new Set();
+    for (let off = 1; off <= k; off++) {
+      const pi = di - off;
+      if (pi >= 0 && DATA[pi] && DATA[pi].a) DATA[pi].a.forEach(n => s.add(n));
+    }
+    return s;
+  }
+  function todayFreshCols(cols, freshK) {
+    const f = DATA[v2F]; if (!f) return [];
+    const yest = buildYestK(v2F, freshK);
+    const seen = new Set();
+    for (const c of cols) for (let r = 0; r < 9; r++) {
+      const v = f.g[r][c];
+      if (v >= 1 && v <= 80 && !yest.has(v)) seen.add(v);
+    }
+    return [...seen].sort((a,b)=>a-b);
+  }
+  function evalDKFreshCombo(cols, freshK) {
+    let h = 0, t = 0;
+    let daysGe = {7:0, 8:0, 9:0, 10:0, 11:0, 12:0, 15:0};
+    let nDays = 0, avgHits = 0, avgPool = 0;
+    for (let di = v2F - lookback; di < v2F; di++) {
+      if (di < freshK || !DATA[di].a) continue;
+      const day = DATA[di];
+      const actual = new Set(day.a);
+      const yest = buildYestK(di, freshK);
+      const pool = new Set();
+      for (const c of cols) for (let r = 0; r < 9; r++) {
+        const v = day.g[r][c];
+        if (v >= 1 && v <= 80 && !yest.has(v)) pool.add(v);
+      }
+      let dayHits = 0;
+      for (const n of pool) {
+        t++;
+        if (actual.has(n)) { h++; dayHits++; }
+      }
+      avgHits += dayHits;
+      avgPool += pool.size;
+      nDays++;
+      for (const k of [7,8,9,10,11,12,15]) if (dayHits >= k) daysGe[k]++;
+    }
+    return {
+      hits: h, total: t, rate: t > 0 ? h/t : 0,
+      avgHits: nDays > 0 ? avgHits/nDays : 0,
+      avgPool: nDays > 0 ? avgPool/nDays : 0,
+      daysGe, nDays,
+    };
+  }
+
+  // Reuse the combo pool from earlier
+  const comboSearchPool = (typeof _combosPool !== 'undefined' && _combosPool.length > 0) ? _combosPool : (function() {
+    const pool = [];
+    const w14 = colRanked.slice(0, 14).map(r => r.c);
+    for (let i = 0; i < w14.length; i++)
+      for (let j = i+1; j < w14.length; j++)
+        for (let k = j+1; k < w14.length; k++)
+          pool.push([w14[i], w14[j], w14[k]]);
+    for (let i = 0; i < w14.length; i++)
+      for (let j = i+1; j < w14.length; j++)
+        for (let k = j+1; k < w14.length; k++)
+          for (let l = k+1; l < w14.length; l++)
+            pool.push([w14[i], w14[j], w14[k], w14[l]]);
+    const t10 = colRanked.slice(0, 10).map(r => r.c);
+    for (let i = 0; i < t10.length; i++)
+      for (let j = i+1; j < t10.length; j++)
+        for (let k = j+1; k < t10.length; k++)
+          for (let l = k+1; l < t10.length; l++)
+            for (let m = l+1; m < t10.length; m++)
+              pool.push([t10[i], t10[j], t10[k], t10[l], t10[m]]);
+    const t9 = colRanked.slice(0, 9).map(r => r.c);
+    for (let i = 0; i < t9.length; i++)
+      for (let j = i+1; j < t9.length; j++)
+        for (let k = j+1; k < t9.length; k++)
+          for (let l = k+1; l < t9.length; l++)
+            for (let m = l+1; m < t9.length; m++)
+              for (let n = m+1; n < t9.length; n++)
+                pool.push([t9[i], t9[j], t9[k], t9[l], t9[m], t9[n]]);
+    return pool;
+  })();
+
+  // Render D-2 and D-3 panels
+  for (const freshK of [2, 3]) {
+    // Evaluate all combos
+    const evald = [];
+    for (const combo of comboSearchPool) {
+      const e = evalDKFreshCombo(combo, freshK);
+      if (e.nDays > 5) evald.push({cols: combo, ...e});
+    }
+
+    // ── Top rate 列对 / 3列 / 4列 ──
+    // 列对 — we skip pairs to keep panel manageable, just show 3-col
+    // Top by rate: top 6 of 3-col combos
+    const threeCol = evald.filter(e => e.cols.length === 3).sort((a,b) => b.rate - a.rate);
+    const colorBase = freshK === 2 ? '#fb923c' : '#a855f7';
+    const label = freshK === 2 ? 'D-2' : 'D-3';
+
+    sHtml += `<tr><td colspan="5" style="border-top:2px solid ${colorBase};padding-top:6px;color:${colorBase};font-weight:700">◆ 去重+${label}新鲜度 3列组合 Top6 (按命中率)</td></tr>`;
+    sHtml += '<tr><th>列组</th><th>命中/总</th><th>命中率</th><th>vs25%</th><th>今日剩余</th></tr>';
+    for (const p of threeCol.slice(0, 6)) {
+      const lift = p.rate - 0.25;
+      const cls = p.rate >= 0.27 ? 'good' : p.rate < 0.23 ? 'bad' : 'rate';
+      const sortedCols = [...p.cols].sort((a,b)=>a-b);
+      const pool = todayFreshCols(sortedCols, freshK);
+      sHtml += `<tr><td>${sortedCols.map(c=>'#'+(c+1)).join('+')}</td><td>${p.hits}/${p.total}</td>`;
+      sHtml += `<td class="${cls}">${(p.rate*100).toFixed(1)}%</td>`;
+      sHtml += `<td class="${cls}">${lift>=0?'+':''}${(lift*100).toFixed(1)}pp</td>`;
+      sHtml += `<td class="pool-cell" data-pool="${pool.join(',')}" title="${pool.join(',')}\n点击复制">${pool.length}: ${pool.slice(0,8).join(',')}${pool.length>8?'…':''}</td></tr>`;
+    }
+
+    // ── 高命中数量 (≥7..15) ──
+    sHtml += `<tr><td colspan="5" style="border-top:2px solid ${colorBase};padding-top:6px;color:${colorBase};font-weight:700">⚡ 去重+${label}新鲜度 高命中数量组合 (按≥K天数)</td></tr>`;
+    sHtml += '<tr><th>目标</th><th>最佳列组</th><th>达成天数</th><th>avg命中</th><th>今日剩余</th></tr>';
+    for (const tgtK of [7, 8, 9, 10, 11, 12, 15]) {
+      let best = null;
+      for (const e of evald) {
+        if (!best || e.daysGe[tgtK] > best.daysGe[tgtK] ||
+            (e.daysGe[tgtK] === best.daysGe[tgtK] && e.avgHits > best.avgHits)) {
+          best = e;
+        }
+      }
+      if (!best || best.daysGe[tgtK] === 0) {
+        sHtml += `<tr><td>≥${tgtK}命中</td><td colspan="4" style="color:#5a7a8a">—</td></tr>`;
+        continue;
+      }
+      const sortedCols = [...best.cols].sort((a,b)=>a-b);
+      const pool = todayFreshCols(sortedCols, freshK);
+      const freq = best.daysGe[tgtK] / best.nDays;
+      const cls = freq >= 0.3 ? 'good' : freq >= 0.15 ? 'rate' : 'bad';
+      const colLabel = sortedCols.map(c => '#'+(c+1)).join('+');
+      sHtml += `<tr><td><strong style="color:${colorBase}">≥${tgtK}命中</strong></td>`;
+      sHtml += `<td><span style="font-size:10px">${colLabel}</span><br>`;
+      sHtml += `<span class="pool-cell" data-pool="${pool.join(',')}" title="${pool.join(',')}\n点击复制" style="font-size:9px">[${pool.length}]: ${pool.slice(0,10).join(',')}${pool.length>10?'…':''}</span></td>`;
+      sHtml += `<td class="${cls}">${best.daysGe[tgtK]}/${best.nDays}天 (${(freq*100).toFixed(0)}%)</td>`;
+      sHtml += `<td class="${cls}">${best.avgHits.toFixed(1)}/${best.avgPool.toFixed(0)}</td>`;
+      sHtml += `<td class="pool-cell" data-pool="${pool.join(',')}" title="${pool.join(',')}\n点击复制">${pool.length}个</td></tr>`;
+    }
+  }
+
   sHtml += '</table>';
   statsEl.innerHTML = sHtml;
   } catch (err) {
