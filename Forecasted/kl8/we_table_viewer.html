@@ -2025,6 +2025,143 @@ function v2UpdateStatsPanel() {
     dedupColStats = [];
   }
 
+  // ── 组合信号统计 (去重后: 冷号∩新进, +热号, +固定格子) ──
+  // Compute combo pools per historical day and track stats
+  const comboSignalDefs = [
+    {label: '冷号∩新进', id: 'cold_new', fn: (cold, newN, hot, fixN) => {
+      const s = new Set(); for (const n of cold) if (newN.has(n)) s.add(n); return s;
+    }},
+    {label: '冷号∩新进∩热号', id: 'cold_new_hot', fn: (cold, newN, hot, fixN) => {
+      const s = new Set(); for (const n of cold) if (newN.has(n) && hot.has(n)) s.add(n); return s;
+    }},
+    {label: '冷号∪新进', id: 'cold_or_new', fn: (cold, newN, hot, fixN) => {
+      const s = new Set(cold); for (const n of newN) s.add(n); return s;
+    }},
+    {label: '冷号∪新进∪热号', id: 'cold_or_new_or_hot', fn: (cold, newN, hot, fixN) => {
+      const s = new Set(cold); for (const n of newN) s.add(n); for (const n of hot) s.add(n); return s;
+    }},
+    {label: '(冷号∪新进∪热号)∩固定格子', id: 'triple_and_fix', fn: (cold, newN, hot, fixN) => {
+      const base = new Set(cold); for (const n of newN) base.add(n); for (const n of hot) base.add(n);
+      const s = new Set(); for (const n of base) if (fixN.has(n)) s.add(n); return s;
+    }},
+    {label: '冷号∪新进∪热号∪固定格子', id: 'triple_or_fix', fn: (cold, newN, hot, fixN) => {
+      const s = new Set(cold); for (const n of newN) s.add(n); for (const n of hot) s.add(n); for (const n of fixN) s.add(n); return s;
+    }},
+  ];
+
+  const comboStats = {};
+  for (const def of comboSignalDefs) comboStats[def.id] = {hits: 0, total: 0, dailyHits: [], dailyPool: []};
+
+  for (let di = v2F - lookback; di < v2F; di++) {
+    if (di < 1 || !DATA[di].a) continue;
+    const day = DATA[di];
+    const actual = new Set(day.a);
+    // Build dedup unique numbers for this day
+    const allNums = new Set();
+    for (let r = 0; r < day.g.length; r++) for (let c = 0; c < NC; c++) {
+      const v = day.g[r][c]; if (v >= 1 && v <= 80) allNums.add(v);
+    }
+    // Cold (not in last 8 draws)
+    const recentAll = new Set();
+    for (let off = 1; off <= 8; off++) {
+      const pi = di - off;
+      if (pi >= 0 && DATA[pi].a) DATA[pi].a.forEach(n => recentAll.add(n));
+    }
+    const cold = new Set();
+    for (const n of allNums) if (!recentAll.has(n)) cold.add(n);
+    // Hot (appeared >=3 in last 5 draws)
+    const hotC = {};
+    for (let off = 1; off <= 5; off++) {
+      const pi = di - off;
+      if (pi >= 0 && DATA[pi].a) DATA[pi].a.forEach(n => { hotC[n] = (hotC[n]||0)+1; });
+    }
+    const hot = new Set();
+    for (const n of allNums) if ((hotC[n]||0) >= 3) hot.add(n);
+    // New (in today's dedup but not yesterday's dedup)
+    const prev = DATA[di-1];
+    const yNums = new Set();
+    if (prev) for (let r = 0; r < prev.g.length; r++) for (let c = 0; c < NC; c++) {
+      const v = prev.g[r][c]; if (v >= 1 && v <= 80) yNums.add(v);
+    }
+    const newN = new Set();
+    for (const n of allNums) if (!yNums.has(n)) newN.add(n);
+    // Fixed cell numbers
+    const fixN = new Set();
+    for (let r = 0; r < day.g.length; r++) for (let c = 0; c < NC; c++) {
+      if (FIXED_CELLS.has(`${r},${c}`)) {
+        const v = day.g[r][c]; if (v >= 1 && v <= 80) fixN.add(v);
+      }
+    }
+
+    for (const def of comboSignalDefs) {
+      const pool = def.fn(cold, newN, hot, fixN);
+      let dayHits = 0;
+      for (const n of pool) {
+        comboStats[def.id].total++;
+        if (actual.has(n)) { comboStats[def.id].hits++; dayHits++; }
+      }
+      comboStats[def.id].dailyHits.push(dayHits);
+      comboStats[def.id].dailyPool.push(pool.size);
+    }
+  }
+
+  // Today's combo pools
+  const todayAllNums2 = new Set();
+  const fT = DATA[v2F];
+  if (fT) for (let r = 0; r < fT.g.length; r++) for (let c = 0; c < NC; c++) {
+    const v = fT.g[r][c]; if (v >= 1 && v <= 80) todayAllNums2.add(v);
+  }
+  // Today cold/hot/new/fix
+  const tRecentAll = new Set();
+  for (let off = 1; off <= 8; off++) {
+    const pi = v2F - off;
+    if (pi >= 0 && DATA[pi] && DATA[pi].a) DATA[pi].a.forEach(n => tRecentAll.add(n));
+  }
+  const tCold = new Set(); for (const n of todayAllNums2) if (!tRecentAll.has(n)) tCold.add(n);
+  const tHotC = {};
+  for (let off = 1; off <= 5; off++) {
+    const pi = v2F - off;
+    if (pi >= 0 && DATA[pi] && DATA[pi].a) DATA[pi].a.forEach(n => { tHotC[n] = (tHotC[n]||0)+1; });
+  }
+  const tHot = new Set(); for (const n of todayAllNums2) if ((tHotC[n]||0) >= 3) tHot.add(n);
+  const tYNums = new Set();
+  if (v2F > 0 && DATA[v2F-1]) for (let r = 0; r < DATA[v2F-1].g.length; r++) for (let c = 0; c < NC; c++) {
+    const v = DATA[v2F-1].g[r][c]; if (v >= 1 && v <= 80) tYNums.add(v);
+  }
+  const tNew = new Set(); for (const n of todayAllNums2) if (!tYNums.has(n)) tNew.add(n);
+  const tFix = new Set();
+  if (fT) for (let r = 0; r < fT.g.length; r++) for (let c = 0; c < NC; c++) {
+    if (FIXED_CELLS.has(`${r},${c}`)) { const v = fT.g[r][c]; if (v >= 1 && v <= 80) tFix.add(v); }
+  }
+  const todayComboPools = {};
+  for (const def of comboSignalDefs) {
+    todayComboPools[def.id] = [...def.fn(tCold, tNew, tHot, tFix)].sort((a,b)=>a-b);
+  }
+
+  sHtml += '<tr><td colspan="5" style="border-top:2px solid #ff6b81;padding-top:6px;color:#ff6b81;font-weight:700">🎯 去重后组合信号统计 (近30天)</td></tr>';
+  sHtml += '<tr><th>组合</th><th>命中率 | avg/max/min</th><th>命中≥5频率</th><th>pool</th><th>今日池</th></tr>';
+  for (const def of comboSignalDefs) {
+    const s = comboStats[def.id];
+    if (s.total < 10) continue;
+    const rate = s.hits / s.total;
+    const dh = s.dailyHits;
+    const dp = s.dailyPool;
+    const avgH = dh.length ? (dh.reduce((a,b)=>a+b,0)/dh.length) : 0;
+    const maxH = dh.length ? Math.max(...dh) : 0;
+    const minH = dh.length ? Math.min(...dh) : 0;
+    const avgP = dp.length ? (dp.reduce((a,b)=>a+b,0)/dp.length) : 0;
+    const daysGe5 = dh.filter(h => h >= 5).length;
+    const daysGe7 = dh.filter(h => h >= 7).length;
+    const lift = rate - 0.25;
+    const cls = rate >= 0.27 ? 'good' : rate < 0.23 ? 'bad' : 'rate';
+    const pool = todayComboPools[def.id] || [];
+    sHtml += `<tr><td style="font-size:10px">${def.label}</td>`;
+    sHtml += `<td class="${cls}">${(rate*100).toFixed(1)}% | ${avgH.toFixed(1)}/${maxH}/${minH}</td>`;
+    sHtml += `<td>≥5: ${daysGe5}天(${(daysGe5/dh.length*100).toFixed(0)}%)<br>≥7: ${daysGe7}天(${(daysGe7/dh.length*100).toFixed(0)}%)</td>`;
+    sHtml += `<td>${avgP.toFixed(0)}</td>`;
+    sHtml += `<td class="pool-cell" data-pool="${pool.join(',')}" title="${pool.join(',')}\n点击复制">${pool.length}个</td></tr>`;
+  }
+
   sHtml += '<tr><td colspan="5" style="border-top:2px solid #00d4ff;padding-top:6px;color:#00d4ff;font-weight:700">★ 去重后各分位命中率 (近30天)</td></tr>';
   sHtml += '<tr><th>分位</th><th>命中/总</th><th>命中率</th><th>vs25%</th><th>今日剩余</th></tr>';
   for (let r = 0; r < 9; r++) {
