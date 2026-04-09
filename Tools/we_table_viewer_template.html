@@ -2227,25 +2227,49 @@ function v2UpdateStatsPanel() {
 
   // ── 组合信号统计 (去重后: 冷号∩新进, +热号, +固定格子) ──
   // Compute combo pools per historical day and track stats
+  // ctx = {cold, newN, hot, fixN, d2, d3, hi4, d1, all}
   const comboSignalDefs = [
-    {label: '冷号∩新进', id: 'cold_new', fn: (cold, newN, hot, fixN) => {
-      const s = new Set(); for (const n of cold) if (newN.has(n)) s.add(n); return s;
+    {label: '冷号∩新进', id: 'cold_new', fn: c => {
+      const s = new Set(); for (const n of c.cold) if (c.newN.has(n)) s.add(n); return s;
     }},
-    {label: '冷号∩新进∩热号', id: 'cold_new_hot', fn: (cold, newN, hot, fixN) => {
-      const s = new Set(); for (const n of cold) if (newN.has(n) && hot.has(n)) s.add(n); return s;
+    {label: '冷号∪新进', id: 'cold_or_new', fn: c => {
+      const s = new Set(c.cold); for (const n of c.newN) s.add(n); return s;
     }},
-    {label: '冷号∪新进', id: 'cold_or_new', fn: (cold, newN, hot, fixN) => {
-      const s = new Set(cold); for (const n of newN) s.add(n); return s;
+    {label: '冷号∪新进∪热号', id: 'cold_or_new_or_hot', fn: c => {
+      const s = new Set(c.cold); for (const n of c.newN) s.add(n); for (const n of c.hot) s.add(n); return s;
     }},
-    {label: '冷号∪新进∪热号', id: 'cold_or_new_or_hot', fn: (cold, newN, hot, fixN) => {
-      const s = new Set(cold); for (const n of newN) s.add(n); for (const n of hot) s.add(n); return s;
+    {label: '去重-D3回-D2回-≥4行-热号', id: 'dedup_minus_neg', fn: c => {
+      const s = new Set(c.all);
+      for (const n of c.d3) s.delete(n);
+      for (const n of c.d2) s.delete(n);
+      for (const n of c.hi4) s.delete(n);
+      for (const n of c.hot) s.delete(n);
+      return s;
     }},
-    {label: '(冷号∪新进∪热号)∩固定格子', id: 'triple_and_fix', fn: (cold, newN, hot, fixN) => {
-      const base = new Set(cold); for (const n of newN) base.add(n); for (const n of hot) base.add(n);
-      const s = new Set(); for (const n of base) if (fixN.has(n)) s.add(n); return s;
+    {label: '去重-D3-D2-≥4行-热号-昨开', id: 'dedup_minus_neg_d1', fn: c => {
+      const s = new Set(c.all);
+      for (const n of c.d3) s.delete(n);
+      for (const n of c.d2) s.delete(n);
+      for (const n of c.hi4) s.delete(n);
+      for (const n of c.hot) s.delete(n);
+      for (const n of c.d1) s.delete(n);
+      return s;
     }},
-    {label: '冷号∪新进∪热号∪固定格子', id: 'triple_or_fix', fn: (cold, newN, hot, fixN) => {
-      const s = new Set(cold); for (const n of newN) s.add(n); for (const n of hot) s.add(n); for (const n of fixN) s.add(n); return s;
+    {label: '去重-D3-D2-热号', id: 'dedup_minus_d23hot', fn: c => {
+      const s = new Set(c.all);
+      for (const n of c.d3) s.delete(n);
+      for (const n of c.d2) s.delete(n);
+      for (const n of c.hot) s.delete(n);
+      return s;
+    }},
+    {label: '去重-所有负信号', id: 'dedup_minus_allneg', fn: c => {
+      const s = new Set(c.all);
+      for (const n of c.d1) s.delete(n);
+      for (const n of c.d2) s.delete(n);
+      for (const n of c.d3) s.delete(n);
+      for (const n of c.hi4) s.delete(n);
+      for (const n of c.hot) s.delete(n);
+      return s;
     }},
   ];
 
@@ -2293,8 +2317,26 @@ function v2UpdateStatsPanel() {
       }
     }
 
+    // D-2/D-3 echo and hi4row
+    const d2 = new Set();
+    if (di >= 2 && DATA[di-2] && DATA[di-2].a) DATA[di-2].a.forEach(n => d2.add(n));
+    const d3 = new Set();
+    if (di >= 3 && DATA[di-3] && DATA[di-3].a) DATA[di-3].a.forEach(n => d3.add(n));
+    const hi4 = new Set();
+    const _rc = {};
+    for (let r = 0; r < day.g.length; r++) {
+      const _s = new Set();
+      for (let c = 0; c < NC; c++) {
+        const v = day.g[r][c]; if (v >= 1 && v <= 80 && !_s.has(v)) { _rc[v] = (_rc[v]||0)+1; _s.add(v); }
+      }
+    }
+    for (const [n, c] of Object.entries(_rc)) if (c >= 4) hi4.add(+n);
+    const d1 = new Set();
+    if (di >= 1 && DATA[di-1] && DATA[di-1].a) DATA[di-1].a.forEach(n => d1.add(n));
+
+    const ctx = {cold, newN, hot, fixN, d2, d3, hi4, d1, all: allNums};
     for (const def of comboSignalDefs) {
-      const pool = def.fn(cold, newN, hot, fixN);
+      const pool = def.fn(ctx);
       let dayHits = 0;
       for (const n of pool) {
         comboStats[def.id].total++;
@@ -2333,9 +2375,27 @@ function v2UpdateStatsPanel() {
   if (fT) for (let r = 0; r < fT.g.length; r++) for (let c = 0; c < NC; c++) {
     if (FIXED_CELLS.has(`${r},${c}`)) { const v = fT.g[r][c]; if (v >= 1 && v <= 80) tFix.add(v); }
   }
+  // Build today ctx
+  const tD2 = new Set();
+  if (v2F >= 2 && DATA[v2F-2] && DATA[v2F-2].a) DATA[v2F-2].a.forEach(n => tD2.add(n));
+  const tD3 = new Set();
+  if (v2F >= 3 && DATA[v2F-3] && DATA[v2F-3].a) DATA[v2F-3].a.forEach(n => tD3.add(n));
+  const tHi4 = new Set();
+  const _trc = {};
+  if (fT) for (let r = 0; r < fT.g.length; r++) {
+    const _s = new Set();
+    for (let c = 0; c < NC; c++) {
+      const v = fT.g[r][c]; if (v >= 1 && v <= 80 && !_s.has(v)) { _trc[v] = (_trc[v]||0)+1; _s.add(v); }
+    }
+  }
+  for (const [n, c] of Object.entries(_trc)) if (c >= 4) tHi4.add(+n);
+  const tD1 = new Set();
+  if (v2F >= 1 && DATA[v2F-1] && DATA[v2F-1].a) DATA[v2F-1].a.forEach(n => tD1.add(n));
+
+  const todayCtx = {cold: tCold, newN: tNew, hot: tHot, fixN: tFix, d2: tD2, d3: tD3, hi4: tHi4, d1: tD1, all: todayAllNums2};
   const todayComboPools = {};
   for (const def of comboSignalDefs) {
-    todayComboPools[def.id] = [...def.fn(tCold, tNew, tHot, tFix)].sort((a,b)=>a-b);
+    todayComboPools[def.id] = [...def.fn(todayCtx)].sort((a,b)=>a-b);
   }
 
   sHtml += '<tr><td colspan="5" style="border-top:2px solid #ff6b81;padding-top:6px;color:#ff6b81;font-weight:700">🎯 去重后组合信号统计 (近30天)</td></tr>';
