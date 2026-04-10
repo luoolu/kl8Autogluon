@@ -664,10 +664,59 @@ function v1Render(i){
   if(i<0||i>=DATA.length)return;v1F=i;
   const f=DATA[i],as=f.a?new Set(f.a):null,fu=!f.a;
   document.getElementById('v1Date').textContent=f.d;
-  let tH=0,tT=0;
-  for(let r=0;r<f.g.length;r++){let rh=0;for(let c=0;c<f.g[r].length;c++){const v=f.g[r][c],cl=document.getElementById(`v1c${r}_${c}`);if(v===0){cl.innerHTML='';cl.className='empty';continue;}cl.innerHTML=v;tT++;if(fu)cl.className='future';else if(as.has(v)){cl.className='hit';rh++;tH++;}else cl.className='miss';}const rc=document.getElementById(`v1rc${r}`);rc.textContent=fu?'':rh;rc.className='rc '+(rh>=7?'hot':rh>=5?'warm':'cold');}
-  if(fu)document.getElementById('v1Stats').innerHTML='<span style="color:#7799bb">预测日 (未开奖)</span>';
-  else{const p=(tH/tT*100).toFixed(0);document.getElementById('v1Stats').innerHTML=`<span class="${p>25?'up':''}">${tH}/${tT} (${p}%) ${p>25?'▲':p<25?'▼':'─'}</span> 基线25%`;}
+  let tHRaw=0,tTRaw=0;
+  // Dedup tracking
+  const dedupSeen=new Set();
+  let tHDedup=0,tTDedup=0;
+  const colRawH=new Array(NC).fill(0);
+  const colDedupH=new Array(NC).fill(0);
+  const colDedupT=new Array(NC).fill(0);
+  for(let r=0;r<f.g.length;r++){
+    let rhRaw=0,rhDedup=0,rDedupT=0;
+    for(let c=0;c<f.g[r].length;c++){
+      const v=f.g[r][c],cl=document.getElementById(`v1c${r}_${c}`);
+      if(v===0){cl.innerHTML='';cl.className='empty';continue;}
+      const isFirst=!dedupSeen.has(v);
+      const isHit=!fu&&as&&as.has(v);
+      // Render cell (dim duplicate)
+      if(fu){cl.className='future'+(isFirst?'':' dedup-hidden');}
+      else if(isHit){cl.className='hit'+(isFirst?'':' dedup-hidden');rhRaw++;tHRaw++;colRawH[c]++;}
+      else{cl.className='miss'+(isFirst?'':' dedup-hidden');}
+      cl.innerHTML=v;
+      tTRaw++;
+      if(isFirst){
+        dedupSeen.add(v);
+        tTDedup++;
+        rDedupT++;
+        colDedupT[c]++;
+        if(isHit){tHDedup++;rhDedup++;colDedupH[c]++;}
+      }
+    }
+    const rc=document.getElementById(`v1rc${r}`);
+    rc.textContent=fu?'':`${rhDedup}/${rDedupT}`;
+    rc.className='rc row-cnt '+(rhDedup>=7?'hot':rhDedup>=4?'warm':'cold');
+    rc.title=`去重:${rhDedup}/${rDedupT} 原始:${rhRaw}`;
+  }
+  // Column footer
+  for(let c=0;c<NC;c++){
+    const cc=document.getElementById(`v1cc${c}`);
+    if(!cc)continue;
+    if(fu){cc.textContent='';cc.className='rc col-cnt cold';}
+    else{
+      cc.textContent=`${colDedupH[c]}/${colDedupT[c]}`;
+      cc.className='rc col-cnt '+(colDedupH[c]>=4?'hot':colDedupH[c]>=2?'warm':'cold');
+      cc.title=`去重:${colDedupH[c]}/${colDedupT[c]} 原始:${colRawH[c]}`;
+    }
+  }
+  // Stats line
+  if(fu)document.getElementById('v1Stats').innerHTML='<span style="color:#7799bb">预测日</span>';
+  else{
+    const pDedup=tTDedup>0?(tHDedup/tTDedup*100).toFixed(0):'0';
+    const pRaw=(tHRaw/tTRaw*100).toFixed(0);
+    document.getElementById('v1Stats').innerHTML=
+      `<span class="${pDedup>25?'up':''}">${tHDedup}/${tTDedup} (${pDedup}%)</span>`+
+      `<span style="color:#5a7a8a;font-size:11px"> | 原始${tHRaw}/${tTRaw}(${pRaw}%) 重${tTRaw-tTDedup}</span>`;
+  }
   const n=Math.min(30,i+1);let rh=0,rt=0;for(let j=i;j>i-n&&j>=0;j--){rh+=v1R.h[j];rt+=v1R.t[j];}
   document.getElementById('v1Rolling').textContent=`近${n}天: ${rt?((rh/rt*100).toFixed(1)):'—'}%`;
   document.getElementById('v1Slider').value=i;document.getElementById('v1Info').textContent=`${i+1}/${DATA.length}`;
