@@ -1664,6 +1664,176 @@ def _show_fixed_cells_and_formulas(p, target_date: str) -> None:
     p()
 
 
+def _show_dedup_d1_stats(p, target_date: str, df, target_cols):
+    """
+    去重+D-1新鲜度 行列组合回测统计 (写入日报).
+    E23/E24验证: dedup+D-1 best per-row/col rates.
+    """
+    from Tools.we_grid_picker import _load_we_matrix, QUANTILES
+    from kl8Forecasting.backtest_window import resolve_backtest_dates
+
+    BACKTEST_START = "2025-08-16"
+    dates = resolve_backtest_dates(df, start_date=BACKTEST_START)
+    # Limit to most recent 60 days for speed
+    dates = dates[-60:]
+
+    Q_LABELS = ["0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9"]
+
+    # Per-row and per-col stats: dedup + exclude D-1
+    row_stats = [{} for _ in range(9)]  # {h, t}
+    col_stats = [{} for _ in range(20)]
+    for r in range(9):
+        row_stats[r] = {'h': 0, 't': 0}
+    for c in range(20):
+        col_stats[c] = {'h': 0, 't': 0}
+
+    n_days = 0
+    for i, date_str in enumerate(dates):
+        actual = get_actual(df, target_cols, date_str)
+        we = _load_we_matrix(date_str)
+        if actual is None or we is None:
+            continue
+        # Build grid
+        grid = np.zeros((9, 20), dtype=int)
+        for qi, q in enumerate(QUANTILES):
+            if q in we:
+                for ci in range(20):
+                    grid[qi, ci] = we[q][ci]
+        # Yesterday's actual
+        prev_dates = [d for d in dates[:i] if d < date_str]
+        yest_actual = set()
+        if prev_dates:
+            ya = get_actual(df, target_cols, prev_dates[-1])
+            if ya:
+                yest_actual = set(ya)
+
+        actual_set = set(actual)
+        seen = set()
+        n_days += 1
+        for r in range(9):
+            for c in range(20):
+                v = int(grid[r, c])
+                if v < 1 or v > 80 or v in seen:
+                    continue
+                seen.add(v)
+                if v in yest_actual:
+                    continue  # D-1 exclusion
+                row_stats[r]['t'] += 1
+                col_stats[c]['t'] += 1
+                if v in actual_set:
+                    row_stats[r]['h'] += 1
+                    col_stats[c]['h'] += 1
+
+    if n_days < 10:
+        return
+
+    p("### 去重+D-1新鲜度 行列回测 (近60天)")
+    p()
+    p(f"> 回测{n_days}天 | 去重(first-occurrence) + 排除昨日开奖号码")
+    p()
+
+    # Row stats
+    p("| 分位 | 命中/总 | 命中率 | vs25% |")
+    p("|------|--------|--------|-------|")
+    for r in range(9):
+        s = row_stats[r]
+        if s['t'] < 10:
+            continue
+        rate = s['h'] / s['t']
+        lift = rate - 0.25
+        sig = '★' if lift > 0.015 else ''
+        p(f"| q{Q_LABELS[r]} | {s['h']}/{s['t']} | {rate*100:.1f}% | {lift*100:+.1f}pp {sig} |")
+    p()
+
+    # Col stats sorted by rate
+    col_ranked = []
+    for c in range(20):
+        s = col_stats[c]
+        if s['t'] > 0:
+            col_ranked.append((c, s['h'] / s['t'], s['h'], s['t']))
+    col_ranked.sort(key=lambda x: -x[1])
+
+    p("| 列 | 命中/总 | 命中率 | vs25% |")
+    p("|----|--------|--------|-------|")
+    for c, rate, h, t in col_ranked[:10]:
+        lift = rate - 0.25
+        sig = '★' if lift > 0.02 else ''
+        p(f"| #{c+1} | {h}/{t} | {rate*100:.1f}% | {lift*100:+.1f}pp {sig} |")
+    p()
+
+    # Best 2-col and 3-col combos (from top12)
+    top12 = [c for c, _, _, _ in col_ranked[:12]]
+    best_2 = []
+    for i in range(len(top12)):
+        for j in range(i + 1, len(top12)):
+            cols = [top12[i], top12[j]]
+            h, t = 0, 0
+            for di, date_str in enumerate(dates):
+                actual = get_actual(df, target_cols, date_str)
+                we = _load_we_matrix(date_str)
+                if actual is None or we is None:
+                    continue
+                grid = np.zeros((9, 20), dtype=int)
+                for qi, q in enumerate(QUANTILES):
+                    if q in we:
+                        for ci in range(20):
+                            grid[qi, ci] = we[q][ci]
+                prev_dates = [d for d in dates[:di] if d < date_str]
+                yest = set()
+                if prev_dates:
+                    ya = get_actual(df, target_cols, prev_dates[-1])
+                    if ya:
+                        yest = set(ya)
+                pool = set()
+                for c in cols:
+                    for r in range(9):
+                        v = int(grid[r, c])
+                        if 1 <= v <= 80 and v not in yest:
+                            pool.add(v)
+                t += len(pool)
+                h += len(pool & set(actual))
+            if t > 0:
+                best_2.append((cols, h / t, h, t))
+    best_2.sort(key=lambda x: -x[1])
+
+    p("**去重+D-1 列对Top5:**")
+    p()
+    p("| 列对 | 命中/总 | 命中率 | vs25% |")
+    p("|------|--------|--------|-------|")
+    for cols, rate, h, t in best_2[:5]:
+        lift = rate - 0.25
+        names = '+'.join(f'#{c+1}' for c in sorted(cols))
+        p(f"| {names} | {h}/{t} | {rate*100:.1f}% | {lift*100:+.1f}pp |")
+    p()
+
+    # Today's dedup+D-1 pool
+    we_today = _load_we_matrix(target_date)
+    if we_today:
+        grid_today = np.zeros((9, 20), dtype=int)
+        for qi, q in enumerate(QUANTILES):
+            if q in we_today:
+                for ci in range(20):
+                    grid_today[qi, ci] = we_today[q][ci]
+        # Yesterday actual
+        prev_dates = sorted(d for d in dates if d < target_date)
+        yest = set()
+        if prev_dates:
+            ya = get_actual(df, target_cols, prev_dates[-1])
+            if ya:
+                yest = set(ya)
+        seen = set()
+        dedup_fresh = []
+        for r in range(9):
+            for c in range(20):
+                v = int(grid_today[r, c])
+                if 1 <= v <= 80 and v not in seen and v not in yest:
+                    seen.add(v)
+                    dedup_fresh.append(v)
+        dedup_fresh.sort()
+        p(f"**今日去重+D-1号码池 ({len(dedup_fresh)}个)**: {', '.join(f'{n:02d}' for n in dedup_fresh)}")
+        p()
+
+
 def _show_density_strategy_s5(p, target_date: str, df, target_cols) -> list[int] | None:
     """
     E14密度策略S5c: Fixed18 + Hot2排除 + D-2新鲜度
@@ -2472,6 +2642,8 @@ def generate_report(target_date, save=True):
     p()
     # v6.2.0: WE固定18格子详情 + 公式V2/V3选号池
     _show_fixed_cells_and_formulas(p, target_date)
+    # v6.6.0: 去重+D-1行列回测统计
+    _show_dedup_d1_stats(p, target_date, df, target_cols)
     # v6.3.0: E14密度策略S5
     s5_nums = _show_density_strategy_s5(p, target_date, df, target_cols)
     if s5_nums:
