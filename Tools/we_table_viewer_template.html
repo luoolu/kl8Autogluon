@@ -2474,6 +2474,100 @@ function v2UpdateStatsPanel() {
     sHtml += `<td class="pool-cell" data-pool="${pool.join(',')}" title="${pool.join(',')}\n点击复制">${pool.length}个</td></tr>`;
   }
 
+  // ── 去重后 重开号 vs 新鲜号 分析 ──
+  // 重开=最近开出的号码今天又出现在grid中; 新鲜=grid中没有最近开出的号码
+  const rptRowFresh = []; const rptRowRepeat = [];
+  const rptColFresh = []; const rptColRepeat = [];
+  for (let r = 0; r < 9; r++) { rptRowFresh.push({h:0,t:0}); rptRowRepeat.push({h:0,t:0}); }
+  for (let c = 0; c < NC; c++) { rptColFresh.push({h:0,t:0}); rptColRepeat.push({h:0,t:0}); }
+
+  for (let di = v2F - lookback; di < v2F; di++) {
+    if (di < 1 || !DATA[di].a) continue;
+    const day = DATA[di]; const actual = new Set(day.a);
+    // Recent draws (last 1 day for D-1)
+    const recent1 = new Set();
+    if (DATA[di-1] && DATA[di-1].a) DATA[di-1].a.forEach(n => recent1.add(n));
+    const seenG = new Set();
+    for (let r = 0; r < day.g.length; r++) {
+      for (let c2 = 0; c2 < NC; c2++) {
+        const v = day.g[r][c2];
+        if (v <= 0 || seenG.has(v)) continue;
+        seenG.add(v);
+        const isRepeat = recent1.has(v);
+        const isHit = actual.has(v);
+        if (isRepeat) {
+          rptRowRepeat[r].t++; rptColRepeat[c2].t++;
+          if (isHit) { rptRowRepeat[r].h++; rptColRepeat[c2].h++; }
+        } else {
+          rptRowFresh[r].t++; rptColFresh[c2].t++;
+          if (isHit) { rptRowFresh[r].h++; rptColFresh[c2].h++; }
+        }
+      }
+    }
+  }
+
+  sHtml += '<tr><td colspan="5" style="border-top:2px solid #818cf8;padding-top:6px;color:#818cf8;font-weight:700">◈ 去重后 昨开号vs新鲜号 各分位 (近30天)</td></tr>';
+  sHtml += '<tr><th>分位</th><th>新鲜命中率</th><th>重开命中率</th><th>差值</th><th>今日重开</th></tr>';
+  for (let r = 0; r < 9; r++) {
+    const sf = rptRowFresh[r]; const sr2 = rptRowRepeat[r];
+    if (sf.t < 3 && sr2.t < 3) continue;
+    const rf = sf.t > 0 ? sf.h/sf.t : 0;
+    const rr = sr2.t > 0 ? sr2.h/sr2.t : 0;
+    const diff = rf - rr;
+    const clsF = rf >= 0.27 ? 'good' : rf < 0.23 ? 'bad' : 'rate';
+    const clsR = rr >= 0.27 ? 'good' : rr < 0.23 ? 'bad' : 'rate';
+    const clsD = diff > 0.02 ? 'good' : diff < -0.02 ? 'bad' : 'rate';
+    // Today's repeat numbers for this row (dedup)
+    const todayRepeat = (function() {
+      const f = DATA[v2F]; if (!f || v2F < 1) return [];
+      const yAct = DATA[v2F-1] && DATA[v2F-1].a ? new Set(DATA[v2F-1].a) : new Set();
+      const seen = new Set(); const out = [];
+      for (let rr2 = 0; rr2 < r; rr2++) for (let c2 = 0; c2 < NC; c2++) if (f.g[rr2][c2] >= 1) seen.add(f.g[rr2][c2]);
+      for (let c2 = 0; c2 < NC; c2++) {
+        const v = f.g[r][c2];
+        if (v >= 1 && v <= 80 && !seen.has(v) && yAct.has(v)) { out.push(v); seen.add(v); }
+      }
+      return out.sort((a,b)=>a-b);
+    })();
+    sHtml += `<tr><td>${QL[r]}</td>`;
+    sHtml += `<td class="${clsF}">${(rf*100).toFixed(1)}%(${sf.h}/${sf.t})</td>`;
+    sHtml += `<td class="${clsR}">${(rr*100).toFixed(1)}%(${sr2.h}/${sr2.t})</td>`;
+    sHtml += `<td class="${clsD}">${diff>=0?'+':''}${(diff*100).toFixed(1)}pp</td>`;
+    sHtml += `<td class="pool-cell" data-pool="${todayRepeat.join(',')}" title="${todayRepeat.join(',')}\n点击复制">${todayRepeat.length}个</td></tr>`;
+  }
+
+  // Column repeat stats (top by fresh rate)
+  const rptColRanked = [];
+  for (let c = 0; c < NC; c++) {
+    const rf = rptColFresh[c].t > 0 ? rptColFresh[c].h/rptColFresh[c].t : 0;
+    const rr = rptColRepeat[c].t > 0 ? rptColRepeat[c].h/rptColRepeat[c].t : 0;
+    rptColRanked.push({c, freshRate: rf, repeatRate: rr, ...rptColFresh[c]});
+  }
+  rptColRanked.sort((a,b) => b.freshRate - a.freshRate);
+
+  sHtml += '<tr><td colspan="5" style="border-top:2px solid #818cf8;padding-top:6px;color:#818cf8;font-weight:700">◈ 去重后 昨开号vs新鲜号 各列Top10 (近30天)</td></tr>';
+  sHtml += '<tr><th>列</th><th>新鲜命中率</th><th>重开命中率</th><th>差值</th><th>今日重开</th></tr>';
+  for (const r of rptColRanked.slice(0, 10)) {
+    const diff = r.freshRate - r.repeatRate;
+    const clsF = r.freshRate >= 0.27 ? 'good' : r.freshRate < 0.23 ? 'bad' : 'rate';
+    const clsR = r.repeatRate >= 0.27 ? 'good' : r.repeatRate < 0.23 ? 'bad' : 'rate';
+    const clsD = diff > 0.02 ? 'good' : diff < -0.02 ? 'bad' : 'rate';
+    const todayRptCol = (function() {
+      const f = DATA[v2F]; if (!f || v2F < 1) return [];
+      const yAct = DATA[v2F-1] && DATA[v2F-1].a ? new Set(DATA[v2F-1].a) : new Set();
+      const out = new Set();
+      for (let rr2 = 0; rr2 < f.g.length; rr2++) {
+        const v = f.g[rr2][r.c]; if (v >= 1 && v <= 80 && yAct.has(v)) out.add(v);
+      }
+      return [...out].sort((a,b)=>a-b);
+    })();
+    sHtml += `<tr><td>#${r.c+1}</td>`;
+    sHtml += `<td class="${clsF}">${(r.freshRate*100).toFixed(1)}%(${r.h}/${r.t})</td>`;
+    sHtml += `<td class="${clsR}">${(r.repeatRate*100).toFixed(1)}%</td>`;
+    sHtml += `<td class="${clsD}">${diff>=0?'+':''}${(diff*100).toFixed(1)}pp</td>`;
+    sHtml += `<td class="pool-cell" data-pool="${todayRptCol.join(',')}" title="${todayRptCol.join(',')}\n点击复制">${todayRptCol.length}个</td></tr>`;
+  }
+
   sHtml += '<tr><td colspan="5" style="border-top:2px solid #00d4ff;padding-top:6px;color:#00d4ff;font-weight:700">★ 去重后各分位命中率 (近30天)</td></tr>';
   sHtml += '<tr><th>分位</th><th>命中/总</th><th>命中率</th><th>vs25%</th><th>今日剩余</th></tr>';
   for (let r = 0; r < 9; r++) {
