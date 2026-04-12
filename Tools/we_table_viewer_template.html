@@ -2652,6 +2652,90 @@ function v2UpdateStatsPanel() {
     sHtml += `<td class="pool-cell" data-pool="${todayArr.join(',')}" title="${todayArr.join(',')}\n点击复制">${todayPool.size}个</td></tr>`;
   }
 
+  // ── 去重后 行/列 稀疏池(≤4个unique) 命中统计 ──
+  // Track: for each day, after dedup, how many unique numbers per row/col, and hit rate when ≤4
+  const sparseRowStats = []; // [r] -> {h, t, days}
+  const sparseColStats = []; // [c] -> {h, t, days}
+  for (let r = 0; r < 9; r++) sparseRowStats.push({h:0, t:0, days:0, poolSum:0});
+  for (let c = 0; c < NC; c++) sparseColStats.push({h:0, t:0, days:0, poolSum:0});
+
+  for (let di = v2F - lookback; di < v2F; di++) {
+    if (di < 0 || !DATA[di].a) continue;
+    const day = DATA[di]; const actual = new Set(day.a);
+    const seenG2 = new Set();
+    // Per-row dedup unique counts
+    const rowUniq = []; // [r] -> Set of unique nums
+    for (let r = 0; r < 9; r++) rowUniq.push(new Set());
+    const colUniq = [];
+    for (let c = 0; c < NC; c++) colUniq.push(new Set());
+    for (let r = 0; r < day.g.length; r++) {
+      for (let c = 0; c < NC; c++) {
+        const v = day.g[r][c];
+        if (v <= 0 || seenG2.has(v)) continue;
+        seenG2.add(v);
+        rowUniq[r].add(v);
+        colUniq[c].add(v);
+      }
+    }
+    // Stats for rows with ≤4 unique
+    for (let r = 0; r < 9; r++) {
+      if (rowUniq[r].size <= 4 && rowUniq[r].size > 0) {
+        sparseRowStats[r].days++;
+        sparseRowStats[r].poolSum += rowUniq[r].size;
+        for (const n of rowUniq[r]) {
+          sparseRowStats[r].t++;
+          if (actual.has(n)) sparseRowStats[r].h++;
+        }
+      }
+    }
+    for (let c = 0; c < NC; c++) {
+      if (colUniq[c].size <= 4 && colUniq[c].size > 0) {
+        sparseColStats[c].days++;
+        sparseColStats[c].poolSum += colUniq[c].size;
+        for (const n of colUniq[c]) {
+          sparseColStats[c].t++;
+          if (actual.has(n)) sparseColStats[c].h++;
+        }
+      }
+    }
+  }
+
+  // Show rows with sparse data
+  const hasSpRow = sparseRowStats.some(s => s.t >= 5);
+  const hasSpCol = sparseColStats.some(s => s.t >= 5);
+  if (hasSpRow || hasSpCol) {
+    sHtml += '<tr><td colspan="5" style="border-top:2px solid #a78bfa;padding-top:6px;color:#a78bfa;font-weight:700">🔬 去重后 稀疏池(≤4个unique) 命中率</td></tr>';
+    if (hasSpRow) {
+      sHtml += '<tr><th>分位</th><th>出现天数</th><th>命中/总</th><th>命中率</th><th>avg pool</th></tr>';
+      for (let r = 0; r < 9; r++) {
+        const s = sparseRowStats[r];
+        if (s.t < 5) continue;
+        const rate = s.h / s.t;
+        const cls = rate >= 0.30 ? 'good' : rate < 0.20 ? 'bad' : 'rate';
+        const avgP = s.poolSum / s.days;
+        sHtml += `<tr><td>${QL[r]}</td><td>${s.days}天</td><td>${s.h}/${s.t}</td>`;
+        sHtml += `<td class="${cls}">${(rate*100).toFixed(1)}%</td><td>${avgP.toFixed(1)}</td></tr>`;
+      }
+    }
+    if (hasSpCol) {
+      sHtml += '<tr><td colspan="5" style="color:#a78bfa;font-size:10px;padding-top:4px">各列稀疏池(≤4):</td></tr>';
+      sHtml += '<tr><th>列</th><th>出现天数</th><th>命中/总</th><th>命中率</th><th>avg pool</th></tr>';
+      const spColRanked = [];
+      for (let c = 0; c < NC; c++) {
+        if (sparseColStats[c].t >= 5) {
+          spColRanked.push({c, ...sparseColStats[c], rate: sparseColStats[c].h/sparseColStats[c].t});
+        }
+      }
+      spColRanked.sort((a,b) => b.rate - a.rate);
+      for (const s of spColRanked) {
+        const cls = s.rate >= 0.30 ? 'good' : s.rate < 0.20 ? 'bad' : 'rate';
+        const avgP = s.poolSum / s.days;
+        sHtml += `<tr><td>#${s.c+1}</td><td>${s.days}天</td><td>${s.h}/${s.t}</td>`;
+        sHtml += `<td class="${cls}">${(s.rate*100).toFixed(1)}%</td><td>${avgP.toFixed(1)}</td></tr>`;
+      }
+    }
+  }
+
   sHtml += '<tr><td colspan="5" style="border-top:2px solid #00d4ff;padding-top:6px;color:#00d4ff;font-weight:700">★ 去重后各分位命中率 (近30天)</td></tr>';
   sHtml += '<tr><th>分位</th><th>命中/总</th><th>命中率</th><th>vs25%</th><th>今日剩余</th></tr>';
   for (let r = 0; r < 9; r++) {
