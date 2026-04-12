@@ -157,39 +157,26 @@ def run_predictions(target_date=None):
         viable_hiddens = [64]
 
     results = {}
-    # Best window (w=10) for all hidden sizes
-    best_window = 10
+    # Full grid: every hidden size × every window
+    total = len(viable_hiddens) * len(WINDOWS)
+    done = 0
     for h in viable_hiddens:
-        key = f'h{h}_w{best_window}'
-        print(f"\n  Training {key}...", end=' ', flush=True)
-        try:
-            torch.cuda.empty_cache() if torch.cuda.is_available() else None
-            pred = train_and_predict(nums, best_window, hidden=h, epochs=40)
-            if pred:
-                results[key] = pred
-                print(f"OK → {pred[:5]}...")
-            else:
-                print("SKIP")
-        except (RuntimeError, torch.cuda.OutOfMemoryError) as e:
-            print(f"OOM at h={h}, skip")
-            torch.cuda.empty_cache() if torch.cuda.is_available() else None
-
-    # All windows with default hidden (128)
-    for w in WINDOWS:
-        key = f'h128_w{w}'
-        if key in results:
-            continue
-        print(f"\n  Training {key}...", end=' ', flush=True)
-        try:
-            torch.cuda.empty_cache() if torch.cuda.is_available() else None
-            pred = train_and_predict(nums, w, hidden=128, epochs=40)
-            if pred:
-                results[key] = pred
-                print(f"OK → {pred[:5]}...")
-            else:
-                print("SKIP")
-        except Exception as e:
-            print(f"ERROR: {e}")
+        for w in WINDOWS:
+            done += 1
+            key = f'h{h}_w{w}'
+            print(f"\n  [{done}/{total}] {key}...", end=' ', flush=True)
+            try:
+                torch.cuda.empty_cache() if torch.cuda.is_available() else None
+                pred = train_and_predict(nums, w, hidden=h, epochs=40)
+                if pred:
+                    results[key] = pred
+                    print(f"OK")
+                else:
+                    print("SKIP")
+            except (RuntimeError, torch.cuda.OutOfMemoryError):
+                print(f"OOM, skip h={h}")
+                torch.cuda.empty_cache() if torch.cuda.is_available() else None
+                break  # Skip remaining windows for this hidden size
 
     if not results:
         print("\n  No predictions!")
