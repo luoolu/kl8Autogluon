@@ -222,10 +222,12 @@ def run_pipeline(lottery_type, args):
         else:
             log("无前日预测数据, 跳过日间对比", "SKIP")
 
-    # ── 步骤 5: WE Table Viewer 更新 (KL8 only) ──
+    # ── 步骤 5: WE Table Viewer + LSTM 预测 (KL8 only) ──
     if lottery_type == 'kl8':
         viewer_cmd = [sys.executable, str(TOOLS_DIR / "update_we_viewer.py")]
         run_step("更新 WE Table Viewer", viewer_cmd)
+        lstm_cmd = [sys.executable, str(TOOLS_DIR / "lstm_predictor.py"), "--date", target_date]
+        run_step("LSTM多窗口预测", lstm_cmd)
 
     # ── 汇总 ──
     report_file = pred_dir / "PRECISION_REPORT.md"
