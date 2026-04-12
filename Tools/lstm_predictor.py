@@ -33,6 +33,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_BASE = PROJECT_ROOT / "Forecasted" / "kl8"
 WINDOWS = [5, 10, 15, 30, 60]
+HIDDEN_SIZES = [1024, 512, 256, 128, 64]  # Try largest first, auto-fallback on OOM
 DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 
@@ -63,11 +64,10 @@ def load_kl8_numbers():
     return nums, dates
 
 
-def train_and_predict(nums, window_size, epochs=50):
+def train_and_predict(nums, window_size, hidden=128, epochs=50):
     scaler = StandardScaler()
     scaled = scaler.fit_transform(nums)
 
-    # Build sequences
     X, y = [], []
     for i in range(len(scaled) - window_size):
         X.append(scaled[i:i + window_size])
@@ -78,30 +78,22 @@ def train_and_predict(nums, window_size, epochs=50):
     if len(X) < 20:
         return None
 
-    model = BiLSTMPredictor(n_features=20).to(DEVICE)
+    model = BiLSTMPredictor(n_features=20, hidden=hidden).to(DEVICE)
     optimizer = torch.optim.Adam(model.parameters(), lr=0.0001)
     criterion = nn.MSELoss()
 
-    # Train
     model.train()
     batch_size = min(64, len(X))
     for epoch in range(epochs):
         indices = torch.randperm(len(X))
-        total_loss = 0
-        n_batches = 0
         for start in range(0, len(X), batch_size):
             idx = indices[start:start + batch_size]
-            batch_X = X[idx]
-            batch_y = y[idx]
             optimizer.zero_grad()
-            pred = model(batch_X)
-            loss = criterion(pred, batch_y)
+            pred = model(X[idx])
+            loss = criterion(pred, y[idx])
             loss.backward()
             optimizer.step()
-            total_loss += loss.item()
-            n_batches += 1
 
-    # Predict
     model.eval()
     with torch.no_grad():
         last_window = torch.FloatTensor(scaled[-window_size:]).unsqueeze(0).to(DEVICE)
@@ -111,7 +103,6 @@ def train_and_predict(nums, window_size, epochs=50):
     pred_ints = np.clip(np.round(pred), 1, 80).astype(int)
     unique_pred = sorted(set(pred_ints))
 
-    # Fill to 20 if needed
     if len(unique_pred) < 20:
         remaining = sorted(set(range(1, 81)) - set(unique_pred))
         pred_sorted = np.sort(pred)
@@ -144,17 +135,59 @@ def run_predictions(target_date=None):
 
     print(f"  Target: {target_date}")
     print(f"  Windows: {WINDOWS}")
+    print(f"  Hidden sizes: {HIDDEN_SIZES}")
+
+    # Determine max hidden size that fits in GPU
+    viable_hiddens = []
+    for h in HIDDEN_SIZES:
+        try:
+            torch.cuda.empty_cache() if torch.cuda.is_available() else None
+            test_model = BiLSTMPredictor(n_features=20, hidden=h).to(DEVICE)
+            test_x = torch.randn(2, 10, 20).to(DEVICE)
+            _ = test_model(test_x)
+            del test_model, test_x
+            torch.cuda.empty_cache() if torch.cuda.is_available() else None
+            viable_hiddens.append(h)
+            print(f"  ✓ hidden={h} OK")
+        except (RuntimeError, torch.cuda.OutOfMemoryError):
+            print(f"  ✗ hidden={h} OOM, skip")
+            torch.cuda.empty_cache() if torch.cuda.is_available() else None
+
+    if not viable_hiddens:
+        viable_hiddens = [64]
 
     results = {}
-    for w in WINDOWS:
-        print(f"\n  Training window={w}...", end=' ', flush=True)
+    # Best window (w=10) for all hidden sizes
+    best_window = 10
+    for h in viable_hiddens:
+        key = f'h{h}_w{best_window}'
+        print(f"\n  Training {key}...", end=' ', flush=True)
         try:
-            pred = train_and_predict(nums, w, epochs=40)
+            torch.cuda.empty_cache() if torch.cuda.is_available() else None
+            pred = train_and_predict(nums, best_window, hidden=h, epochs=40)
             if pred:
-                results[f'w{w}'] = pred
+                results[key] = pred
                 print(f"OK → {pred[:5]}...")
             else:
-                print(f"SKIP (insufficient data)")
+                print("SKIP")
+        except (RuntimeError, torch.cuda.OutOfMemoryError) as e:
+            print(f"OOM at h={h}, skip")
+            torch.cuda.empty_cache() if torch.cuda.is_available() else None
+
+    # All windows with default hidden (128)
+    for w in WINDOWS:
+        key = f'h128_w{w}'
+        if key in results:
+            continue
+        print(f"\n  Training {key}...", end=' ', flush=True)
+        try:
+            torch.cuda.empty_cache() if torch.cuda.is_available() else None
+            pred = train_and_predict(nums, w, hidden=128, epochs=40)
+            if pred:
+                results[key] = pred
+                print(f"OK → {pred[:5]}...")
+            else:
+                print("SKIP")
         except Exception as e:
             print(f"ERROR: {e}")
 
@@ -187,7 +220,8 @@ def run_predictions(target_date=None):
     md_path = out_dir / "LSTM_PREDICTIONS.md"
     with open(md_path, 'w') as f:
         f.write(f"# KL8 LSTM Multi-Window Predictions — {target_date}\n\n")
-        f.write(f"Model: Bidirectional LSTM (PyTorch) | Windows: {WINDOWS} | Data: {len(nums)} draws\n\n")
+        f.write(f"Model: Bidirectional LSTM (PyTorch)\n")
+        f.write(f"Hidden sizes: {viable_hiddens} | Windows: {WINDOWS} | Data: {len(nums)} draws\n\n")
 
         # Wide table
         f.write("| Window |")
