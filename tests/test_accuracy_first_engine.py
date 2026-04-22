@@ -34,9 +34,10 @@ class TestAccuracyFirstEngine(unittest.TestCase):
 
         self.assertEqual(self.mod.DEFAULT_BACKTEST_PERIODS, 100)
         self.assertEqual(self.mod.resolve_backtest_start_date(df, periods=100), "2025-01-21")
-        self.assertEqual(self.mod.TIER_RULES["S"]["min_calibrated"], 8)
+        # v6.6.0: S threshold was lowered from 8 to 6 for wider coverage
+        self.assertEqual(self.mod.TIER_RULES["S"]["min_calibrated"], 6)
         self.assertEqual(self.mod.TIER_RULES["S"]["min_confirmations"], 2)
-        self.assertEqual(self.mod.describe_tier_rule("S"), "校准分>=8 且 2+维确认")
+        self.assertEqual(self.mod.describe_tier_rule("S"), "校准分>=6 且 2+维确认")
         self.assertEqual(self.mod.describe_tier_rule("A"), "校准分>=2 且 2+维确认")
 
     def test_summarize_strategy_results_tracks_eligible_days_and_exact_p_value(self):

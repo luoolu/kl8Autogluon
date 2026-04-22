@@ -1,0 +1,234 @@
+"""Yesterday hit recap — summarize each method's group-level hits against yesterday's actual draw.
+
+Writes ``YESTERDAY_HITS.md`` into today's kl8 forecast directory with a single
+summary table per method: group count, numbers per group, max/mean hits, hit rate,
+and distribution of groups achieving at least k hits.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import sys
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
+PRED_BASE = PROJECT_ROOT / "Forecasted" / "kl8"
+
+# (method_name, filename, numbers-per-group). None pool_size → inferred from CSV width.
+METHODS: list[tuple[str, str]] = [
+    ("we_groups_10", "we_groups_10.csv"),
+    ("we_groups_9", "we_groups_9.csv"),
+    ("we_cell_groups_10", "we_cell_groups_10.csv"),
+    ("we_cell_groups_9", "we_cell_groups_9.csv"),
+    ("we_jackpot_10", "we_jackpot_10.csv"),
+    ("we_jackpot_9", "we_jackpot_9.csv"),
+    ("we_groups_10_elite", "we_groups_10_elite.csv"),
+    ("we_groups_9_elite", "we_groups_9_elite.csv"),
+    ("we_groups_legacy", "we_groups.csv"),
+    ("lstm_predictions", "lstm_predictions.csv"),
+    ("xlstm_predictions", "xlstm_predictions.csv"),
+    ("position_templates_25_N10", "position_templates_25_N10.csv"),
+    ("position_templates_25_N9", "position_templates_25_N9.csv"),
+    ("calibrated_combo_25_N10", "calibrated_combo_25_N10.csv"),
+    ("calibrated_combo_25_N9", "calibrated_combo_25_N9.csv"),
+]
+
+DIST_THRESHOLDS: tuple[int, ...] = (3, 4, 5, 6, 7, 8)
+
+
+@dataclass(frozen=True)
+class MethodStats:
+    name: str
+    n_groups: int
+    pool_per_group: int
+    max_hit: int
+    mean_hit: float
+    hit_rate: float  # mean_hit / pool_per_group
+    dist: dict[int, int]  # threshold -> count of groups with hits >= threshold
+    best_group_id: str
+    best_group_hits: list[int]
+
+
+def load_actual_draw(date_str: str) -> set[int] | None:
+    if not DATA_FILE.exists():
+        return None
+    with DATA_FILE.open(newline="") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            if row.get("date") == date_str:
+                nums: set[int] = set()
+                for i in range(1, 21):
+                    val = row.get(f"num_{i}", "").strip()
+                    if val:
+                        nums.add(int(val))
+                return nums if len(nums) == 20 else None
+    return None
+
+
+def parse_groups(path: Path) -> list[tuple[str, list[int]]]:
+    """Return [(group_id, [numbers])].
+
+    Header-aware parsing: columns named ``num_*`` carry lottery numbers; group id
+    uses the first of ``group_idx`` / ``groups`` / ``window`` / ``source_date``
+    column present, else the first column. Non-``num_*`` columns (e.g.
+    ``cm_count``) are ignored even if numeric.
+    """
+    groups: list[tuple[str, list[int]]] = []
+    with path.open(newline="") as f:
+        reader = csv.reader(f)
+        header = next(reader, None)
+        if header is None:
+            return groups
+        header_norm = [h.strip() for h in header]
+        num_cols = [i for i, h in enumerate(header_norm) if h.startswith("num_")]
+        gid_col = 0
+        for key in ("group_idx", "groups", "window", "source_date"):
+            if key in header_norm:
+                gid_col = header_norm.index(key)
+                break
+        for row in reader:
+            if not row:
+                continue
+            gid = row[gid_col].strip() if gid_col < len(row) else row[0].strip()
+            nums: list[int] = []
+            if num_cols:
+                indices: list[int] = num_cols
+            else:
+                indices = list(range(1, len(row)))
+            for idx in indices:
+                if idx >= len(row):
+                    continue
+                cell = row[idx].strip()
+                if not cell:
+                    continue
+                try:
+                    nums.append(int(cell))
+                except ValueError:
+                    continue
+            if nums:
+                groups.append((gid, nums))
+    return groups
+
+
+def compute_method_stats(name: str, groups: list[tuple[str, list[int]]], actual: set[int]) -> MethodStats | None:
+    if not groups:
+        return None
+    pool = max(len(nums) for _, nums in groups)
+    hits_per_group = [(gid, sum(1 for n in nums if n in actual), nums) for gid, nums in groups]
+    counts = [h for _, h, _ in hits_per_group]
+    best = max(hits_per_group, key=lambda t: t[1])
+    dist = {k: sum(1 for c in counts if c >= k) for k in DIST_THRESHOLDS}
+    mean_hit = sum(counts) / len(counts)
+    return MethodStats(
+        name=name,
+        n_groups=len(groups),
+        pool_per_group=pool,
+        max_hit=max(counts),
+        mean_hit=mean_hit,
+        hit_rate=mean_hit / pool if pool else 0.0,
+        dist=dist,
+        best_group_id=best[0],
+        best_group_hits=sorted(n for n in best[2] if n in actual),
+    )
+
+
+def collect_stats(yesterday_dir: Path, actual: set[int]) -> list[MethodStats]:
+    stats: list[MethodStats] = []
+    for name, fname in METHODS:
+        path = yesterday_dir / fname
+        if not path.exists():
+            continue
+        groups = parse_groups(path)
+        s = compute_method_stats(name, groups, actual)
+        if s is not None:
+            stats.append(s)
+    return stats
+
+
+def render_markdown(yesterday: str, actual: set[int], stats: list[MethodStats]) -> str:
+    lines: list[str] = []
+    lines.append(f"# 昨日日报命中回顾 — {yesterday}")
+    lines.append("")
+    lines.append(f"**昨日实际开奖** (20号): {', '.join(f'{n:02d}' for n in sorted(actual))}")
+    lines.append("")
+    lines.append(f"**基线命中率**: 25.0% (20/80)")
+    lines.append("")
+    if not stats:
+        lines.append("_未找到可回顾的方法文件。_")
+        return "\n".join(lines) + "\n"
+
+    header = "| 方法 | 组数 | 每组号码 | 最大命中 | 最大/池 | 平均命中 | 命中率 | vs基线 | " + \
+             " | ".join(f"≥{k}" for k in DIST_THRESHOLDS) + " | 最佳组 | 最佳命中号码 |"
+    sep = "|" + "|".join(["---"] * (10 + len(DIST_THRESHOLDS))) + "|"
+    lines.append(header)
+    lines.append(sep)
+
+    # Sort by MAX_RATE (max_hit / pool) — jackpot-focused, not mean-focused.
+    # Mean is dominated by group size + baseline 25%; max/pool reveals true peak.
+    for s in sorted(stats, key=lambda x: (x.max_hit / x.pool_per_group if x.pool_per_group else 0), reverse=True):
+        lift_pp = (s.hit_rate - 0.25) * 100
+        max_rate = (s.max_hit / s.pool_per_group) if s.pool_per_group else 0.0
+        dist_cells = " | ".join(str(s.dist[k]) for k in DIST_THRESHOLDS)
+        hits_str = ",".join(f"{n:02d}" for n in s.best_group_hits) if s.best_group_hits else "-"
+        lines.append(
+            f"| {s.name} | {s.n_groups} | {s.pool_per_group} | {s.max_hit} | "
+            f"{max_rate * 100:.1f}% | "
+            f"{s.mean_hit:.2f} | {s.hit_rate * 100:.1f}% | {lift_pp:+.1f}pp | "
+            f"{dist_cells} | {s.best_group_id} | {hits_str} |"
+        )
+
+    lines.append("")
+    lines.append("**说明**:")
+    lines.append("- `最大/池` = 最大命中 ÷ 每组号码数 — **跨不同组尺寸可比**的归一化 max (LSTM 20 号 vs WE 10 号).")
+    lines.append("- 排序按 `最大/池` 降序, 因为 jackpot 场景 mean 不敏感 (某天 0 命中、某天爆发).")
+    lines.append("- `≥k` 列表示该方法中命中数 ≥ k 的组数 — tail 信号, 比 mean 更能识别 'jackpot 方法'.")
+    lines.append("- `vs基线` 为 mean_hit_rate 相对随机 25% 的差 (pp = 百分点).")
+    return "\n".join(lines) + "\n"
+
+
+def write_stub(out_path: Path, yesterday: str, reason: str) -> None:
+    out_path.write_text(
+        f"# 昨日日报命中回顾 — {yesterday}\n\n_跳过: {reason}_\n",
+        encoding="utf-8",
+    )
+
+
+def run(today: str) -> int:
+    today_dt = datetime.strptime(today, "%Y-%m-%d")
+    yesterday = (today_dt - timedelta(days=1)).strftime("%Y-%m-%d")
+    yesterday_dir = PRED_BASE / yesterday
+    today_dir = PRED_BASE / today
+    today_dir.mkdir(parents=True, exist_ok=True)
+    out_path = today_dir / "YESTERDAY_HITS.md"
+
+    if not yesterday_dir.exists():
+        write_stub(out_path, yesterday, f"未找到昨日预测目录 {yesterday_dir}")
+        print(f"[yesterday_hit_report] stub written (no prev dir): {out_path}")
+        return 0
+
+    actual = load_actual_draw(yesterday)
+    if actual is None:
+        write_stub(out_path, yesterday, "昨日开奖数据尚未在 kl8_data.csv 中找到")
+        print(f"[yesterday_hit_report] stub written (no draw): {out_path}")
+        return 0
+
+    stats = collect_stats(yesterday_dir, actual)
+    md = render_markdown(yesterday, actual, stats)
+    out_path.write_text(md, encoding="utf-8")
+    print(f"[yesterday_hit_report] wrote {out_path}  ({len(stats)} methods)")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Yesterday hit recap for kl8 daily report")
+    parser.add_argument("--date", type=str, default=None, help="今日日期 YYYY-MM-DD (默认今天)")
+    args = parser.parse_args()
+    today = args.date or datetime.now().strftime("%Y-%m-%d")
+    return run(today)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

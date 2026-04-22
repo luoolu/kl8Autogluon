@@ -228,8 +228,36 @@ def run_pipeline(lottery_type, args):
         run_step("更新 WE Table Viewer", viewer_cmd)
         lstm_cmd = [sys.executable, str(TOOLS_DIR / "lstm_predictor.py"), "--date", target_date]
         run_step("LSTM多窗口预测", lstm_cmd)
-        group_cmd = [sys.executable, str(TOOLS_DIR / "we_group_generator.py"), "--date", target_date]
-        run_step("WE分组选号", group_cmd)
+        # E55: xLSTM 多配置预测 (16 configs × 15s ≈ 4min on A6000)
+        xlstm_cmd = [sys.executable, str(TOOLS_DIR / "xlstm_predictor.py"), "--date", target_date]
+        run_step("xLSTM多配置预测", xlstm_cmd)
+        # E28最优: 75组 × {10,9}号 — 数字级 (E42 strip + anchor cap)
+        group10_cmd = [sys.executable, str(TOOLS_DIR / "we_group_generator.py"),
+                       "--date", target_date, "--n-groups", "75", "--n-per-group", "10"]
+        run_step("WE分组选号(10号/组)", group10_cmd)
+        group9_cmd = [sys.executable, str(TOOLS_DIR / "we_group_generator.py"),
+                      "--date", target_date, "--n-groups", "75", "--n-per-group", "9"]
+        run_step("WE分组选号(9号/组)", group9_cmd)
+        # E43 cell-pattern 选组 (主, ≥7 命中天最多)
+        e43_dir = PROJECT_ROOT / "experiments"
+        for n_pg in (10, 9):
+            cell_cmd = [sys.executable, str(e43_dir / "e43_cell_pattern_generator.py"),
+                        "--date", target_date, "--n", str(n_pg), "--n-groups", "75"]
+            run_step(f"WE Cell分组选号({n_pg}号/组)", cell_cmd)
+        # E45 jackpot set-cover (副, 偶发≥8 命中)
+        for n_pg in (10, 9):
+            jack_cmd = [sys.executable, str(e43_dir / "e45_jackpot_generator.py"),
+                        "--date", target_date, "--n", str(n_pg),
+                        "--n-groups", "75", "--strategy", "setcover", "--suffix", "jackpot"]
+            run_step(f"WE Jackpot选号({n_pg}号/组)", jack_cmd)
+        # E54: 变长高概率号码选号器（跨 130 predictor 加权共识 + Monte Carlo null）
+        hp_cmd = [sys.executable, str(TOOLS_DIR / "high_prob_picker.py"),
+                  "--date", target_date, "--lookback", "28",
+                  "--n-iter", "25000", "--write-outputs", "--update-tracker"]
+        run_step("高概率号码(变长)", hp_cmd)
+        yhit_cmd = [sys.executable, str(TOOLS_DIR / "yesterday_hit_report.py"),
+                    "--date", target_date]
+        run_step("昨日日报命中回顾", yhit_cmd)
 
     # ── 汇总 ──
     report_file = pred_dir / "PRECISION_REPORT.md"
@@ -241,6 +269,9 @@ def run_pipeline(lottery_type, args):
         log(f"分析报告:      {report_file}")
     if json_file.exists():
         log(f"回测结果:      {json_file}")
+    yhit_file = pred_dir / "YESTERDAY_HITS.md"
+    if yhit_file.exists():
+        log(f"昨日命中回顾:  {yhit_file}")
 
     return True
 

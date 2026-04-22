@@ -136,21 +136,14 @@ def generate_more_random_groups(
 # ===== 示例：直接用你的 numbers / 组数 / 每组个数 =====
 if __name__ == "__main__":
     numbers = [
-        # 1,2,3,4,5,6,7,8,11,14
-        ## lstm
-        14,26,30,60,65,76,
-        9,17,22,34,49,57,67,71,
-        55,63,76,
-        20,24,40,51,55,58,62,66,70,
-        28,32,36,40,44,48,50,55,59,63,69,74
-
-
+        # lstm
+        3, 4, 7, 10, 17, 34, 35, 50, 54, 62, 66, 69, 70, 73, 77,
 
 
 
 ]
-    group_count = 10
-    numbers_per_group = 10
+    group_count = 5
+    numbers_per_group = 9
     seed = 2026
 
     groups = generate_more_random_groups(

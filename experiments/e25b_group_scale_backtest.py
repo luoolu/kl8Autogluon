@@ -160,17 +160,17 @@ def compute_row_col_rates(df, target_cols, dates, freshness: int = 3):
     return rr, cr
 
 
-def generate_groups_fast(pool_sorted, n_groups, seed=2026):
-    """快速生成多组: G1=top10, G2+=多样性采样. 返回list[set[int]]."""
-    if len(pool_sorted) < 10:
+def generate_groups_fast(pool_sorted, n_groups, seed=2026, n_per_group=10):
+    """快速生成多组: G1=top-N, G2+=多样性采样. 返回list[set[int]]."""
+    if len(pool_sorted) < n_per_group:
         return []
 
     rng = random.Random(seed)
-    n = 10
+    n = n_per_group
     groups = []
     seen_keys = set()
 
-    # G1: top-10
+    # G1: top-N
     g1 = set(pool_sorted[:n])
     groups.append(g1)
     seen_keys.add(frozenset(g1))

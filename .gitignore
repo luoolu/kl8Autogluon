@@ -53,3 +53,27 @@ Forecasted/kl8_val_windows_exp/w*/
 Forecasted/kl8_val_windows_exp/best_*/
 Forecasted/kl8_val_windows_exp/nvw*/ag_models/
 Forecasted/kl8_w1_backtest/20*/
+
+# Local agent state
+.claude/
+
+# Root autogluon scratch dir
+/AutogluonModels/
+
+# Per-lottery daily forecast snapshots (regenerable via run_daily.py)
+Forecasted/dlt/20*/
+Forecasted/ssq/20*/
+Forecasted/kl8/20*/
+
+# Experiment result artifacts (large; re-runnable)
+experiments/*_results/
+experiments/e12_gpu_backtest.log
+experiments/e12_gpu_results/
+experiments/*.log
+experiments/models/
+experiments/model_diversity/
+experiments/nvw1_rebuild/
+experiments/e25b_group_scale_backtest_cfm/
+
+# Animation artifacts (regenerable, large)
+Forecasted/kl8/*.gif

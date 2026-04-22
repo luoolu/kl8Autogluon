@@ -35,6 +35,10 @@ MONITORED_SIGNALS: list[str] = [
     'CQ_RecursiveTabular_ge9',
     'CQ_RecursiveTabular_ge8',
     'OVERDUE_ge8',
+    # v6.4.0 加权共识 (此前未纳入追踪, v6.7.0 补齐)
+    'WC_q0.6_ge7',
+    'WC_q0.6_ge6',
+    'WC_q0.6_ge8',
     # 退化/移除
     'CM_q0.8_ge3',
     'HOT_ge4',
@@ -113,12 +117,18 @@ def _extract_daily_signals(
     if pred_raw is None:
         return None
 
-    cm_signals, _ = compute_cross_model_signals(pred_raw)
+    cm_signals, weighted_consensus = compute_cross_model_signals(pred_raw)
     cq_signals = compute_cross_quantile_signals(pred_raw)
 
     all_signals: dict = {}
     all_signals.update(cm_signals)
     all_signals.update(cq_signals)
+
+    # v6.7.0: Weighted Consensus 信号 (与引擎主评分路径一致)
+    for q, wc in weighted_consensus.items():
+        for thresh in (6, 7, 8):
+            key = f"WC_q{q}_ge{thresh}"
+            all_signals[key] = {n for n, w in wc.items() if w >= thresh}
 
     # OVERDUE/HOT from history
     train_df = df[df['date'] < pd.Timestamp(date_str)]

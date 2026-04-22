@@ -2,6 +2,48 @@
 
 ---
 
+### v6.15.0 — E54 变长高概率号码 + E55 xLSTM 集成 (2026-04-22)
+
+**核心新增**: 两项独立研究, 共接入 154 个跨族 predictor 的 tail-focused 变长选号池.
+
+#### E54 — 变长高概率号码选号器
+- **跨 130→154 predictor** (90 AutoGluon + 40 LSTM + 24 xLSTM) 加权共识 + Monte Carlo null
+- **变长输出** — 池大小随今日信号强度变化, 非固定 20 个
+  - `Bonferroni 极严格` (p < 0.01/80 = 0.00013) — 通常 0-3 个
+  - `Strict 严格` (p < 0.01) — 通常 3-10 个
+  - `Moderate 中置信` (p < 0.05) — 通常 10-18 个
+  - `Top-20 兜底` — 始终输出
+- **历史 28 天滚动校准权重** `w_i = hit_rate_i / 0.25`, cap 2.0; 最低 10 天观察才脱离中性 1.0
+- **每日独立 seed** (SHA256(date:42)) — 消除 walk-forward 跨日 null 相关性
+- **退化 predictor 过滤** (size < 3) — 防止极端 quantile 裁剪为 1 或 80 污染投票
+- **18 天 walk-forward**: strict 精度 30.2% CI95 [19%, 42%] lift **1.21×** (含 1.0, 需 60 天积累)
+- **今日 (2026-04-22) 输出**: Bonferroni=`[73]`, Strict=`[03, 17, 54, 66, 73]`, Moderate=15 个号码
+
+#### E55 — xLSTM 多配置预测器
+- xLSTM (**arXiv 2405.04517**) mLSTM-only variant, pip install `xlstm==2.0.5`
+- **24 config 网格** (4 embedding × 6 window; window ∈ {5, 10, 15, 20, 30, 60}) ≈ 8 min/run
+- 架构: `Linear(20→emb) → xLSTMBlockStack (2 blocks, 4 heads, proj_factor 2) → LayerNorm → MLP`
+- AdamW lr=3e-4 wd=1e-4, grad-clip 1.0, GELU, dropout 0.1, 40 epochs
+- **7 天同网格对比 (emb={128,512} × w={20,60})**: xLSTM mean_hit 胜 LSTM **3/4 matched configs** (h512_w60 +1.75)
+- 整网格 LSTM 含 h1024_w5 独占 13-hit outlier (04-17); xLSTM w={5,15} 扩展后可能匹配
+- LSTM max ≠ xLSTM max 于 6/7 天 — 独立信号源, 融入 high_prob_picker 作多样化投票
+
+#### 新增/改动文件
+- `Tools/high_prob_picker.py` (新) — 主 picker + CLI + 持久化
+- `Tools/xlstm_predictor.py` (新) — xLSTM 24 config 批量训练
+- `Tools/run_daily.py` — step 5 追加 LSTM → xLSTM → 变长高概率 picker 三步
+- `Tools/yesterday_hit_report.py` — METHODS 加入 `xlstm_predictions`
+- `Tools/accuracy_first_engine.py` — Section 11 追加 "高概率号码（变长, E54）" 块, `daily_report.json` 新增 `high_prob_pool` 字段
+- `experiments/e54_high_prob_picker.py` — 变长 picker 150 天 walk-forward
+- `experiments/e55_xlstm_vs_lstm.py` — xLSTM vs LSTM 尾部对比
+- `Forecasted/kl8/_high_prob_tracker.json` — 每日 strict/moderate 池 + 次日命中追踪
+
+#### 清理 & 版本
+- 删除 119 个过时 `Forecasted/kl8/*/ag_models/` 目录 (2.1 GB → 45 MB, 保留 04-21/04-22)
+- 引擎版本 v6.13.0 → v6.15.0 (跳 v6.14 — 为 E53 jackpot_combo 在过往修订中占位)
+
+---
+
 ### v4.9.2 — Pool≥2硬排除 + 模型多样性 + 深度审计 (2026-03-17~19)
 
 **回测**: S★+p2 47.1% (p<0.00001***), S★+sweet 49.6%, S★+ 43.3%

@@ -550,6 +550,250 @@ def pick_select10(date_str):
     return pick_pool_topN(date_str, N=10)
 
 
+# ============================================================
+# E48 位置模板池 (Position Template Replay, 2026-04-17)
+# ============================================================
+# 洞见: 格子位置有局部持续性 — 最近 25-50 期模板 lift 3-6× (尾部保住)
+# 预算越小 (越近), lift 越强; 预算越大 (越远), 稀释到随机
+# 60 天 × 25 budget 实测: N=9 B=25 lift 3.03× (¥3000/3939 来自 1 次 8/9 命中)
+# ⚠ 小样本警告 — 需 150+ 天验证. 日报用作娱乐策略, 不做盈利承诺.
+
+def _dedup_grid_and_map(date_str: str):
+    """Return (9x20 raw grid, {num: (row, col)} first-occurrence dedup map).
+
+    Returns None if WE matrix unavailable.
+    """
+    import numpy as _np
+    we = _load_we_matrix(date_str)
+    if we is None:
+        return None
+    raw = _np.zeros((9, 20), dtype=int)
+    for qi, q in enumerate(QUANTILES):
+        if q in we:
+            for ci in range(20):
+                raw[qi, ci] = we[q][ci]
+    num_to_cell: dict[int, tuple[int, int]] = {}
+    for r in range(9):
+        for c in range(20):
+            v = int(raw[r, c])
+            if 1 <= v <= 80 and v not in num_to_cell:
+                num_to_cell[v] = (r, c)
+    return raw, num_to_cell
+
+
+def _build_template_for_date(src_date: str, actual_nums: set[int], N: int):
+    """Extract first-N (row,col) positions where drawn numbers appeared in src_date's dedup WE.
+    Returns None if fewer than N positions found."""
+    res = _dedup_grid_and_map(src_date)
+    if res is None:
+        return None
+    _, num_to_cell = res
+    positions = sorted(
+        (num_to_cell[n] for n in actual_nums if n in num_to_cell),
+        key=lambda p: (p[0], p[1]),
+    )
+    if len(positions) < N:
+        return None
+    return positions[:N]
+
+
+def pick_calibrated_combo(target_date: str, budget: int = 25, N: int = 10,
+                           df=None, target_cols=None,
+                           cm_quantile: str = "0.8",
+                           cm_threshold: int = 7):
+    """E49 + E50 calibrated_combo: E48 position templates ∪ CM_q×_ge× calibrated signal.
+
+    Default upgraded in E50 (2026-04-18): q0.6_ge8 → **q0.8_ge7** based on 150-day
+    threshold sweep over 20 (q, ge) combinations:
+      - q0.8_ge7: lift 1.18×, tail_lift 9.41× (5 jackpot hits in 3750 tickets) ★
+      - q0.5_ge8: lift 1.16×, tail_lift 9.41× (5 hits) — equally good alternative
+      - q0.6_ge8 (E49 baseline): lift 1.08×, tail_lift 7.53× (4 hits)
+
+    Mechanism: CM_q0.8_ge7 captures upper-quantile predictions with ≥7 model
+    consensus → high-confidence "ceiling" picks seed each template, position
+    diversity fills remaining slots. Best balance of mean ≈ random + jackpot
+    tail clump elevation.
+
+    Args:
+        target_date: YYYY-MM-DD
+        budget: how many groups (default 25)
+        N: numbers per group (default 10 = 选10)
+        cm_quantile: "0.5"/"0.6"/"0.7"/"0.8" — quantile band
+        cm_threshold: minimum cross-model count to qualify (default 7)
+    Returns:
+        List[{'source_date', 'numbers', 'cm_count'}] or None.
+    """
+    target_res = _dedup_grid_and_map(target_date)
+    if target_res is None:
+        return None
+    target_raw, _ = target_res
+
+    if df is None or target_cols is None:
+        from Tools.accuracy_first_engine import load_data as _ld
+        df, target_cols = _ld()
+    from Tools.accuracy_first_engine import get_actual as _ga
+    from kl8Forecasting.backtest_window import resolve_backtest_dates as _rbd
+
+    # Extract CM signal from today's predictions (parameterized in E50)
+    pred_path = PRED_DIR / target_date / "predictions.csv"
+    cm_nums: set[int] = set()
+    if pred_path.exists():
+        try:
+            import pandas as _pd
+            from collections import Counter as _Counter
+            preds = _pd.read_csv(pred_path)
+            sub = preds[preds['quantile'] == cm_quantile]
+            cnt = _Counter()
+            for _, row in sub.iterrows():
+                for c in [f'number_{i+1}' for i in range(20)]:
+                    if c in row.index:
+                        v = int(round(row[c]))
+                        if 1 <= v <= 80:
+                            cnt[v] += 1
+            cm_nums = {n for n, c in cnt.items() if c >= cm_threshold}
+        except Exception:
+            pass
+
+    # E48 position templates from past
+    all_dates = _rbd(df, start_date="2025-08-16")
+    past_dates = [d for d in all_dates if d < target_date]
+
+    # FIX (2026-04-18): avoid 25 groups all sharing the same CM numbers.
+    # Strategy: rotate which CM numbers are forced into each group based on
+    # (a) total CM signal count and (b) per-group hash, so different groups
+    # see different CM combinations. When CM count = 1, only inject into a
+    # subset (~50%) of groups to diversify bets.
+    cm_list = sorted(cm_nums)
+    cm_size = len(cm_list)
+
+    # How many CM nums per group?
+    if cm_size == 0:
+        cm_per_group = 0  # fallback to pure template
+    elif cm_size >= N:
+        cm_per_group = N  # all CM, no template needed
+    else:
+        # mix: ~25-40% of slots are CM, capped at cm_size
+        cm_per_group = max(1, min(cm_size, max(N // 3, 1)))
+
+    # Inclusion ratio: if CM is tiny (1-2), only force into ~50% of groups
+    # to avoid all-25-share-1 problem
+    if cm_size <= 2:
+        cm_inject_freq = 2  # every 2nd group includes CM
+    else:
+        cm_inject_freq = 1  # every group includes some CM
+
+    groups = []
+    g_idx = 0
+    for src in reversed(past_dates):
+        if len(groups) >= budget:
+            break
+        actual = _ga(df, target_cols, src)
+        if not actual:
+            continue
+        tmpl = _build_template_for_date(src, set(actual), N)
+        if tmpl is None:
+            continue
+        # Read template numbers from today
+        seen: set[int] = set()
+        nums: list[int] = []
+        for (r, c) in tmpl:
+            v = int(target_raw[r, c])
+            if 1 <= v <= 80 and v not in seen:
+                seen.add(v)
+                nums.append(v)
+        if len(nums) < N:
+            continue
+
+        # Decide whether to inject CM in this group
+        inject_cm = (g_idx % cm_inject_freq == 0) and cm_per_group > 0
+
+        if inject_cm and cm_size > 0:
+            # Rotate which CM nums to use (based on g_idx)
+            if cm_size <= cm_per_group:
+                cm_picked = list(cm_list)
+            else:
+                start = (g_idx * cm_per_group) % cm_size
+                idx = [(start + i) % cm_size for i in range(cm_per_group)]
+                cm_picked = sorted({cm_list[i] for i in idx})
+            # Build group: CM nums first, then fill from template
+            fill = [n for n in nums if n not in cm_picked][: N - len(cm_picked)]
+            final = sorted(set(cm_picked + fill))
+        else:
+            # Pure template
+            final = sorted(set(nums[:N]))
+            cm_picked = []
+
+        if len(final) >= N:
+            groups.append({
+                'source_date': src,
+                'numbers': final[:N],
+                'cm_count': len(set(final) & cm_nums),
+            })
+            g_idx += 1
+    groups.reverse()  # chronological
+    return groups
+
+
+def pick_position_templates(target_date: str, budget: int = 25, N: int = 10,
+                             df=None, target_cols=None):
+    """E48: Generate `budget` groups of N numbers by applying recent historical
+    position templates to today's WE matrix.
+
+    Args:
+        target_date: YYYY-MM-DD, the forecast date.
+        budget: how many recent past templates to use (typically 25, 50, 100).
+        N: numbers per group (10/9/8).
+        df, target_cols: lottery data (loaded lazily if None).
+
+    Returns:
+        List of dicts: [{'source_date': str, 'numbers': list[int]}] of length up to budget,
+        or None if target WE unavailable. Groups where template reads duplicate/invalid
+        numbers are skipped.
+    """
+    from kl8Forecasting.backtest_window import resolve_backtest_dates as _rbd
+
+    target_res = _dedup_grid_and_map(target_date)
+    if target_res is None:
+        return None
+    target_raw, _ = target_res
+
+    if df is None or target_cols is None:
+        from Tools.accuracy_first_engine import load_data as _ld
+        df, target_cols = _ld()
+    from Tools.accuracy_first_engine import get_actual as _ga
+
+    # Collect recent past dates (before target, with known actuals)
+    all_dates = _rbd(df, start_date="2025-08-16")
+    past_dates = [d for d in all_dates if d < target_date]
+    # Walk back collecting valid templates
+    templates: list[tuple[str, list[tuple[int, int]]]] = []
+    for src in reversed(past_dates):
+        if len(templates) >= budget:
+            break
+        actual = _ga(df, target_cols, src)
+        if actual is None:
+            continue
+        tmpl = _build_template_for_date(src, set(actual), N)
+        if tmpl is not None:
+            templates.append((src, tmpl))
+    # Reverse so oldest-in-budget first (chronological)
+    templates.reverse()
+
+    groups = []
+    for src, tmpl in templates:
+        nums_raw = [int(target_raw[r, c]) for (r, c) in tmpl]
+        # Dedup within this group; skip if too few unique
+        seen = set()
+        nums = []
+        for v in nums_raw:
+            if 1 <= v <= 80 and v not in seen:
+                seen.add(v)
+                nums.append(v)
+        if len(nums) >= N:
+            groups.append({'source_date': src, 'numbers': sorted(nums[:N])})
+    return groups
+
+
 def pick_numbers_coverage(date_str, n_pick=20, avoid=None, already_hit=None):
     """
     Coverage-aware picker: 排除已命中号码, 最大化覆盖速度

@@ -4,20 +4,30 @@
 
 ## 项目概述
 
-- **预测引擎**: v4.9.2 Accuracy-First Hybrid Engine
-- **训练框架**: AutoGluon TimeSeries v1.5.0 (9模型, high_quality preset)
-- **数据**: 1888期 (2020-10-28至今), 80选20
-- **基线**: 25% (20/80)
-- **回测**: S★+p2 47.1% (p<0.00001***), S★+sweet 49.6%, Top-5 34.3%
+- **预测引擎**: **v6.15.0** — Accuracy-First + 变长高概率选号 (E54) + xLSTM (E55)
+- **训练框架**:
+  - AutoGluon TimeSeries v3.0 (9 model × 10 quantile = 90 predictors)
+  - BiLSTM 多窗口 (5 hidden × 8 window = 40 predictors)
+  - **xLSTM** (arXiv 2405.04517, 4 embedding × 6 window = 24 predictors)
+- **数据**: 1922 期 (2020-10-28 ~ 至今), 80 选 20
+- **基线**: 25% (20/80), KL8 返奖率天花板 71%
+- **变长高概率** (E54): 154 predictor 加权共识 + Monte Carlo null → strict/moderate/Bonferroni 三层
+- **历史主策略**: N=9 calibrated_combo lift 2.32× CI [0.72, 4.78] (E51, ★★★)
 
 ## 核心架构
 
 ```
-5层评分融合:
-  校准信号(40%) + 加权共识(17%) + 收敛度(10%) + 统计(18%) + 日间变动(15%)
-→ 4维确认过滤 (校准+共识+Delta+统计)
-→ S★/S/A/B/C 分层选号
-→ 准确率优先, 能找几个是几个
+【预测层】 AG 90 quantile   +  LSTM 40 config  +  xLSTM 24 config  =  154 predictors
+           (Forecasted/kl8/YYYY-MM-DD/predictions.csv + lstm/xlstm_predictions.csv)
+
+【准确率优先引擎 v6.15】  5 层评分融合  →  S★/S/A/B/C 分层选号
+    校准信号(40%) + 加权共识(17%) + 收敛度(10%) + 统计(18%) + 日间变动(15%)
+
+【E54 高概率变长 picker】 historical-weighted vote  →  Monte Carlo null  →  3-tier pools
+    Bonferroni 极严格 (p<0.00013) / Strict (p<0.01) / Moderate (p<0.05) / Top-20 兜底
+
+【E53 Jackpot 组合池】    cell10 ∪ jack10 = 150 组/天, 每组 9/10 号码
+    tail P(≥7)=35% CI[23%,48%], 独立于 LSTM (r=-0.06)
 ```
 
 ## 项目结构

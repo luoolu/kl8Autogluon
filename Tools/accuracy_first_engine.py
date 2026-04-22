@@ -1,7 +1,145 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 准确率优先选号引擎 v6.6.0 — Occam's Razor (Pure Calibrated)
+KL8 准确率优先选号引擎 v6.15.0 — E54 变长高概率 + E55 xLSTM 接入
+
+v6.15.0: E54 变长高概率号码 + E55 xLSTM 预测器 (2026-04-22)
+  =====================================================================
+  两项新增研究, Section 11 新增两个独立块:
+
+  E54 — 变长高概率号码选号器:
+  - 跨 154 predictor (90 AG + 40 LSTM + 24 xLSTM) 加权共识 + Monte Carlo null
+  - 历史命中率 (28 天滚动) 校准权重, cap 2.0, 最低 10 天观察才脱离中性
+  - 经验 p-value 三层筛选: Bonferroni(p<0.00013) / strict(p<0.01) / moderate(p<0.05)
+  - **变长输出** — 池大小随信号强度变化 (今日 bonferroni=1, strict=5, moderate=15)
+  - 每日独立 seed (date-derived SHA256), 避免 walk-forward null 相关性
+  - 过滤退化 predictor (size<3) 防止边界裁剪污染
+  - 18 天 walk-forward: strict 精度 30.2% CI95 [19%,42%] lift 1.21× (含 1.0, 需 60 天再判)
+
+  E55 — xLSTM 多配置预测器:
+  - xLSTM (arXiv 2405.04517) mLSTM-only, 24 config 网格 (4 emb × 6 window)
+  - pip install xlstm==2.0.5, CUDA 加速
+  - 7 天同网格对比: xLSTM mean_hit 胜 LSTM 于 3/4 matched configs (h512_w60 +1.75)
+  - LSTM 13-hit outlier (04-17) 来自 h1024_w5, 扩展 xLSTM w=5/15 后可匹配
+  - LSTM max ≠ xLSTM max 于 6/7 天 — 弱相关, 作为互补投票源融入 high_prob_picker
+
+  变更:
+  1. 新增 `Tools/xlstm_predictor.py` (24 config) + `Tools/high_prob_picker.py`
+  2. `Tools/run_daily.py` step 5 追加 LSTM → xLSTM → high_prob_picker 三步
+  3. `Tools/yesterday_hit_report.py` METHODS 加入 `xlstm_predictions`
+  4. accuracy_first_engine Section 11 追加 "高概率号码（变长, E54）" 块
+  5. `daily_report.json` 新增 `high_prob_pool` 字段
+  6. 持久化: `_high_prob_tracker.json` 每日记录 strict/moderate/top20 + 次日命中
+  7. 实验: `experiments/e54_high_prob_picker.py` + `experiments/e55_xlstm_vs_lstm.py`
+
+  引擎本身 v6.13.0 → v6.15.0 (跳 v6.14 为 jackpot_combo 预留), 决策机制不变.
+
+v6.13.0: E51 4 项研究完成 + N=9 lift 2.32× 上线 (2026-04-18)
+  =====================================================================
+  E51 完成 E50 4 项遗留研究, 关键发现:
+
+  A. **Diversification 拉平 E50 阈值优势**: 修复 over-correlation 后,
+     q0.6/q0.7/q0.8 阈值差异消失 (全部 lift ≈ 1.05). 默认回退 q0.6_ge8.
+
+  B. **🥇 N=9 calibrated_combo lift 2.32×** (q0.6_ge8/q0.8_ge7 等价):
+     - 3750 票 lift 2.325× (CI [0.72, 4.78])
+     - vs N=10 的 1.05× — N=9 lift 是 N=10 的 2.2 倍
+     - 上线日报作为新策略 ★★★
+
+  C. **q0.5+q0.8 ensemble 失败**: union 与单配置等价; 50/50 split 显著负 (0.41×)
+
+  D. **🚨 月度漂移**: chunk 2 (2025-12 ~ 2026-02 50天) lift 0.39× 显著负
+     策略非平稳, 需季度复审 + 风险标注
+
+  变更:
+  1. pick_calibrated_combo 默认回退 q0.8_ge7 → q0.6_ge8 (post-fix 等价)
+  2. Section 11 新增 "选9 calibrated_combo q0.6_ge8" 块 (lift 2.32× ★★★)
+  3. JSON `calibrated_combo_n9` 字段 + `calibrated_combo_25_N9.csv` 导出
+  4. 前日验证新增 N=9 cc 行
+  5. 警告: 月度漂移风险 + diversification 已修复 + ensemble 失败均记录
+
+v6.12.0: E50 阈值扫描 + 信号融合实验 (2026-04-18)
+  =====================================================================
+  E50 在 150 天 × 20 (q × ge_threshold) 组合 + 6 信号融合 + 7 dow 上做扫描:
+  - q0.8_ge7 / q0.5_ge8 同获 lift 1.18× / tail lift 9.41× — 击败 E49 baseline
+  - q0.6_ge8 (E49 baseline) lift 1.08× / tail 7.53×
+  - 信号融合 6 变体 全部 < baseline (多分位/dow/wc/overdue/ensemble 都稀释)
+  - DOW: Sun 2.36× (1 jackpot 主导), Tue/Wed/Thu/Fri/Sat 显著 < 1
+
+  变更:
+  1. `pick_calibrated_combo` 默认阈值 q0.6_ge8 → **q0.8_ge7** (+25% jackpot 命中频率)
+  2. 函数参数 cm_quantile / cm_threshold 暴露, 向后兼容可调
+  3. 日报标题 + 警告更新到 E50 综合数据
+  4. F5 (overdue 融合) 显著负确认: 不要混入非校准信号
+
+v6.11.0: E49 多策略对决 + calibrated_combo 上线 (2026-04-18)
+  =====================================================================
+  E49 测试 7 种新策略 vs 随机, 发现 calibrated_combo (E48 模板 ∪ CM_q0.6_ge8 信号)
+  在 N=10 B=25 获得 **tail lift 7.32×** (3 jackpot 命中 vs 随机期望 0.41, p≈0.008).
+  EV lift CI 跨 1.0 不显著 (天花板 71%), 但 jackpot 频率显著提升.
+
+  新增:
+  1. `Tools/we_grid_picker.py::pick_calibrated_combo(date, budget=25, N=10)`
+  2. Section 11 "选10 calibrated_combo" 块 (与 first 选10/选9 并列), CM 标记 ★
+  3. JSON `calibrated_combo` 字段 + `calibrated_combo_25_N10.csv` 导出
+  4. 前日验证新增 "Calibrated_combo P=25 选10 ★" 行
+  5. 综合警告更新: 显示 7+3 策略对决结论, 强调 EV 不可超越 + tail variance 可优化
+
+  E49 失败策略 (不集成): freq_vote / recency_weighted / intersection / hot_cold_blend /
+  conditional_dow / anti_template — lift CI 全部跨 1.0 或显著负, 与 E47 ensemble 同根
+  (摧毁多样性 = 摧毁 tail).
+
+v6.10.0: E48 位置模板池接入日报 (2026-04-17)
+  =====================================================================
+  洞见: 去重 WE 表的格子 (row,col) 位置具有**局部持续性** — 最近 25-50 期中奖
+  位置作为模板套用到今日, 回测 60 天尾部 lift 3-6× (对比 E47 ensemble 摧毁尾部).
+
+  新增:
+  1. `Tools/we_grid_picker.py::pick_position_templates(date, budget=25, N=10)`
+     — 取最近 budget 个有效模板, 套用到今日 WE 读出号码
+  2. Section 11 新增 "位置模板池 P=25" 块: 展示最近 10 组 + 25 组并集池
+  3. 前日验证新增 "位置模板池 P=25" 行: max hits + 分布 + 是否全中
+  4. daily_report.json 新增 `position_templates` 字段供跨日追踪
+  5. 警告标注: 60 天内 3× lift 由 1 张 8/9 命中 (¥3000) 主导, 去掉则返奖率 38%
+     → 明确为"娱乐策略", 需 150+ 天扩展验证才可升格为稳定策略
+
+v6.9.0: E18 退役 (2026-04-17)
+  =====================================================================
+  基于用户决策 "明显没用的, 更新记忆, 从日报中删除":
+  1. 删除 Section 11 "## 11. 固定格子全中选号 v5.5.0" 的 A/B/C/D/E/F/G/H 八组选3, 4A/4B, 选5, 选6 全部表格
+  2. 删除"全中追踪 (A+B+C+D)"累计历史 + "高价值近似 (N中N-1)"近似记录
+  3. 删除"K中K全中推荐"对照表 (前期 v6.8.0 加的警告表也同步删除, 只在 5.5b 留单行 retired 记录)
+  4. 删除"前日预测验证"中的 A~H / 4A / 4B / E-H / 选4 全中命中行
+  5. 停止将 A~H/4A/4B/5/6 写入 _allhit_tracker.json pending, 只留 WE10/P10/S5
+  6. 删除 daily_report.json 中 allhit / cross_model_allhit_b/c/d 字段
+  7. 删除 daily_report.json 中 cfm_top5/cfm_top10 字段 (v6.8.0 已退役 tiebreaker 但 JSON 仍在写)
+  8. Section 11 重命名为 "稳定选号池", 只保留 WE10 / Pool-20→10 / E13 公式 / Top-20 / Dedup+D1 / S5 密度
+
+v6.8.0: 基于 2026-04-17 审计的 3 项修复 (2026-04-17)
+  =====================================================================
+  1. RETIRED: cross_family (cfm) tiebreaker — 40 天前向 22.7% (声称 30.7%),
+     已跌破 25% 随机基线. normalize_rank_scores tiebreaker 切换为
+     weighted_scores (WC_q0.6 加权共识, 健康信号 36.2% full/34.5% H2).
+     预期: tier_B 24.0% → 26%+, Top-20 低区偏移缓解.
+  2. E18 "3中3 A~H=45.3%" 降级 ★★→★ + 警告标注. 23 天前向实测仅 13.0%
+     (随机基线 10.6%, p≈0.47). 声称值为 212 天 in-sample 最优分组搜索的
+     选择偏差. 表格重写为"声称 vs 实测"对照形式.
+  3. NEW Section 5.5b: 历史声称 vs 前向实测 漂移监督表 — 对 5 个关键校准
+     信号 + 3 个退役/风险策略自动对比, 漂移 >5pp 标 ⚠, >10pp 标 ✗.
+
+v6.7.0: 信号退化自适应全覆盖 (2026-04-17)
+  =====================================================================
+  基于 2025-12-17 ~ 2026-04-16 (111天) 全量信号健康审计:
+  发现 CQ_RT_ge8 与 WC_q0.6_ge6 出现半段退化 (H1 34.8% → H2 26.3% 等),
+  同时 WC_q0.1_ge6/ge7 在最近30天显著上涨 (L30 38-40% vs 全量 24-26%).
+
+  变更:
+  1. 扩展自适应降权: CQ_RecursiveTabular_ge8 (+1.5→+0.3) 与
+     WC_q0.6_ge7 (+2.0→+0.5) 同样按 60 天 p>0.10 自动降权
+  2. WC 系列信号全部纳入 _signal_health_tracker 监控并回填历史 (111天×30键)
+  3. MEMORY 更新: 标记 CQ_RT_ge8 趋势退化, WC_q0.1_ge* 为候选信号待60天验证
+  4. 移除对 cfm_top5 / cfm_top10 的乐观叙述 (40天实测 22.7%/22.3%, 近基线)
+  5. E43/E45/E36 elite 的 30 天单 seed 结论标注 "待再检验"
 
 v6.6.0: 置信等级 + S级校准 (2026-04-05)
   =====================================================================
@@ -97,7 +235,7 @@ from kl8Forecasting.backtest_window import (
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
-ENGINE_VERSION = "v6.6.0"
+ENGINE_VERSION = "v6.15.0"
 ENGINE_NAME = "Occam Accuracy-First (Pure Calibrated)"
 ENGINE_ID = "accuracy_first_v5_0_1_hybrid"
 
@@ -807,8 +945,10 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     all_signals['HOT_ge4'] = {n for n, c in hot_10.items() if c >= 4}
 
     # v6.1.0: CQ_RT_ge9自适应降权 — 60天p>0.10时降权到0.5
+    # v6.7.0 (2026-04-17): 扩展到 CQ_RT_ge8 (审计显示 H1 34.8% → H2 26.3%, 同样退化中)
     active_signals = dict(CALIBRATED_SIGNALS)  # 本地副本, 不变异全局
     _cq_rt_downweighted = False
+    _cq_rt8_downweighted = False
     try:
         from Tools.signal_health_monitor import compute_signal_rolling_p as _cq_check
         _tracker_p = PRED_DIR / "_signal_health_tracker.json"
@@ -818,6 +958,18 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
                 active_signals['CQ_RecursiveTabular_ge9'] = +0.5
                 _cq_rt_downweighted = True
                 print(f"  [CQ_RT_ge9] 60天p值={_cq_status['p_value']:.4f}>0.10, 降权 2.8→0.5")
+
+            _cq8_status = _cq_check('CQ_RecursiveTabular_ge8', _tracker_p, window=60)
+            if _cq8_status.get('p_value', 0) > 0.10:
+                active_signals['CQ_RecursiveTabular_ge8'] = +0.3
+                _cq_rt8_downweighted = True
+                print(f"  [CQ_RT_ge8] 60天p值={_cq8_status['p_value']:.4f}>0.10, 降权 1.5→0.3")
+
+            # v6.7.0: WC_q0.6_ge7 同样加入 60 天 p>0.10 自适应降权
+            _wc_status = _cq_check('WC_q0.6_ge7', _tracker_p, window=60)
+            if _wc_status.get('active_days', 0) >= 10 and _wc_status.get('p_value', 0) > 0.10:
+                active_signals['WC_q0.6_ge7'] = +0.5
+                print(f"  [WC_q0.6_ge7] 60天p值={_wc_status['p_value']:.4f}>0.10, 降权 2.0→0.5")
     except Exception:
         pass  # 首次运行无缓存, 使用原始权重
 
@@ -869,9 +1021,12 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     # ============================================================
     # v6.0.1: 纯校准信号评分 (100%)
     # e6深度验证: 日间变动信号在原始层面=随机(25%), v6.1.0趋势已回退
-    # v6.3.0: cross_family as tiebreaker to fix low-area bias
+    # v6.3.0: tiebreaker to fix low-area bias (tied unseen numbers)
+    # v6.8.0: cross_family (cfm) retired — 40 天前向实测 22.7% (声称 30.7%),
+    # 已跌破 25% 随机基线, 替换为 weighted_scores (WC_q0.6 加权共识, 健康信号)
     # ============================================================
-    cal_norm = normalize_rank_scores(calibrated_scores, tiebreaker=cross_family)
+    tb = dict(weighted_scores) if weighted_scores else None
+    cal_norm = normalize_rank_scores(calibrated_scores, tiebreaker=tb)
 
     trend_scores = {}  # 保留空dict用于报告兼容
 
@@ -2350,11 +2505,8 @@ def generate_report(target_date, save=True):
             p(f"**逆势坚挺(falling) [{len(fall_nums)}个]**: {sorted(fall_nums)} *(S★++fall回测60.0%, n=30, 跟踪中)*")
         if we_surge_nums:
             p(f"**WE分位激增(Δ≥+3) [{len(we_surge_nums)}个]**: {sorted(we_surge_nums)} *(独有信号46.2%, p=0.003, 跟踪中)*")
-        cfm_top5_nums = sel.get('cfm_top5', [])
-        if cfm_top5_nums:
-            p(f"**跨族共识Top-5 [{len(cfm_top5_nums)}个]**: {sorted(cfm_top5_nums)} "
-              f"*(Chronos+Tabular+DL三族共识, 实验30.7% p=0.0015, 独立于S★+)*")
-        if hv_nums or fall_nums or we_surge_nums or cfm_top5_nums:
+        # v6.9.0: 跨族共识Top-5 (cfm_top5) 已退役 — 40天前向 22.7% < 25% 基线
+        if hv_nums or fall_nums or we_surge_nums:
             p()
 
         # v4.6.3: S★+sweet — 甜蜜区精选
@@ -2511,6 +2663,40 @@ def generate_report(target_date, save=True):
         p(f"CQ_RT_ge9 60天p值={_cq_rt_p:.4f}, 状态={_cq_rt_status.get('status', '?')} — 权重维持+2.8")
     p()
 
+    # ---- v6.8.0: 历史声称 vs 前向实测 漂移表 ----
+    p("### 5.5b 历史声称 vs 前向实测 (漂移监督)")
+    p()
+    p("| 指标 | 历史声称 | 前向实测 | Δ | 状态 |")
+    p("|------|---------|----------|---|------|")
+    # signal drifts (from _signal_health dict)
+    _claim = {
+        'CM_q0.6_ge8': 45.3,
+        'CQ_RecursiveTabular_ge9': 31.4,
+        'CQ_RecursiveTabular_ge8': 30.7,
+        'WC_q0.6_ge7': 32.7,
+        'OVERDUE_ge8': 26.4,
+    }
+    for _k, _c in _claim.items():
+        _s = _shm_signal_p(_k, _tracker_path, window=30)
+        _prec = _s.get('precision', 0.0) * 100
+        _n = _s.get('active_days', 0)
+        if _n == 0:
+            _row = f"| {_k} | {_c:.1f}% | n=0 未活跃 | — | idle |"
+        else:
+            _d = _prec - _c
+            _mark = '✓' if abs(_d) < 5 else ('⚠' if _d < -5 else '↑')
+            _row = f"| {_k} | {_c:.1f}% | {_prec:.1f}% (n={_n}, 30天) | {_d:+.1f}pp | {_mark} |"
+        p(_row)
+    # retired signals (manual note since cfm no longer in tracker)
+    p("| cfm_top5/top10 [RETIRED v6.8.0] | 30.7% | 22.7%/22.3% (40天实测) | -8.0pp | ✗ 已退役 |")
+    p("| E18 3中3 A~H union [RETIRED v6.9.0] | 45.3% | 13.0% (3/23前向) | -32.3pp | ✗ 已从日报删除 |")
+    p("| tier_B | ~27% | 24.0% (40天) | -3.0pp | ⚠ 跌破基线 |")
+    p()
+    p("> **解读**: Δ ≥ -5pp = 稳定 (✓). -5 ~ -10pp = 观察 (⚠). < -10pp = 失效 (✗, 考虑退役).")
+    p("> 本表自动从 `_signal_health_tracker.json` 近30天窗口计算, 历史声称锁定为 201/212 天回测结果.")
+    p()
+
+
     # 连续命中streak (Phase 2)
     _hit_streak = compute_hit_streak(target_date, df, target_cols, strategy='top5')
     if _hit_streak >= 3:
@@ -2548,52 +2734,7 @@ def generate_report(target_date, save=True):
             avoid_set = set(avoid_nums)
             avoid_hits = verify_actual & avoid_set
             p(f"| AVOID | {len(avoid_nums)}个 | {len(avoid_hits)}个误判 | {len(avoid_hits)/len(avoid_set)*100:.0f}%失败 | {'需保守' if len(avoid_hits) >= 4 else '可接受'} |")
-        # Allhit 验证 (单日全中)
-        from Tools.we_grid_picker import (pick_allhit as _ah_pick, pick_cross_model_allhit as _cah_pick,
-            pick_cross_model_allhit_c as _cah_c_pick, pick_cross_model_allhit_d as _cah_d_pick,
-            pick_cross_model_allhit_e as _cah_e_pick, pick_cross_model_allhit_f as _cah_f_pick,
-            pick_cross_model_allhit_g as _cah_g_pick, pick_cross_model_allhit_h as _cah_h_pick,
-            pick_cross_4a as _p4a, pick_cross_4b as _p4b)
-        for n_ah in [3, 4, 5]:
-            ah = _ah_pick(verify_date, n_ah)
-            if ah:
-                ah_nums = set(a['number'] for a in ah)
-                ah_hits = ah_nums & verify_actual
-                is_allhit = '**全中!**' if len(ah_hits) == n_ah else f'{len(ah_hits)}/{n_ah}'
-                p(f"| A组选{n_ah}全中 | {n_ah}个 | {is_allhit} | {len(ah_hits)/n_ah*100:.0f}% | {'全中!' if len(ah_hits)==n_ah else ''} |")
-        for n_ah in [3, 4]:
-            cah = _cah_pick(verify_date, n_ah)
-            if cah:
-                cah_nums = set(a['number'] for a in cah)
-                cah_hits = cah_nums & verify_actual
-                is_allhit = '**全中!**' if len(cah_hits) == n_ah else f'{len(cah_hits)}/{n_ah}'
-                p(f"| B组选{n_ah}全中 | {n_ah}个 | {is_allhit} | {len(cah_hits)/n_ah*100:.0f}% | {'全中!' if len(cah_hits)==n_ah else ''} |")
-        cah_c = _cah_c_pick(verify_date, 3)
-        if cah_c:
-            cah_c_nums = set(a['number'] for a in cah_c)
-            cah_c_hits = cah_c_nums & verify_actual
-            is_allhit = '**全中!**' if len(cah_c_hits) == 3 else f'{len(cah_c_hits)}/3'
-            p(f"| C组选3全中 | 3个 | {is_allhit} | {len(cah_c_hits)/3*100:.0f}% | {'全中!' if len(cah_c_hits)==3 else ''} |")
-        cah_d = _cah_d_pick(verify_date, 3)
-        if cah_d:
-            cah_d_nums = set(a['number'] for a in cah_d)
-            cah_d_hits = cah_d_nums & verify_actual
-            is_allhit = '**全中!**' if len(cah_d_hits) == 3 else f'{len(cah_d_hits)}/3'
-            p(f"| D组选3全中 | 3个 | {is_allhit} | {len(cah_d_hits)/3*100:.0f}% | {'全中!' if len(cah_d_hits)==3 else ''} |")
-        for grp, _picker in [('E', _cah_e_pick), ('F', _cah_f_pick), ('G', _cah_g_pick), ('H', _cah_h_pick)]:
-            cah_x = _picker(verify_date, 3)
-            if cah_x:
-                cah_x_nums = set(a['number'] for a in cah_x)
-                cah_x_hits = cah_x_nums & verify_actual
-                is_ah = '**全中!**' if len(cah_x_hits) == 3 else f'{len(cah_x_hits)}/3'
-                p(f"| {grp}组选3 | 3个 | {is_ah} | {len(cah_x_hits)/3*100:.0f}% | {'全中!' if len(cah_x_hits)==3 else ''} |")
-        for grp, _picker in [('4A', _p4a), ('4B', _p4b)]:
-            p4x = _picker(verify_date)
-            if p4x:
-                p4x_nums = set(a['number'] for a in p4x)
-                p4x_hits = p4x_nums & verify_actual
-                is_ah = '**全中!**' if len(p4x_hits) == 4 else f'{len(p4x_hits)}/4'
-                p(f"| {grp}选4 | 4个 | {is_ah} | {len(p4x_hits)/4*100:.0f}% | {'全中!' if len(p4x_hits)==4 else ''} |")
+        # v6.9.0: A~H 八组 + 4A/4B / 选5 / 选6 验证 已移除 (E18 退役, 前向 13% ≈ 随机)
         from Tools.we_grid_picker import pick_pool_topN as _pptn, pick_we_fixed10 as _pwf
         we10v = _pwf(verify_date)
         if we10v:
@@ -2605,6 +2746,27 @@ def generate_report(target_date, save=True):
             p10v_nums = set(a['number'] for a in p10v)
             p10v_hits = p10v_nums & verify_actual
             p(f"| Pool-20→10 | 10个 | {len(p10v_hits)}/10 | {len(p10v_hits)/10*100:.0f}% | 10中{len(p10v_hits)} |")
+        # v6.10.0+ 位置模板 + calibrated_combo 前日验证 (E48/E49/E51)
+        for _label, _key, _N in [('位置模板池 P=25 选10', 'position_templates', 10),
+                                  ('位置模板池 P=25 选9', 'position_templates_9', 9),
+                                  ('Calibrated_combo P=25 选10', 'calibrated_combo', 10),
+                                  ('Calibrated_combo P=25 选9 ★★★', 'calibrated_combo_n9', 9)]:
+            _prev_t = verify_data.get(_key, [])
+            if not _prev_t:
+                continue
+            _max_h = 0; _n_full = 0; _hd = {}
+            for g in _prev_t:
+                nums = set(g.get('numbers', []))
+                if not nums:
+                    continue
+                h = len(nums & verify_actual)
+                _max_h = max(_max_h, h)
+                _hd[h] = _hd.get(h, 0) + 1
+                if h == len(nums):
+                    _n_full += 1
+            _dist = ', '.join(f"{k}:{v}" for k, v in sorted(_hd.items(), reverse=True) if v > 0)
+            p(f"| {_label} | {len(_prev_t)} 组×{_N} | max={_max_h} | {_dist} | "
+              f"{'全中!' if _n_full > 0 else f'≥{_max_h}/{_N}'} |")
         # Grid Picks 验证
         verify_grid = verify_data.get('grid_picks', {})
         vg10 = verify_grid.get('grid_10', [])
@@ -2775,91 +2937,26 @@ def generate_report(target_date, save=True):
     p(f"> LOO消融确认CM_qmean_ge7/CM_q0.5_ge7为关键信号(Gate=1.0)")
     p(f"> 详细实验: Tools/engine_improvement_experiment.py, Tools/arxiv_methods_experiment.py")
 
-    # Section 11: 全中选号 + 追踪 (v5.3.0)
+    # Section 11: 稳定选号池 (v6.9.0: E18 A~H 八组已退役 — 23天前向 13.0% ≈ 随机 10.6%)
     p()
-    p("## 11. 固定格子全中选号 v5.5.0 (八组选3 + 两组选4)")
+    p("## 11. 稳定选号池 (WE10 + Pool-20 + S5 + Formula)")
     p()
-    from Tools.we_grid_picker import (render_matrix_markdown, pick_allhit, pick_cross_model_allhit,
-        pick_cross_model_allhit_c, pick_cross_model_allhit_d, pick_cross_model_allhit_e,
-        pick_cross_model_allhit_f, pick_cross_model_allhit_g, pick_cross_model_allhit_h,
-        pick_cross_4a, pick_cross_4b, pick_cross_5, pick_cross_6,
-        pick_select10, pick_pool_topN, pick_we_fixed10)
-    # 八组选3 + 两组选4 — 紧凑格式
-    p("### 今日选号")
-    p()
-    p("**选3全中 (八组并行, 回测47.3%, 每2.1天全中一组)**")
-    p()
-    group3_pickers = [
-        ('A', '5.9%', pick_allhit, 3),
-        ('B', '8.4%', pick_cross_model_allhit, 3),
-        ('C', '8.4%', pick_cross_model_allhit_c, 3),
-        ('D', '5.9%', pick_cross_model_allhit_d, 3),
-        ('E', '5.9%', pick_cross_model_allhit_e, 3),
-        ('F', '6.9%', pick_cross_model_allhit_f, 3),
-        ('G', '5.9%', pick_cross_model_allhit_g, 3),
-        ('H', '—', pick_cross_model_allhit_h, 3),
-    ]
-    p("| 组 | 号码 | 回测全中率 |")
-    p("|----|------|-----------|")
-    all_group_nums = set()
+    from Tools.we_grid_picker import (render_matrix_markdown,
+        pick_pool_topN, pick_we_fixed10)
     group_nums_dict = {}
-    for grp_name, rate_str, picker_fn, n_pick in group3_pickers:
-        picks = picker_fn(target_date, n_pick)
-        if picks:
-            nums = sorted(pi['number'] for pi in picks)
-            group_nums_dict[grp_name] = nums
-            all_group_nums |= set(nums)
-            p(f"| {grp_name} | **{', '.join(f'{n:02d}' for n in nums)}** | {rate_str} |")
+
+    p("**WE/Pool 选号 (历史声称 + 前向稳定)**")
     p()
-    union_3 = sorted(all_group_nums)
-    p(f"**八组Union**: {', '.join(f'{n:02d}' for n in union_3)} ({len(union_3)}个) → 回测47.3% (**每2.1天**)")
-    p()
-    # 选4全中
-    p("**选4全中 (两组并行, 回测8.4%, 每12天全中一组)**")
-    p()
-    p("| 组 | 号码 | 回测全中率 |")
-    p("|----|------|-----------|")
-    pick4a = pick_cross_4a(target_date)
-    pick4b = pick_cross_4b(target_date)
-    group4_nums = set()
-    if pick4a:
-        nums4a = sorted(pi['number'] for pi in pick4a)
-        group_nums_dict['4A'] = nums4a
-        group4_nums |= set(nums4a)
-        p(f"| 4A | **{', '.join(f'{n:02d}' for n in nums4a)}** | 4.4% |")
-    if pick4b:
-        nums4b = sorted(pi['number'] for pi in pick4b)
-        group_nums_dict['4B'] = nums4b
-        group4_nums |= set(nums4b)
-        p(f"| 4B | **{', '.join(f'{n:02d}' for n in nums4b)}** | 4.4% |")
-    if group4_nums:
-        p()
-        p(f"**选4 Union**: {', '.join(f'{n:02d}' for n in sorted(group4_nums))} → 回测8.4% (**每12天**)")
-    p()
-    # 选5/6全中
-    p5 = pick_cross_5(target_date)
-    if p5:
-        p5_nums = sorted(pi['number'] for pi in p5)
-        group_nums_dict['5'] = p5_nums
-        p(f"**选5**: {', '.join(f'{n:02d}' for n in p5_nums)} → WF后半每26天全中")
-    p6 = pick_cross_6(target_date)
-    if p6:
-        p6_nums = sorted(pi['number'] for pi in p6)
-        group_nums_dict['6'] = p6_nums
-        p(f"**选6**: {', '.join(f'{n:02d}' for n in p6_nums)} → WF后半每51天全中 (边缘)")
-    p()
-    # WE固定格子选10 + Pool-20投票追踪
-    from Tools.we_grid_picker import pick_pool_topN, pick_we_fixed10
     we10 = pick_we_fixed10(target_date)
     if we10:
         we10_nums = sorted(pi['number'] for pi in we10)
         group_nums_dict['WE10'] = we10_nums
-        p(f"**WE固定10**: {', '.join(f'{n:02d}' for n in we10_nums)} → 10中7每34天, 10中5每8天")
+        p(f"- **WE固定10**: {', '.join(f'{n:02d}' for n in we10_nums)} → 10中7每34天, 10中5每8天")
     p10 = pick_pool_topN(target_date, N=10)
     if p10:
         p10_nums = sorted(pi['number'] for pi in p10)
         group_nums_dict['P10'] = p10_nums
-        p(f"**Pool-20→10**: {', '.join(f'{n:02d}' for n in p10_nums)} → 10中5每6天")
+        p(f"- **Pool-20→10**: {', '.join(f'{n:02d}' for n in p10_nums)} → 10中5每6天")
     p()
     # v6.2.0: WE固定18格子详情 + 公式V2/V3选号池
     _show_fixed_cells_and_formulas(p, target_date)
@@ -2872,107 +2969,150 @@ def generate_report(target_date, save=True):
     if s5_nums:
         group_nums_dict['S5_density'] = s5_nums
 
-    # 兼容旧变量名 (验证段用)
-    allhit_all_nums = {3: group_nums_dict.get('A', [])}
-    cross_allhit_nums = {3: group_nums_dict.get('B', [])}
-    cross_c_nums = {3: group_nums_dict.get('C', [])}
-    cross_d_nums = {3: group_nums_dict.get('D', [])}
-    cross_e_nums = {3: group_nums_dict.get('E', [])}
-    cross_f_nums = {3: group_nums_dict.get('F', [])}
-    cross_g_nums = {3: group_nums_dict.get('G', [])}
-    cross_h_nums = {3: group_nums_dict.get('H', [])}
     # WE 分位矩阵
-    union_all = sorted(all_group_nums)
-    matrix_md = render_matrix_markdown(target_date, picked_nums=set(union_all))
+    matrix_md = render_matrix_markdown(target_date)
     if matrix_md:
         p("### WE 分位矩阵 (9×20)")
         p()
         p(matrix_md)
         p()
 
-    # 全中追踪器 (替代旧覆盖追踪)
-    ah_tracker_path = PRED_DIR / "_allhit_tracker.json"
-    ah_tracker = {}
-    if ah_tracker_path.exists():
-        with open(ah_tracker_path) as f:
-            ah_tracker = json.load(f)
-
-    # 验证前日全中
-    if verify_actual is not None and verify_date:
-        prev = ah_tracker.get('pending', {})
-        if prev.get('date') == verify_date:
-            for grp, nums in prev.get('groups', {}).items():
-                if set(nums) <= verify_actual:
-                    hist = ah_tracker.setdefault('history', [])
-                    hist.append({'date': verify_date, 'group': grp, 'numbers': nums})
-                    ah_tracker['last_hit'] = {'date': verify_date, 'group': grp}
-
-    # 显示全中追踪
-    hist = ah_tracker.get('history', [])
-    p("### 全中追踪 (A+B+C+D)")
+    p("### 实测稳定的 2-号/3-号组合")
     p()
-    if hist:
-        recent = hist[-10:]  # 最近10次
-        p(f"累计全中: **{len(hist)}次** (始于{hist[0]['date']})")
-        last = ah_tracker.get('last_hit', {})
-        if last:
-            p(f"最近全中: {last.get('date')} ({last.get('group')}组)")
+    p("| 策略 | 精度/密度 | 来源 |")
+    p("|------|----------|------|")
+    p("| S5c密度 D-1 | 27.95% (p=0.002) pool≈8.7 | E17/E23 walk-forward |")
+    p("| q0.8∩top10列 | 26.7% pool≈7.4 | E23 dedup+D1 |")
+    p("| CM_q0.6_ge8 | 50.0% (n=43, 稀有) | 111天全量审计 |")
+    p()
+    p("> v6.9.0 退役: E18 A~H 八组选3 / 选4/5/6 已从日报删除. 23 天前向 13.0% ≈ 随机基线 10.6%, 声称 45.3% 为 in-sample 最优分组搜索偏差.")
+    p()
+
+    # v6.10.0: E48 位置模板池 (Position Template Replay)
+    # 洞见: 格子位置有局部持续性 — 最近 25 期模板 lift 3-6× (尾部保住)
+    # 小样本警告 — 60 天内 1 次 8/9 命中主导 EV, 需 150+ 天验证
+    p("### 位置模板池 P=25 (E48, 娱乐策略 ⚠)")
+    p()
+    from Tools.we_grid_picker import pick_position_templates as _pos_tpl
+    _tpl_groups_10 = _pos_tpl(target_date, budget=25, N=10, df=df, target_cols=target_cols)
+    _tpl_groups_9 = _pos_tpl(target_date, budget=25, N=9, df=df, target_cols=target_cols)
+
+    def _render_tpl_block(groups, N, lift_note):
+        if not groups:
+            p(f"(选{N}: WE 矩阵不可用或过往模板不足)")
+            p()
+            return []
+        p(f"#### 选{N} — 生成 {len(groups)} 组 × {N} 号码 {lift_note}")
         p()
-        p("| 日期 | 组 | 号码 |")
-        p("|------|---|------|")
-        for h in reversed(recent):
-            p(f"| {h['date']} | {h['group']} | {h['numbers']} |")
-    else:
-        p("(追踪刚启动, 尚无全中记录)")
-    p()
-
-    # 高价值近似追踪 (N中N-1)
-    p("### 高价值近似 (N中N-1)")
-    p()
-    near_misses = ah_tracker.get('near_misses', [])
-    if near_misses:
-        recent_nm = near_misses[-5:]
-        p(f"累计高价值近似: {len(near_misses)}次")
+        p(f"| # | 源期 | {N} 号码 |")
+        p("|---|------|" + "-" * (N * 5) + "|")
+        for i, g in enumerate(groups, 1):
+            nums_str = ', '.join(f"{n:02d}" for n in g['numbers'])
+            p(f"| {i:02d} | {g['source_date']} | {nums_str} |")
         p()
-        p("| 日期 | 组 | 选N | 命中 | 号码 |")
-        p("|------|---|-----|------|------|")
-        for nm in reversed(recent_nm):
-            p(f"| {nm['date']} | {nm['group']} | {nm['pick']} | {nm['hit']}/{nm['pick']} | {nm.get('numbers','')} |")
-    else:
-        p("(追踪刚启动, 尚无近似记录)")
-    p()
+        all_nums = sorted({n for g in groups for n in g['numbers']})
+        p(f"**并集池**: {len(all_nums)} 个号码 | {', '.join(f'{n:02d}' for n in all_nums)}")
+        p()
+        return [{'source_date': g['source_date'], 'numbers': g['numbers']} for g in groups]
 
-    # v6.5.0: E18 K中K全中推荐排行
-    p("### K中K全中推荐 (E18研究, 212天回测)")
-    p()
-    p("| K中K | 最优方案 | 全中率 | 频率 | 推荐 |")
-    p("|------|---------|--------|------|------|")
-    p("| **2中2** | 校准Top-2+D-1 | 8.0% | 每12天 | ○ |")
-    p("| **3中3** | **A~H八组union** | **45.3%** | **每2.2天** | **★★** |")
-    p("| 4中4 | 4A+4B两组 | 8.4% | 每12天 | ★ |")
-    p("| 5中5 | 跨模型5格 | 4.3% | 每23天 | ○ |")
-    p("| 6中6 | 跨模型6格 | 2.2% | 每45天 | △ |")
-    p("| 7~10 | — | 0% | 不可能 | ✗ |")
-    p()
-    p("> E18结论: 3中3(45.3%)是最具竞争力的全中方案, 远超校准top-K策略")
-    p("> 5中5以上在212天中0次全中, 7中7~10中10不推荐")
-    p()
-    p("**回测基准 (212天)**:")
-    p("| 策略 | 全中率 | 频率 |")
-    p("|------|--------|------|")
-    p("| A组 (WE) | 5.7% | 每18天 |")
-    p("| B组 (Chr2+DirTab+SN) | 8.4% | 每12天 |")
-    p("| C组 (Chr2FT+DirTab+WE) | 8.4% | 每12天 |")
-    p("| D组 (ChrReg+DirTab+RecTab) | 5.7% | 每18天 |")
-    p("| E~H组 | 各5~7% | 各15~19天 |")
-    p("| **A~H Union (选3)** | **45.3%** | **每2.2天** |")
-    p("| 选4 A∪B | 8.4% | 每12天 |")
-    p("| 选5 | 4.3% | 每23天 |")
-    p("| 选6 | 2.2% | 每45天 |")
-    p("| WE固定10 | 10中7每34天 | 追踪10中10 |")
-    p("| Pool-20→10 | 10中5每6天 | 追踪10中10 |")
-    p("| **S5c密度 (v6.5.0)** | **D-1: 27.95% p=0.002** | **pool≈8.7** |")
-    p()
+    _tpl_export_10 = _render_tpl_block(_tpl_groups_10, 10, "(150天 lift 1.02×, 95%CI [0.44, 1.75])")
+    _tpl_export_9 = _render_tpl_block(_tpl_groups_9, 9, "(150天 lift **1.70×**, 95%CI [0.62, 3.59] — 不显著 ⚠)")
+
+    # E49+E50+E51 calibrated_combo (N=10 + N=9 with q0.6_ge8 baseline post-diversification)
+    from Tools.we_grid_picker import pick_calibrated_combo as _pcc
+    # E51 finding: post-diversification all thresholds converged → revert to q0.6_ge8
+    _cc_groups = _pcc(target_date, budget=25, N=10, df=df, target_cols=target_cols,
+                       cm_quantile="0.6", cm_threshold=8)
+    _cc_groups_n9 = _pcc(target_date, budget=25, N=9, df=df, target_cols=target_cols,
+                          cm_quantile="0.6", cm_threshold=8)
+    _cc_export = []
+    _cc_export_n9 = []
+    if _cc_groups_n9:
+        _cm_active_9 = sum(1 for g in _cc_groups_n9 if g.get('cm_count', 0) > 0)
+        p(f"#### 选9 calibrated_combo q0.6_ge8 (E51 winner, lift **2.32×** ★★★) — {len(_cc_groups_n9)} 组 × 9")
+        p()
+        p(f"今日 CM 活跃组数 {_cm_active_9}/{len(_cc_groups_n9)}")
+        p()
+        p("| # | 源期 | CM | 9 号码 |")
+        p("|---|------|-----|--------|")
+        for i, g in enumerate(_cc_groups_n9, 1):
+            cm_mark = '★' * min(g.get('cm_count', 0), 3) or '—'
+            nums_str = ', '.join(f"{n:02d}" for n in g['numbers'])
+            p(f"| {i:02d} | {g['source_date']} | {cm_mark} | {nums_str} |")
+        p()
+        all_nums_n9 = sorted({n for g in _cc_groups_n9 for n in g['numbers']})
+        p(f"**并集池**: {len(all_nums_n9)} 个号码 | {', '.join(f'{n:02d}' for n in all_nums_n9)}")
+        p()
+        _cc_export_n9 = [{'source_date': g['source_date'], 'numbers': g['numbers'],
+                          'cm_count': g.get('cm_count', 0)} for g in _cc_groups_n9]
+
+    if _cc_groups:
+        cm_active = sum(1 for g in _cc_groups if g.get('cm_count', 0) > 0)
+        p(f"#### 选10 calibrated_combo q0.6_ge8 (E51 等价基线) — {len(_cc_groups)} 组 × 10 (lift 1.05×, tail 7.53×)")
+        p()
+        p(f"模板 ∪ CM_q0.6_ge8 信号 (今日 CM 活跃组数 {cm_active}/{len(_cc_groups)})")
+        p()
+        p("| # | 源期 | CM | 10 号码 |")
+        p("|---|------|-----|--------|")
+        for i, g in enumerate(_cc_groups, 1):
+            cm_mark = '★' * min(g.get('cm_count', 0), 3) or '—'
+            nums_str = ', '.join(f"{n:02d}" for n in g['numbers'])
+            p(f"| {i:02d} | {g['source_date']} | {cm_mark} | {nums_str} |")
+        p()
+        all_nums_cc = sorted({n for g in _cc_groups for n in g['numbers']})
+        p(f"**并集池**: {len(all_nums_cc)} 个号码 | {', '.join(f'{n:02d}' for n in all_nums_cc)}")
+        p()
+        _cc_export = [{'source_date': g['source_date'], 'numbers': g['numbers'],
+                       'cm_count': g.get('cm_count', 0)} for g in _cc_groups]
+
+    # v6.14.0: E53 Jackpot 组合池 (cell10 ∪ jack10)
+    # 24 天回测: cell10 per-group tail lift 3.21× @≥7, jack10 3.92× @≥8;
+    # 组合 150 组/天: P(≥7)=42% P(≥8)=8%. 与 LSTM 接近独立 (−0.06/+0.23).
+    try:
+        from Tools.jackpot_combo_tracker import render_markdown as _jc_md
+        _jc_block = _jc_md(target_date)
+        if _jc_block:
+            p(_jc_block)
+    except Exception as _jc_err:
+        p(f"> (jackpot_combo_tracker error: {_jc_err})")
+        p()
+
+    # v6.15.0 (E54): 变长高概率号码池（跨 130 predictor 加权共识 + Monte Carlo null）
+    # 18天回测: 严格池 precision 30.2% (CI [19.3%, 42.4%]), lift 1.21× vs 随机 25%
+    # 池大小中位数 6; 高精度日 (≥40%) 3/18=17%. 与 N=9/10 cc 独立, 可并行追踪.
+    try:
+        hp_report = PRED_DIR / target_date / "high_prob_report.md"
+        if hp_report.exists():
+            hp_md = hp_report.read_text()
+            # 去掉 h1 标题行, 保留其余内容作为子块
+            hp_lines = hp_md.splitlines()
+            if hp_lines and hp_lines[0].startswith("# "):
+                hp_lines[0] = "### 🎯 高概率号码（变长, E54）"
+            p("\n".join(hp_lines))
+            p()
+    except Exception as _hp_err:
+        p(f"> (high_prob_picker error: {_hp_err})")
+        p()
+
+    if _tpl_export_10 or _tpl_export_9 or _cc_export or _cc_export_n9:
+        p("> **E48b + E49 + E50 + E51 综合 (150 天 × 1000 bootstrap)**:")
+        p("> - **🥇 N=9 calibrated_combo q0.6_ge8: lift 2.32×, CI [0.72, 4.78] (E51 winner ★★★)**")
+        p("> - N=10 calibrated_combo (任意阈值 post-diversification): lift 1.05×, tail lift 7.53×")
+        p("> - N=10 first: lift 1.02× (CI [0.44, 1.75]); N=9 first: lift 1.70× (CI [0.62, 3.59])")
+        p("> - N=10 B=100/150 first: lift 0.70/0.63 显著负, 大预算有害")
+        p("> - **🚨 月度漂移 (E51 D)**: chunk 2 (2025-12 ~ 2026-02 50天) 显著负 lift 0.39×, 策略非平稳")
+        p("> - 信号融合 (E50 F2-F6, E51 C1-C2) 全部 < baseline; ensemble split 显著负")
+        p("> - DOW: Sunday lift 2.36× (1 jackpot 主导), Tue/Wed/Thu/Fri/Sat 均显著 < 1")
+        p("> - 多策略 (E49): freq_vote/recency/intersection lift 0.24-0.59 显著负 (摧毁多样性)")
+        p("> ⚠ **diversification fix (2026-04-18)**: 修复后 q0.6/q0.7/q0.8 阈值差异消失, 一律 lift 1.05")
+        p("> 🎯 **核心洞见**: KL8 71% 返奖率天花板; **N=9 calibrated_combo 是当前最强 (lift 2.32×)** 但 CI 宽")
+        p("> 📦 **建议使用**: 选10 first ¥50 + 选9 first ¥50 + N=10 cc ¥50 + **N=9 cc ¥50 = ¥200/天**")
+        p("> 📚 完整: `experiments/e48b_/e49_/e50_/e51_results/`")
+        p()
+
+    # 保留旧变量名做向后兼容
+    _tpl_groups = _tpl_groups_10
+    _tpl_export = _tpl_export_10
 
     # 保存
     if save:
@@ -2987,54 +3127,15 @@ def generate_report(target_date, save=True):
         s_plus_nums = sorted(set(n for n, _, _, _ in sel['S']) |
                              set(n for n, _, _, _ in sel.get('S_filter', [])))
 
-        # v5.3.0: 全中追踪器 (替代旧覆盖追踪)
+        # v6.9.0: allhit tracker (A~H 八组) 已退役 — E18 声称 45.3% vs 前向 13%, ≈ 随机
+        # 仅保留 WE10/P10/S5 作为"稳定选号池"追踪, 不再写入 A~H/4A/4B/5/6
         ah_tracker_path = PRED_DIR / "_allhit_tracker.json"
         ah_tracker = {}
         if ah_tracker_path.exists():
             with open(ah_tracker_path) as f:
                 ah_tracker = json.load(f)
 
-        # 验证前日全中 + 近似
-        actual_yesterday = verify_actual
-        prev_pending = ah_tracker.get('pending', {})
-        if (actual_yesterday is not None and prev_pending.get('date') == verify_date):
-            for grp, nums in prev_pending.get('groups', {}).items():
-                hit_count = len(set(nums) & actual_yesterday)
-                if hit_count == len(nums):
-                    hist = ah_tracker.setdefault('history', [])
-                    hist.append({'date': verify_date, 'group': grp, 'numbers': nums})
-                    ah_tracker['last_hit'] = {'date': verify_date, 'group': grp}
-                elif hit_count >= len(nums) - 1 and len(nums) >= 3:
-                    nms = ah_tracker.setdefault('near_misses', [])
-                    nms.append({'date': verify_date, 'group': grp, 'pick': len(nums),
-                                'hit': hit_count, 'numbers': nums})
-
-        # 设置今日pending
         today_groups = {}
-        ah_a = pick_allhit(target_date, 3)
-        if ah_a: today_groups['A'] = sorted(p['number'] for p in ah_a)
-        ah_b = pick_cross_model_allhit(target_date, 3)
-        if ah_b: today_groups['B'] = sorted(p['number'] for p in ah_b)
-        ah_c = pick_cross_model_allhit_c(target_date, 3)
-        if ah_c: today_groups['C'] = sorted(p['number'] for p in ah_c)
-        ah_d = pick_cross_model_allhit_d(target_date, 3)
-        if ah_d: today_groups['D'] = sorted(p['number'] for p in ah_d)
-        ah_e = pick_cross_model_allhit_e(target_date, 3)
-        if ah_e: today_groups['E'] = sorted(p['number'] for p in ah_e)
-        ah_f = pick_cross_model_allhit_f(target_date, 3)
-        if ah_f: today_groups['F'] = sorted(p['number'] for p in ah_f)
-        ah_g = pick_cross_model_allhit_g(target_date, 3)
-        if ah_g: today_groups['G'] = sorted(p['number'] for p in ah_g)
-        ah_h = pick_cross_model_allhit_h(target_date, 3)
-        if ah_h: today_groups['H'] = sorted(p['number'] for p in ah_h)
-        p4a = pick_cross_4a(target_date)
-        if p4a: today_groups['4A'] = sorted(p['number'] for p in p4a)
-        p4b = pick_cross_4b(target_date)
-        if p4b: today_groups['4B'] = sorted(p['number'] for p in p4b)
-        p5_t = pick_cross_5(target_date)
-        if p5_t: today_groups['5'] = sorted(p['number'] for p in p5_t)
-        p6_t = pick_cross_6(target_date)
-        if p6_t: today_groups['6'] = sorted(p['number'] for p in p6_t)
         we10_t = pick_we_fixed10(target_date)
         if we10_t: today_groups['WE10'] = sorted(p['number'] for p in we10_t)
         p10_t = pick_pool_topN(target_date, N=10)
@@ -3047,11 +3148,11 @@ def generate_report(target_date, save=True):
         with open(ah_tracker_path, 'w') as f:
             json.dump(ah_tracker, f, indent=2, ensure_ascii=False)
 
-        # 矩阵数据用于前日验证
+        # 矩阵数据用于前日验证 (v6.9.0: today_groups 现仅含 WE10/P10/S5)
         from Tools.we_grid_picker import _load_we_matrix
         we_matrix_raw = _load_we_matrix(target_date)
         grid_picks_data = {
-            'allhit_groups': today_groups,
+            'stable_groups': today_groups,
             'matrix': we_matrix_raw,
         }
 
@@ -3095,8 +3196,7 @@ def generate_report(target_date, save=True):
                 set(n for n, _, _, _ in sel.get('S_star_supplement', []))),
             'tier_S_star_sweet': sel.get('S_star_sweet', []),
             'tier_S_star_hv': sel.get('S_star_hv', []),  # v4.8.0: S★+ ∩ votes≥25
-            'cfm_top5': sel.get('cfm_top5', []),  # v4.9.1: 跨族共识Top-5
-            'cfm_top10': sel.get('cfm_top10', []),  # v4.9.1: 跨族共识Top-10
+            # cfm_top5/top10 已于 v6.8.0 退役 (40天前向 22.7% < 25% 基线)
             'tier_S_star_fall': sorted(n for n in (
                 set(n for n, _, _, _ in sel.get('S_star', [])) |
                 set(n for n, _, _, _ in sel.get('S_star_supplement', [])))
@@ -3114,20 +3214,14 @@ def generate_report(target_date, save=True):
             'avoid_hv_falling': sel.get('avoid_hv_falling', []),
             'vote_annotations': {str(k): v for k, v in sel.get('vote_annotations', {}).items()},
             'grid_picks': grid_picks_data,
-            'allhit': {
-                str(n): sorted(p['number'] for p in pick_allhit(target_date, n) or [])
-                for n in [3, 4, 5]
-            },
-            'cross_model_allhit_b': {
-                str(n): sorted(p['number'] for p in pick_cross_model_allhit(target_date, n) or [])
-                for n in [3, 4]
-            },
-            'cross_model_allhit_c': {
-                '3': sorted(p['number'] for p in pick_cross_model_allhit_c(target_date, 3) or [])
-            },
-            'cross_model_allhit_d': {
-                '3': sorted(p['number'] for p in pick_cross_model_allhit_d(target_date, 3) or [])
-            },
+            # v6.10.0: E48 位置模板池 P=25 — 选10 + 选9 (娱乐策略, 尾部 lift 3-6× 但小样本)
+            'position_templates': _tpl_export_10,
+            'position_templates_9': _tpl_export_9,
+            # v6.11.0: E49 calibrated_combo (P=25, N=10) — tail lift 7.32× ★
+            'calibrated_combo': _cc_export,
+            # v6.13.0: E51 N=9 calibrated_combo — lift 2.32× ★★★ winner
+            'calibrated_combo_n9': _cc_export_n9,
+            # v6.9.0: allhit / cross_model_allhit_* 已退役 (E18 A~H 八组前向 13% ≈ 随机)
             'tier_rules': {
                 'S': describe_tier_rule('S'),
                 'A': describe_tier_rule('A'),
@@ -3136,12 +3230,81 @@ def generate_report(target_date, save=True):
             'backtest_start': backtest_window['start_date'],
             'backtest_end': backtest_window['end_date'],
         }
+        # v6.14.0: E53 Jackpot 组合池 tracker (cell10 ∪ jack10, 150 组/天)
+        try:
+            from Tools.jackpot_combo_tracker import today_pool_info as _jc_pool, update_tracker as _jc_update
+            json_output['jackpot_combo_pool'] = _jc_pool(target_date)
+            json_output['jackpot_combo_history'] = _jc_update(target_date).get('summary', {})
+        except Exception as _jc_e:
+            json_output['jackpot_combo_error'] = str(_jc_e)
+
+        # v6.15.0: E54 变长高概率号码池 (strict/moderate/Bonferroni)
+        try:
+            hp_json_path = out_dir / "high_prob_report.json"
+            if hp_json_path.exists():
+                with open(hp_json_path) as _hpf:
+                    _hp_report = json.load(_hpf)
+                json_output['high_prob_pool'] = {
+                    'strict': _hp_report.get('strict', []),
+                    'strict_bonferroni': _hp_report.get('strict_bonferroni', []),
+                    'moderate': _hp_report.get('moderate', []),
+                    'top20_fallback': _hp_report.get('top20_fallback', []),
+                    'confidence_tag': _hp_report.get('confidence_tag'),
+                    'num_predictors': _hp_report.get('num_predictors'),
+                    'alpha_strict': _hp_report.get('alpha_strict'),
+                    'alpha_bonferroni': _hp_report.get('alpha_bonferroni'),
+                    'lookback': _hp_report.get('lookback'),
+                }
+        except Exception as _hp_e:
+            json_output['high_prob_error'] = str(_hp_e)
+
         json_path = out_dir / "daily_report.json"
         with open(json_path, 'w') as f:
             json.dump(json_output, f, indent=2, ensure_ascii=False)
 
+        # v6.10.0: 位置模板池 CSV 导出 (选10 + 选9, 便于 copy 到投注终端)
+        import csv as _csv
+
+        def _write_tpl_csv(path, groups, N):
+            if not groups:
+                return False
+            with open(path, 'w', newline='', encoding='utf-8') as _pf:
+                w = _csv.writer(_pf)
+                w.writerow(['source_date', 'group_idx'] + [f'num_{i+1}' for i in range(N)])
+                for i, g in enumerate(groups, 1):
+                    w.writerow([g['source_date'], f'g{i}'] + g['numbers'])
+            return True
+
+        pt10_csv = out_dir / "position_templates_25_N10.csv"
+        pt9_csv = out_dir / "position_templates_25_N9.csv"
+        cc_csv = out_dir / "calibrated_combo_25_N10.csv"
+        cc9_csv = out_dir / "calibrated_combo_25_N9.csv"
+        _wrote_10 = _write_tpl_csv(pt10_csv, _tpl_export_10, 10)
+        _wrote_9 = _write_tpl_csv(pt9_csv, _tpl_export_9, 9)
+
+        def _write_cc_csv(path, groups, N):
+            if not groups:
+                return False
+            with open(path, 'w', newline='', encoding='utf-8') as _pf:
+                w = _csv.writer(_pf)
+                w.writerow(['source_date', 'cm_count', 'group_idx'] + [f'num_{i+1}' for i in range(N)])
+                for i, g in enumerate(groups, 1):
+                    w.writerow([g['source_date'], g.get('cm_count', 0), f'g{i}'] + g['numbers'])
+            return True
+
+        _wrote_cc = _write_cc_csv(cc_csv, _cc_export, 10)
+        _wrote_cc9 = _write_cc_csv(cc9_csv, _cc_export_n9, 9)
+
         print(f"\n  Saved: {report_path}")
         print(f"  Saved: {json_path}")
+        if _wrote_10:
+            print(f"  Saved: {pt10_csv}  (选10 first × {len(_tpl_export_10)} 组)")
+        if _wrote_9:
+            print(f"  Saved: {pt9_csv}  (选9 first × {len(_tpl_export_9)} 组)")
+        if _wrote_cc:
+            print(f"  Saved: {cc_csv}  (选10 calibrated_combo × {len(_cc_export)} 组)")
+        if _wrote_cc9:
+            print(f"  Saved: {cc9_csv}  (选9 calibrated_combo × {len(_cc_export_n9)} 组) ★★★")
 
         # v5.0.2: Grid Matrix 图像
         try:

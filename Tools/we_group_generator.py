@@ -48,6 +48,59 @@ class ScoredNumber(NamedTuple):
     col: int   # position index 0-19
 
 
+def _compute_per_number_rates(
+    df: pd.DataFrame = None,
+    target_cols: list[str] = None,
+    n_days: int = 60,
+    freshness_days: int = 1,
+) -> dict[int, float]:
+    """E34: 每号码的个体历史命中率(去重+D-K池中)."""
+    from collections import Counter as _C
+    from kl8Forecasting.backtest_window import resolve_backtest_dates
+
+    if df is None or target_cols is None:
+        df, target_cols = load_data()
+
+    dates = resolve_backtest_dates(df, start_date=BACKTEST_START)
+    dates = dates[-n_days:]
+
+    num_h = _C()
+    num_t = _C()
+
+    for i, date_str in enumerate(dates):
+        actual = get_actual(df, target_cols, date_str)
+        we = _load_we_matrix(date_str)
+        if actual is None or we is None:
+            continue
+
+        grid = np.zeros((9, 20), dtype=int)
+        for qi, q in enumerate(QUANTILES):
+            if q in we:
+                for ci in range(20):
+                    grid[qi, ci] = we[q][ci]
+
+        prev = [d for d in dates[:i] if d < date_str]
+        exclude = set()
+        for pd_ in prev[-freshness_days:] if freshness_days > 0 else []:
+            ya = get_actual(df, target_cols, pd_)
+            if ya:
+                exclude |= set(ya)
+
+        seen = set()
+        actual_set = set(actual)
+        for r in range(9):
+            for c in range(20):
+                v = int(grid[r, c])
+                if v < 1 or v > 80 or v in seen or v in exclude:
+                    continue
+                seen.add(v)
+                num_t[v] += 1
+                if v in actual_set:
+                    num_h[v] += 1
+
+    return {v: num_h[v] / num_t[v] for v in num_t if num_t[v] >= 3}
+
+
 def compute_hit_rates(
     df: pd.DataFrame,
     target_cols: list[str],
@@ -116,7 +169,7 @@ def build_scored_pool(
     col_rates: dict[int, float],
     df: pd.DataFrame,
     target_cols: list[str],
-    min_rate: float = 0.27,
+    min_rate: float = 0.26,
     freshness_days: int = 1,
 ) -> list[ScoredNumber]:
     """
@@ -165,9 +218,9 @@ def build_scored_pool(
                 continue
             seen.add(v)
             if v in exclude_nums:
-                continue  # D-K exclusion
+                continue
             if min_rate > 0 and (r not in good_rows and c not in good_cols):
-                continue  # skip if both row and col below threshold
+                continue
             score = row_rates.get(r, 0.25) + col_rates.get(c, 0.25)
             pool.append(ScoredNumber(number=v, score=score, row=r, col=c))
 
@@ -175,20 +228,272 @@ def build_scored_pool(
     return pool
 
 
-def _has_consecutive(numbers: list[int] | set[int], max_run: int = 4) -> bool:
-    """检查是否存在>=max_run个连号。默认4: 允许3连号,禁止4+连号。"""
-    if len(numbers) < max_run:
+def _odd_count_ok(numbers: list[int] | set[int], min_odd: int = 3, max_odd: int = 7) -> bool:
+    """DISABLED by E41/E42 audit (2026-04-15).
+
+    E27 claim (+0.67pp) was排序偏差伪效应 not filter判别力.
+    Triple-criterion audit (220d × 500w + 3000r samples):
+        N=10: p_win=0.912, lift=0.994  → lift<1 实际削真实中奖更多
+        N=9:  p_win=0.910, lift=1.015, p_win<0.995
+    Filter has NO discriminative power; kept as no-op to preserve call sites.
+    """
+    return True
+
+
+_PRIMES = frozenset({2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79})
+
+
+def _column_cluster_ok(scored: list, max_per_col: int = 4, max_per_2cols: int = 6) -> bool:
+    """单列最多4个号, 任意2邻接列最多6个号 (WE表列=模型预测位置, 物理意义较弱但保留防极端)."""
+    col_counts = [0] * 20
+    for sn in scored:
+        col_counts[sn.col] += 1
+    if max(col_counts) > max_per_col:
         return False
-    sorted_nums = sorted(numbers)
-    run = 1
-    for i in range(1, len(sorted_nums)):
-        if sorted_nums[i] == sorted_nums[i - 1] + 1:
-            run += 1
-            if run >= max_run:
-                return True
-        else:
-            run = 1
+    for i in range(19):
+        if col_counts[i] + col_counts[i+1] > max_per_2cols:
+            return False
+    return True
+
+
+# NOTE: 行簇规则已删除 - WE表行=分位, 对实际开奖无物理意义 (E33验证).
+
+
+def _max_in_window(numbers: list[int], window: int) -> int:
+    s = sorted(numbers)
+    mx = 0
+    for i in range(len(s)):
+        cnt = 1
+        for j in range(i+1, len(s)):
+            if s[j] - s[i] < window:
+                cnt += 1
+            else:
+                break
+        if cnt > mx: mx = cnt
+    return mx
+
+
+def _distribution_ok(numbers: list[int] | set[int], n_per_group: int = 10) -> bool:
+    """DISABLED by E42 audit (2026-04-15).
+
+    All 16 distribution rules (span / max / min / windows / decades / tails /
+    path / max_gap / AC) failed triple criterion (p_win≥0.995 ∧ lift≥1.05 ∧
+    pool_red≥0.02) at their exact production thresholds.
+
+    REMOVE_HARMFUL (lift<1.0 → cuts winners MORE than randoms):
+        P01 span_ge42, P02 high_ge1, P06 max_ge53, P07 win5_le3,
+        P12 same_tail_le4, P13 distinct_tails_ge5
+    REMOVE_UNSAFE (p_win<0.995, risk/reward inverted):
+        P03 very_low_le5, P05 min_le28, P09 win20_le6, P15 max_gap_le37
+    NO_OP (pool_red<0.02, nearly never triggers):
+        P04 small_le7, P08 win10_le5, P10 max_decade_le5, P11 nonzero_decades_ge4,
+        P14 path_zero_le1, P16 ac_ge17
+
+    E32/E33 had used single p_win thresholds without lift check; E42 proved
+    that apparent +0.67pp gains were ranking-head bias, not filter discrimination.
+    Structural filters (WE column cluster, set-cover diversity, E35b HOT/STREAK
+    number-level exclusions) are retained elsewhere — those have physical
+    meaning beyond subset shape.
+
+    Kept as no-op to preserve existing call sites; see
+    experiments/e42_production_filter_audit.py + memory/project_e42_*.md.
+    """
+    return True
+    # --- legacy body retained for archival; never reached ---
+    # noqa: unreachable
+    nums = sorted(numbers)
+    n = len(nums)
+    span = nums[-1] - nums[0]
+    high = sum(1 for v in nums if v > 50)
+    very_low = sum(1 for v in nums if v <= 20)
+    small = sum(1 for v in nums if v <= 27)
+
+    # 尾号
+    from collections import Counter as _C
+    tails = _C(v % 10 for v in nums)
+    max_same_tail = max(tails.values()) if tails else 0
+    distinct_tails = len(tails)
+
+    # 012 路
+    path = [sum(1 for v in nums if v % 3 == i) for i in range(3)]
+    path_zero = sum(1 for c in path if c == 0)
+
+    # 最大间隔
+    max_gap = max((nums[i+1] - nums[i] for i in range(n-1)), default=0)
+
+    # AC值
+    diffs = set()
+    for i in range(n):
+        for j in range(i+1, n):
+            diffs.add(nums[j] - nums[i])
+    ac = len(diffs) - (n - 1)
+
+    # 10-decade分布
+    decades = [sum(1 for v in nums if 10*i+1 <= v <= 10*i+10) for i in range(8)]
+    nonzero_decades = sum(1 for c in decades if c > 0)
+    max_decade = max(decades) if decades else 0
+
+    if n_per_group >= 10:
+        # 基本分布
+        if span < 42: return False
+        if high < 1: return False
+        if very_low > 5: return False
+        if small > 7: return False
+        if nums[0] > 28: return False
+        if nums[-1] < 53: return False
+        # 数字段簇
+        if _max_in_window(nums, 5) > 3: return False
+        if _max_in_window(nums, 10) > 5: return False
+        if _max_in_window(nums, 20) > 6: return False
+        if max_decade > 5: return False
+        if nonzero_decades < 4: return False
+        # 尾号
+        if max_same_tail > 4: return False
+        if distinct_tails < 5: return False
+        # 012路
+        if path_zero > 1: return False
+        # 其他
+        if max_gap > 37: return False
+        if ac < 17: return False
+    else:  # 9号
+        if span < 38: return False
+        if high < 1: return False
+        if very_low > 5: return False
+        if small > 6: return False
+        if nums[0] > 31: return False
+        if nums[-1] < 50: return False
+        if _max_in_window(nums, 5) > 3: return False
+        if _max_in_window(nums, 10) > 4: return False
+        if _max_in_window(nums, 20) > 6: return False
+        if max_decade > 4: return False
+        if nonzero_decades < 4: return False
+        if max_same_tail > 4: return False
+        if distinct_tails < 4: return False
+        if path_zero > 1: return False
+        if max_gap > 40: return False
+        if ac < 14: return False
+    return True
+
+
+def _all_filters_ok(scored: list, n_per_group: int = 10) -> bool:
+    """组合过滤: 列簇 + 物理特征分布 (E33深度校准)."""
+    nums = [sn.number for sn in scored]
+    return (_column_cluster_ok(scored)
+            and _distribution_ok(nums, n_per_group))
+
+
+def _zone_balanced(numbers: list[int] | set[int], n_per_group: int) -> bool:
+    """
+    4区间严格均衡: 1-20, 21-40, 41-60, 61-80.
+    N=10: 每区[2,3] (总和=8-12, 但需精确10).
+    N=9:  每区[1,3] (总和=4-12).
+    解决评分bias导致的1-20偏多问题.
+    """
+    nums = list(numbers)
+    z = [0, 0, 0, 0]
+    for n in nums:
+        if n <= 20: z[0] += 1
+        elif n <= 40: z[1] += 1
+        elif n <= 60: z[2] += 1
+        else: z[3] += 1
+
+    if n_per_group == 10:
+        # 10 = 2+2+3+3 or 3+3+2+2 etc, each zone in [2,3]
+        return all(2 <= c <= 3 for c in z)
+    elif n_per_group == 9:
+        # 9 = 2+2+2+3, each zone in [1,3]
+        return all(1 <= c <= 3 for c in z) and sum(z) == 9
+    else:
+        target = n_per_group / 4
+        lo = max(1, int(target) - 1)
+        hi = int(target) + 2
+        return all(lo <= c <= hi for c in z)
+
+
+def _has_consecutive(numbers: list[int] | set[int], max_run: int = 4) -> bool:
+    """DISABLED by E42 audit (2026-04-15).
+
+    P18_no_4_consec: N=10 p_win=0.990, lift=0.932 → removes real winners
+    with 4+ consecutive at slightly HIGHER rate than random subsets.
+    N=9: p_win=0.994, lift=0.966. No discriminative power, kept as no-op.
+
+    Real KL8 winners include 4+ consecutive runs at the same structural rate
+    as uniform random subsets (≈1% of C(80,10) subsets). Filtering was pure
+    anchoring bias (human aesthetic, not statistical signal).
+    """
     return False
+
+
+def generate_groups_elite(
+    pool: list[ScoredNumber],
+    n_per_group: int = 10,
+    n_groups: int = 30,
+    top_m: int = 25,
+    num_rates: dict[int, float] | None = None,
+) -> list[list[ScoredNumber]]:
+    """E34 精英枚举 + E42 锚号配额.
+
+    取 top-M (默认 25 以扩大多样性) 精英号, 枚举所有 C(M,K) 组合, 按期望
+    命中排序. E42 审计移除了分布形状过滤器 (lift<1 或 p_win<0.995),
+    原先附带的多样性约束由显式锚号配额 (每号出现 ≤60% 组) 替代.
+    """
+    from itertools import combinations as _combs
+
+    if len(pool) < n_per_group:
+        return []
+
+    # Rerank by individual rate if available, else use score
+    if num_rates:
+        ranked = sorted(pool, key=lambda sn: -(num_rates.get(sn.number, 0.25)))
+    else:
+        ranked = list(pool)  # pool is already score-sorted
+
+    elite = ranked[:min(top_m, len(ranked))]
+
+    candidates = []
+    for combo in _combs(elite, n_per_group):
+        if not _column_cluster_ok(list(combo)):
+            continue
+        if num_rates:
+            score = sum(num_rates.get(sn.number, 0.25) for sn in combo)
+        else:
+            score = sum(sn.score for sn in combo)
+        candidates.append((score, list(combo)))
+
+    candidates.sort(key=lambda x: -x[0])
+
+    # E42 replacement for distribution filters: explicit anchor-frequency cap.
+    # Pure score-maximization over C(top_m, n) trivially fixes the top-scored
+    # numbers across every group. Cap any single number's appearance at
+    # max_anchor_frac of n_groups to preserve diversity without relying on
+    # statistically-useless shape filters.
+    max_anchor_frac = 0.60
+    anchor_cap = max(1, int(max_anchor_frac * n_groups))
+    from collections import Counter as _AC
+    usage: _AC[int] = _AC()
+    chosen: list[list] = []
+    for _score, combo in candidates:
+        if len(chosen) >= n_groups:
+            break
+        nums = [sn.number for sn in combo]
+        if any(usage[v] >= anchor_cap for v in nums):
+            continue
+        chosen.append(combo)
+        for v in nums:
+            usage[v] += 1
+    # Fallback: if too few groups (extreme pool concentration), fill from
+    # the rest ignoring the cap.
+    if len(chosen) < n_groups:
+        seen = {frozenset(sn.number for sn in g) for g in chosen}
+        for _score, combo in candidates:
+            key = frozenset(sn.number for sn in combo)
+            if key in seen:
+                continue
+            chosen.append(combo)
+            seen.add(key)
+            if len(chosen) >= n_groups:
+                break
+    return chosen
 
 
 def generate_groups(
@@ -231,44 +536,74 @@ def generate_groups(
             break
 
         if g == 0:
-            # Group 1: top-N by score, skip consecutive runs
-            # Try removing lowest-scored items that cause consecutive runs
+            # Group 1: top-N by score with all filters
             group = list(pool[:n])
-            nums = [sn.number for sn in group]
-            if _has_consecutive(nums):
-                # Rebuild: greedily pick from pool, skipping those causing runs
+            if (_has_consecutive([s.number for s in group])
+                or not _all_filters_ok(group, n)):
+                # Greedy rebuild respecting filters
                 group = []
                 for sn in pool:
-                    trial = [s.number for s in group] + [sn.number]
-                    if not _has_consecutive(trial):
-                        group.append(sn)
+                    trial = group + [sn]
+                    trial_n = [s.number for s in trial]
+                    if _has_consecutive(trial_n):
+                        continue
+                    if not _column_cluster_ok(trial):
+                        continue
+                    if _max_in_window(trial_n, 5) > 3:
+                        continue
+                    if _max_in_window(trial_n, 10) > (5 if n >= 10 else 4):
+                        continue
+                    group.append(sn)
                     if len(group) >= n:
                         break
+                # Final check + force high if missing
+                final_n = [s.number for s in group]
+                if final_n and not _distribution_ok(final_n, n):
+                    # try swap last element with high candidate
+                    if sum(1 for v in final_n if v > 50) < 1:
+                        for sn in pool:
+                            if sn.number > 50 and sn not in group:
+                                group[-1] = sn
+                                break
             key = frozenset(sn.number for sn in group)
             groups.append(group)
             prev_sets.append(set(sn.number for sn in group))
             seen_keys.add(key)
             continue
 
-        # Group 2+: random sampling with diversity scoring
+        # Group 2+: density-first sampling
+        # Restrict to TOP portion of pool (top 1.5*n numbers) for high quality
+        # Score weight >> diversity weight to prioritize hit density
         progress = g / max(n_groups - 1, 1)
-        w_score = 1.0
-        w_div = 4.0 * (1.0 - progress) + 0.5
+        w_score = 5.0  # high weight on row/col probability
+        w_div = 1.0 * (1.0 - progress) + 0.2  # low diversity weight
+
+        # Sample from top portion: increase as g grows for diversity
+        # Early groups: top 3*n; later groups: full pool
+        top_factor = 3.0 + 2.0 * progress  # 3.0 → 5.0
+        top_size = min(int(n * top_factor), len(pool))
+        top_pool = pool[:top_size]
 
         best_cand = None
         best_val = -1.0
 
         m = max(200, int(candidates * (1.0 - 0.5 * progress)))
         for _ in range(m):
-            cand = rng.sample(pool, n)
+            if len(top_pool) < n:
+                break
+            cand = rng.sample(top_pool, n)
             cand_key = frozenset(sn.number for sn in cand)
             if cand_key in seen_keys:
                 continue
-            # Reject groups with >=3 consecutive numbers
-            if _has_consecutive([sn.number for sn in cand]):
+            cand_num_list = [sn.number for sn in cand]
+            if _has_consecutive(cand_num_list):
+                continue
+            if not _odd_count_ok(cand_num_list):
+                continue
+            if not _all_filters_ok(cand, n):
                 continue
 
-            cand_nums = set(sn.number for sn in cand)
+            cand_nums = set(cand_num_list)
             avg_score = sum(sn.score for sn in cand) / n
 
             dists = [len(cand_nums.symmetric_difference(ps)) for ps in prev_sets]
@@ -287,7 +622,12 @@ def generate_groups(
                 cand_key = frozenset(sn.number for sn in cand)
                 if cand_key in seen_keys:
                     continue
-                if _has_consecutive([sn.number for sn in cand]):
+                nums_l = [sn.number for sn in cand]
+                if _has_consecutive(nums_l):
+                    continue
+                if not _odd_count_ok(nums_l):
+                    continue
+                if not _all_filters_ok(cand, n):
                     continue
                 best_cand = (cand, cand_key)
                 break
@@ -301,6 +641,8 @@ def generate_groups(
         prev_sets.append(set(sn.number for sn in cand_sorted))
         seen_keys.add(cand_key)
 
+    # Sort final groups by avg_score descending → g1 = highest probability
+    groups.sort(key=lambda g: -sum(sn.score for sn in g) / max(len(g), 1))
     return groups
 
 
@@ -322,12 +664,12 @@ def run_single_day(
     row_rates, col_rates = compute_hit_rates(df, target_cols, n_days=60)
 
     # Show which rows/cols pass the 27% threshold
-    good_rows = {r: rate for r, rate in row_rates.items() if rate >= 0.27}
-    good_cols = {c: rate for c, rate in col_rates.items() if rate >= 0.27}
+    good_rows = {r: rate for r, rate in row_rates.items() if rate >= 0.26}
+    good_cols = {c: rate for c, rate in col_rates.items() if rate >= 0.26}
     row_labels = [f"q{Q_LABELS[r]}({rate*100:.1f}%)" for r, rate in sorted(good_rows.items())]
     col_labels = [f"#{c+1}({rate*100:.1f}%)" for c, rate in sorted(good_cols.items())]
-    print(f"[WE分组] ≥27%行: {', '.join(row_labels)} ({len(good_rows)}/9)")
-    print(f"[WE分组] ≥27%列: {', '.join(col_labels)} ({len(good_cols)}/20)")
+    print(f"[WE分组] ≥26%行: {', '.join(row_labels)} ({len(good_rows)}/9)")
+    print(f"[WE分组] ≥26%列: {', '.join(col_labels)} ({len(good_cols)}/20)")
 
     print(f"[WE分组] 构建评分池: {date_str}")
     pool = build_scored_pool(date_str, row_rates, col_rates, df, target_cols,
@@ -336,15 +678,35 @@ def run_single_day(
         print(f"[WE分组] 无可用号码池: {date_str}")
         return None
 
-    print(f"[WE分组] 号码池大小: {len(pool)}, 生成 {n_groups} 组 × {n_per_group} 号")
-    groups = generate_groups(pool, n_per_group, n_groups, seed=2026)
+    # E34: 计算每个号码的历史个体命中率(近60天去重+D-1池)
+    num_rates = _compute_per_number_rates(df, target_cols, n_days=60,
+                                          freshness_days=freshness_days)
+
+    print(f"[WE分组] 号码池大小: {len(pool)}, 生成 {n_groups} 组 × {n_per_group} 号 (精英枚举 top-25 + 锚号 60% 配额)")
+    groups = generate_groups_elite(pool, n_per_group, n_groups,
+                                    top_m=25, num_rates=num_rates)
+    # Fallback if elite enumeration yielded too few groups (due to strict filters)
+    if len(groups) < min(n_groups, 5):
+        print(f"[WE分组] 精英池过滤太严({len(groups)}组), 回退到混合模式")
+        groups_extra = generate_groups(pool, n_per_group, n_groups, seed=2026)
+        # Merge, dedup
+        seen_keys = {frozenset(sn.number for sn in g) for g in groups}
+        for g in groups_extra:
+            k = frozenset(sn.number for sn in g)
+            if k not in seen_keys:
+                groups.append(g)
+                seen_keys.add(k)
+                if len(groups) >= n_groups:
+                    break
 
     # Build output
     out_dir = PRED_DIR / date_str
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # CSV output — horizontal: groups,num_1,...,num_N
-    csv_path = out_dir / "we_groups.csv"
+    # File naming: we_groups_{n_per_group}.csv (e.g. we_groups_10.csv, we_groups_9.csv)
+    # Default we_groups.csv points to the 10-num version (backward compat)
+    csv_path = out_dir / f"we_groups_{n_per_group}.csv"
     num_cols = [f"num_{i+1}" for i in range(n_per_group)]
     csv_rows = []
     for gi, group in enumerate(groups):
@@ -391,8 +753,13 @@ def run_single_day(
             "sources": sources,
         })
 
-    json_path = out_dir / "we_groups_summary.json"
+    json_path = out_dir / f"we_groups_{n_per_group}_summary.json"
     json_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False))
+
+    # For n=10, also maintain legacy we_groups.csv / we_groups_summary.json for compat
+    if n_per_group == 10:
+        (out_dir / "we_groups.csv").write_text(csv_path.read_text())
+        (out_dir / "we_groups_summary.json").write_text(json_path.read_text())
 
     # Also append to daily_report.json if it exists
     report_path = out_dir / "daily_report.json"
@@ -414,7 +781,7 @@ def run_single_day(
     report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False))
 
     # Print copy-friendly CSV: groups,num_1,...,num_N
-    print(f"\n[WE分组] 生成 {len(groups)} 组 (池={len(pool)}, ≥27%行列过滤):")
+    print(f"\n[WE分组] 生成 {len(groups)} 组 (池={len(pool)}, ≥26%行列过滤):")
     header = "groups," + ",".join(f"num_{i+1}" for i in range(n_per_group))
     print(header)
     for gi, group in enumerate(groups):
@@ -438,7 +805,7 @@ def run_backtest(
     n_per_group: int = 10,
     group_counts: tuple[int, ...] = (10, 30, 50),
     n_days: int = 60,
-    min_rate: float = 0.27,
+    min_rate: float = 0.26,
     compare_freshness: bool = False,
 ) -> None:
     """
@@ -576,7 +943,7 @@ def main() -> None:
     parser.add_argument("--n-groups", type=int, default=10, help="组数 (默认10)")
     parser.add_argument("--backtest", action="store_true", help="运行回测模式")
     parser.add_argument("--backtest-days", type=int, default=60, help="回测天数 (默认60)")
-    parser.add_argument("--min-rate", type=float, default=0.27, help="行列最低命中率过滤 (默认0.27, 0=无过滤)")
+    parser.add_argument("--min-rate", type=float, default=0.26, help="行列最低命中率过滤 (默认0.26, 0=无过滤)")
     parser.add_argument("--freshness", type=int, default=1, help="D-K新鲜度排除天数 (默认1=D-1)")
     parser.add_argument("--compare-freshness", action="store_true", help="对比去重/D1/D2/D3/去重-昨开")
     args = parser.parse_args()
