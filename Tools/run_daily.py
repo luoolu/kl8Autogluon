@@ -258,6 +258,10 @@ def run_pipeline(lottery_type, args):
         yhit_cmd = [sys.executable, str(TOOLS_DIR / "yesterday_hit_report.py"),
                     "--date", target_date]
         run_step("昨日日报命中回顾", yhit_cmd)
+        # LSTM+xLSTM ≥8/≥10 家族跟踪 + 今日高命中候选
+        lfam_cmd = [sys.executable, str(TOOLS_DIR / "lstm_family_tracker.py"),
+                    "--date", target_date]
+        run_step("LSTM+xLSTM家族跟踪", lfam_cmd)
 
     # ── 汇总 ──
     report_file = pred_dir / "PRECISION_REPORT.md"
