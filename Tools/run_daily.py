@@ -265,6 +265,10 @@ def run_pipeline(lottery_type, args):
         adv_cmd = [sys.executable, str(TOOLS_DIR / "lstm_xlstm_pool_advanced.py"),
                    "--date", target_date, "--write"]
         run_step("LSTM+xLSTM 高级池", adv_cmd)
+        # E60: Hot/Cold/Overdue 增强 (replace 5 cold Pareto-dominate baseline)
+        hco_cmd = [sys.executable, str(TOOLS_DIR / "hot_cold_overdue.py"),
+                   "--date", target_date, "--write"]
+        run_step("Hot/Cold/Overdue 增强", hco_cmd)
 
     # ── 汇总 ──
     report_file = pred_dir / "PRECISION_REPORT.md"
@@ -284,6 +288,7 @@ def run_pipeline(lottery_type, args):
         ("LSTM_META_SELECTOR.md",  "LSTM 元选择:   "),
         ("LSTM_XLSTM_DEEP_ANALYSIS.md", "LSTM+xLSTM 深挖:"),
         ("ADVANCED_POOL_ANALYSIS.md", "高级号码池:    "),
+        ("HOT_COLD_OVERDUE_ANALYSIS.md", "冷热遗漏增强:  "),
     ):
         p = pred_dir / name
         if p.exists():

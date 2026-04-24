@@ -1,5 +1,74 @@
 # Changelog
 
+## [4.13.0] - 2026-04-24
+
+E60 — Hot/Cold/Overdue augmentation. New `Tools/hot_cold_overdue.py` layers
+classical lottery features (recent-hits hot/cold, current-gap overdue, 30-vs-60
+momentum) on top of the LSTM/xLSTM frequency pools and walk-forward backtests
+21 augmenter variants vs E58b/E59 baselines.
+
+### Counter-intuitive headline finding
+
+`freq30_replace_5_cold` (size=30) Pareto-dominates all prior pools at the same
+size:
+
+| pool (size=30, n=22-27) | mean | P(>=8) | P(>=10) |
+|---|---:|---:|---:|
+| E58b lstm_top_30 (weighted) | 7.59 | 59.1% | 13.6% |
+| E59 greedy_30 (number-level diverse) | 7.59 | 45.5% | 27.3% |
+| **E60 freq30_replace_5_cold** | **7.93** | **59.3%** | **29.6%** |
+
+Replace the 5 lowest-vote LSTM picks with the 5 numbers least-hit in the past
+30 draws. Counter-intuitive given v5.7.0 retired `HOT_ge4` (24.3% < baseline)
+— the symmetric "cold-replacement" wins, while "hot-replacement" remains
+near baseline (matches the `hot doesn't persist` finding).
+
+### Module: `Tools/hot_cold_overdue.py`
+
+Public functions:
+- `compute_features(draws, n_universe, window_sizes)` — per-number hot_K,
+  cold_K, current_gap, mean_gap, max_gap, momentum, total_hits
+- `top_k_overdue / top_k_hot / top_k_cold / mid_temp_pool`
+- `augment_replace(base, scores, feats, n_replace, source)` — swap weakest
+  base picks for top-source candidates
+- `augment_append(base, feats, n_add, source)` — append without removal
+- `cap_pool_by_score(pool, scores, cap)` — fair-size truncation
+- `walk_forward_backtest(draws, strategy, ...)` — generic harness
+- `lstm_augment_backtest(augmenter, base_size, ...)` — LSTM/xLSTM-aware harness
+
+### Backtest design (anti-trap)
+
+- `_unfair` suffix: append grows pool to 33 / 35 — compared vs matching-size
+  `baseline_freq_top_33 / 35`, not vs size-30 baseline (avoids inflation trap)
+- `_capped30` suffix: append then truncate to 30 by score — true fair test
+  (only meaningful when base_size < 30)
+- Replace strategies preserve pool=30, fair vs `baseline_freq_top_30` directly
+- Cross-tool head-to-head section explicitly compares vs E58b/E59 published
+  baselines
+
+### Known prior failures honoured
+
+The module's docstring records that `HOT_ge4`, `Hot2-exclusion`,
+`recency_weighted`, `hot_cold_blend` all failed in earlier research. E60
+therefore tests AUGMENTERS over LSTM/xLSTM bases, never naive standalone
+hot/cold pools.
+
+### Pipeline integration
+
+- `Tools/run_daily.py`: new step "Hot/Cold/Overdue 增强" runs after E59
+  advanced pools
+- Outputs: `HOT_COLD_OVERDUE_ANALYSIS.md` + `hot_cold_overdue_analysis.json`
+  per date
+- Tests: 11 new tests in `tests/test_hot_cold_overdue.py` (122/122 total
+  green, was 111)
+
+### Files
+
+- New: `Tools/hot_cold_overdue.py` (~520 lines)
+- New: `tests/test_hot_cold_overdue.py` (11 tests)
+- Modified: `Tools/run_daily.py` (+1 step, +1 log line)
+- Modified: `pyproject.toml` (4.12.0 → 4.13.0)
+
 ## [4.12.0] - 2026-04-24
 
 Daily-report scope refocus — remove legacy WE-grid pools and position-template
