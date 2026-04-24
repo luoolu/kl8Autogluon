@@ -21,7 +21,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 from pathlib import Path
+from statistics import mean
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -71,11 +73,84 @@ def _flatten_backtest_with_pools(data: dict, source: str) -> list[dict]:
                 "p_ge9": r.get("p_ge9", 0),
                 "p_ge10": r.get("p_ge10", 0),
                 "p_ge11": r.get("p_ge11", 0),
+                "hits": r.get("hits", []),  # E63: per-day hit list (if present)
                 "today_pool": sorted(today.get(name, [])) if today.get(name) else None,
                 "is_baseline": is_baseline,
             }
         )
     return out
+
+
+# ----------------------------------------------------------------------
+# E63: Bootstrap CI for robust SOTA selection
+# ----------------------------------------------------------------------
+def bootstrap_ci(
+    hits: list[int], *, metric: str, n_boot: int = 1000, alpha: float = 0.05,
+    seed: int = 20260424,
+) -> tuple[float, float]:
+    """Return (lower, upper) of (1-alpha) CI for the metric over the hit list.
+
+    ``metric`` is one of ``mean``, ``p_ge7``..``p_ge11``. Resamples ``hits``
+    with replacement ``n_boot`` times and computes the metric per resample.
+    """
+    if not hits:
+        return (0.0, 0.0)
+    rng = random.Random(seed)
+    n = len(hits)
+    samples: list[float] = []
+    threshold = None
+    if metric.startswith("p_ge"):
+        threshold = int(metric.split("p_ge")[1])
+    for _ in range(n_boot):
+        sample = [hits[rng.randrange(n)] for _ in range(n)]
+        if metric == "mean":
+            samples.append(sum(sample) / n)
+        else:
+            samples.append(sum(1 for h in sample if h >= threshold) / n)
+    samples.sort()
+    lo_idx = int(n_boot * (alpha / 2))
+    hi_idx = min(n_boot - 1, int(n_boot * (1 - alpha / 2)))
+    return (round(samples[lo_idx], 4), round(samples[hi_idx], 4))
+
+
+def add_ci_to_items(items: list[dict], *, n_boot: int = 1000) -> None:
+    """In-place: attach ``ci_*_lo`` / ``ci_*_hi`` to each item that has hits."""
+    for it in items:
+        hits = it.get("hits", [])
+        if not hits:
+            continue
+        for metric in ("mean", "p_ge8", "p_ge10"):
+            lo, hi = bootstrap_ci(hits, metric=metric, n_boot=n_boot)
+            it[f"ci_{metric}_lo"] = lo
+            it[f"ci_{metric}_hi"] = hi
+
+
+def pick_robust_sota(
+    items: list[dict], *, target_size: int = 30
+) -> dict[str, dict]:
+    """Same shape as pick_sota, but ranks by **CI lower bound** when available.
+
+    A strategy that beats baseline by 10pp on point estimate but only 0.5pp on
+    CI lower bound is statistically unreliable; this picker prefers strategies
+    whose lift survives 95% CI.
+    """
+    pool = [
+        it for it in items
+        if it["size"] == target_size
+        and not it["is_baseline"]
+        and it.get("hits")  # require hits for CI
+    ]
+    if not pool:
+        return {}
+    return {
+        "mean": max(pool, key=lambda x: x.get("ci_mean_lo", x["mean"])),
+        "p_ge8": max(pool, key=lambda x: x.get("ci_p_ge8_lo", x["p_ge8"])),
+        "p_ge10": max(pool, key=lambda x: x.get("ci_p_ge10_lo", x["p_ge10"])),
+        "combined": max(
+            pool,
+            key=lambda x: x.get("ci_p_ge8_lo", x["p_ge8"]) + x.get("ci_p_ge10_lo", x["p_ge10"]),
+        ),
+    }
 
 
 def _load_json(path: Path) -> dict:
@@ -213,6 +288,7 @@ def render(
     history: dict,
     *,
     target_size: int,
+    robust: dict[str, dict] | None = None,
 ) -> str:
     lines: list[str] = []
     lines.append(f"# 今日 SOTA 推荐 — {date}")
@@ -256,6 +332,41 @@ def render(
         lines.append(
             "> ⚠ 今日号码池字段缺失 — 上游分析 JSON 没有 `today_pools` 中对应该策略名. "
             "请重跑相应工具或参考其原始 MD."
+        )
+        lines.append("")
+
+    # E63: Robust SOTA — ranks by 95% CI lower bound (multi-comparison safe)
+    if robust:
+        lines.extend(
+            [
+                f"## 🛡 Robust SOTA (95% CI 下界排名, n_boot=1000)",
+                "",
+                "| 用途 | 策略 | 来源 | mean (CI₉₅) | P(≥8) (CI₉₅) | P(≥10) (CI₉₅) |",
+                "|---|---|---|---|---|---|",
+            ]
+        )
+        for metric in ("combined", "p_ge8", "p_ge10", "mean"):
+            s = robust.get(metric)
+            if not s:
+                continue
+            mean_ci = (
+                f"{s['mean']:.2f} [{s.get('ci_mean_lo', 0):.2f}, {s.get('ci_mean_hi', 0):.2f}]"
+            )
+            p8_ci = (
+                f"{s['p_ge8']:.1%} [{s.get('ci_p_ge8_lo', 0):.1%}, {s.get('ci_p_ge8_hi', 0):.1%}]"
+            )
+            p10_ci = (
+                f"{s['p_ge10']:.1%} [{s.get('ci_p_ge10_lo', 0):.1%}, {s.get('ci_p_ge10_hi', 0):.1%}]"
+            )
+            lines.append(
+                f"| {LABELS[metric]} | `{s['name']}` | {s['source']} | "
+                f"{mean_ci} | {p8_ci} | {p10_ci} |"
+            )
+        lines.append("")
+        lines.append(
+            "> Robust SOTA 按 **CI 下界** (悲观估计) 排名 — 即使运气不好, 也是这些策略最稳. "
+            "若与上方 ★ 推荐一致 → 可靠; 若不同 → 上方点估计 SOTA 可能受多比较偏差影响, "
+            "优先信 Robust 推荐."
         )
         lines.append("")
 
@@ -330,12 +441,16 @@ def render(
     return "\n".join(lines) + "\n"
 
 
-def run(date: str, write: bool = False, target_size: int = DEFAULT_TARGET_SIZE) -> str:
+def run(date: str, write: bool = False, target_size: int = DEFAULT_TARGET_SIZE,
+        n_boot: int = 1000) -> str:
     items = gather_strategies(date)
+    add_ci_to_items(items, n_boot=n_boot)
     sota = pick_sota(items, target_size=target_size)
+    robust = pick_robust_sota(items, target_size=target_size)
     pareto = pareto_frontier(items, target_size=target_size)
     history = update_history(date, sota) if write else _load_json(SOTA_HISTORY_PATH) or {"days": {}}
-    md = render(date, items, sota, pareto, history, target_size=target_size)
+    md = render(date, items, sota, pareto, history, target_size=target_size,
+                robust=robust)
 
     if write:
         date_dir = FORECAST_ROOT / date

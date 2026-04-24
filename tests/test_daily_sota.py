@@ -108,3 +108,57 @@ def test_render_includes_sota_card_with_pool() -> None:
     assert "今日 SOTA 推荐" in md
     assert "winner" in md
     assert "05, 10, 15" in md  # numbers formatted
+
+
+# ----------------------------------------------------------------------
+# E63: bootstrap CI
+# ----------------------------------------------------------------------
+def test_bootstrap_ci_returns_lower_le_upper() -> None:
+    mod = _load()
+    hits = [5, 6, 7, 8, 9, 10, 11, 8, 7, 9]
+    lo, hi = mod.bootstrap_ci(hits, metric="mean", n_boot=200)
+    assert lo <= hi
+    # CI should bracket the sample mean (8.0).
+    assert lo <= 8.0 <= hi
+
+
+def test_bootstrap_ci_handles_p_ge_metric() -> None:
+    mod = _load()
+    hits = [10] * 5 + [3] * 5  # 50% >= 8
+    lo, hi = mod.bootstrap_ci(hits, metric="p_ge8", n_boot=500)
+    assert 0.0 <= lo <= 0.5 <= hi <= 1.0
+
+
+def test_bootstrap_ci_empty_hits_returns_zeros() -> None:
+    mod = _load()
+    assert mod.bootstrap_ci([], metric="mean") == (0.0, 0.0)
+
+
+def test_add_ci_to_items_attaches_lo_hi_for_metrics() -> None:
+    mod = _load()
+    items = [_item(name="A", hits=[5, 7, 9, 8, 10, 11, 6, 8, 9, 10])]
+    mod.add_ci_to_items(items, n_boot=200)
+    it = items[0]
+    for metric in ("mean", "p_ge8", "p_ge10"):
+        assert f"ci_{metric}_lo" in it
+        assert f"ci_{metric}_hi" in it
+        assert it[f"ci_{metric}_lo"] <= it[f"ci_{metric}_hi"]
+
+
+def test_pick_robust_sota_ranks_by_ci_lower_bound() -> None:
+    mod = _load()
+    # Two strategies, A has higher point P(>=8) but wider CI; B has tighter CI.
+    items = [
+        _item(name="A_widevariance", p_ge8=0.7, hits=[10] * 3 + [3] * 7),
+        _item(name="B_tight", p_ge8=0.6, hits=[8] * 6 + [9] * 4),
+    ]
+    mod.add_ci_to_items(items, n_boot=500)
+    robust = mod.pick_robust_sota(items, target_size=30)
+    # B should win on robust P(>=8) since A's lower bound dips lower.
+    assert robust["p_ge8"]["name"] == "B_tight"
+
+
+def test_pick_robust_sota_skips_items_without_hits() -> None:
+    mod = _load()
+    items = [_item(name="no_hits", hits=[])]
+    assert mod.pick_robust_sota(items, target_size=30) == {}

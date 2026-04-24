@@ -1,5 +1,59 @@
 # Changelog
 
+## [4.15.0] - 2026-04-24
+
+E63 — Bootstrap CI for robust SOTA selection. With ~70 strategies tested
+across E58b/E59/E60/E61, multiple-comparison bias inflates point-estimate
+"winners". v4.15.0 adds 95% CI bootstrap and ranks by CI lower bound.
+
+### Module changes
+
+- `Tools/hot_cold_overdue.py` — `lstm_augment_backtest` and
+  `walk_forward_backtest` now return `hits` (per-day hit list) alongside
+  summary stats
+- `Tools/lstm_xlstm_pool_advanced.py` — `walk_forward_backtest` adds
+  `hits` to result
+- `Tools/hybrid_replace_explorer.py` — `hybrid_backtest` adds `hits`
+
+### `Tools/daily_sota_recommender.py`
+
+- `bootstrap_ci(hits, metric, n_boot, alpha)` — 95% CI for `mean` or
+  `p_geN` from per-day hit list (1000 resamples by default)
+- `add_ci_to_items(items, n_boot)` — attaches `ci_*_lo` / `ci_*_hi`
+  to each strategy
+- `pick_robust_sota(items, target_size)` — selects per-metric SOTA by
+  **CI lower bound** (defends against multi-comparison bias)
+- `DAILY_SOTA.md` now displays a "🛡 Robust SOTA" section after the
+  point-estimate card
+
+### Today's CI insight (n=27)
+
+| Metric | Point SOTA | Robust SOTA | Lower bound |
+|---|---|---|---:|
+| Combined | `weighted_top_30__7o` | `weighted_top_30__7o` | survives ✓ |
+| P(>=8) | `weighted_top_30__7o` (66.7%) | `weighted_top_30__7o` | [48.1%, 85.2%] |
+| P(>=10) | `freq_top_30__4c+3o` (33.3%) | `greedy_30__7m` | tie at 18.5% |
+| Mean | `freq_top_30__2c+3o` (8.15) | `weighted_top_30__7o` | [7.44, 8.78] |
+
+**Key finding**: `weighted_top_30__7o` Pareto-dominates by Robust SOTA on
+3 of 4 metrics — most reliable single pick. The original P(>=10) winner
+loses its lead under CI scrutiny (n=27 is too small for 5pp gaps to
+survive bootstrap).
+
+### Tests
+
+- 6 new tests in `tests/test_daily_sota.py`
+- **143/143 total green** (was 137)
+
+### Files
+
+- Modified: `Tools/daily_sota_recommender.py` (+~80 lines bootstrap)
+- Modified: `Tools/hot_cold_overdue.py` (2 backtest fns add hits)
+- Modified: `Tools/lstm_xlstm_pool_advanced.py` (1 backtest fn adds hits)
+- Modified: `Tools/hybrid_replace_explorer.py` (hybrid_backtest adds hits)
+- Modified: `tests/test_daily_sota.py` (+6 tests)
+- Modified: `pyproject.toml` (4.14.0 → 4.15.0)
+
 ## [4.14.0] - 2026-04-24
 
 E61 — Hybrid replace recipes + multi-base sweep. E62 — Daily SOTA

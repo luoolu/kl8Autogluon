@@ -240,6 +240,7 @@ def hybrid_backtest(
         "p_ge10": round(sum(1 for h in hits if h >= 10) / n, 3),
         "p_ge11": round(sum(1 for h in hits if h >= 11) / n, 3),
         "avg_pool_size": round(mean(sizes), 1),
+        "hits": hits,  # E63: kept for downstream bootstrap CI
     }
 
 
