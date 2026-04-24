@@ -1,5 +1,104 @@
 # Changelog
 
+## [4.12.0] - 2026-04-24
+
+Daily-report scope refocus — remove legacy WE-grid pools and position-template
+strategies, concentrate tracking on the LSTM/xLSTM family pipeline (E56→E59).
+
+### Removed (no longer emitted by `run_daily.py`)
+
+- `we_groups_10.csv` / `we_groups_10_summary.json`
+- `we_groups_9.csv` / `we_groups_9_summary.json`
+- `we_groups.csv` / `we_groups_summary.json`
+- `we_cell_groups_10.csv` / `we_cell_groups_10_summary.json`
+- `we_cell_groups_9.csv` / `we_cell_groups_9_summary.json`
+- `position_templates_25_N10.csv`
+- `position_templates_25_N9.csv`
+
+### Removed from PRECISION_REPORT.md
+
+- "位置模板池 P=25 (E48, 娱乐策略)" section (both 选10 + 选9 blocks)
+- 前日验证里的 "位置模板池 P=25 选10/选9" 行
+
+### Removed from `daily_report.json`
+
+- `position_templates`
+- `position_templates_9`
+
+### Pipeline changes
+
+- `Tools/run_daily.py`: deleted `we_group_generator.py` (10 + 9) and
+  `e43_cell_pattern_generator.py` (10 + 9) invocations. E45 jackpot generator
+  retained as a tail ≥8 entry.
+- `Tools/accuracy_first_engine.py`: stripped position_templates compute,
+  rendering, JSON export, and CSV write paths.
+
+### Why
+
+User decision: "明显没用的, 直接删". 150-day calibrated backtest showed
+position_templates lift 95%CI included 1.0 (not significant); WE grid pools
+are decorrelated from current LSTM/xLSTM signal-driven workflow. Pipeline now
+narrows to:
+- AutoGluon TimeSeries forecasts (PRECISION_REPORT)
+- LSTM/xLSTM family tracker (HIGH_HIT_CANDIDATES, LSTM_XLSTM_TRACKER)
+- LSTM 元选择器 (LSTM_META_SELECTOR)
+- LSTM+xLSTM 深度挖掘 (LSTM_XLSTM_DEEP_ANALYSIS)
+- LSTM+xLSTM 高级池 E59 (ADVANCED_POOL_ANALYSIS)
+- High-prob picker (E54) + jackpot combo (E53)
+- Calibrated combo (E49/E51 — preserved, lift 2.32× ★★★)
+
+Tests: **111/111 green** (unchanged).
+
+## [4.11.0] - 2026-04-24
+
+E59 — Advanced pool builders (counter-intuitive exploitation). Closes 4 gaps
+identified after E58b: frequency-threshold pools were never backtested, greedy
+complementarity was missing, today's regime header was absent, and the 5-num
+≥90% cross-family consensus was informational-only.
+
+### New module: `Tools/lstm_xlstm_pool_advanced.py`
+
+Four primitives, all walk-forward backtested against the E58b `lstm_top_30`
+baseline (mean=7.59, P(≥8)=59.1%, P(≥10)=13.6%).
+
+1. **Frequency-threshold pools** — numbers picked by ≥T fraction of 156
+   configs. Surfaces the 5-num ≥90% consensus (e.g. `{04, 11, 54, 73, 77}`)
+   plus tiered pools at 85% / 80% / 75% / 70% / 60% / 50%.
+2. **Greedy complementarity pool** — number-level greedy with
+   `score(n) = Σ_c w[c] / (1 + already[c])` over configs containing `n`.
+   Always returns exactly `target_size` numbers; spreads picks across the
+   config fleet instead of collapsing onto popular numbers.
+3. **Today's regime classifier** — `cluster` / `normal` / `fragmented` from
+   `avg_jac` + `peak_ratio`, with a post-≥10-yesterday amplifier (E58b: n=4
+   sample, 100% next-day P(≥8)).
+4. **Anchor + supplement structure** — packages the ≥90% consensus as a
+   guaranteed core, layered with supplements at 5/10/15/20/25/30 nums.
+
+### Counter-intuitive backtest finding
+
+`greedy_30` matches `lstm_top_30` in mean (7.59) but **doubles tail variance**:
+P(≥10) = **27.3%** vs **13.6%** (lift 2.01×). Tradeoff is ~14pp lower P(≥8)
+(45.5% vs 59.1%). This validates the E47 jackpot-tail hypothesis: weighted
+top-N captures the dense centre, greedy diversifies into tail-rich corners.
+
+Recommended landing: keep `lstm_top_30` as the high-frequency ≥8 play,
+**add `greedy_30` as the dedicated jackpot-tail bet**.
+
+### Pipeline integration
+
+- `Tools/run_daily.py`: new step "LSTM+xLSTM 高级池" runs `pool_advanced.py`
+  after `deep_analysis`, producing `ADVANCED_POOL_ANALYSIS.md` +
+  `advanced_pool_analysis.json` per date.
+- Tests: 12 new tests covering all 4 primitives + walk-forward harness
+  (total **111 / 111 green**, was 99).
+
+### Files
+
+- New: `Tools/lstm_xlstm_pool_advanced.py` (~480 lines)
+- New: `tests/test_pool_advanced.py` (12 tests)
+- Modified: `Tools/run_daily.py` (+1 step, +1 log line)
+- Modified: `pyproject.toml` (4.10.0 → 4.11.0)
+
 ## [4.10.0] - 2026-04-24
 
 Major upgrade across three experiments (E57 / E58 / E58b) targeting LSTM+xLSTM

@@ -231,20 +231,11 @@ def run_pipeline(lottery_type, args):
         # E55: xLSTM 多配置预测 (16 configs × 15s ≈ 4min on A6000)
         xlstm_cmd = [sys.executable, str(TOOLS_DIR / "xlstm_predictor.py"), "--date", target_date]
         run_step("xLSTM多配置预测", xlstm_cmd)
-        # E28最优: 75组 × {10,9}号 — 数字级 (E42 strip + anchor cap)
-        group10_cmd = [sys.executable, str(TOOLS_DIR / "we_group_generator.py"),
-                       "--date", target_date, "--n-groups", "75", "--n-per-group", "10"]
-        run_step("WE分组选号(10号/组)", group10_cmd)
-        group9_cmd = [sys.executable, str(TOOLS_DIR / "we_group_generator.py"),
-                      "--date", target_date, "--n-groups", "75", "--n-per-group", "9"]
-        run_step("WE分组选号(9号/组)", group9_cmd)
-        # E43 cell-pattern 选组 (主, ≥7 命中天最多)
+        # v4.12.0 退役: WE 分组生成器 (we_group_generator.py) + E43 Cell-pattern (e43_cell_pattern_generator.py)
+        # 不再每日产 we_groups_10/we_groups_9/we_cell_groups_10/we_cell_groups_9 等 CSV/JSON.
+        # 关注转移到 LSTM/xLSTM 家族策略 (E56–E59). E45 jackpot 仍保留作偶发 ≥8 命中入口.
         e43_dir = PROJECT_ROOT / "experiments"
-        for n_pg in (10, 9):
-            cell_cmd = [sys.executable, str(e43_dir / "e43_cell_pattern_generator.py"),
-                        "--date", target_date, "--n", str(n_pg), "--n-groups", "75"]
-            run_step(f"WE Cell分组选号({n_pg}号/组)", cell_cmd)
-        # E45 jackpot set-cover (副, 偶发≥8 命中)
+        # E45 jackpot set-cover (偶发 ≥8 命中)
         for n_pg in (10, 9):
             jack_cmd = [sys.executable, str(e43_dir / "e45_jackpot_generator.py"),
                         "--date", target_date, "--n", str(n_pg),
@@ -270,6 +261,10 @@ def run_pipeline(lottery_type, args):
         deep_cmd = [sys.executable, str(TOOLS_DIR / "lstm_xlstm_deep_analysis.py"),
                     "--date", target_date, "--write"]
         run_step("LSTM+xLSTM 深度挖掘", deep_cmd)
+        # E59: 高级号码池 (regime + 频率阈值 + 数字级贪心 + anchor 结构 + 全部回测)
+        adv_cmd = [sys.executable, str(TOOLS_DIR / "lstm_xlstm_pool_advanced.py"),
+                   "--date", target_date, "--write"]
+        run_step("LSTM+xLSTM 高级池", adv_cmd)
 
     # ── 汇总 ──
     report_file = pred_dir / "PRECISION_REPORT.md"
@@ -288,6 +283,7 @@ def run_pipeline(lottery_type, args):
         ("HIGH_HIT_CANDIDATES.md", "高命中候选:    "),
         ("LSTM_META_SELECTOR.md",  "LSTM 元选择:   "),
         ("LSTM_XLSTM_DEEP_ANALYSIS.md", "LSTM+xLSTM 深挖:"),
+        ("ADVANCED_POOL_ANALYSIS.md", "高级号码池:    "),
     ):
         p = pred_dir / name
         if p.exists():

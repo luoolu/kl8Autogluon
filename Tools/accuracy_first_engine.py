@@ -2746,10 +2746,8 @@ def generate_report(target_date, save=True):
             p10v_nums = set(a['number'] for a in p10v)
             p10v_hits = p10v_nums & verify_actual
             p(f"| Pool-20→10 | 10个 | {len(p10v_hits)}/10 | {len(p10v_hits)/10*100:.0f}% | 10中{len(p10v_hits)} |")
-        # v6.10.0+ 位置模板 + calibrated_combo 前日验证 (E48/E49/E51)
-        for _label, _key, _N in [('位置模板池 P=25 选10', 'position_templates', 10),
-                                  ('位置模板池 P=25 选9', 'position_templates_9', 9),
-                                  ('Calibrated_combo P=25 选10', 'calibrated_combo', 10),
+        # v6.10.0+ calibrated_combo 前日验证 (E49/E51) — v4.12.0: 位置模板已退役
+        for _label, _key, _N in [('Calibrated_combo P=25 选10', 'calibrated_combo', 10),
                                   ('Calibrated_combo P=25 选9 ★★★', 'calibrated_combo_n9', 9)]:
             _prev_t = verify_data.get(_key, [])
             if not _prev_t:
@@ -2988,35 +2986,10 @@ def generate_report(target_date, save=True):
     p("> v6.9.0 退役: E18 A~H 八组选3 / 选4/5/6 已从日报删除. 23 天前向 13.0% ≈ 随机基线 10.6%, 声称 45.3% 为 in-sample 最优分组搜索偏差.")
     p()
 
-    # v6.10.0: E48 位置模板池 (Position Template Replay)
-    # 洞见: 格子位置有局部持续性 — 最近 25 期模板 lift 3-6× (尾部保住)
-    # 小样本警告 — 60 天内 1 次 8/9 命中主导 EV, 需 150+ 天验证
-    p("### 位置模板池 P=25 (E48, 娱乐策略 ⚠)")
-    p()
-    from Tools.we_grid_picker import pick_position_templates as _pos_tpl
-    _tpl_groups_10 = _pos_tpl(target_date, budget=25, N=10, df=df, target_cols=target_cols)
-    _tpl_groups_9 = _pos_tpl(target_date, budget=25, N=9, df=df, target_cols=target_cols)
-
-    def _render_tpl_block(groups, N, lift_note):
-        if not groups:
-            p(f"(选{N}: WE 矩阵不可用或过往模板不足)")
-            p()
-            return []
-        p(f"#### 选{N} — 生成 {len(groups)} 组 × {N} 号码 {lift_note}")
-        p()
-        p(f"| # | 源期 | {N} 号码 |")
-        p("|---|------|" + "-" * (N * 5) + "|")
-        for i, g in enumerate(groups, 1):
-            nums_str = ', '.join(f"{n:02d}" for n in g['numbers'])
-            p(f"| {i:02d} | {g['source_date']} | {nums_str} |")
-        p()
-        all_nums = sorted({n for g in groups for n in g['numbers']})
-        p(f"**并集池**: {len(all_nums)} 个号码 | {', '.join(f'{n:02d}' for n in all_nums)}")
-        p()
-        return [{'source_date': g['source_date'], 'numbers': g['numbers']} for g in groups]
-
-    _tpl_export_10 = _render_tpl_block(_tpl_groups_10, 10, "(150天 lift 1.02×, 95%CI [0.44, 1.75])")
-    _tpl_export_9 = _render_tpl_block(_tpl_groups_9, 9, "(150天 lift **1.70×**, 95%CI [0.62, 3.59] — 不显著 ⚠)")
+    # v4.12.0 退役: E48 位置模板池 (position_templates) — 已从日报删除
+    # 原因: 150 天验证 lift 95%CI 含 1.0 不显著 + 用户决定聚焦 LSTM/xLSTM 家族
+    _tpl_export_10: list[dict] = []
+    _tpl_export_9: list[dict] = []
 
     # E49+E50+E51 calibrated_combo (N=10 + N=9 with q0.6_ge8 baseline post-diversification)
     from Tools.we_grid_picker import pick_calibrated_combo as _pcc
@@ -3214,9 +3187,7 @@ def generate_report(target_date, save=True):
             'avoid_hv_falling': sel.get('avoid_hv_falling', []),
             'vote_annotations': {str(k): v for k, v in sel.get('vote_annotations', {}).items()},
             'grid_picks': grid_picks_data,
-            # v6.10.0: E48 位置模板池 P=25 — 选10 + 选9 (娱乐策略, 尾部 lift 3-6× 但小样本)
-            'position_templates': _tpl_export_10,
-            'position_templates_9': _tpl_export_9,
+            # v4.12.0: position_templates 已退役 (E48), 不再写入 daily_report.json
             # v6.11.0: E49 calibrated_combo (P=25, N=10) — tail lift 7.32× ★
             'calibrated_combo': _cc_export,
             # v6.13.0: E51 N=9 calibrated_combo — lift 2.32× ★★★ winner
@@ -3262,25 +3233,11 @@ def generate_report(target_date, save=True):
         with open(json_path, 'w') as f:
             json.dump(json_output, f, indent=2, ensure_ascii=False)
 
-        # v6.10.0: 位置模板池 CSV 导出 (选10 + 选9, 便于 copy 到投注终端)
+        # v4.12.0: position_templates CSV 导出已退役 (E48), 仅保留 calibrated_combo CSV
         import csv as _csv
 
-        def _write_tpl_csv(path, groups, N):
-            if not groups:
-                return False
-            with open(path, 'w', newline='', encoding='utf-8') as _pf:
-                w = _csv.writer(_pf)
-                w.writerow(['source_date', 'group_idx'] + [f'num_{i+1}' for i in range(N)])
-                for i, g in enumerate(groups, 1):
-                    w.writerow([g['source_date'], f'g{i}'] + g['numbers'])
-            return True
-
-        pt10_csv = out_dir / "position_templates_25_N10.csv"
-        pt9_csv = out_dir / "position_templates_25_N9.csv"
         cc_csv = out_dir / "calibrated_combo_25_N10.csv"
         cc9_csv = out_dir / "calibrated_combo_25_N9.csv"
-        _wrote_10 = _write_tpl_csv(pt10_csv, _tpl_export_10, 10)
-        _wrote_9 = _write_tpl_csv(pt9_csv, _tpl_export_9, 9)
 
         def _write_cc_csv(path, groups, N):
             if not groups:
@@ -3297,10 +3254,6 @@ def generate_report(target_date, save=True):
 
         print(f"\n  Saved: {report_path}")
         print(f"  Saved: {json_path}")
-        if _wrote_10:
-            print(f"  Saved: {pt10_csv}  (选10 first × {len(_tpl_export_10)} 组)")
-        if _wrote_9:
-            print(f"  Saved: {pt9_csv}  (选9 first × {len(_tpl_export_9)} 组)")
         if _wrote_cc:
             print(f"  Saved: {cc_csv}  (选10 calibrated_combo × {len(_cc_export)} 组)")
         if _wrote_cc9:
