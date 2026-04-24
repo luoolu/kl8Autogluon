@@ -262,6 +262,14 @@ def run_pipeline(lottery_type, args):
         lfam_cmd = [sys.executable, str(TOOLS_DIR / "lstm_family_tracker.py"),
                     "--date", target_date]
         run_step("LSTM+xLSTM家族跟踪", lfam_cmd)
+        # E58: LSTM 家族元选择器 (Top-10 / Pool-15 / Pool-20 / Top-25 号码排名)
+        meta_cmd = [sys.executable, str(TOOLS_DIR / "lstm_meta_selector.py"),
+                    "--date", target_date, "--write"]
+        run_step("LSTM 元选择器", meta_cmd)
+        # E58b: LSTM+xLSTM 深度挖掘 (家族 rollup + Top-15 交/并/频 + 跨家族共识 + Plan E2/F2/G2/H/J)
+        deep_cmd = [sys.executable, str(TOOLS_DIR / "lstm_xlstm_deep_analysis.py"),
+                    "--date", target_date, "--write"]
+        run_step("LSTM+xLSTM 深度挖掘", deep_cmd)
 
     # ── 汇总 ──
     report_file = pred_dir / "PRECISION_REPORT.md"
@@ -276,6 +284,14 @@ def run_pipeline(lottery_type, args):
     yhit_file = pred_dir / "YESTERDAY_HITS.md"
     if yhit_file.exists():
         log(f"昨日命中回顾:  {yhit_file}")
+    for name, label in (
+        ("HIGH_HIT_CANDIDATES.md", "高命中候选:    "),
+        ("LSTM_META_SELECTOR.md",  "LSTM 元选择:   "),
+        ("LSTM_XLSTM_DEEP_ANALYSIS.md", "LSTM+xLSTM 深挖:"),
+    ):
+        p = pred_dir / name
+        if p.exists():
+            log(f"{label}{p}")
 
     return True
 

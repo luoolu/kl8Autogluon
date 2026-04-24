@@ -46,6 +46,16 @@ from sklearn.preprocessing import StandardScaler
 from xlstm import xLSTMBlockStack, xLSTMBlockStackConfig
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from Tools.predictor_utils import (
+    TrainingConfig,
+    config_seed,
+    ensemble_predict,
+    set_seed,
+    train_with_early_stopping,
+)
+
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_BASE = PROJECT_ROOT / "Forecasted" / "kl8"
 
@@ -53,14 +63,31 @@ PRED_BASE = PROJECT_ROOT / "Forecasted" / "kl8"
 # Embedding dims chosen to roughly mirror LSTM hidden sizes.
 # E55 walk-forward: same-grid mean_hit favours xLSTM on 3/4 matched configs;
 # w={5,15} added since LSTM's 13-hit tail (04-17 h1024_w5) came from that regime.
-EMBEDDING_DIMS = [128, 256, 512, 1024]
-WINDOWS = [5, 10, 15, 20, 30, 60]
+# E57 expansion (2026-04-24): emb {64, 96} mirror LSTM h=64 (only config with 2× ≥10);
+# windows {7, 12, 40, 50} align with LSTM short-window expansion (tail carrier).
+EMBEDDING_DIMS = [64, 96, 128, 256, 512, 1024]
+WINDOWS = [5, 7, 10, 12, 15, 20, 30, 40, 50, 60]
 NUM_BLOCKS = 2
 NUM_HEADS = 4
 DROPOUT = 0.1
 EPOCHS = 40
 
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+# E58 training discipline — matches lstm_predictor defaults so the two families
+# can be compared apples-to-apples. xLSTM keeps its higher AdamW lr (3e-4) since
+# earlier experiments showed faster convergence there.
+DEFAULT_TRAINING = TrainingConfig(
+    epochs=60,
+    batch_size=64,
+    base_lr=3e-4,
+    weight_decay=1e-4,
+    grad_clip=1.0,
+    val_fraction=0.1,
+    patience=10,
+    min_epochs=15,
+    warmup_epochs=3,
+)
 
 
 def _build_xlstm_config(embedding_dim: int, context_length: int, num_blocks: int, num_heads: int) -> xLSTMBlockStackConfig:
@@ -116,27 +143,28 @@ def load_kl8_numbers(cutoff_date: str | None = None):
     return nums, dates
 
 
-def train_and_predict(
+def _continuous_prediction(
     nums: np.ndarray,
     window_size: int,
     embedding_dim: int,
-    num_blocks: int = NUM_BLOCKS,
-    num_heads: int = NUM_HEADS,
-    epochs: int = EPOCHS,
-) -> list[int] | None:
+    num_blocks: int,
+    num_heads: int,
+    seed: int,
+    training: TrainingConfig,
+) -> np.ndarray:
+    """Train a fresh xLSTM with the given seed, return continuous prediction vector."""
+    set_seed(seed)
+
     scaler = StandardScaler()
     scaled = scaler.fit_transform(nums)
 
-    X, y = [], []
+    X_list, y_list = [], []
     for i in range(len(scaled) - window_size):
-        X.append(scaled[i : i + window_size])
-        y.append(scaled[i + window_size])
-    if len(X) < 20:
-        return None
-    X = torch.FloatTensor(np.array(X)).to(DEVICE)
-    y = torch.FloatTensor(np.array(y)).to(DEVICE)
+        X_list.append(scaled[i : i + window_size])
+        y_list.append(scaled[i + window_size])
+    X = torch.FloatTensor(np.array(X_list)).to(DEVICE)
+    y = torch.FloatTensor(np.array(y_list)).to(DEVICE)
 
-    # xLSTM requires context_length specified at build; use actual window.
     model = xLSTMForNums(
         n_features=20,
         embedding_dim=embedding_dim,
@@ -144,28 +172,55 @@ def train_and_predict(
         num_heads=num_heads,
         context_length=window_size,
     ).to(DEVICE)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=3e-4, weight_decay=1e-4)
-    criterion = nn.MSELoss()
 
-    model.train()
-    batch_size = min(64, len(X))
-    for epoch in range(epochs):
-        indices = torch.randperm(len(X))
-        for start in range(0, len(X), batch_size):
-            idx = indices[start : start + batch_size]
-            optimizer.zero_grad()
-            pred = model(X[idx])
-            loss = criterion(pred, y[idx])
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            optimizer.step()
+    train_with_early_stopping(
+        model,
+        X,
+        y,
+        cfg=training,
+        optimizer_factory=lambda params: torch.optim.AdamW(
+            params, lr=training.base_lr, weight_decay=training.weight_decay
+        ),
+        device=DEVICE,
+    )
 
     model.eval()
     with torch.no_grad():
         last_window = torch.FloatTensor(scaled[-window_size:]).unsqueeze(0).to(DEVICE)
         pred_scaled = model(last_window).cpu().numpy()
 
-    pred = scaler.inverse_transform(pred_scaled)[0]
+    return scaler.inverse_transform(pred_scaled)[0]
+
+
+def train_and_predict(
+    nums: np.ndarray,
+    window_size: int,
+    embedding_dim: int,
+    num_blocks: int = NUM_BLOCKS,
+    num_heads: int = NUM_HEADS,
+    num_seeds: int = 1,
+    label: str = "",
+    training: TrainingConfig = DEFAULT_TRAINING,
+) -> list[int] | None:
+    """Train xLSTM and return 20 predicted numbers.
+
+    ``num_seeds > 1`` averages continuous predictions across deterministic seeds
+    (seed = ``config_seed(label, offset)``) before clamp-and-round. This halves
+    run-to-run variance at 3 seeds in practice.
+    """
+    if len(nums) - window_size < 20:
+        return None
+
+    effective_label = label or f"h{embedding_dim}_w{window_size}"
+
+    def predict_single(offset: int) -> np.ndarray:
+        seed = config_seed(effective_label, seed_offset=offset)
+        return _continuous_prediction(
+            nums, window_size, embedding_dim, num_blocks, num_heads, seed, training
+        )
+
+    pred = ensemble_predict(predict_single, num_seeds=num_seeds)
+
     pred_ints = np.clip(np.round(pred), 1, 80).astype(int)
     unique_pred = sorted(set(pred_ints))
 
@@ -192,7 +247,16 @@ def _sort_key(wkey: str) -> tuple[int, int]:
         return (9999, 9999)
 
 
-def run_predictions(target_date: str | None = None, cutoff_date: str | None = None, embedding_dims=EMBEDDING_DIMS, windows=WINDOWS):
+def run_predictions(
+    target_date: str | None = None,
+    cutoff_date: str | None = None,
+    embedding_dims=EMBEDDING_DIMS,
+    windows=WINDOWS,
+    num_blocks: int = NUM_BLOCKS,
+    num_heads: int = NUM_HEADS,
+    label_suffix: str = "",
+    num_seeds: int = 1,
+):
     print("=" * 60)
     print("  KL8 xLSTM Multi-Config Predictor")
     print("=" * 60)
@@ -216,6 +280,7 @@ def run_predictions(target_date: str | None = None, cutoff_date: str | None = No
     print(f"  Target: {target_date}")
     print(f"  Embedding dims: {embedding_dims}")
     print(f"  Windows: {windows}")
+    print(f"  num_blocks={num_blocks}  num_heads={num_heads}  seeds={num_seeds}")
 
     results: dict[str, list[int]] = {}
     total = len(embedding_dims) * len(windows)
@@ -224,13 +289,21 @@ def run_predictions(target_date: str | None = None, cutoff_date: str | None = No
     for h in embedding_dims:
         for w in windows:
             done += 1
-            key = f"h{h}_w{w}"
+            key = f"h{h}_w{w}{label_suffix}"
             t0 = time.time()
             print(f"\n  [{done}/{total}] {key}...", end=" ", flush=True)
             try:
                 if torch.cuda.is_available():
                     torch.cuda.empty_cache()
-                pred = train_and_predict(nums, w, embedding_dim=h)
+                pred = train_and_predict(
+                    nums,
+                    w,
+                    embedding_dim=h,
+                    num_blocks=num_blocks,
+                    num_heads=num_heads,
+                    num_seeds=num_seeds,
+                    label=key,
+                )
                 elapsed = time.time() - t0
                 timings[key] = elapsed
                 if pred:
@@ -309,12 +382,41 @@ def main() -> int:
     ap.add_argument("--cutoff", type=str, default=None, help="Cutoff date (default: same as --date)")
     ap.add_argument("--emb-dims", type=int, nargs="+", default=EMBEDDING_DIMS)
     ap.add_argument("--windows", type=int, nargs="+", default=WINDOWS)
+    ap.add_argument(
+        "--num-blocks",
+        type=int,
+        default=NUM_BLOCKS,
+        help="xLSTM stack depth; weekly sweep {1,2,3,4}",
+    )
+    ap.add_argument(
+        "--num-heads",
+        type=int,
+        default=NUM_HEADS,
+        help="mLSTM attention heads; weekly sweep {2,4,8}",
+    )
+    ap.add_argument(
+        "--label-suffix",
+        type=str,
+        default="",
+        help="Optional suffix appended to config label (e.g. '_b3h8') to distinguish sweeps",
+    )
+    ap.add_argument(
+        "--num-seeds",
+        type=int,
+        default=1,
+        help="Train N deterministic seeds per config and average predictions. "
+             "1=fast daily; 3=higher-quality weekly run.",
+    )
     args = ap.parse_args()
     run_predictions(
         target_date=args.date,
         cutoff_date=args.cutoff,
         embedding_dims=args.emb_dims,
         windows=args.windows,
+        num_blocks=args.num_blocks,
+        num_heads=args.num_heads,
+        label_suffix=args.label_suffix,
+        num_seeds=args.num_seeds,
     )
     return 0
 

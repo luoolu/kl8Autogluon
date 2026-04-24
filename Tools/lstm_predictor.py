@@ -30,11 +30,41 @@ from sklearn.preprocessing import StandardScaler
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
+from Tools.predictor_utils import (
+    TrainingConfig,
+    config_seed,
+    ensemble_predict,
+    set_seed,
+    train_with_early_stopping,
+)
+
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_BASE = PROJECT_ROOT / "Forecasted" / "kl8"
-WINDOWS = [5, 10, 15, 20, 30, 40, 50, 60]
-HIDDEN_SIZES = [1024, 512, 256, 128, 64]  # Try largest first, auto-fallback on OOM
+
+# E57 parameter expansion (2026-04-24):
+# - Short-window tail granularity {3, 7, 8, 12}: 50% of historical ≥10 hits come from w≤10;
+#   neighbours around w=5 unexplored.
+# - Hidden-size interpolation {192, 384, 768}: E56b identifies h=256 as ≥8 sweet spot;
+#   test geometric-mean neighbours.
+# Legacy grid = 5 hidden × 8 windows = 40 configs.
+# Expanded grid = 8 hidden × 12 windows = 96 configs.
+# New configs must accumulate n≥15 days before entering Top-10 selection pool.
+WINDOWS = [3, 5, 7, 8, 10, 12, 15, 20, 30, 40, 50, 60]
+HIDDEN_SIZES = [1024, 768, 512, 384, 256, 192, 128, 64]  # Try largest first, auto-fallback on OOM
 DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+
+# E58 default training discipline (lr 1e-4 kept for BiLSTM convergence stability).
+DEFAULT_TRAINING = TrainingConfig(
+    epochs=60,
+    batch_size=64,
+    base_lr=1e-4,
+    weight_decay=0.0,
+    grad_clip=1.0,
+    val_fraction=0.1,
+    patience=10,
+    min_epochs=15,
+    warmup_epochs=3,
+)
 
 
 class BiLSTMPredictor(nn.Module):
@@ -69,42 +99,71 @@ def load_kl8_numbers(cutoff_date=None):
     return nums, dates
 
 
-def train_and_predict(nums, window_size, hidden=128, epochs=50):
+def _continuous_prediction(
+    nums: np.ndarray,
+    window_size: int,
+    hidden: int,
+    seed: int,
+    training: TrainingConfig,
+) -> np.ndarray:
+    """Train a BiLSTM with the given seed and return the continuous prediction vector."""
+    set_seed(seed)
+
     scaler = StandardScaler()
     scaled = scaler.fit_transform(nums)
 
-    X, y = [], []
+    X_list, y_list = [], []
     for i in range(len(scaled) - window_size):
-        X.append(scaled[i:i + window_size])
-        y.append(scaled[i + window_size])
-    X = torch.FloatTensor(np.array(X)).to(DEVICE)
-    y = torch.FloatTensor(np.array(y)).to(DEVICE)
-
-    if len(X) < 20:
-        return None
+        X_list.append(scaled[i : i + window_size])
+        y_list.append(scaled[i + window_size])
+    X = torch.FloatTensor(np.array(X_list)).to(DEVICE)
+    y = torch.FloatTensor(np.array(y_list)).to(DEVICE)
 
     model = BiLSTMPredictor(n_features=20, hidden=hidden).to(DEVICE)
-    optimizer = torch.optim.Adam(model.parameters(), lr=0.0001)
-    criterion = nn.MSELoss()
-
-    model.train()
-    batch_size = min(64, len(X))
-    for epoch in range(epochs):
-        indices = torch.randperm(len(X))
-        for start in range(0, len(X), batch_size):
-            idx = indices[start:start + batch_size]
-            optimizer.zero_grad()
-            pred = model(X[idx])
-            loss = criterion(pred, y[idx])
-            loss.backward()
-            optimizer.step()
+    train_with_early_stopping(
+        model,
+        X,
+        y,
+        cfg=training,
+        optimizer_factory=lambda params: torch.optim.Adam(params, lr=training.base_lr),
+        device=DEVICE,
+    )
 
     model.eval()
     with torch.no_grad():
         last_window = torch.FloatTensor(scaled[-window_size:]).unsqueeze(0).to(DEVICE)
         pred_scaled = model(last_window).cpu().numpy()
 
-    pred = scaler.inverse_transform(pred_scaled)[0]
+    return scaler.inverse_transform(pred_scaled)[0]
+
+
+def train_and_predict(
+    nums,
+    window_size,
+    hidden=128,
+    num_seeds: int = 1,
+    label: str = "",
+    training: TrainingConfig = DEFAULT_TRAINING,
+):
+    """Train BiLSTM(s) and return the 20 predicted numbers.
+
+    With ``num_seeds > 1`` we train N deterministic replicas (seed derived from
+    ``config_seed(label, offset)``) and average their continuous predictions
+    before clamp-and-round. This reduces single-run variance without changing
+    the downstream CSV format.
+    """
+    n_samples = len(nums) - window_size
+    if n_samples < 20:
+        return None
+
+    effective_label = label or f"h{hidden}_w{window_size}"
+
+    def predict_single(offset: int) -> np.ndarray:
+        seed = config_seed(effective_label, seed_offset=offset)
+        return _continuous_prediction(nums, window_size, hidden, seed, training)
+
+    pred = ensemble_predict(predict_single, num_seeds=num_seeds)
+
     pred_ints = np.clip(np.round(pred), 1, 80).astype(int)
     unique_pred = sorted(set(pred_ints))
 
@@ -123,7 +182,7 @@ def train_and_predict(nums, window_size, hidden=128, epochs=50):
     return unique_pred[:20]
 
 
-def run_predictions(target_date=None, cutoff_date=None):
+def run_predictions(target_date=None, cutoff_date=None, num_seeds: int = 1):
     print("=" * 60)
     print("  KL8 LSTM Multi-Window Predictor (PyTorch)")
     print("=" * 60)
@@ -147,6 +206,7 @@ def run_predictions(target_date=None, cutoff_date=None):
     print(f"  Target: {target_date}")
     print(f"  Windows: {WINDOWS}")
     print(f"  Hidden sizes: {HIDDEN_SIZES}")
+    print(f"  Seeds per config: {num_seeds}  (E58 deterministic)")
 
     # Determine max hidden size that fits in GPU
     viable_hiddens = []
@@ -178,7 +238,13 @@ def run_predictions(target_date=None, cutoff_date=None):
             print(f"\n  [{done}/{total}] {key}...", end=' ', flush=True)
             try:
                 torch.cuda.empty_cache() if torch.cuda.is_available() else None
-                pred = train_and_predict(nums, w, hidden=h, epochs=40)
+                pred = train_and_predict(
+                    nums,
+                    w,
+                    hidden=h,
+                    num_seeds=num_seeds,
+                    label=key,
+                )
                 if pred:
                     results[key] = pred
                     print(f"OK")
@@ -353,5 +419,8 @@ if __name__ == '__main__':
     parser.add_argument("--cutoff", type=str, default=None,
                         help="Only use draws strictly before this YYYY-MM-DD (backfill safety). "
                              "Defaults to --date if omitted.")
+    parser.add_argument("--num-seeds", type=int, default=1,
+                        help="Train N deterministic seeds per config and average predictions. "
+                             "1=fast daily (default); 3=higher-quality weekly run.")
     args = parser.parse_args()
-    run_predictions(args.date, cutoff_date=args.cutoff)
+    run_predictions(args.date, cutoff_date=args.cutoff, num_seeds=args.num_seeds)
