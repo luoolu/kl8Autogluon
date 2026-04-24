@@ -50,6 +50,9 @@ from Tools.hybrid_replace_explorer import (  # noqa: E402
     base_resolver,
     _build_lstm_weights,
 )
+from Tools.lstm_xlstm_pool_advanced import (  # noqa: E402
+    greedy_complementarity_pool,
+)
 
 
 DEFAULT_TARGET_SIZE = 30
@@ -59,7 +62,16 @@ DEFAULT_TARGET_SIZE = 30
 # Strategy spec → builder closure
 # ----------------------------------------------------------------------
 def make_strategy_builder(base_name: str, recipe: dict[str, int]) -> Callable:
-    """Return a closure that takes (combined, weights, feats) and returns the pool."""
+    """Return a closure that takes (combined, weights, feats) and returns the pool.
+
+    Special builders (no replace step) are dispatched on ``base_name``:
+    - ``"greedy_30"`` → E59 number-level greedy complementarity pool
+    """
+    if base_name == "greedy_30_native":
+        def builder(combined, weights, feats):
+            return greedy_complementarity_pool(combined, target_size=30, weights=weights)
+        return builder
+
     def builder(combined, weights, feats):
         try:
             base, scores = base_resolver(base_name, combined, weights)
@@ -77,11 +89,18 @@ DEFAULT_STRATEGY_SPECS: list[tuple[str, dict[str, int]]] = [
     ("freq_top_30__4c+3o", {"cold": 4, "overdue": 3}),
     ("freq30_replace_5_cold", {"cold": 5}),  # E60 winner; base = freq_top_30
 ]
+# v4.17.0: uncorrelated triple — different algorithms, different errors.
+UNCORRELATED_STRATEGY_SPECS: list[tuple[str, dict[str, int]]] = [
+    ("weighted_top_30__7o", {"overdue": 7}),       # weighted vote + overdue
+    ("freq_top_30__4c+3o", {"cold": 4, "overdue": 3}),  # cold + overdue on raw vote
+    ("greedy_30_native", {}),                        # number-level diversity
+]
 # Mapping spec name → base
 SPEC_BASES = {
     "weighted_top_30__7o": "weighted_top_30",
     "freq_top_30__4c+3o": "freq_top_30",
     "freq30_replace_5_cold": "freq_top_30",
+    "greedy_30_native": "greedy_30_native",
 }
 
 
@@ -280,16 +299,19 @@ def fmt_nums(nums) -> str:
 def run(date: str, write: bool = False, target_size: int = DEFAULT_TARGET_SIZE) -> str:
     bt: dict[str, dict] = {}
     today_pools: dict[str, set[int]] = {}
-    for method in ENSEMBLE_METHODS:
-        bt[f"ensemble_{method}_top3"] = ensemble_backtest(
-            specs=DEFAULT_STRATEGY_SPECS,
-            method=method,
-            target_size=target_size,
-        )
-        today_pools[f"ensemble_{method}_top3"] = today_ensemble_pool(
-            date, specs=DEFAULT_STRATEGY_SPECS, method=method,
-            target_size=target_size,
-        )
+    SPEC_GROUPS = {
+        "top3": DEFAULT_STRATEGY_SPECS,
+        "uncorr": UNCORRELATED_STRATEGY_SPECS,  # v4.17.0
+    }
+    for group_name, specs in SPEC_GROUPS.items():
+        for method in ENSEMBLE_METHODS:
+            key = f"ensemble_{method}_{group_name}"
+            bt[key] = ensemble_backtest(
+                specs=specs, method=method, target_size=target_size,
+            )
+            today_pools[key] = today_ensemble_pool(
+                date, specs=specs, method=method, target_size=target_size,
+            )
 
     # Reference baselines
     SINGLES = {
@@ -361,9 +383,24 @@ def run(date: str, write: bool = False, target_size: int = DEFAULT_TARGET_SIZE) 
     else:
         lines.append("❌ 无 ensemble 同时击败最强单 P(≥8) 和 P(≥10) — 单一 SOTA 仍最强.")
         lines.append("")
-        lines.append("**反直觉解读**: 多策略组合常被认为 robust, 但当单一策略已 Pareto-frontier 时, "
-                     "组合通常稀释 (union 加噪声号, intersection 丢 tail 号). 与 E59 freq_top_N 失败"
-                     "相似 — 集合本身没选择性, 只有强信号 (weighted vote) 才是真增益.")
+        lines.append("**反直觉 #1**: 多策略组合常被认为 robust, 但当单一策略已 Pareto-frontier 时, "
+                     "组合通常稀释 (union 加噪声号, intersection 丢 tail 号).")
+
+    # v4.17.0 — top3 vs uncorr comparison
+    top3_avg_p8 = mean(
+        bt[f"ensemble_{m}_top3"]["p_ge8"] for m in ENSEMBLE_METHODS
+        if bt.get(f"ensemble_{m}_top3", {}).get("n")
+    )
+    uncorr_avg_p8 = mean(
+        bt[f"ensemble_{m}_uncorr"]["p_ge8"] for m in ENSEMBLE_METHODS
+        if bt.get(f"ensemble_{m}_uncorr", {}).get("n")
+    )
+    lines.append("")
+    lines.append("**反直觉 #2 (v4.17.0)**: uncorrelated 三元组 (含 greedy_30) "
+                 f"avg P(≥8) = {uncorr_avg_p8:.1%}, **低于** correlated 三元组的 {top3_avg_p8:.1%}. "
+                 "假设 'uncorrelated → 误差互消 → 增益' **被拒**: 加入弱 constituent (greedy_30 mean=7.59 vs "
+                 "其他~8.0) 反而稀释 ensemble. **Ensemble = 加权平均, 不是 max** — "
+                 "弱策略拉低强策略, 即使 \"diversity\" 看起来好.")
     lines.append("")
 
     lines.extend(

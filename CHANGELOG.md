@@ -1,5 +1,64 @@
 # Changelog
 
+## [4.17.0] - 2026-04-24
+
+E65 — Uncorrelated ensemble experiment. Hypothesis: replacing one
+correlated constituent with `greedy_30` (E59 number-level diverse algorithm)
+should yield uncorrelated errors and Pareto-improve. **Hypothesis rejected.**
+
+### `Tools/strategy_ensemble.py` extensions
+
+- Add `greedy_30_native` strategy spec → calls
+  `greedy_complementarity_pool` from E59 directly (no replace step)
+- Add `UNCORRELATED_STRATEGY_SPECS` triple:
+  weighted_top_30__7o + freq_top_30__4c+3o + greedy_30_native
+- Run BOTH `top3` (correlated) and `uncorr` ensembles per method
+
+### Counter-intuitive finding
+
+| Ensemble | mean | P(>=8) | P(>=9) | P(>=10) |
+|---|---:|---:|---:|---:|
+| top3 (correlated) | **8.22** | **59.3%** | **51.9%** | **33.3%** |
+| uncorr (with greedy_30) | 7.85 | 48.1% | 37.0% | 29.6% |
+
+Adding greedy_30 (mean=7.59 alone) DROPPED ensemble mean by 0.37 and
+P(>=8) by 11pp on every method (union / intersection / majority). The
+"diverse" strategy introduces noise from low-vote outliers that drag
+the ensemble down.
+
+**Insight**: Ensemble = weighted average of constituents, not max. Adding
+a weak strategy hurts even if it has uncorrelated errors. The popular ML
+intuition "uncorrelated → variance reduction → win" doesn't apply when
+constituents have different mean performance — you trade variance for
+bias.
+
+### Implication for future iterations
+
+Effective ensembling requires constituents with **comparable** quality.
+The current best singles (~8.0 mean) leave little room — a constituent
+must be in the same range to add value. greedy_30 (7.59) is too far
+below.
+
+Future direction: build a "high-mean only" candidate pool and ensemble
+within it, or use a soft-vote weighting scheme that down-weights weaker
+constituents automatically.
+
+### SOTA recommender
+
+No code changes — `top3` ensemble (already auto-fed in v4.16.0) remains
+the mean SOTA at 8.22. The new `uncorr` variants land in JSON but are
+correctly NOT picked up as SOTA since their metrics are dominated.
+
+### Tests
+
+No test changes (existing 8 ensemble tests cover the new code path).
+**151/151 total green** unchanged.
+
+### Files
+
+- Modified: `Tools/strategy_ensemble.py` (greedy_30_native dispatch + uncorr group + commentary)
+- Modified: `pyproject.toml` (4.16.0 → 4.17.0)
+
 ## [4.16.0] - 2026-04-24
 
 E64 — Strategy ensemble. Combine top-3 SOTA strategies via union /
