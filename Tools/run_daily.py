@@ -269,6 +269,14 @@ def run_pipeline(lottery_type, args):
         hco_cmd = [sys.executable, str(TOOLS_DIR / "hot_cold_overdue.py"),
                    "--date", target_date, "--write"]
         run_step("Hot/Cold/Overdue 增强", hco_cmd)
+        # E61: hybrid replace recipes × multi-base (cold+overdue, weighted base)
+        hyb_cmd = [sys.executable, str(TOOLS_DIR / "hybrid_replace_explorer.py"),
+                   "--date", target_date, "--write"]
+        run_step("Hybrid Replace 探索", hyb_cmd)
+        # E62: 跨工具 SOTA 自动推荐 (单一权威来源 — DAILY_SOTA.md)
+        sota_cmd = [sys.executable, str(TOOLS_DIR / "daily_sota_recommender.py"),
+                    "--date", target_date, "--write"]
+        run_step("Daily SOTA 推荐", sota_cmd)
 
     # ── 汇总 ──
     report_file = pred_dir / "PRECISION_REPORT.md"
@@ -289,6 +297,8 @@ def run_pipeline(lottery_type, args):
         ("LSTM_XLSTM_DEEP_ANALYSIS.md", "LSTM+xLSTM 深挖:"),
         ("ADVANCED_POOL_ANALYSIS.md", "高级号码池:    "),
         ("HOT_COLD_OVERDUE_ANALYSIS.md", "冷热遗漏增强:  "),
+        ("HYBRID_REPLACE_ANALYSIS.md", "Hybrid Replace:"),
+        ("DAILY_SOTA.md", "★ 今日 SOTA:   "),
     ):
         p = pred_dir / name
         if p.exists():

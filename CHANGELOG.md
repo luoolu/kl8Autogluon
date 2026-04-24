@@ -1,5 +1,65 @@
 # Changelog
 
+## [4.14.0] - 2026-04-24
+
+E61 — Hybrid replace recipes + multi-base sweep. E62 — Daily SOTA
+recommender as single source of truth for "what to play today".
+
+### E61: hybrid_replace_explorer.py
+
+Tests 23 replace recipes (pure / 2-source / 3-source) × 3 bases
+(`freq_top_30`, `greedy_30`, `weighted_top_30`) = ~70 walk-forward
+backtests. Captures (base × recipe → today's pool) for downstream SOTA.
+
+**New SOTA findings (size=30, n=27 days)**:
+
+| Strategy | mean | P(>=8) | P(>=10) | beats |
+|---|---:|---:|---:|---|
+| `weighted_top_30__7o` (7 overdue on weighted base) | 8.11 | **66.7%** | 25.9% | E60 cold5 +7.4pp |
+| `freq_top_30__2c+3o` (2 cold + 3 overdue) | **8.15** | 55.6% | 29.6% | best mean |
+| `freq_top_30__4c+3o` (4 cold + 3 overdue) | 8.07 | 55.6% | **33.3%** | E59 greedy +6pp tail |
+
+Cold + overdue hybrids Pareto-improve over E60 pure-cold and E59 greedy_30
+on most metrics; the weighted-base + 7-overdue combination jumps P(>=8) to
+66.7% (10pp over E58b lstm_top_30 weighted baseline 59.1%).
+
+### E62: daily_sota_recommender.py
+
+Aggregates backtest results from E58b/E59/E60/E61 analysis JSONs into a
+single ranking. Picks per-metric SOTA (mean / P>=8 / P>=10 / combined),
+computes Pareto frontier, looks up today's pool numbers, and emits
+`DAILY_SOTA.md` with a prominent recommendation card.
+
+Maintains `_sota_history.json` so SOTA churn over time is observable.
+
+The recommender is the **single source of truth** going forward — any new
+strategy that lands in any analysis JSON is automatically considered
+without code changes.
+
+### Pipeline integration
+
+`Tools/run_daily.py` runs E61 then E62 after E60. Summary log surfaces
+`DAILY_SOTA.md` as the headline recommendation.
+
+### Tests
+
+- 8 new tests in `tests/test_hybrid_replace.py`
+- 7 new tests in `tests/test_daily_sota.py`
+- **137/137 total green** (was 122)
+
+### Pool-data continuity fix
+
+`hot_cold_overdue.py` and `hybrid_replace_explorer.py` now record today's
+pool for ALL backtested strategy names (not just hardcoded subsets), so the
+SOTA recommender can render the actual numbers.
+
+### Files
+
+- New: `Tools/hybrid_replace_explorer.py`, `Tools/daily_sota_recommender.py`
+- New: `tests/test_hybrid_replace.py`, `tests/test_daily_sota.py`
+- Modified: `Tools/run_daily.py`, `Tools/hot_cold_overdue.py`,
+  `pyproject.toml`
+
 ## [4.13.0] - 2026-04-24
 
 E60 — Hot/Cold/Overdue augmentation. New `Tools/hot_cold_overdue.py` layers

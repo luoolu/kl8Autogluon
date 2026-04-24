@@ -473,24 +473,40 @@ def run(date: str, write: bool = False) -> str:
     base_30 = _freq_pool_at_size(combined, 30)
     scores_today = _vote_fractions(combined)
 
-    # Today's pools per strategy
-    today_pools = {
+    # Today's pools — for ALL strategies that the backtest will name, so the
+    # SOTA recommender (E62) can look up today's numbers by strategy name.
+    base_25 = _freq_pool_at_size(combined, 25)
+    base_20 = _freq_pool_at_size(combined, 20)
+    today_pools: dict[str, set[int]] = {
         "baseline_freq_top_30": base_30,
-        "freq30_replace_5_overdue": augment_replace(base_30, scores_today, feats,
-                                                     n_replace=5, source="overdue"),
-        "freq30_replace_5_cold": augment_replace(base_30, scores_today, feats,
-                                                  n_replace=5, source="cold"),
-        "freq30_replace_5_hot": augment_replace(base_30, scores_today, feats,
-                                                 n_replace=5, source="hot"),
-        "freq30_replace_3_momentum": augment_replace(base_30, scores_today, feats,
-                                                      n_replace=3, source="momentum"),
-        "freq30_append_5_overdue": augment_append(base_30, feats, n_add=5, source="overdue"),
-        "freq30_append_5_cold": augment_append(base_30, feats, n_add=5, source="cold"),
-        "freq25_append_5_overdue": augment_append(_freq_pool_at_size(combined, 25),
-                                                   feats, n_add=5, source="overdue"),
-        "freq25_append_5_momentum": augment_append(_freq_pool_at_size(combined, 25),
-                                                    feats, n_add=5, source="momentum"),
+        "baseline_freq_top_33": _freq_pool_at_size(combined, 33),
+        "baseline_freq_top_35": _freq_pool_at_size(combined, 35),
     }
+    # Replace strategies (size = 30)
+    for src in ("overdue", "cold", "hot", "momentum"):
+        for n in (3, 5):
+            today_pools[f"freq30_replace_{n}_{src}"] = augment_replace(
+                base_30, scores_today, feats, n_replace=n, source=src
+            )
+    # Append strategies (size = 30 + n) — the "_unfair" variants
+    for src in ("overdue", "cold", "hot", "momentum"):
+        for n in (3, 5):
+            today_pools[f"freq30_append_{n}_{src}_unfair"] = augment_append(
+                base_30, feats, n_add=n, source=src
+            )
+    # Smaller-base variants (capped to 30)
+    for src in ("overdue", "cold", "momentum"):
+        today_pools[f"freq25_append_5_{src}_unfair"] = augment_append(
+            base_25, feats, n_add=5, source=src
+        )
+        today_pools[f"freq25_append_5_{src}_capped30"] = cap_pool_by_score(
+            augment_append(base_25, feats, n_add=5, source=src),
+            scores_today, cap=30,
+        )
+        today_pools[f"freq20_append_10_{src}_capped30"] = cap_pool_by_score(
+            augment_append(base_20, feats, n_add=10, source=src),
+            scores_today, cap=30,
+        )
 
     # Walk-forward backtests
     bt: dict[str, dict] = {
