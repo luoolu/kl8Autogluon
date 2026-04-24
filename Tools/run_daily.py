@@ -273,6 +273,10 @@ def run_pipeline(lottery_type, args):
         hyb_cmd = [sys.executable, str(TOOLS_DIR / "hybrid_replace_explorer.py"),
                    "--date", target_date, "--write"]
         run_step("Hybrid Replace 探索", hyb_cmd)
+        # E64: top-3 SOTA strategy ensemble (union/intersection/majority)
+        ens_cmd = [sys.executable, str(TOOLS_DIR / "strategy_ensemble.py"),
+                   "--date", target_date, "--write"]
+        run_step("Strategy Ensemble", ens_cmd)
         # E62: 跨工具 SOTA 自动推荐 (单一权威来源 — DAILY_SOTA.md)
         sota_cmd = [sys.executable, str(TOOLS_DIR / "daily_sota_recommender.py"),
                     "--date", target_date, "--write"]
@@ -298,6 +302,7 @@ def run_pipeline(lottery_type, args):
         ("ADVANCED_POOL_ANALYSIS.md", "高级号码池:    "),
         ("HOT_COLD_OVERDUE_ANALYSIS.md", "冷热遗漏增强:  "),
         ("HYBRID_REPLACE_ANALYSIS.md", "Hybrid Replace:"),
+        ("ENSEMBLE_ANALYSIS.md", "Strategy Ensemble:"),
         ("DAILY_SOTA.md", "★ 今日 SOTA:   "),
     ):
         p = pred_dir / name

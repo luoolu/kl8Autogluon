@@ -175,6 +175,9 @@ def gather_strategies(date: str) -> list[dict]:
     items += _flatten_backtest_with_pools(
         _load_json(date_dir / "hybrid_replace_analysis.json"), source="E61"
     )
+    items += _flatten_backtest_with_pools(
+        _load_json(date_dir / "ensemble_analysis.json"), source="E64"
+    )
     # E58b deep analysis backtest entries (no today_pools — tied to LSTM-weighted)
     deep = _load_json(date_dir / "lstm_xlstm_deep_analysis.json")
     if deep:

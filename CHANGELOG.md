@@ -1,5 +1,71 @@
 # Changelog
 
+## [4.16.0] - 2026-04-24
+
+E64 — Strategy ensemble. Combine top-3 SOTA strategies via union /
+intersection / majority-vote. Auto-fed into SOTA recommender via E62/E63
+infrastructure.
+
+### `Tools/strategy_ensemble.py`
+
+3 ensemble methods:
+- `ensemble_union_truncate(pools, target_size)` — union, truncated to N
+  by total vote count
+- `ensemble_intersection_pad(pools, target_size)` — strict intersection,
+  padded from union if too small
+- `ensemble_majority_vote(pools, target_size, min_votes)` — numbers in
+  ≥ ⌈K/2⌉ pools, padded if needed
+
+`ensemble_backtest` reuses `hybrid_replace_explorer` builders so any
+strategy describable as `(base, recipe)` can be ensembled.
+
+### Today's finding
+
+The 3 default constituents (`weighted_top_30__7o`, `freq_top_30__4c+3o`,
+`freq30_replace_5_cold`) are highly correlated (2 of 3 share `freq_top_30`
+base), so all 3 ensemble methods produce **identical** today's pools.
+
+Backtest result (n=27):
+
+| Strategy | mean | P(>=8) | P(>=9) | P(>=10) |
+|---|---:|---:|---:|---:|
+| weighted_top_30__7o (single) | 8.11 | 66.7% | — | 25.9% |
+| freq_top_30__4c+3o (single) | 8.07 | 55.6% | — | 33.3% |
+| freq30_replace_5_cold (single) | 7.93 | 59.3% | — | 29.6% |
+| **ensemble_union_truncate_top3** | **8.22** | 59.3% | **51.9%** | 33.3% |
+
+The ensemble does NOT Pareto-dominate (loses P(>=8) to weighted_top_30__7o
+by 7.4pp) but lifts mean to 8.22 (new SOTA on mean) and P(>=9) jumps to
+51.9% — genuine win on intermediate density. Robust CI confirms:
+ensemble mean [7.52, 8.96] beats all singles' lower bound.
+
+### SOTA recommender auto-pickup
+
+Adding `ensemble_analysis.json` to `gather_strategies` was the only change
+needed in `daily_sota_recommender.py` — the ensemble immediately appears
+in both ★ point-estimate and 🛡 Robust SOTA cards.
+
+### Counter-intuitive observation
+
+Ensembling correlated strategies = no Pareto win. Future iterations should
+mix more diverse constituents (e.g. greedy_30 from E59 + xLSTM-only single
++ overdue-only) to potentially break the Pareto frontier.
+
+### Pipeline integration
+
+`Tools/run_daily.py` runs E64 ensemble after E61, before E62 SOTA picker.
+
+### Tests
+
+- 8 new tests in `tests/test_strategy_ensemble.py`
+- **151/151 total green** (was 143)
+
+### Files
+
+- New: `Tools/strategy_ensemble.py`, `tests/test_strategy_ensemble.py`
+- Modified: `Tools/run_daily.py`, `Tools/daily_sota_recommender.py`,
+  `pyproject.toml`
+
 ## [4.15.0] - 2026-04-24
 
 E63 — Bootstrap CI for robust SOTA selection. With ~70 strategies tested
