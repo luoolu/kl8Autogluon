@@ -68,6 +68,25 @@ def test_pick_sota_empty_items_returns_empty_dict() -> None:
     assert mod.pick_sota([], target_size=30) == {}
 
 
+def test_pick_sota_breaks_ties_pareto_aware() -> None:
+    """E66: when P(≥10) ties, prefer the candidate with better mean / P(≥8).
+
+    Real-world scenario: ``freq_top_30__8m`` (volatile, mean=7.57) and
+    ``weighted_top_30__4c+6o`` (mean=8.00) both score P(≥10)=0.357. The
+    weighted variant strictly Pareto-dominates the freq one — picking either
+    by raw `max` is order-dependent. The picker must choose the dominant one.
+    """
+    mod = _load()
+    dominated = _item(name="dominated", mean=7.5, p_ge8=0.4, p_ge10=0.357)
+    dominant = _item(name="dominant", mean=8.0, p_ge8=0.68, p_ge10=0.357)
+    # Order matters for naive max(); place dominated first to surface the bug.
+    sota = mod.pick_sota([dominated, dominant], target_size=30)
+    assert sota["p_ge10"]["name"] == "dominant"
+    assert sota["mean"]["name"] == "dominant"
+    assert sota["p_ge8"]["name"] == "dominant"
+    assert sota["combined"]["name"] == "dominant"
+
+
 # ----------------------------------------------------------------------
 # pareto_frontier
 # ----------------------------------------------------------------------

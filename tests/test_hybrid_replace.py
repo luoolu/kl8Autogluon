@@ -109,3 +109,21 @@ def test_standard_recipes_all_positive_counts() -> None:
     for r in mod.standard_recipes():
         assert all(v > 0 for v in r.values())
         assert sum(r.values()) >= 3
+
+
+def test_standard_recipes_includes_e66_extended_n() -> None:
+    """E66: wider N (8..10) on weighted_top_30 base discovered SOTA at 4c+6o."""
+    mod = _load()
+    names = {mod.recipe_name(r) for r in mod.standard_recipes()}
+    # Pure overdue extended to N=8/9/10 — 8o is on the Pareto frontier.
+    assert "8o" in names
+    assert "9o" in names
+    assert "10o" in names
+    # Pure cold extended to N=8/9/10 — 9c had highest mean among pure-cold.
+    assert "8c" in names
+    assert "9c" in names
+    assert "10c" in names
+    # Cold+overdue mixes at N=10 — 4c+6o Pareto-dominate previous SOTA.
+    assert "4c+6o" in names
+    assert "3c+6o" in names
+    assert "5c+4o" in names

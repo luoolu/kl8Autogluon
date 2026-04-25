@@ -253,11 +253,16 @@ def recipe_name(recipe: dict[str, int]) -> str:
 
 
 def standard_recipes() -> list[dict[str, int]]:
-    """Recipes worth testing — covers pure, 2-source, and 3-source mixes."""
+    """Recipes worth testing — covers pure, 2-source, and 3-source mixes.
+
+    E66 (2026-04-25): extended N to 6..10 after observing strict monotone trend
+    on weighted_top_30 (3o→5o→7o all improved). The cold+overdue N=10 mix
+    (4c+6o, 3c+6o) Pareto-dominate the previous N=7 SOTA.
+    """
     out: list[dict[str, int]] = []
-    # Pure (baseline E60)
+    # Pure (baseline E60 + E66 wider range)
     for src in ("cold", "overdue", "momentum"):
-        for n in (3, 5, 7):
+        for n in (3, 5, 6, 7, 8, 9, 10):
             out.append({src: n})
     # 2-source mixes (total = 5)
     for a, b in [("cold", "overdue"), ("cold", "momentum"),
@@ -278,6 +283,14 @@ def standard_recipes() -> list[dict[str, int]]:
     out.append({"cold": 4, "overdue": 3})
     out.append({"cold": 3, "overdue": 4})
     out.append({"cold": 3, "overdue": 2, "momentum": 2})
+    # E66: cold+overdue N=8..10 mixes — discovered strict Pareto-dominance over
+    # N=7 weighted_top_30__7o on weighted_top_30 base.
+    for ka, kb in [
+        (4, 4), (5, 3), (3, 5),  # N=8
+        (5, 4), (4, 5), (6, 3), (3, 6), (2, 6),  # N=9 + N=8 (2c+6o)
+        (5, 5), (6, 4), (4, 6), (3, 7), (7, 3),  # N=10
+    ]:
+        out.append({"cold": ka, "overdue": kb})
     return out
 
 

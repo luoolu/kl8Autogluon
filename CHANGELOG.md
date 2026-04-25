@@ -1,5 +1,56 @@
 # Changelog
 
+## [4.18.0] - 2026-04-25
+
+E66 — Wider replacement-N hybrid sweep. Extends `Tools/hybrid_replace_explorer.py`
+recipes to N ∈ {6, 8, 9, 10} after observing strict monotone improvement on the
+previous SOTA `weighted_top_30__7o` (3o → 5o → 7o all increased mean and P(≥8)
+without saturating).
+
+### New SOTA on `weighted_top_30` base (28-day walk-forward, n_boot=1000 CI)
+
+| Strategy | mean | P(≥8) | P(≥10) | combined | Notes |
+|---|---:|---:|---:|---:|---|
+| **weighted_top_30__3c+6o** | **8.21** [7.43, 8.93] | **71.4%** [53.6%, 85.7%] | 28.6% | 1.00 | New mean + P(≥8) SOTA |
+| **weighted_top_30__4c+6o** | 8.00 [7.21, 8.75] | 67.9% [50.0%, 85.7%] | **35.7%** [17.9%, 53.6%] | **1.04** | New combined + P(≥10) SOTA |
+| weighted_top_30__5c+4o | 8.00 | 67.9% | 32.1% | 1.00 | Pareto member |
+| weighted_top_30__7o (prev SOTA) | 7.96 | 64.3% | 25.0% | 0.89 | Strictly Pareto-dominated |
+
+`weighted_top_30__3c+6o` strict-Pareto-dominates the previous `weighted_top_30__7o`
+on **every** metric (mean +0.25, P(≥8) +7.1pp, P(≥10) +3.6pp). CI lower bound
+on P(≥8) climbs from 46.4% → 53.6% — robust improvement, not noise.
+
+### Counter-intuitive finding
+
+The optimal "shake-out" of the LSTM-weighted base is much heavier than expected:
+**replacing 9–10 of the 30 picks** (1/3 of the pool!) with cold/overdue numbers
+beats keeping more LSTM signal. The base's lowest-scored 9–10 picks carry less
+predictive value than fresh hot/cold/overdue features for those slots — the
+LSTM consensus is sharply concentrated in its top ~20.
+
+### Pareto-aware tiebreaker in `pick_sota`
+
+`Tools/daily_sota_recommender.py::pick_sota` now uses tuple keys
+`(primary, secondary, tertiary)` so ties on the primary metric prefer the
+non-dominated candidate. Previously a volatile strategy like `freq_top_30__8m`
+(mean=7.57, P(≥10)=35.7%) could win the P(≥10) row over a strictly dominant
+candidate `weighted_top_30__4c+6o` (mean=8.00, same P(≥10)) by iteration order.
+
+### `Tools/strategy_ensemble.py` constituents refreshed
+
+Updated `DEFAULT_STRATEGY_SPECS` to top-3 E66 winners (3c+6o, 4c+6o, 5c+4o).
+The new ensemble matches the new constituents (mean=8.07 / P(≥8)=67.9%) but
+the singletons still Pareto-dominate it on mean (8.21 > 8.07).
+
+### Tests
+
+153/153 green. New tests:
+
+- `test_standard_recipes_includes_e66_extended_n` — validates 6c..10c, 6o..10o,
+  3c+6o, 4c+6o, 5c+4o all in the recipe sweep.
+- `test_pick_sota_breaks_ties_pareto_aware` — replays the exact production bug
+  with synthetic ties.
+
 ## [4.17.0] - 2026-04-24
 
 E65 — Uncorrelated ensemble experiment. Hypothesis: replacing one

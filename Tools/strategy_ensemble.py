@@ -81,22 +81,27 @@ def make_strategy_builder(base_name: str, recipe: dict[str, int]) -> Callable:
     return builder
 
 
-# Known top strategies (current SOTA — hardcoded for v4.16.0; future iterations
-# can replace these by reading daily_sota.json).
+# Known top strategies — refreshed in E66 (v4.18.0) after the wider N sweep
+# discovered N=10 mixes Pareto-dominate the previous N=7 SOTA on weighted_top_30.
 DEFAULT_STRATEGY_SPECS: list[tuple[str, dict[str, int]]] = [
     # name → (base, recipe)
-    ("weighted_top_30__7o", {"overdue": 7}),
-    ("freq_top_30__4c+3o", {"cold": 4, "overdue": 3}),
-    ("freq30_replace_5_cold", {"cold": 5}),  # E60 winner; base = freq_top_30
+    ("weighted_top_30__3c+6o", {"cold": 3, "overdue": 6}),     # E66: best mean 8.21 + best P(≥8) 71.4%
+    ("weighted_top_30__4c+6o", {"cold": 4, "overdue": 6}),     # E66: best combined + best P(≥10) 35.7%
+    ("weighted_top_30__5c+4o", {"cold": 5, "overdue": 4}),     # E66: balanced Pareto member
 ]
 # v4.17.0: uncorrelated triple — different algorithms, different errors.
 UNCORRELATED_STRATEGY_SPECS: list[tuple[str, dict[str, int]]] = [
-    ("weighted_top_30__7o", {"overdue": 7}),       # weighted vote + overdue
-    ("freq_top_30__4c+3o", {"cold": 4, "overdue": 3}),  # cold + overdue on raw vote
-    ("greedy_30_native", {}),                        # number-level diversity
+    ("weighted_top_30__3c+6o", {"cold": 3, "overdue": 6}),     # weighted vote + cold/overdue
+    ("freq_top_30__4c+5o", {"cold": 4, "overdue": 5}),         # cold + overdue on raw vote
+    ("greedy_30_native", {}),                                   # number-level diversity
 ]
 # Mapping spec name → base
 SPEC_BASES = {
+    "weighted_top_30__3c+6o": "weighted_top_30",
+    "weighted_top_30__4c+6o": "weighted_top_30",
+    "weighted_top_30__5c+4o": "weighted_top_30",
+    "freq_top_30__4c+5o": "freq_top_30",
+    # Legacy specs retained so old configs still resolve.
     "weighted_top_30__7o": "weighted_top_30",
     "freq_top_30__4c+3o": "freq_top_30",
     "freq30_replace_5_cold": "freq_top_30",

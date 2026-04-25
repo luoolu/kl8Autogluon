@@ -143,12 +143,24 @@ def pick_robust_sota(
     if not pool:
         return {}
     return {
-        "mean": max(pool, key=lambda x: x.get("ci_mean_lo", x["mean"])),
-        "p_ge8": max(pool, key=lambda x: x.get("ci_p_ge8_lo", x["p_ge8"])),
-        "p_ge10": max(pool, key=lambda x: x.get("ci_p_ge10_lo", x["p_ge10"])),
+        "mean": max(
+            pool,
+            key=lambda x: (x.get("ci_mean_lo", x["mean"]), x["p_ge8"], x["p_ge10"]),
+        ),
+        "p_ge8": max(
+            pool,
+            key=lambda x: (x.get("ci_p_ge8_lo", x["p_ge8"]), x["mean"], x["p_ge10"]),
+        ),
+        "p_ge10": max(
+            pool,
+            key=lambda x: (x.get("ci_p_ge10_lo", x["p_ge10"]), x["p_ge8"], x["mean"]),
+        ),
         "combined": max(
             pool,
-            key=lambda x: x.get("ci_p_ge8_lo", x["p_ge8"]) + x.get("ci_p_ge10_lo", x["p_ge10"]),
+            key=lambda x: (
+                x.get("ci_p_ge8_lo", x["p_ge8"]) + x.get("ci_p_ge10_lo", x["p_ge10"]),
+                x["mean"],
+            ),
         ),
     }
 
@@ -220,7 +232,13 @@ def _infer_size_from_name(name: str) -> int:
 def pick_sota(
     items: list[dict], *, target_size: int = DEFAULT_TARGET_SIZE
 ) -> dict[str, dict]:
-    """Per-metric SOTA at the given pool size, ignoring baselines."""
+    """Per-metric SOTA at the given pool size, ignoring baselines.
+
+    Tie-breaks favor Pareto-non-dominated picks: when the primary metric ties,
+    prefer the candidate with the better other two metrics (lexicographically).
+    Without this, a strategy with high tail variance but poor density can win
+    P(≥10) over a strategy that dominates it on every metric except equal tail.
+    """
     pool = [
         it for it in items
         if it["size"] == target_size and not it["is_baseline"]
@@ -228,10 +246,10 @@ def pick_sota(
     if not pool:
         return {}
     return {
-        "mean": max(pool, key=lambda x: x["mean"]),
-        "p_ge8": max(pool, key=lambda x: x["p_ge8"]),
-        "p_ge10": max(pool, key=lambda x: x["p_ge10"]),
-        "combined": max(pool, key=lambda x: x["p_ge8"] + x["p_ge10"]),
+        "mean": max(pool, key=lambda x: (x["mean"], x["p_ge8"], x["p_ge10"])),
+        "p_ge8": max(pool, key=lambda x: (x["p_ge8"], x["mean"], x["p_ge10"])),
+        "p_ge10": max(pool, key=lambda x: (x["p_ge10"], x["p_ge8"], x["mean"])),
+        "combined": max(pool, key=lambda x: (x["p_ge8"] + x["p_ge10"], x["mean"])),
     }
 
 
