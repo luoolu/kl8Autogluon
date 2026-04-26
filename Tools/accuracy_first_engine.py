@@ -3083,9 +3083,8 @@ def generate_report(target_date, save=True):
         p("> 📚 完整: `experiments/e48b_/e49_/e50_/e51_results/`")
         p()
 
-    # 保留旧变量名做向后兼容
-    _tpl_groups = _tpl_groups_10
-    _tpl_export = _tpl_export_10
+    # v4.12.0: position_templates 已退役, 旧变量名移除以避免引用错误
+    # (`_tpl_groups_10` / `_tpl_groups_9` 不再生成)
 
     # 保存
     if save:
