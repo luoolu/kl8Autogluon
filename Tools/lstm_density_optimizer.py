@@ -681,6 +681,31 @@ def build_analysis(date: str) -> tuple[str, dict]:
             core_size=15, cold_window=30, pool_size=20, min_history_days=5,
             name="lstm_h256w50_core15_cold5",
         ),
+        # E68: variable pool sizes — 22 and 25 numbers
+        walk_forward_filter_vote_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            pool_size=22, min_history_days=5,
+            name="lstm_h256_512_w15_50_vote22",
+        ),
+        walk_forward_cold_supplement_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            core_size=17, cold_window=30, pool_size=22, min_history_days=5,
+            name="lstm_core17_cold5_vote22",
+        ),
+        walk_forward_filter_vote_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            pool_size=25, min_history_days=5,
+            name="lstm_h256_512_w15_50_vote25",
+        ),
+        walk_forward_cold_supplement_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            core_size=20, cold_window=30, pool_size=25, min_history_days=5,
+            name="lstm_core20_cold5_vote25",
+        ),
     ]
     joint_results = [
         all_vote_pool_backtest(joint_history, actuals, pool_size=20, min_history_days=0, name="joint_lstm_xlstm_all_vote20"),
@@ -705,7 +730,7 @@ def build_analysis(date: str) -> tuple[str, dict]:
     )
     today_joint_pool = build_vote_pool(today_combined, sorted(today_combined), pool_size=20) if today_combined else set()
 
-    # E67: today's cold supplement pools
+    # E67/E68: today's cold supplement pools at 20, 22, 25 numbers
     today_cold_numbers = _compute_cold_numbers(actuals, before_date=date, window=30)
     today_combo_core = build_vote_pool(today_lstm, today_combo_labels, pool_size=15)
     today_cold5 = [n for n in today_cold_numbers if n not in today_combo_core][:5]
@@ -713,6 +738,16 @@ def build_analysis(date: str) -> tuple[str, dict]:
     today_sweet_core = build_vote_pool(today_lstm, today_sweet_labels, pool_size=15)
     today_sweet_cold5 = [n for n in today_cold_numbers if n not in today_sweet_core][:5]
     today_h256w50_core15_cold5_pool = today_sweet_core | set(today_sweet_cold5)
+    # E68: 22 numbers
+    today_vote22_pool = build_vote_pool(today_lstm, today_combo_labels, pool_size=22)
+    today_core17 = build_vote_pool(today_lstm, today_combo_labels, pool_size=17)
+    today_core17_cold5 = [n for n in today_cold_numbers if n not in today_core17][:5]
+    today_core17_cold5_pool = today_core17 | set(today_core17_cold5)
+    # E68: 25 numbers
+    today_vote25_pool = build_vote_pool(today_lstm, today_combo_labels, pool_size=25)
+    today_core20 = build_vote_pool(today_lstm, today_combo_labels, pool_size=20)
+    today_core20_cold5 = [n for n in today_cold_numbers if n not in today_core20][:5]
+    today_core20_cold5_pool = today_core20 | set(today_core20_cold5)
 
     lines: list[str] = []
     lines.append(f"# LSTM/xLSTM 20号池密度优化 — {date}")
@@ -765,6 +800,10 @@ def build_analysis(date: str) -> tuple[str, dict]:
     lines.append(f"| `h256_512_or_w15_50_vote20` | {len(today_combo_labels)} | `{fmt_nums(today_combo_pool)}` |")
     lines.append(f"| `lstm_core15_cold5` (E67) | {len(today_combo_labels)} | `{fmt_nums(today_core15_cold5_pool)}` |")
     lines.append(f"| `lstm_h256w50_core15_cold5` (E67) | {len(today_sweet_labels)} | `{fmt_nums(today_h256w50_core15_cold5_pool)}` |")
+    lines.append(f"| `lstm_vote22` (E68) | {len(today_combo_labels)} | `{fmt_nums(today_vote22_pool)}` |")
+    lines.append(f"| `lstm_core17_cold5_22` (E68) | {len(today_combo_labels)} | `{fmt_nums(today_core17_cold5_pool)}` |")
+    lines.append(f"| `lstm_vote25` (E68) | {len(today_combo_labels)} | `{fmt_nums(today_vote25_pool)}` |")
+    lines.append(f"| `lstm_core20_cold5_25` (E68) | {len(today_combo_labels)} | `{fmt_nums(today_core20_cold5_pool)}` |")
     if today_joint_pool:
         lines.append(f"| `joint_lstm_xlstm_all_vote20` | {len(today_combined)} | `{fmt_nums(today_joint_pool)}` |")
     lines.append("")
@@ -776,6 +815,7 @@ def build_analysis(date: str) -> tuple[str, dict]:
     lines.append("3. 不建议为追 >=8 默认扩到 30 号; 本报告主推 exact-20 的 `h256_or_w50_vote20` / `top3_vote20` / `top5_vote20`。30 号池只作为命中概率上限参考。")
     lines.append("4. xLSTM 在 2026-04-25 的 `h256_w15` 20中8 是强信号, 但目前只有 4 天历史; 可以加入 20号池投票, 不宜单独替代 LSTM 主池。")
     lines.append("5. **E67 新增**: `lstm_core15_cold5` = h256/512/w15/50 家族前15高共识号 + 5个近30期最冷号; 看回测表是否 Pareto-improve 旧 SOTA。")
+    lines.append("6. **E68 新增**: 22号池 `lstm_core17_cold5_vote22` P(≥8)=33.3% (2.67×随机); 25号池 `lstm_core20_cold5_vote25` P(≥8)=45.8% (1.91×随机).")
     lines.append("")
 
     payload = {

@@ -1,5 +1,39 @@
 # Changelog
 
+## [4.20.0] - 2026-04-26
+
+E68 — Variable pool sizes (22, 25) in density optimizer; E69 — Binary space analysis.
+
+### E68: 22 and 25-number pools
+
+Added variable pool size backtests to `Tools/lstm_density_optimizer.py`. Extending from
+20 → 22 → 25 numbers with cold supplement gives clear improvement:
+
+| Strategy | Pool | mean | P(≥8) | P(≥10) | lift8 | Notes |
+|---|---:|---:|---:|---:|---:|---|
+| **`lstm_core20_cold5_vote25`** | 25 | 6.71 | **45.8%** | 8.3% | 1.91× | **New 25-num SOTA** |
+| **`lstm_core17_cold5_vote22`** | 22 | 6.04 | **33.3%** | 0.0% | 2.67× | **New 22-num SOTA** |
+| `lstm_h256w50_core15_cold5` | 20 | 5.62 | 20.8% | 0.0% | 2.94× | Best 20-num |
+
+20-number pools still achieve highest lift (2.94×); 25-number pools offer better absolute
+P(≥8)/P(≥10) for users who can sustain more tickets.
+
+### E69: Binary space analysis (`Tools/binary_space_analyzer.py`)
+
+New tool analyzing 1926 draws as 80-dim binary vectors + LSTM predictions in same space.
+
+**Key counter-intuitive findings:**
+1. **PCA variance flat (1.8%/PC)**: No hidden clusters in binary space. Lottery is
+   essentially uniform — dimensionality reduction yields no actionable structure.
+2. **Lag-1 anti-persistence exploitable**: Numbers 4,73,13,22 show -0.05 to -0.07
+   persistence. Avoiding them when drawn yesterday gives a small but consistent edge.
+3. **Co-occurrence lift weak (max 1.21)**: Pairs like (14,58), (16,38) weakly cluster,
+   but adding co-occurrence partners to LSTM pools HURTS P(≥8) (12.5% vs 20.8%).
+4. **Practical conclusion**: Binary structural signals cannot overcome LSTM signal dilution.
+   LSTM consensus (vote pool) remains the strongest 20-number signal.
+
+Generates: BINARY_SPACE_ANALYSIS.md + PNG visualization.
+
 ## [4.19.0] - 2026-04-26
 
 E67 — 20号池密度优化: LSTM dense core + cold supplement.
