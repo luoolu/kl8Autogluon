@@ -1,5 +1,38 @@
 # Changelog
 
+## [4.19.0] - 2026-04-26
+
+E67 — 20号池密度优化: LSTM dense core + cold supplement.
+
+Extends `Tools/lstm_density_optimizer.py` with two new walk-forward strategy types:
+
+1. **`walk_forward_topk_recent_vote_pool`** — uses only the most recent `lookback` days
+   for config scoring instead of all history (momentum-aware config selection).
+2. **`walk_forward_cold_supplement_pool`** — LSTM high-consensus core-N + cold supplement
+   to reach pool_size=20. Core = top-N by vote from h256/w50 or h256/512/w15/50 family.
+   Cold supplement = 5 numbers least-seen in last 30 draws not in the LSTM core.
+
+### E67 New SOTA for 20-number pools
+
+| Strategy | n | mean | P(≥7) | P(≥8) | P(≥10) | vs. old best |
+|---|---:|---:|---:|---:|---:|---|
+| **`lstm_h256w50_core15_cold5`** | 24 | **5.62** | **41.7%** | 20.8% | 0.0% | **+0.16 mean, +8.4pp P(≥7)** |
+| `lstm_h256_512_or_w15_50_vote20` (prev best) | 24 | 5.46 | 33.3% | 20.8% | 0.0% | — |
+| **`lstm_top5_recent10_vote20`** | 24 | 5.62 | 25.0% | 16.7% | **8.3%** | **+8.3pp P(≥10), max=11** |
+
+`lstm_h256w50_core15_cold5` Pareto-improves the previous best on mean (+0.16) and P(≥7)
+(+8.4pp) while matching P(≥8)=20.8%. The cold supplement replaces 5 low-consensus LSTM
+numbers with structural diversity (cold numbers), improving density broadly.
+
+Counter-intuitive: replacing h256/w50 core bottom-5 with the 5 coldest numbers
+(least seen in 30 draws) yields +8.4pp P(≥7) — cold numbers carry complementary signal
+vs. the LSTM consensus.
+
+### 30-number SOTA unchanged
+
+`weighted_top_30__3c+6o` (E66) remains the 30-number SOTA at mean=8.24, P(≥8)=72.4%.
+E67 focuses on users who want to stay at 20 numbers.
+
 ## [4.18.0] - 2026-04-25
 
 E66 — Wider replacement-N hybrid sweep. Extends `Tools/hybrid_replace_explorer.py`
