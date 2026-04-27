@@ -111,6 +111,58 @@ def get_forecast_date(data_date_str, draw_days=None):
     return forecast.strftime("%Y-%m-%d")
 
 
+_SOTA_HIDDENS = {256, 512, 1024}
+_SOTA_WINDOWS = {50, 15, 10, 40}
+
+
+def _parse_config(label: str) -> tuple[int, int] | None:
+    """Parse 'h256_w50' → (256, 50); return None if not matching pattern."""
+    parts = label.split("_")
+    if len(parts) != 2 or not parts[0].startswith("h") or not parts[1].startswith("w"):
+        return None
+    try:
+        return int(parts[0][1:]), int(parts[1][1:])
+    except ValueError:
+        return None
+
+
+def write_sota_configs_csv(target_date: str, pred_base: "Path") -> bool:
+    """Merge LSTM + xLSTM rows for SOTA hidden/window configs into one CSV."""
+    date_dir = pred_base / target_date
+    out_path = date_dir / "sota_configs_predictions.csv"
+    num_cols = [f"num_{i}" for i in range(1, 21)]
+    fieldnames = ["source", "config"] + num_cols
+
+    rows: list[dict] = []
+    for source, filename in (("lstm", "lstm_predictions.csv"), ("xlstm", "xlstm_predictions.csv")):
+        csv_path = date_dir / filename
+        if not csv_path.exists():
+            continue
+        with open(csv_path, newline="", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                label = row.get("window", "")
+                parsed = _parse_config(label)
+                if parsed is None:
+                    continue
+                h, w = parsed
+                if h in _SOTA_HIDDENS and w in _SOTA_WINDOWS:
+                    out_row: dict = {"source": source, "config": label}
+                    out_row.update({c: row.get(c, "") for c in num_cols})
+                    rows.append(out_row)
+
+    if not rows:
+        return False
+    # sort: lstm first, then xlstm; within each source by (hidden, window)
+    rows.sort(key=lambda r: (r["source"], *(_parse_config(r["config"]) or (0, 0))))
+    with open(out_path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
+    log(f"SOTA configs CSV: {out_path} ({len(rows)} rows)")
+    return True
+
+
 def find_latest_pred_dir(pred_base):
     """找到最新的有 predictions.csv 的目录"""
     if not pred_base.exists():
@@ -231,6 +283,8 @@ def run_pipeline(lottery_type, args):
         # E55: xLSTM 多配置预测 (16 configs × 15s ≈ 4min on A6000)
         xlstm_cmd = [sys.executable, str(TOOLS_DIR / "xlstm_predictor.py"), "--date", target_date]
         run_step("xLSTM多配置预测", xlstm_cmd)
+        # 合并 LSTM+xLSTM SOTA configs (h256/512/1024 × w10/15/40/50) 到单独 CSV
+        write_sota_configs_csv(target_date, config['pred_base'])
         # v4.12.0 退役: WE 分组生成器 + E43 Cell-pattern + E45 jackpot.
         # 不再每日产 we_groups/we_cell_groups/we_jackpot CSV/JSON.
         # E54: 变长高概率号码选号器（跨 130 predictor 加权共识 + Monte Carlo null）
@@ -291,6 +345,9 @@ def run_pipeline(lottery_type, args):
     yhit_file = pred_dir / "YESTERDAY_HITS.md"
     if yhit_file.exists():
         log(f"昨日命中回顾:  {yhit_file}")
+    sota_csv = pred_dir / "sota_configs_predictions.csv"
+    if sota_csv.exists():
+        log(f"SOTA configs CSV: {sota_csv}")
     for name, label in (
         ("HIGH_HIT_CANDIDATES.md", "高命中候选:    "),
         ("LSTM_META_SELECTOR.md",  "LSTM 元选择:   "),
