@@ -421,6 +421,45 @@ def walk_forward_filter_vote_pool(
     return summarize_days(name, days)
 
 
+def _compute_precision_weights(
+    history: dict[str, dict[str, set[int]]],
+    actuals: dict[str, set[int]],
+    *,
+    before_date: str,
+    min_days: int = 5,
+    shrink_alpha: float = 0.7,
+) -> dict[int, float]:
+    """Per-number precision weight: empirical hit rate when predicted by any LSTM config.
+
+    Shrunk toward 0.25 (random baseline) to reduce noise from small samples.
+    shrink_alpha=1.0 → pure empirical; shrink_alpha=0.0 → always 0.25.
+    """
+    num_predicted: Counter = Counter()
+    num_hit: Counter = Counter()
+    for date in sorted(history):
+        if date >= before_date:
+            continue
+        actual = actuals.get(date)
+        if not actual:
+            continue
+        predicted_today: set[int] = set()
+        for nums in history[date].values():
+            predicted_today |= nums
+        for n in predicted_today:
+            num_predicted[n] += 1
+            if n in actual:
+                num_hit[n] += 1
+    weights: dict[int, float] = {}
+    for n in range(1, NUMBER_UNIVERSE + 1):
+        pd = num_predicted[n]
+        if pd < min_days:
+            weights[n] = 0.25
+        else:
+            observed = num_hit[n] / pd
+            weights[n] = shrink_alpha * observed + (1.0 - shrink_alpha) * 0.25
+    return weights
+
+
 def _compute_cold_numbers(
     actuals: dict[str, set[int]],
     *,
@@ -708,6 +747,81 @@ def walk_forward_vote_replace_pool(
                     break
                 pool.add(n)
         days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+    return summarize_days(name, days)
+
+
+def walk_forward_precision_weighted_pool(
+    history: dict[str, dict[str, set[int]]],
+    actuals: dict[str, set[int]],
+    *,
+    predicate: Callable[[Cfg], bool],
+    pool_size: int = 25,
+    min_history_days: int = 10,
+    shrink_alpha: float = 0.7,
+    name: str,
+) -> PoolBacktest:
+    """Select pool by precision-reweighted LSTM votes: vote(n) = raw_count × precision(n).
+
+    Numbers the LSTM consistently over-predicts but which rarely hit get down-weighted;
+    numbers with genuine predictive signal get up-weighted.
+    """
+    days: list[PoolDay] = []
+    for idx, date in enumerate(sorted(history)):
+        if idx < min_history_days or date not in actuals:
+            continue
+        preds = history[date]
+        labels = sorted(label for label in preds if _label_predicate(label, predicate))
+        if not labels:
+            continue
+        prec = _compute_precision_weights(history, actuals, before_date=date, shrink_alpha=shrink_alpha)
+        weighted: Counter = Counter()
+        for label in labels:
+            for n in preds[label]:
+                weighted[n] += prec[n]
+        ordered = sorted(weighted, key=lambda n: (-weighted[n], n))
+        pool = set(ordered[:pool_size])
+        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+    return summarize_days(name, days)
+
+
+def walk_forward_precision_filtered_pool(
+    history: dict[str, dict[str, set[int]]],
+    actuals: dict[str, set[int]],
+    *,
+    predicate: Callable[[Cfg], bool],
+    pool_size: int = 25,
+    min_prec: float = 0.20,
+    min_history_days: int = 10,
+    name: str,
+) -> PoolBacktest:
+    """Hard-filter: remove numbers with precision < min_prec, fill slots with best alternatives.
+
+    Threshold is applied on shrunken precision (alpha=0.7) to avoid over-filtering early on.
+    """
+    days: list[PoolDay] = []
+    for idx, date in enumerate(sorted(history)):
+        if idx < min_history_days or date not in actuals:
+            continue
+        preds = history[date]
+        labels = sorted(label for label in preds if _label_predicate(label, predicate))
+        if not labels:
+            continue
+        prec = _compute_precision_weights(history, actuals, before_date=date, shrink_alpha=0.7)
+        # Build extended ranked list then filter
+        top, ranked_all = build_vote_pool_ordered(preds, labels, pool_size=pool_size + 20)
+        pool: list[int] = []
+        for n in top + [x for x in ranked_all if x not in top]:
+            if len(pool) >= pool_size:
+                break
+            if n not in pool and prec[n] >= min_prec:
+                pool.append(n)
+        # Pad with any remaining if still short (no good-precision numbers left)
+        for n in ranked_all:
+            if len(pool) >= pool_size:
+                break
+            if n not in pool:
+                pool.append(n)
+        days.append(PoolDay(date=date, picked_labels=labels, pool=set(pool[:pool_size]), hits=len(set(pool[:pool_size]) & actuals[date])))
     return summarize_days(name, days)
 
 
@@ -1023,6 +1137,45 @@ def build_analysis(date: str) -> tuple[str, dict]:
             pool_size=22, n_replace=3, replace_source="cold", cold_window=30, min_history_days=5,
             name="lstm_vote22_replace3_cold",
         ),
+        # E71: precision-weighted pool (reweight votes by historical hit rate)
+        walk_forward_precision_weighted_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            pool_size=25, min_history_days=10, shrink_alpha=0.7,
+            name="lstm_prec_weighted_25",
+        ),
+        walk_forward_precision_weighted_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            pool_size=25, min_history_days=10, shrink_alpha=0.5,
+            name="lstm_prec_weighted_25_a05",
+        ),
+        # E71: precision-filtered pool (hard remove low-precision numbers)
+        walk_forward_precision_filtered_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            pool_size=25, min_prec=0.20, min_history_days=10,
+            name="lstm_prec_filter20_25",
+        ),
+        walk_forward_precision_filtered_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            pool_size=25, min_prec=0.22, min_history_days=10,
+            name="lstm_prec_filter22_25",
+        ),
+        # E71: precision-weighted 22号
+        walk_forward_precision_weighted_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            pool_size=22, min_history_days=10, shrink_alpha=0.7,
+            name="lstm_prec_weighted_22",
+        ),
+        walk_forward_precision_filtered_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            pool_size=22, min_prec=0.20, min_history_days=10,
+            name="lstm_prec_filter20_22",
+        ),
     ]
     joint_results = [
         all_vote_pool_backtest(joint_history, actuals, pool_size=20, min_history_days=0, name="joint_lstm_xlstm_all_vote20"),
@@ -1168,6 +1321,33 @@ def build_analysis(date: str) -> tuple[str, dict]:
     today_vote25_replace5_cold_pool = _today_replace_pool(_today_vote25_ordered, 5, "cold", 25)
     today_vote25_replace3_overdue_pool = _today_replace_pool(_today_vote25_ordered, 3, "overdue", 25)
     today_vote22_replace3_cold_pool = _today_replace_pool(_today_vote22_ordered, 3, "cold", 22)
+    # E71: precision-weighted today's pool
+    _today_prec = _compute_precision_weights(lstm_history, actuals, before_date=date, shrink_alpha=0.7)
+    _today_prec_a05 = _compute_precision_weights(lstm_history, actuals, before_date=date, shrink_alpha=0.5)
+    def _today_prec_pool(labels: list[str], preds: dict[str, set[int]], pool_size: int, prec_w: dict[int, float]) -> set[int]:
+        wt: Counter = Counter()
+        for label in labels:
+            for n in preds.get(label, set()):
+                wt[n] += prec_w[n]
+        ordered = sorted(wt, key=lambda n: (-wt[n], n))
+        return set(ordered[:pool_size])
+    today_prec_weighted_25_pool = _today_prec_pool(today_combo_labels, today_lstm, 25, _today_prec)
+    today_prec_weighted_25_a05_pool = _today_prec_pool(today_combo_labels, today_lstm, 25, _today_prec_a05)
+    today_prec_weighted_22_pool = _today_prec_pool(today_combo_labels, today_lstm, 22, _today_prec)
+
+    def _today_prec_filter_pool(labels: list[str], preds: dict[str, set[int]], pool_size: int, min_p: float, prec_w: dict[int, float]) -> set[int]:
+        _top, _ranked = build_vote_pool_ordered(preds, labels, pool_size=pool_size + 20)
+        pool: list[int] = []
+        for n in _top + [x for x in _ranked if x not in _top]:
+            if len(pool) >= pool_size: break
+            if n not in pool and prec_w[n] >= min_p: pool.append(n)
+        for n in _ranked:
+            if len(pool) >= pool_size: break
+            if n not in pool: pool.append(n)
+        return set(pool[:pool_size])
+    today_prec_filter20_25_pool = _today_prec_filter_pool(today_combo_labels, today_lstm, 25, 0.20, _today_prec)
+    today_prec_filter22_25_pool = _today_prec_filter_pool(today_combo_labels, today_lstm, 25, 0.22, _today_prec)
+    today_prec_filter20_22_pool = _today_prec_filter_pool(today_combo_labels, today_lstm, 22, 0.20, _today_prec)
 
     lines: list[str] = []
     lines.append(f"# LSTM/xLSTM 20号池密度优化 — {date}")
@@ -1244,6 +1424,12 @@ def build_analysis(date: str) -> tuple[str, dict]:
     lines.append(f"| `lstm_vote25_replace5_cold` (E70 ≡ E68) | 25 | `{fmt_nums(today_vote25_replace5_cold_pool)}` |")
     lines.append(f"| `lstm_vote25_replace3_overdue` (E70★ mean=7.04) | 25 | `{fmt_nums(today_vote25_replace3_overdue_pool)}` |")
     lines.append(f"| `lstm_vote22_replace3_cold` (E70 P≥10=4%) | 22 | `{fmt_nums(today_vote22_replace3_cold_pool)}` |")
+    lines.append(f"| `lstm_prec_weighted_25` (E71 precision-weighted) | 25 | `{fmt_nums(today_prec_weighted_25_pool)}` |")
+    lines.append(f"| `lstm_prec_weighted_25_a05` (E71 alpha=0.5) | 25 | `{fmt_nums(today_prec_weighted_25_a05_pool)}` |")
+    lines.append(f"| `lstm_prec_weighted_22` (E71 22号 precision) | 22 | `{fmt_nums(today_prec_weighted_22_pool)}` |")
+    lines.append(f"| `lstm_prec_filter20_25` (E71 filter prec>=0.20) | 25 | `{fmt_nums(today_prec_filter20_25_pool)}` |")
+    lines.append(f"| `lstm_prec_filter22_25` (E71 filter prec>=0.22) | 25 | `{fmt_nums(today_prec_filter22_25_pool)}` |")
+    lines.append(f"| `lstm_prec_filter20_22` (E71 22号 filter) | 22 | `{fmt_nums(today_prec_filter20_22_pool)}` |")
     if today_joint_pool:
         lines.append(f"| `joint_lstm_xlstm_all_vote20` | 20 | `{fmt_nums(today_joint_pool)}` |")
     lines.append("")
@@ -1256,7 +1442,8 @@ def build_analysis(date: str) -> tuple[str, dict]:
     lines.append("4. **E67**: `lstm_core15_cold5` = h256/512/w15/50 家族前15高共识号 + 5个近30期最冷号。")
     lines.append("5. **E68**: 22号 `lstm_core17_cold5_vote22` P(≥8)=33.3% (2.67×); 25号 `lstm_core20_cold5_vote25` P(≥8)=45.8% (1.91×).")
     lines.append("6. **E70 新增 (12策略扫描)**: overdue supplement / mixed cold+overdue / recent-10 scoring / joint LSTM+xLSTM / h256-all / h256/512/1024 / core22+cold3 / cold-window60 — 见 9b/9c 回测表选新 SOTA。")
-    lines.append("7. **选 SOTA 规则**: 同池大小内 Pareto-dominate (mean + P≥8 + P≥10 全面不劣) 且 CI 下界 > 随机。")
+    lines.append("7. **E71 精度校准 (反直觉发现)**: per-number 经验命中率重加权正确移除 22/43/47, 引入 69/34/31。但 P(≥8) 不升反降 (30% vs E70 48%): E71 n=20 (精度计算需≥10天历史), 而 E70 n=25; cold supplement 是 ≥8 密度关键而非精度重权。`prec_filter22_25` 创 max=12 (新纪录), 但样本小不足以确认。**E70 SOTA 不变**。")
+    lines.append("8. **选 SOTA 规则**: 同池大小内 Pareto-dominate (mean + P≥8 + P≥10 全面不劣) 且 CI 下界 > 随机。")
     lines.append("")
 
     payload = {
@@ -1313,6 +1500,13 @@ def build_analysis(date: str) -> tuple[str, dict]:
             "lstm_vote25_replace5_cold": {"labels": today_combo_labels, "pool": sorted(today_vote25_replace5_cold_pool)},
             "lstm_vote25_replace3_overdue": {"labels": today_combo_labels, "pool": sorted(today_vote25_replace3_overdue_pool)},
             "lstm_vote22_replace3_cold": {"labels": today_combo_labels, "pool": sorted(today_vote22_replace3_cold_pool)},
+            # E71: precision-weighted/filtered pools
+            "lstm_prec_weighted_25": {"labels": today_combo_labels, "pool": sorted(today_prec_weighted_25_pool)},
+            "lstm_prec_weighted_25_a05": {"labels": today_combo_labels, "pool": sorted(today_prec_weighted_25_a05_pool)},
+            "lstm_prec_weighted_22": {"labels": today_combo_labels, "pool": sorted(today_prec_weighted_22_pool)},
+            "lstm_prec_filter20_25": {"labels": today_combo_labels, "pool": sorted(today_prec_filter20_25_pool)},
+            "lstm_prec_filter22_25": {"labels": today_combo_labels, "pool": sorted(today_prec_filter22_25_pool)},
+            "lstm_prec_filter20_22": {"labels": today_combo_labels, "pool": sorted(today_prec_filter20_22_pool)},
         },
     }
 

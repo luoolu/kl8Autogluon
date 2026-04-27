@@ -1,5 +1,33 @@
 # Changelog
 
+## [4.23.0] - 2026-04-27
+
+E71 — Precision-calibration experiment: per-number hit rate reweighting. Negative finding for P(≥8); max=12 new record.
+
+### E71 Findings
+
+Per-number empirical precision = P(hit | predicted by LSTM), Bayesian-shrunk toward 0.25 baseline (α=0.7). Two approaches:
+1. **Precision-weighted**: vote(n) = raw_vote_count × precision(n) — promotes high-precision numbers
+2. **Precision-filtered**: hard-remove numbers with precision < 0.20/0.22, fill slots with best alternatives
+
+**Results (n=20 vs E70 n=25):**
+- `lstm_prec_filter22_25`: mean=6.85, P(≥8)=**30%**, max=**12** (new all-time pool record!)
+- `lstm_prec_weighted_25_a05` (α=0.5): mean=6.65, P(≥10)=**15%** — higher than E70's 12%
+- **But**: E70 `lstm_core20_cold5_vote25` P(≥8)=48%, `vote25_replace3_overdue` mean=7.04 — both better
+
+**Anti-findings:**
+- P(≥8) drops vs E70: precision reweighting loses the cold supplement that drives ≥8 density
+- n=20 vs n=25 caveat: E71 skips first 10 days to build precision history
+- Pool correctly removes 22/43/47 (low-precision) and adds 69/34/31 — logic works, but tail↑ doesn't compensate P(≥8)↓
+
+**E70 SOTA unchanged**: `lstm_core20_cold5_vote25` P(≥8)=48%; `lstm_vote25_replace3_overdue` mean=7.04.
+
+### Changes
+
+- **`Tools/lstm_density_optimizer.py`**: Added `_compute_precision_weights`,
+  `walk_forward_precision_weighted_pool`, `walk_forward_precision_filtered_pool`; 6 E71 strategies
+  added to pool_results and today_candidates; Section 11 E71 report lines; Section 12 updated.
+
 ## [4.22.0] - 2026-04-27
 
 E70 — 16-strategy scan for 25/22号 pools: vote-replace + overdue supplement finds new SOTA.
