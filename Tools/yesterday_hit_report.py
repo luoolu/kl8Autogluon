@@ -24,17 +24,11 @@ METHODS: list[tuple[str, str]] = [
     ("we_groups_9", "we_groups_9.csv"),
     ("we_cell_groups_10", "we_cell_groups_10.csv"),
     ("we_cell_groups_9", "we_cell_groups_9.csv"),
-    ("we_jackpot_10", "we_jackpot_10.csv"),
-    ("we_jackpot_9", "we_jackpot_9.csv"),
     ("we_groups_10_elite", "we_groups_10_elite.csv"),
     ("we_groups_9_elite", "we_groups_9_elite.csv"),
     ("we_groups_legacy", "we_groups.csv"),
     ("lstm_predictions", "lstm_predictions.csv"),
     ("xlstm_predictions", "xlstm_predictions.csv"),
-    ("position_templates_25_N10", "position_templates_25_N10.csv"),
-    ("position_templates_25_N9", "position_templates_25_N9.csv"),
-    ("calibrated_combo_25_N10", "calibrated_combo_25_N10.csv"),
-    ("calibrated_combo_25_N9", "calibrated_combo_25_N9.csv"),
 ]
 
 DIST_THRESHOLDS: tuple[int, ...] = (3, 4, 5, 6, 7, 8)

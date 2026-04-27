@@ -231,16 +231,8 @@ def run_pipeline(lottery_type, args):
         # E55: xLSTM 多配置预测 (16 configs × 15s ≈ 4min on A6000)
         xlstm_cmd = [sys.executable, str(TOOLS_DIR / "xlstm_predictor.py"), "--date", target_date]
         run_step("xLSTM多配置预测", xlstm_cmd)
-        # v4.12.0 退役: WE 分组生成器 (we_group_generator.py) + E43 Cell-pattern (e43_cell_pattern_generator.py)
-        # 不再每日产 we_groups_10/we_groups_9/we_cell_groups_10/we_cell_groups_9 等 CSV/JSON.
-        # 关注转移到 LSTM/xLSTM 家族策略 (E56–E59). E45 jackpot 仍保留作偶发 ≥8 命中入口.
-        e43_dir = PROJECT_ROOT / "experiments"
-        # E45 jackpot set-cover (偶发 ≥8 命中)
-        for n_pg in (10, 9):
-            jack_cmd = [sys.executable, str(e43_dir / "e45_jackpot_generator.py"),
-                        "--date", target_date, "--n", str(n_pg),
-                        "--n-groups", "75", "--strategy", "setcover", "--suffix", "jackpot"]
-            run_step(f"WE Jackpot选号({n_pg}号/组)", jack_cmd)
+        # v4.12.0 退役: WE 分组生成器 + E43 Cell-pattern + E45 jackpot.
+        # 不再每日产 we_groups/we_cell_groups/we_jackpot CSV/JSON.
         # E54: 变长高概率号码选号器（跨 130 predictor 加权共识 + Monte Carlo null）
         hp_cmd = [sys.executable, str(TOOLS_DIR / "high_prob_picker.py"),
                   "--date", target_date, "--lookback", "28",

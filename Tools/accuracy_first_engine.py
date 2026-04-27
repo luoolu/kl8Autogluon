@@ -3232,31 +3232,8 @@ def generate_report(target_date, save=True):
         with open(json_path, 'w') as f:
             json.dump(json_output, f, indent=2, ensure_ascii=False)
 
-        # v4.12.0: position_templates CSV 导出已退役 (E48), 仅保留 calibrated_combo CSV
-        import csv as _csv
-
-        cc_csv = out_dir / "calibrated_combo_25_N10.csv"
-        cc9_csv = out_dir / "calibrated_combo_25_N9.csv"
-
-        def _write_cc_csv(path, groups, N):
-            if not groups:
-                return False
-            with open(path, 'w', newline='', encoding='utf-8') as _pf:
-                w = _csv.writer(_pf)
-                w.writerow(['source_date', 'cm_count', 'group_idx'] + [f'num_{i+1}' for i in range(N)])
-                for i, g in enumerate(groups, 1):
-                    w.writerow([g['source_date'], g.get('cm_count', 0), f'g{i}'] + g['numbers'])
-            return True
-
-        _wrote_cc = _write_cc_csv(cc_csv, _cc_export, 10)
-        _wrote_cc9 = _write_cc_csv(cc9_csv, _cc_export_n9, 9)
-
         print(f"\n  Saved: {report_path}")
         print(f"  Saved: {json_path}")
-        if _wrote_cc:
-            print(f"  Saved: {cc_csv}  (选10 calibrated_combo × {len(_cc_export)} 组)")
-        if _wrote_cc9:
-            print(f"  Saved: {cc9_csv}  (选9 calibrated_combo × {len(_cc_export_n9)} 组) ★★★")
 
         # v5.0.2: Grid Matrix 图像
         try:
