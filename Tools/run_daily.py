@@ -241,6 +241,10 @@ def run_pipeline(lottery_type, args):
         yhit_cmd = [sys.executable, str(TOOLS_DIR / "yesterday_hit_report.py"),
                     "--date", target_date]
         run_step("昨日日报命中回顾", yhit_cmd)
+        # E67/E68/E70: LSTM 密度优化器 (20/22/25号池 walk-forward 回测 + 今日候选)
+        density_cmd = [sys.executable, str(TOOLS_DIR / "lstm_density_optimizer.py"),
+                       "--date", target_date, "--write"]
+        run_step("LSTM 密度优化器 (E70)", density_cmd)
         # LSTM+xLSTM ≥8/≥10 家族跟踪 + 今日高命中候选
         lfam_cmd = [sys.executable, str(TOOLS_DIR / "lstm_family_tracker.py"),
                     "--date", target_date]
