@@ -851,6 +851,8 @@ def build_analysis(date: str) -> tuple[str, dict]:
             "lstm_core15_cold5_vote20": {"labels": today_combo_labels, "pool": sorted(today_core15_cold5_pool)},
             "lstm_h256w50_core15_cold5": {"labels": today_sweet_labels, "pool": sorted(today_h256w50_core15_cold5_pool)},
             "joint_lstm_xlstm_all_vote20": {"labels": sorted(today_combined), "pool": sorted(today_joint_pool)},
+            "lstm_core17_cold5_22": {"labels": today_combo_labels, "pool": sorted(today_core17_cold5_pool)},
+            "lstm_core20_cold5_25": {"labels": today_combo_labels, "pool": sorted(today_core20_cold5_pool)},
         },
     }
 

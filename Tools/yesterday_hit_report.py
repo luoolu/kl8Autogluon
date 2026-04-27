@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import sys
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -135,6 +136,48 @@ def compute_method_stats(name: str, groups: list[tuple[str, list[int]]], actual:
     )
 
 
+DENSITY_SOTA_KEYS = [
+    ("lstm_h256w50_core15_cold5 (E67 SOTA 20号)", "lstm_h256w50_core15_cold5"),
+    ("lstm_core17_cold5_22 (E68 SOTA 22号)", "lstm_core17_cold5_22"),
+    ("lstm_core20_cold5_25 (E68 SOTA 25号)", "lstm_core20_cold5_25"),
+]
+
+
+def collect_density_sota_stats(yesterday_dir: Path, actual: set[int]) -> list[MethodStats]:
+    json_path = yesterday_dir / "lstm_density_optimizer.json"
+    if not json_path.exists():
+        return []
+    try:
+        data = json.loads(json_path.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    candidates = data.get("today_candidates", {})
+    stats: list[MethodStats] = []
+    for display_name, key in DENSITY_SOTA_KEYS:
+        entry = candidates.get(key)
+        if entry is None:
+            continue
+        pool = [int(n) for n in entry.get("pool", [])]
+        if not pool:
+            continue
+        hits = [n for n in pool if n in actual]
+        h = len(hits)
+        n = len(pool)
+        dist = {k: (1 if h >= k else 0) for k in DIST_THRESHOLDS}
+        stats.append(MethodStats(
+            name=display_name,
+            n_groups=1,
+            pool_per_group=n,
+            max_hit=h,
+            mean_hit=float(h),
+            hit_rate=h / n if n else 0.0,
+            dist=dist,
+            best_group_id="g1",
+            best_group_hits=sorted(hits),
+        ))
+    return stats
+
+
 def collect_stats(yesterday_dir: Path, actual: set[int]) -> list[MethodStats]:
     stats: list[MethodStats] = []
     for name, fname in METHODS:
@@ -145,6 +188,7 @@ def collect_stats(yesterday_dir: Path, actual: set[int]) -> list[MethodStats]:
         s = compute_method_stats(name, groups, actual)
         if s is not None:
             stats.append(s)
+    stats.extend(collect_density_sota_stats(yesterday_dir, actual))
     return stats
 
 
@@ -181,11 +225,25 @@ def render_markdown(yesterday: str, actual: set[int], stats: list[MethodStats]) 
         )
 
     lines.append("")
+    # SOTA single-pool summary table
+    sota_stats = [s for s in stats if s.n_groups == 1 and ("E67" in s.name or "E68" in s.name)]
+    if sota_stats:
+        lines.append("## ★ E67/E68 SOTA 昨日验证摘要")
+        lines.append("")
+        lines.append("| 策略 | 池大小 | 昨日命中 | 命中率 | vs基线 |")
+        lines.append("|---|---:|---:|---:|---:|")
+        for s in sorted(sota_stats, key=lambda x: x.max_hit, reverse=True):
+            vs = (s.hit_rate - 0.25) * 100
+            ge8 = "✅" if s.max_hit >= 8 else ""
+            lines.append(f"| `{s.name}` | {s.pool_per_group} | **{s.max_hit}** {ge8} | {s.hit_rate*100:.1f}% | {vs:+.1f}pp |")
+        lines.append("")
+
     lines.append("**说明**:")
     lines.append("- `最大/池` = 最大命中 ÷ 每组号码数 — **跨不同组尺寸可比**的归一化 max (LSTM 20 号 vs WE 10 号).")
     lines.append("- 排序按 `最大/池` 降序, 因为 jackpot 场景 mean 不敏感 (某天 0 命中、某天爆发).")
     lines.append("- `≥k` 列表示该方法中命中数 ≥ k 的组数 — tail 信号, 比 mean 更能识别 'jackpot 方法'.")
     lines.append("- `vs基线` 为 mean_hit_rate 相对随机 25% 的差 (pp = 百分点).")
+    lines.append("- E67/E68 策略为**单池** (组数=1), 来源: `lstm_density_optimizer.json` today_candidates.")
     return "\n".join(lines) + "\n"
 
 
