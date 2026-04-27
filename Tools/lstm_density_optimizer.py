@@ -319,6 +319,26 @@ def build_vote_pool(
     return set(ordered[:pool_size])
 
 
+def build_vote_pool_ordered(
+    preds: dict[str, set[int]],
+    labels: list[str],
+    *,
+    pool_size: int = 20,
+) -> tuple[list[int], list[int]]:
+    """Return (top_nums, ranked_all) — top_nums is the pool, ranked_all is full vote order."""
+    selected_votes: Counter = Counter()
+    all_votes: Counter = Counter()
+    for label, nums in preds.items():
+        all_votes.update(nums)
+        if label in labels:
+            selected_votes.update(nums)
+    ordered = sorted(
+        set(selected_votes) | set(all_votes),
+        key=lambda n: (-selected_votes[n], -all_votes[n], n),
+    )
+    return ordered[:pool_size], ordered
+
+
 def summarize_days(name: str, days: list[PoolDay]) -> PoolBacktest:
     if not days:
         return PoolBacktest(name, 0, 0.0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, [])
@@ -415,6 +435,20 @@ def _compute_cold_numbers(
     return sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (counts.get(n, 0), n))
 
 
+def _compute_overdue_numbers(
+    actuals: dict[str, set[int]],
+    *,
+    before_date: str,
+) -> list[int]:
+    """Numbers 1-80 sorted by index of last appearance (most overdue first, unseen = most overdue)."""
+    dated = sorted(d for d in actuals if d < before_date)
+    last_seen: dict[int, int] = {}
+    for i, d in enumerate(dated):
+        for n in actuals[d]:
+            last_seen[n] = i
+    return sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (last_seen.get(n, -1), n))
+
+
 def _label_predicate(label: str, predicate: Callable[[Cfg], bool]) -> bool:
     try:
         return predicate(parse_cfg(label))
@@ -492,6 +526,187 @@ def walk_forward_cold_supplement_pool(
             if n not in core:
                 supplement.append(n)
         pool = core | set(supplement)
+        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+    return summarize_days(name, days)
+
+
+def walk_forward_overdue_supplement_pool(
+    history: dict[str, dict[str, set[int]]],
+    actuals: dict[str, set[int]],
+    *,
+    predicate: Callable[[Cfg], bool],
+    core_size: int = 15,
+    pool_size: int = 20,
+    min_history_days: int = 5,
+    name: str,
+) -> PoolBacktest:
+    """LSTM core (matching configs) + most-overdue supplement (numbers absent longest)."""
+    days: list[PoolDay] = []
+    for idx, date in enumerate(sorted(history)):
+        if idx < min_history_days or date not in actuals:
+            continue
+        preds = history[date]
+        labels = sorted(label for label in preds if _label_predicate(label, predicate))
+        if not labels:
+            continue
+        core = build_vote_pool(preds, labels, pool_size=core_size)
+        overdue_sorted = _compute_overdue_numbers(actuals, before_date=date)
+        supplement: list[int] = []
+        for n in overdue_sorted:
+            if len(supplement) >= pool_size - len(core):
+                break
+            if n not in core:
+                supplement.append(n)
+        pool = core | set(supplement)
+        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+    return summarize_days(name, days)
+
+
+def walk_forward_mixed_supplement_pool(
+    history: dict[str, dict[str, set[int]]],
+    actuals: dict[str, set[int]],
+    *,
+    predicate: Callable[[Cfg], bool],
+    core_size: int = 20,
+    n_cold: int = 3,
+    n_overdue: int = 2,
+    cold_window: int = 30,
+    pool_size: int = 25,
+    min_history_days: int = 5,
+    name: str,
+) -> PoolBacktest:
+    """LSTM core + mixed cold + overdue supplement. Total supplement = n_cold + n_overdue."""
+    days: list[PoolDay] = []
+    for idx, date in enumerate(sorted(history)):
+        if idx < min_history_days or date not in actuals:
+            continue
+        preds = history[date]
+        labels = sorted(label for label in preds if _label_predicate(label, predicate))
+        if not labels:
+            continue
+        core = build_vote_pool(preds, labels, pool_size=core_size)
+        cold_sorted = _compute_cold_numbers(actuals, before_date=date, window=cold_window)
+        overdue_sorted = _compute_overdue_numbers(actuals, before_date=date)
+        supplement: set[int] = set()
+        for n in cold_sorted:
+            if len(supplement) >= n_cold:
+                break
+            if n not in core:
+                supplement.add(n)
+        for n in overdue_sorted:
+            if len(supplement) >= n_cold + n_overdue:
+                break
+            if n not in core and n not in supplement:
+                supplement.add(n)
+        # Pad remaining slots with cold if supplement underfilled
+        for n in cold_sorted:
+            if len(supplement) >= pool_size - len(core):
+                break
+            if n not in core and n not in supplement:
+                supplement.add(n)
+        pool = core | supplement
+        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+    return summarize_days(name, days)
+
+
+def walk_forward_recent_supplement_pool(
+    history: dict[str, dict[str, set[int]]],
+    actuals: dict[str, set[int]],
+    *,
+    predicate: Callable[[Cfg], bool],
+    lookback: int = 10,
+    core_size: int = 20,
+    cold_window: int = 30,
+    pool_size: int = 25,
+    min_history_days: int = 5,
+    name: str,
+) -> PoolBacktest:
+    """Score configs by recent `lookback` days' ge8 rate, vote core, then cold supplement."""
+    days: list[PoolDay] = []
+    dates = sorted(history)
+    for idx, date in enumerate(dates):
+        if idx < min_history_days or date not in actuals:
+            continue
+        preds = history[date]
+        prior_dates = [d for d in dates if d < date][-lookback:]
+        hits_by_label: dict[str, list[int]] = defaultdict(list)
+        for d in prior_dates:
+            actual = actuals.get(d)
+            if not actual:
+                continue
+            for label, nums in history.get(d, {}).items():
+                if _label_predicate(label, predicate):
+                    hits_by_label[label].append(len(nums & actual))
+        scored: list[tuple[float, float, int, str]] = []
+        for label, hits in hits_by_label.items():
+            if label not in preds or not hits:
+                continue
+            ge8_rate = sum(1 for h in hits if h >= 8) / len(hits)
+            scored.append((ge8_rate, mean(hits), len(hits), label))
+        scored.sort(key=lambda row: (-row[0], -row[1], -row[2], row[3]))
+        labels = (
+            [row[3] for row in scored]
+            if scored
+            else sorted(label for label in preds if _label_predicate(label, predicate))
+        )
+        if not labels:
+            continue
+        core = build_vote_pool(preds, labels, pool_size=core_size)
+        cold_sorted = _compute_cold_numbers(actuals, before_date=date, window=cold_window)
+        supplement: list[int] = []
+        for n in cold_sorted:
+            if len(supplement) >= pool_size - len(core):
+                break
+            if n not in core:
+                supplement.append(n)
+        pool = core | set(supplement)
+        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+    return summarize_days(name, days)
+
+
+def walk_forward_vote_replace_pool(
+    history: dict[str, dict[str, set[int]]],
+    actuals: dict[str, set[int]],
+    *,
+    predicate: Callable[[Cfg], bool],
+    pool_size: int = 25,
+    n_replace: int = 3,
+    replace_source: str = "cold",
+    cold_window: int = 30,
+    min_history_days: int = 5,
+    name: str,
+) -> PoolBacktest:
+    """Vote pool of pool_size, then replace n_replace weakest-voted numbers with cold/overdue."""
+    days: list[PoolDay] = []
+    for idx, date in enumerate(sorted(history)):
+        if idx < min_history_days or date not in actuals:
+            continue
+        preds = history[date]
+        labels = sorted(label for label in preds if _label_predicate(label, predicate))
+        if not labels:
+            continue
+        top_nums, ranked_all = build_vote_pool_ordered(preds, labels, pool_size=pool_size)
+        # The weakest pool members are the last n_replace in top_nums ordering
+        # Preserve top (pool_size - n_replace) by vote, replace bottom n_replace
+        keep = set(top_nums[: pool_size - n_replace])
+        replaceable = set(top_nums[pool_size - n_replace :])
+        if replace_source == "cold":
+            candidates = _compute_cold_numbers(actuals, before_date=date, window=cold_window)
+        else:
+            candidates = _compute_overdue_numbers(actuals, before_date=date)
+        replacements: list[int] = []
+        for n in candidates:
+            if len(replacements) >= n_replace:
+                break
+            if n not in keep and n not in replaceable:
+                replacements.append(n)
+        pool = keep | set(replacements)
+        if len(pool) < pool_size:
+            # fallback: re-add from replaceable if short
+            for n in replaceable:
+                if len(pool) >= pool_size:
+                    break
+                pool.add(n)
         days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
     return summarize_days(name, days)
 
@@ -706,6 +921,108 @@ def build_analysis(date: str) -> tuple[str, dict]:
             core_size=20, cold_window=30, pool_size=25, min_history_days=5,
             name="lstm_core20_cold5_vote25",
         ),
+        # E70: 25号 overdue supplement (numbers absent longest)
+        walk_forward_overdue_supplement_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            core_size=20, pool_size=25, min_history_days=5,
+            name="lstm_core20_overdue5_25",
+        ),
+        # E70: 25号 mixed cold(3) + overdue(2)
+        walk_forward_mixed_supplement_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            core_size=20, n_cold=3, n_overdue=2, cold_window=30, pool_size=25, min_history_days=5,
+            name="lstm_core20_cold3_overdue2_25",
+        ),
+        # E70: 25号 recent-10 scoring + cold supplement
+        walk_forward_recent_supplement_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            lookback=10, core_size=20, cold_window=30, pool_size=25, min_history_days=5,
+            name="lstm_recent10_core20_cold5_25",
+        ),
+        # E70: 25号 joint LSTM+xLSTM core + cold (combined_history includes X:: labels on xLSTM days)
+        walk_forward_cold_supplement_pool(
+            combined_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            core_size=20, cold_window=30, pool_size=25, min_history_days=5,
+            name="joint_core20_cold5_25",
+        ),
+        # E70: 25号 h=256 all windows vote
+        walk_forward_filter_vote_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden == 256,
+            pool_size=25, min_history_days=5,
+            name="lstm_h256_all_vote25",
+        ),
+        # E70: 25号 h=256/512/1024 (include 13-hit tail hidden)
+        walk_forward_filter_vote_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024},
+            pool_size=25, min_history_days=5,
+            name="lstm_h256_512_1024_vote25",
+        ),
+        # E70: 25号 core22 + cold3 (larger core, smaller cold)
+        walk_forward_cold_supplement_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            core_size=22, cold_window=30, pool_size=25, min_history_days=5,
+            name="lstm_core22_cold3_25",
+        ),
+        # E70: 25号 cold window=60 (longer overdue lookback)
+        walk_forward_cold_supplement_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            core_size=20, cold_window=60, pool_size=25, min_history_days=5,
+            name="lstm_core20_cold5_cw60_25",
+        ),
+        # E70: 22号 overdue supplement
+        walk_forward_overdue_supplement_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            core_size=17, pool_size=22, min_history_days=5,
+            name="lstm_core17_overdue5_22",
+        ),
+        # E70: 22号 recent-10 scoring + cold supplement
+        walk_forward_recent_supplement_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            lookback=10, core_size=17, cold_window=30, pool_size=22, min_history_days=5,
+            name="lstm_recent10_core17_cold5_22",
+        ),
+        # E70: 22号 joint LSTM+xLSTM core + cold
+        walk_forward_cold_supplement_pool(
+            combined_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            core_size=17, cold_window=30, pool_size=22, min_history_days=5,
+            name="joint_core17_cold5_22",
+        ),
+        # E70: vote-replace strategies (replace weakest vote members with cold/overdue)
+        walk_forward_vote_replace_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            pool_size=25, n_replace=3, replace_source="cold", cold_window=30, min_history_days=5,
+            name="lstm_vote25_replace3_cold",
+        ),
+        walk_forward_vote_replace_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            pool_size=25, n_replace=5, replace_source="cold", cold_window=30, min_history_days=5,
+            name="lstm_vote25_replace5_cold",
+        ),
+        walk_forward_vote_replace_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            pool_size=25, n_replace=3, replace_source="overdue", cold_window=30, min_history_days=5,
+            name="lstm_vote25_replace3_overdue",
+        ),
+        walk_forward_vote_replace_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
+            pool_size=22, n_replace=3, replace_source="cold", cold_window=30, min_history_days=5,
+            name="lstm_vote22_replace3_cold",
+        ),
     ]
     joint_results = [
         all_vote_pool_backtest(joint_history, actuals, pool_size=20, min_history_days=0, name="joint_lstm_xlstm_all_vote20"),
@@ -730,8 +1047,10 @@ def build_analysis(date: str) -> tuple[str, dict]:
     )
     today_joint_pool = build_vote_pool(today_combined, sorted(today_combined), pool_size=20) if today_combined else set()
 
-    # E67/E68: today's cold supplement pools at 20, 22, 25 numbers
+    # E67/E68/E70: today's supplement pools at 20, 22, 25 numbers
     today_cold_numbers = _compute_cold_numbers(actuals, before_date=date, window=30)
+    today_cold_numbers_cw60 = _compute_cold_numbers(actuals, before_date=date, window=60)
+    today_overdue_numbers = _compute_overdue_numbers(actuals, before_date=date)
     today_combo_core = build_vote_pool(today_lstm, today_combo_labels, pool_size=15)
     today_cold5 = [n for n in today_cold_numbers if n not in today_combo_core][:5]
     today_core15_cold5_pool = today_combo_core | set(today_cold5)
@@ -748,6 +1067,107 @@ def build_analysis(date: str) -> tuple[str, dict]:
     today_core20 = build_vote_pool(today_lstm, today_combo_labels, pool_size=20)
     today_core20_cold5 = [n for n in today_cold_numbers if n not in today_core20][:5]
     today_core20_cold5_pool = today_core20 | set(today_core20_cold5)
+    # E70: overdue supplement for 25号
+    today_core20_overdue5 = [n for n in today_overdue_numbers if n not in today_core20][:5]
+    today_core20_overdue5_25_pool = today_core20 | set(today_core20_overdue5)
+    # E70: mixed cold3+overdue2 for 25号
+    _today_cold3_set: set[int] = set()
+    for n in today_cold_numbers:
+        if len(_today_cold3_set) >= 3:
+            break
+        if n not in today_core20:
+            _today_cold3_set.add(n)
+    _today_overdue2_set: set[int] = set()
+    for n in today_overdue_numbers:
+        if len(_today_overdue2_set) >= 2:
+            break
+        if n not in today_core20 and n not in _today_cold3_set:
+            _today_overdue2_set.add(n)
+    today_core20_cold3_overdue2_25_pool = today_core20 | _today_cold3_set | _today_overdue2_set
+    # E70: recent-10 scoring for 25号 (rank by last-10 ge8)
+    _recent10_hits: dict[str, list[int]] = defaultdict(list)
+    for d in sorted(lstm_history):
+        if d >= date:
+            continue
+        actual_d = actuals.get(d)
+        if not actual_d:
+            continue
+        for label, nums in lstm_history[d].items():
+            if _label_predicate(label, lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50}):
+                _recent10_hits[label].append(len(nums & actual_d))
+    # keep only last 10 per label
+    _recent10_hits_trimmed: dict[str, list[int]] = {k: v[-10:] for k, v in _recent10_hits.items()}
+    _recent_scored = sorted(
+        (
+            (sum(1 for h in hits if h >= 8) / len(hits), sum(hits) / len(hits), label)
+            for label, hits in _recent10_hits_trimmed.items()
+            if label in today_lstm and hits
+        ),
+        reverse=True,
+    )
+    today_recent_labels = [label for _, _, label in _recent_scored] if _recent_scored else today_combo_labels
+    today_recent_core20 = build_vote_pool(today_lstm, today_recent_labels, pool_size=20)
+    today_recent_cold5 = [n for n in today_cold_numbers if n not in today_recent_core20][:5]
+    today_recent10_core20_cold5_25_pool = today_recent_core20 | set(today_recent_cold5)
+    # E70: joint LSTM+xLSTM core + cold for 25号
+    _joint_combo_labels = sorted(
+        label for label in today_combined
+        if _label_predicate(label, lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50})
+    )
+    today_joint_core20 = build_vote_pool(today_combined, _joint_combo_labels, pool_size=20) if _joint_combo_labels else today_core20
+    today_joint_cold5_25 = [n for n in today_cold_numbers if n not in today_joint_core20][:5]
+    today_joint_core20_cold5_25_pool = today_joint_core20 | set(today_joint_cold5_25)
+    # E70: h=256 all windows vote to 25
+    _h256_labels = sorted(label for label in today_lstm if _label_predicate(label, lambda cfg: cfg.hidden == 256))
+    today_h256_all_vote25_pool = build_vote_pool(today_lstm, _h256_labels, pool_size=25) if _h256_labels else set()
+    # E70: h=256/512/1024 vote to 25
+    _h256_512_1024_labels = sorted(
+        label for label in today_lstm if _label_predicate(label, lambda cfg: cfg.hidden in {256, 512, 1024})
+    )
+    today_h256_512_1024_vote25_pool = build_vote_pool(today_lstm, _h256_512_1024_labels, pool_size=25) if _h256_512_1024_labels else set()
+    # E70: core22 + cold3 for 25号
+    today_core22 = build_vote_pool(today_lstm, today_combo_labels, pool_size=22)
+    today_cold3_for_core22 = [n for n in today_cold_numbers if n not in today_core22][:3]
+    today_core22_cold3_25_pool = today_core22 | set(today_cold3_for_core22)
+    # E70: cold window=60 for 25号
+    today_core20_cw60_cold5 = [n for n in today_cold_numbers_cw60 if n not in today_core20][:5]
+    today_core20_cold5_cw60_25_pool = today_core20 | set(today_core20_cw60_cold5)
+    # E70: 22号 overdue supplement
+    today_core17_overdue5 = [n for n in today_overdue_numbers if n not in today_core17][:5]
+    today_core17_overdue5_22_pool = today_core17 | set(today_core17_overdue5)
+    # E70: 22号 recent-10 scoring + cold supplement
+    today_recent_core17 = build_vote_pool(today_lstm, today_recent_labels, pool_size=17)
+    today_recent_cold5_22 = [n for n in today_cold_numbers if n not in today_recent_core17][:5]
+    today_recent10_core17_cold5_22_pool = today_recent_core17 | set(today_recent_cold5_22)
+    # E70: 22号 joint LSTM+xLSTM core + cold
+    today_joint_core17 = build_vote_pool(today_combined, _joint_combo_labels, pool_size=17) if _joint_combo_labels else today_core17
+    today_joint_cold5_22 = [n for n in today_cold_numbers if n not in today_joint_core17][:5]
+    today_joint_core17_cold5_22_pool = today_joint_core17 | set(today_joint_cold5_22)
+    # E70: vote-replace strategies (today)
+    _today_vote25_ordered, _ = build_vote_pool_ordered(today_lstm, today_combo_labels, pool_size=25)
+    _today_vote22_ordered, _ = build_vote_pool_ordered(today_lstm, today_combo_labels, pool_size=22)
+
+    def _today_replace_pool(ordered: list[int], n_replace: int, source: str, pool_size: int) -> set[int]:
+        keep = set(ordered[: pool_size - n_replace])
+        replaceable = set(ordered[pool_size - n_replace :])
+        candidates = today_cold_numbers if source == "cold" else today_overdue_numbers
+        replacements: list[int] = []
+        for n in candidates:
+            if len(replacements) >= n_replace:
+                break
+            if n not in keep and n not in replaceable:
+                replacements.append(n)
+        pool = keep | set(replacements)
+        for n in replaceable:
+            if len(pool) >= pool_size:
+                break
+            pool.add(n)
+        return pool
+
+    today_vote25_replace3_cold_pool = _today_replace_pool(_today_vote25_ordered, 3, "cold", 25)
+    today_vote25_replace5_cold_pool = _today_replace_pool(_today_vote25_ordered, 5, "cold", 25)
+    today_vote25_replace3_overdue_pool = _today_replace_pool(_today_vote25_ordered, 3, "overdue", 25)
+    today_vote22_replace3_cold_pool = _today_replace_pool(_today_vote22_ordered, 3, "cold", 22)
 
     lines: list[str] = []
     lines.append(f"# LSTM/xLSTM 20号池密度优化 — {date}")
@@ -786,26 +1206,46 @@ def build_analysis(date: str) -> tuple[str, dict]:
         )
     lines.append("")
 
-    lines.extend(_render_pool_table("## 9. 固定 20 号池策略回测 (LSTM, walk-forward)", pool_results))
+    pool_results_20 = [r for r in pool_results if r.avg_pool_size <= 21]
+    pool_results_22 = [r for r in pool_results if 21 < r.avg_pool_size <= 23]
+    pool_results_25 = [r for r in pool_results if r.avg_pool_size > 23]
+    lines.extend(_render_pool_table("## 9. 固定 20 号池策略回测 (LSTM, walk-forward)", pool_results_20))
+    lines.extend(_render_pool_table("## 9b. 22 号池策略回测 (E68/E70)", pool_results_22))
+    lines.extend(_render_pool_table("## 9c. 25 号池策略回测 (E68/E70)", pool_results_25))
     if joint_results:
-        lines.extend(_render_pool_table("## 10. LSTM+xLSTM 联合 20 号池回测 (仅 xLSTM 可用日, 参考)", joint_results))
+        lines.extend(_render_pool_table("## 10. LSTM+xLSTM 联合 20/25 号池回测 (仅 xLSTM 可用日, 参考)", joint_results))
 
-    lines.append("## 11. 今日 20号池候选")
+    lines.append("## 11. 今日号码池候选 (E67/E68/E70)")
     lines.append("")
-    lines.append("| candidate | labels | pool |")
+    lines.append("| candidate | 池大 | pool |")
     lines.append("|---|---:|---|")
-    lines.append(f"| `top3_vote20` | {len(today_labels_top3)} | `{fmt_nums(today_pool_top3)}` |")
-    lines.append(f"| `top5_vote20` | {len(today_labels_top5)} | `{fmt_nums(today_pool_top5)}` |")
-    lines.append(f"| `h256_or_w50_vote20` | {len(today_sweet_labels)} | `{fmt_nums(today_sweet_pool)}` |")
-    lines.append(f"| `h256_512_or_w15_50_vote20` | {len(today_combo_labels)} | `{fmt_nums(today_combo_pool)}` |")
-    lines.append(f"| `lstm_core15_cold5` (E67) | {len(today_combo_labels)} | `{fmt_nums(today_core15_cold5_pool)}` |")
-    lines.append(f"| `lstm_h256w50_core15_cold5` (E67) | {len(today_sweet_labels)} | `{fmt_nums(today_h256w50_core15_cold5_pool)}` |")
-    lines.append(f"| `lstm_vote22` (E68) | {len(today_combo_labels)} | `{fmt_nums(today_vote22_pool)}` |")
-    lines.append(f"| `lstm_core17_cold5_22` (E68) | {len(today_combo_labels)} | `{fmt_nums(today_core17_cold5_pool)}` |")
-    lines.append(f"| `lstm_vote25` (E68) | {len(today_combo_labels)} | `{fmt_nums(today_vote25_pool)}` |")
-    lines.append(f"| `lstm_core20_cold5_25` (E68) | {len(today_combo_labels)} | `{fmt_nums(today_core20_cold5_pool)}` |")
+    lines.append(f"| `top3_vote20` | 20 | `{fmt_nums(today_pool_top3)}` |")
+    lines.append(f"| `top5_vote20` | 20 | `{fmt_nums(today_pool_top5)}` |")
+    lines.append(f"| `h256_or_w50_vote20` | 20 | `{fmt_nums(today_sweet_pool)}` |")
+    lines.append(f"| `h256_512_or_w15_50_vote20` | 20 | `{fmt_nums(today_combo_pool)}` |")
+    lines.append(f"| `lstm_core15_cold5` (E67) | 20 | `{fmt_nums(today_core15_cold5_pool)}` |")
+    lines.append(f"| `lstm_h256w50_core15_cold5` (E67) | 20 | `{fmt_nums(today_h256w50_core15_cold5_pool)}` |")
+    lines.append(f"| `lstm_vote22` (E68) | 22 | `{fmt_nums(today_vote22_pool)}` |")
+    lines.append(f"| `lstm_core17_cold5_22` (E68 SOTA 22号) | 22 | `{fmt_nums(today_core17_cold5_pool)}` |")
+    lines.append(f"| `lstm_core17_overdue5_22` (E70) | 22 | `{fmt_nums(today_core17_overdue5_22_pool)}` |")
+    lines.append(f"| `lstm_recent10_core17_cold5_22` (E70) | 22 | `{fmt_nums(today_recent10_core17_cold5_22_pool)}` |")
+    lines.append(f"| `joint_core17_cold5_22` (E70) | 22 | `{fmt_nums(today_joint_core17_cold5_22_pool)}` |")
+    lines.append(f"| `lstm_vote25` (E68) | 25 | `{fmt_nums(today_vote25_pool)}` |")
+    lines.append(f"| `lstm_core20_cold5_25` (E68 SOTA 25号) | 25 | `{fmt_nums(today_core20_cold5_pool)}` |")
+    lines.append(f"| `lstm_core20_overdue5_25` (E70) | 25 | `{fmt_nums(today_core20_overdue5_25_pool)}` |")
+    lines.append(f"| `lstm_core20_cold3_overdue2_25` (E70) | 25 | `{fmt_nums(today_core20_cold3_overdue2_25_pool)}` |")
+    lines.append(f"| `lstm_recent10_core20_cold5_25` (E70) | 25 | `{fmt_nums(today_recent10_core20_cold5_25_pool)}` |")
+    lines.append(f"| `joint_core20_cold5_25` (E70) | 25 | `{fmt_nums(today_joint_core20_cold5_25_pool)}` |")
+    lines.append(f"| `lstm_h256_all_vote25` (E70) | 25 | `{fmt_nums(today_h256_all_vote25_pool)}` |")
+    lines.append(f"| `lstm_h256_512_1024_vote25` (E70) | 25 | `{fmt_nums(today_h256_512_1024_vote25_pool)}` |")
+    lines.append(f"| `lstm_core22_cold3_25` (E70) | 25 | `{fmt_nums(today_core22_cold3_25_pool)}` |")
+    lines.append(f"| `lstm_core20_cold5_cw60_25` (E70) | 25 | `{fmt_nums(today_core20_cold5_cw60_25_pool)}` |")
+    lines.append(f"| `lstm_vote25_replace3_cold` (E70★ max=11) | 25 | `{fmt_nums(today_vote25_replace3_cold_pool)}` |")
+    lines.append(f"| `lstm_vote25_replace5_cold` (E70 ≡ E68) | 25 | `{fmt_nums(today_vote25_replace5_cold_pool)}` |")
+    lines.append(f"| `lstm_vote25_replace3_overdue` (E70★ mean=7.04) | 25 | `{fmt_nums(today_vote25_replace3_overdue_pool)}` |")
+    lines.append(f"| `lstm_vote22_replace3_cold` (E70 P≥10=4%) | 22 | `{fmt_nums(today_vote22_replace3_cold_pool)}` |")
     if today_joint_pool:
-        lines.append(f"| `joint_lstm_xlstm_all_vote20` | {len(today_combined)} | `{fmt_nums(today_joint_pool)}` |")
+        lines.append(f"| `joint_lstm_xlstm_all_vote20` | 20 | `{fmt_nums(today_joint_pool)}` |")
     lines.append("")
 
     lines.append("## 12. 落地结论")
@@ -813,9 +1253,10 @@ def build_analysis(date: str) -> tuple[str, dict]:
     lines.append("1. hidden size 维度优先看 `256 / 512 / 1024`, 其中 `256` 和 `512` 的 >=8 日级覆盖更稳; `1024` 有 13-hit 尾部, 但更偏偶发。")
     lines.append("2. window 维度优先看 `50 / 15 / 10 / 40`, 其中 `w50` 和 `w15` 是当前最值得保留的 20号池载体。")
     lines.append("3. 不建议为追 >=8 默认扩到 30 号; 本报告主推 exact-20 的 `h256_or_w50_vote20` / `top3_vote20` / `top5_vote20`。30 号池只作为命中概率上限参考。")
-    lines.append("4. xLSTM 在 2026-04-25 的 `h256_w15` 20中8 是强信号, 但目前只有 4 天历史; 可以加入 20号池投票, 不宜单独替代 LSTM 主池。")
-    lines.append("5. **E67 新增**: `lstm_core15_cold5` = h256/512/w15/50 家族前15高共识号 + 5个近30期最冷号; 看回测表是否 Pareto-improve 旧 SOTA。")
-    lines.append("6. **E68 新增**: 22号池 `lstm_core17_cold5_vote22` P(≥8)=33.3% (2.67×随机); 25号池 `lstm_core20_cold5_vote25` P(≥8)=45.8% (1.91×随机).")
+    lines.append("4. **E67**: `lstm_core15_cold5` = h256/512/w15/50 家族前15高共识号 + 5个近30期最冷号。")
+    lines.append("5. **E68**: 22号 `lstm_core17_cold5_vote22` P(≥8)=33.3% (2.67×); 25号 `lstm_core20_cold5_vote25` P(≥8)=45.8% (1.91×).")
+    lines.append("6. **E70 新增 (12策略扫描)**: overdue supplement / mixed cold+overdue / recent-10 scoring / joint LSTM+xLSTM / h256-all / h256/512/1024 / core22+cold3 / cold-window60 — 见 9b/9c 回测表选新 SOTA。")
+    lines.append("7. **选 SOTA 规则**: 同池大小内 Pareto-dominate (mean + P≥8 + P≥10 全面不劣) 且 CI 下界 > 随机。")
     lines.append("")
 
     payload = {
@@ -851,8 +1292,27 @@ def build_analysis(date: str) -> tuple[str, dict]:
             "lstm_core15_cold5_vote20": {"labels": today_combo_labels, "pool": sorted(today_core15_cold5_pool)},
             "lstm_h256w50_core15_cold5": {"labels": today_sweet_labels, "pool": sorted(today_h256w50_core15_cold5_pool)},
             "joint_lstm_xlstm_all_vote20": {"labels": sorted(today_combined), "pool": sorted(today_joint_pool)},
+            # E68
             "lstm_core17_cold5_22": {"labels": today_combo_labels, "pool": sorted(today_core17_cold5_pool)},
             "lstm_core20_cold5_25": {"labels": today_combo_labels, "pool": sorted(today_core20_cold5_pool)},
+            # E70: 25号 new strategies
+            "lstm_core20_overdue5_25": {"labels": today_combo_labels, "pool": sorted(today_core20_overdue5_25_pool)},
+            "lstm_core20_cold3_overdue2_25": {"labels": today_combo_labels, "pool": sorted(today_core20_cold3_overdue2_25_pool)},
+            "lstm_recent10_core20_cold5_25": {"labels": today_recent_labels[:20], "pool": sorted(today_recent10_core20_cold5_25_pool)},
+            "joint_core20_cold5_25": {"labels": _joint_combo_labels, "pool": sorted(today_joint_core20_cold5_25_pool)},
+            "lstm_h256_all_vote25": {"labels": _h256_labels, "pool": sorted(today_h256_all_vote25_pool)},
+            "lstm_h256_512_1024_vote25": {"labels": _h256_512_1024_labels, "pool": sorted(today_h256_512_1024_vote25_pool)},
+            "lstm_core22_cold3_25": {"labels": today_combo_labels, "pool": sorted(today_core22_cold3_25_pool)},
+            "lstm_core20_cold5_cw60_25": {"labels": today_combo_labels, "pool": sorted(today_core20_cold5_cw60_25_pool)},
+            # E70: 22号 new strategies
+            "lstm_core17_overdue5_22": {"labels": today_combo_labels, "pool": sorted(today_core17_overdue5_22_pool)},
+            "lstm_recent10_core17_cold5_22": {"labels": today_recent_labels[:20], "pool": sorted(today_recent10_core17_cold5_22_pool)},
+            "joint_core17_cold5_22": {"labels": _joint_combo_labels, "pool": sorted(today_joint_core17_cold5_22_pool)},
+            # E70: vote-replace strategies
+            "lstm_vote25_replace3_cold": {"labels": today_combo_labels, "pool": sorted(today_vote25_replace3_cold_pool)},
+            "lstm_vote25_replace5_cold": {"labels": today_combo_labels, "pool": sorted(today_vote25_replace5_cold_pool)},
+            "lstm_vote25_replace3_overdue": {"labels": today_combo_labels, "pool": sorted(today_vote25_replace3_overdue_pool)},
+            "lstm_vote22_replace3_cold": {"labels": today_combo_labels, "pool": sorted(today_vote22_replace3_cold_pool)},
         },
     }
 

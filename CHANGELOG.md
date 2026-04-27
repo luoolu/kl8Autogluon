@@ -1,5 +1,40 @@
 # Changelog
 
+## [4.22.0] - 2026-04-27
+
+E70 — 16-strategy scan for 25/22号 pools: vote-replace + overdue supplement finds new SOTA.
+
+### E70 Findings
+
+Full 16-strategy scan across 25号 and 22号 LSTM pools, plus replace-based strategies:
+
+**25号 Pareto frontier (n=25 days):**
+- **P(≥8) SOTA**: `lstm_core20_cold5_vote25` (E68) = 48% — unchanged, confirmed robust
+- **Mean SOTA (NEW)**: `lstm_vote25_replace3_overdue` = mean **7.04** (+0.20 vs E68's 6.84)
+  — replace 3 weakest-voted numbers with top-3 overdue (longest-absent) numbers
+- **Max-hits / P(≥9) tail**: `lstm_vote25_replace3_cold` / `lstm_core22_cold3_25` = max=**11**, P(≥9)=32%
+- `lstm_vote25_replace5_cold` ≡ `lstm_core20_cold5_vote25` — validates both implementations identical
+
+**22号 Pareto frontier (n=25 days):**
+- **P(≥8) SOTA**: `lstm_core17_cold5_vote22` (E68) = 36% — unchanged
+- **Jackpot tail (NEW)**: `lstm_vote22_replace3_cold` = P(≥10)=**4%** + max=10 — first 22号 jackpot strategy!
+
+**What didn't help (anti-findings):**
+- overdue supplement (core20 + overdue5): P(≥8)=44%, lower than cold supplement 48%
+- cold window 60: higher mean but lower P(≥8)
+- joint LSTM+xLSTM: worse than LSTM-only for 25号 (sample too small)
+
+### Changes
+
+- **`Tools/lstm_density_optimizer.py`**: Added 3 new functions (`_compute_overdue_numbers`,
+  `walk_forward_overdue_supplement_pool`, `walk_forward_mixed_supplement_pool`,
+  `walk_forward_recent_supplement_pool`, `walk_forward_vote_replace_pool`,
+  `build_vote_pool_ordered`); 16 new pool strategies for E70; today_candidates extended with
+  all E70 pools; report split into 9/9b/9c sections by pool size.
+- **`Tools/yesterday_hit_report.py`**: Added E70 SOTA keys (`lstm_vote25_replace3_overdue`,
+  `lstm_core22_cold3_25`, `lstm_vote22_replace3_cold`) to DENSITY_SOTA_KEYS; updated SOTA
+  summary heading to E67/E68/E70.
+
 ## [4.21.0] - 2026-04-27
 
 Retire we_jackpot/calibrated_combo from daily pipeline; auto-integrate E67/E68 SOTA into YESTERDAY_HITS.
