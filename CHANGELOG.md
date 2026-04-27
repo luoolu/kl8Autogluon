@@ -1,5 +1,24 @@
 # Changelog
 
+## [4.21.0] - 2026-04-27
+
+Retire we_jackpot/calibrated_combo from daily pipeline; auto-integrate E67/E68 SOTA into YESTERDAY_HITS.
+
+### Changes
+
+- **`Tools/yesterday_hit_report.py`**: New `collect_density_sota_stats()` reads
+  `lstm_density_optimizer.json` today_candidates and adds E67/E68 single-pool strategies
+  to YESTERDAY_HITS.md automatically. Adds ★ E67/E68 SOTA validation summary block.
+- **`Tools/lstm_density_optimizer.py`**: `today_candidates` JSON now includes
+  `lstm_core17_cold5_22` (E68 22-num) and `lstm_core20_cold5_25` (E68 25-num).
+- **`Tools/run_daily.py`**: Remove E45 jackpot generator step (we_jackpot CSVs no longer generated).
+- **`Tools/accuracy_first_engine.py`**: Remove calibrated_combo_25_N10/N9 CSV export.
+- **Retired from YESTERDAY_HITS**: `we_jackpot_10`, `we_jackpot_9`,
+  `calibrated_combo_25_N10`, `calibrated_combo_25_N9` — superseded by E67/E68 SOTA.
+
+**Validation (2026-04-26 draw)**: E68 25-num pool 10/25 hits (+15pp vs baseline);
+E68 22-num pool 8/22 hits (+11.4pp); E67 20-num pool 7/20 hits (+10pp).
+
 ## [4.20.0] - 2026-04-26
 
 E68 — Variable pool sizes (22, 25) in density optimizer; E69 — Binary space analysis.
