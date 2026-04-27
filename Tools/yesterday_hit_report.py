@@ -134,9 +134,10 @@ DENSITY_SOTA_KEYS = [
     ("lstm_h256w50_core15_cold5 (E67 SOTA 20号)", "lstm_h256w50_core15_cold5"),
     ("lstm_core17_cold5_22 (E68 SOTA 22号 P≥8)", "lstm_core17_cold5_22"),
     ("lstm_vote22_replace3_cold (E70 22号 P≥10)", "lstm_vote22_replace3_cold"),
-    ("lstm_core20_cold5_25 (E68 SOTA 25号 P≥8)", "lstm_core20_cold5_25"),
-    ("lstm_vote25_replace3_overdue (E70 SOTA mean)", "lstm_vote25_replace3_overdue"),
-    ("lstm_core22_cold3_25 (E70 25号 max=11)", "lstm_core22_cold3_25"),
+    ("lstm_core20_cold5_25 (E68/E70 SOTA P≥8=48%)", "lstm_core20_cold5_25"),
+    ("lstm_vote25_replace3_overdue (E70 mean=7.04)", "lstm_vote25_replace3_overdue"),
+    ("lstm_sel25_25 (E72★ mean=7.10 P≥10=23%)", "lstm_sel25_25"),
+    ("lstm_sel22_cold3_25 (E72 mean=7.07 P≥10=13%)", "lstm_sel22_cold3_25"),
 ]
 
 

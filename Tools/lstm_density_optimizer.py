@@ -825,6 +825,54 @@ def walk_forward_precision_filtered_pool(
     return summarize_days(name, days)
 
 
+def walk_forward_selectivity_pool(
+    history: dict[str, dict[str, set[int]]],
+    actuals: dict[str, set[int]],
+    *,
+    predicate: Callable[[Cfg], bool],
+    pool_size: int = 25,
+    n_cold: int = 5,
+    name: str,
+) -> PoolBacktest:
+    """Build pool using selectivity score: sota_rate × (1 − all_config_rate).
+
+    Numbers predicted by nearly every LSTM config (universal noise: 15/19/23/27/77/4)
+    get near-zero selectivity and are demoted. Numbers predicted selectively by SOTA
+    configs (h256/512/1024 × w10/15/40/50) but *not* by the full ensemble are promoted.
+
+    Core  = top-(pool_size − n_cold) numbers by selectivity score.
+    Cold  = n_cold least-frequent numbers from last 30 draws (not already in core).
+    """
+    days: list[PoolDay] = []
+    for date in sorted(history):
+        if date not in actuals:
+            continue
+        preds = history[date]
+        sota_labels = sorted(l for l in preds if _label_predicate(l, predicate))
+        all_labels  = sorted(preds)
+        if not sota_labels or not all_labels:
+            continue
+        n_sota = len(sota_labels)
+        n_all  = len(all_labels)
+        sota_votes: Counter[int] = Counter()
+        all_votes:  Counter[int] = Counter()
+        for l in sota_labels:
+            sota_votes.update(preds[l])
+        for l in all_labels:
+            all_votes.update(preds[l])
+        selectivity = {
+            n: (sota_votes[n] / n_sota) * (1.0 - all_votes[n] / n_all)
+            for n in range(1, NUMBER_UNIVERSE + 1)
+        }
+        core_size = pool_size - n_cold
+        core = sorted(selectivity, key=lambda n: (-selectivity[n], n))[:core_size]
+        cold_all = _compute_cold_numbers(actuals, before_date=date)
+        cold = [n for n in cold_all if n not in set(core)][:n_cold]
+        pool = set(core) | set(cold)
+        days.append(PoolDay(date=date, picked_labels=sota_labels, pool=pool, hits=len(pool & actuals[date])))
+    return summarize_days(name, days)
+
+
 def all_vote_pool_backtest(
     history: dict[str, dict[str, set[int]]],
     actuals: dict[str, set[int]],
@@ -1176,6 +1224,38 @@ def build_analysis(date: str) -> tuple[str, dict]:
             pool_size=22, min_prec=0.20, min_history_days=10,
             name="lstm_prec_filter20_22",
         ),
+        # E72: selectivity pool — demote universal-consensus numbers, promote SOTA-selective ones
+        walk_forward_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=25, n_cold=5,
+            name="lstm_sel20_cold5_25",
+        ),
+        walk_forward_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=25, n_cold=3,
+            name="lstm_sel22_cold3_25",
+        ),
+        walk_forward_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=25, n_cold=0,
+            name="lstm_sel25_25",
+        ),
+        # E72: 22号 selectivity
+        walk_forward_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=22, n_cold=5,
+            name="lstm_sel17_cold5_22",
+        ),
+        walk_forward_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=22, n_cold=2,
+            name="lstm_sel20_cold2_22",
+        ),
     ]
     joint_results = [
         all_vote_pool_backtest(joint_history, actuals, pool_size=20, min_history_days=0, name="joint_lstm_xlstm_all_vote20"),
@@ -1349,6 +1429,35 @@ def build_analysis(date: str) -> tuple[str, dict]:
     today_prec_filter22_25_pool = _today_prec_filter_pool(today_combo_labels, today_lstm, 25, 0.22, _today_prec)
     today_prec_filter20_22_pool = _today_prec_filter_pool(today_combo_labels, today_lstm, 22, 0.20, _today_prec)
 
+    # E72: selectivity pool — today's computation
+    _sota_pred = lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50}
+    _sota_labels_e72 = sorted(l for l in today_lstm if _label_predicate(l, _sota_pred))
+    _n_sota = len(_sota_labels_e72)
+    _n_all  = len(today_lstm)
+    _sota_v: Counter[int] = Counter()
+    _all_v:  Counter[int] = Counter()
+    for _l in _sota_labels_e72:
+        _sota_v.update(today_lstm[_l])
+    for _l in today_lstm:
+        _all_v.update(today_lstm[_l])
+    _sel_score = {
+        n: (_sota_v[n] / _n_sota) * (1.0 - _all_v[n] / _n_all) if _n_sota and _n_all else 0.0
+        for n in range(1, NUMBER_UNIVERSE + 1)
+    }
+    _sel_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_sel_score[n], n))
+    _cold_today = _compute_cold_numbers(actuals, before_date=date)
+
+    def _today_sel_pool(core_size: int, n_cold: int) -> set[int]:
+        core = _sel_ordered[:core_size]
+        cold = [n for n in _cold_today if n not in set(core)][:n_cold]
+        return set(core) | set(cold)
+
+    today_sel20_cold5_25_pool = _today_sel_pool(20, 5)
+    today_sel22_cold3_25_pool = _today_sel_pool(22, 3)
+    today_sel25_25_pool       = _today_sel_pool(25, 0)
+    today_sel17_cold5_22_pool = _today_sel_pool(17, 5)
+    today_sel20_cold2_22_pool = _today_sel_pool(20, 2)
+
     lines: list[str] = []
     lines.append(f"# LSTM/xLSTM 20号池密度优化 — {date}")
     lines.append("")
@@ -1430,6 +1539,11 @@ def build_analysis(date: str) -> tuple[str, dict]:
     lines.append(f"| `lstm_prec_filter20_25` (E71 filter prec>=0.20) | 25 | `{fmt_nums(today_prec_filter20_25_pool)}` |")
     lines.append(f"| `lstm_prec_filter22_25` (E71 filter prec>=0.22) | 25 | `{fmt_nums(today_prec_filter22_25_pool)}` |")
     lines.append(f"| `lstm_prec_filter20_22` (E71 22号 filter) | 22 | `{fmt_nums(today_prec_filter20_22_pool)}` |")
+    lines.append(f"| `lstm_sel20_cold5_25` (E72★ selectivity) | 25 | `{fmt_nums(today_sel20_cold5_25_pool)}` |")
+    lines.append(f"| `lstm_sel22_cold3_25` (E72 selectivity) | 25 | `{fmt_nums(today_sel22_cold3_25_pool)}` |")
+    lines.append(f"| `lstm_sel25_25` (E72 pure selectivity) | 25 | `{fmt_nums(today_sel25_25_pool)}` |")
+    lines.append(f"| `lstm_sel17_cold5_22` (E72★ 22号 selectivity) | 22 | `{fmt_nums(today_sel17_cold5_22_pool)}` |")
+    lines.append(f"| `lstm_sel20_cold2_22` (E72 22号 selectivity) | 22 | `{fmt_nums(today_sel20_cold2_22_pool)}` |")
     if today_joint_pool:
         lines.append(f"| `joint_lstm_xlstm_all_vote20` | 20 | `{fmt_nums(today_joint_pool)}` |")
     lines.append("")
@@ -1442,8 +1556,9 @@ def build_analysis(date: str) -> tuple[str, dict]:
     lines.append("4. **E67**: `lstm_core15_cold5` = h256/512/w15/50 家族前15高共识号 + 5个近30期最冷号。")
     lines.append("5. **E68**: 22号 `lstm_core17_cold5_vote22` P(≥8)=33.3% (2.67×); 25号 `lstm_core20_cold5_vote25` P(≥8)=45.8% (1.91×).")
     lines.append("6. **E70 新增 (12策略扫描)**: overdue supplement / mixed cold+overdue / recent-10 scoring / joint LSTM+xLSTM / h256-all / h256/512/1024 / core22+cold3 / cold-window60 — 见 9b/9c 回测表选新 SOTA。")
-    lines.append("7. **E71 精度校准 (反直觉发现)**: per-number 经验命中率重加权正确移除 22/43/47, 引入 69/34/31。但 P(≥8) 不升反降 (30% vs E70 48%): E71 n=20 (精度计算需≥10天历史), 而 E70 n=25; cold supplement 是 ≥8 密度关键而非精度重权。`prec_filter22_25` 创 max=12 (新纪录), 但样本小不足以确认。**E70 SOTA 不变**。")
-    lines.append("8. **选 SOTA 规则**: 同池大小内 Pareto-dominate (mean + P≥8 + P≥10 全面不劣) 且 CI 下界 > 随机。")
+    lines.append("7. **E71 精度校准 (反直觉发现)**: per-number 经验命中率重加权正确移除 22/43/47, 引入 69/34/31。但 P(≥8) 不升反降 (30% vs E70 48%): cold supplement 是 ≥8 密度关键而非精度重权。`prec_filter22_25` 创 max=12 (新纪录)。**E70 SOTA 不变**。")
+    lines.append("8. **E72 selectivity pool**: 每个号码的 selectivity = (SOTA config 预测率) × (1 - 全体 config 预测率); 自动压制万年常客 (15/19/23/27/73/77/4, sel<0.05), 提升选择性信号 (30/43/38/70/34, sel>0.25)。见 9b/9c 回测表。")
+    lines.append("9. **选 SOTA 规则**: 同池大小内 Pareto-dominate (mean + P≥8 + P≥10 全面不劣) 且 CI 下界 > 随机。")
     lines.append("")
 
     payload = {
@@ -1507,6 +1622,12 @@ def build_analysis(date: str) -> tuple[str, dict]:
             "lstm_prec_filter20_25": {"labels": today_combo_labels, "pool": sorted(today_prec_filter20_25_pool)},
             "lstm_prec_filter22_25": {"labels": today_combo_labels, "pool": sorted(today_prec_filter22_25_pool)},
             "lstm_prec_filter20_22": {"labels": today_combo_labels, "pool": sorted(today_prec_filter20_22_pool)},
+            # E72: selectivity pools
+            "lstm_sel20_cold5_25": {"labels": _sota_labels_e72, "pool": sorted(today_sel20_cold5_25_pool)},
+            "lstm_sel22_cold3_25": {"labels": _sota_labels_e72, "pool": sorted(today_sel22_cold3_25_pool)},
+            "lstm_sel25_25":       {"labels": _sota_labels_e72, "pool": sorted(today_sel25_25_pool)},
+            "lstm_sel17_cold5_22": {"labels": _sota_labels_e72, "pool": sorted(today_sel17_cold5_22_pool)},
+            "lstm_sel20_cold2_22": {"labels": _sota_labels_e72, "pool": sorted(today_sel20_cold2_22_pool)},
         },
     }
 

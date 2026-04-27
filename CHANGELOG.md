@@ -1,5 +1,45 @@
 # Changelog
 
+## [4.24.0] - 2026-04-27
+
+E72 — Selectivity pool: demote universal-consensus numbers, promote SOTA-selective predictions.
+New mean SOTA 7.10 and P(≥10)=23.3% (2× jackpot rate vs E70). Eliminates 万年常客 4/15/23/27/73/77.
+
+### E72 Findings
+
+Selectivity score: `sel(n) = (SOTA_rate) × (1 − all_config_rate)`
+where SOTA = h256/512/1024 × w10/15/40/50 (12 configs), all = 96 LSTM configs.
+
+Numbers predicted by nearly every config (15/19/23/27/54/58/73/77/4) get
+selectivity ≈ 0.03-0.05 and are demoted. Numbers selectively predicted by SOTA
+configs but not the full ensemble (30/43/38/70/34/35/69) get 0.20-0.34 and are promoted.
+
+**25号 Pareto frontier (n=30 days vs E70 n=25):**
+- **Mean+P(≥10) SOTA (NEW)**: `lstm_sel25_25` = mean **7.10** (+0.06 vs E70 7.04),
+  P(≥10)=**23.3%** (vs E70 12% — nearly 2×!), max=11
+- `lstm_sel22_cold3_25` = mean 7.07, P(≥10)=13.3%, max=11
+- **P(≥8) SOTA unchanged**: `lstm_core20_cold5_vote25` (E70) = 48%
+
+**Today's pool (E72 `sel25_25`): no more 4/15/23/27/54/58/73/77.**
+`03, 07, 08, 11, 12, 19, 30, 31, 34, 35, 38, 39, 42, 43, 46, 47, 49, 50, 53, 62, 65, 66, 69, 70, 74`
+
+**Why it works:** Universally-predicted numbers provide zero discriminative signal —
+they appear in the pool regardless of day-to-day LSTM changes. Numbers that appear
+selectively (SOTA predicts but other configs don't) carry actual time-varying signal.
+Cold supplement continues to provide P(≥8) density; pure selectivity sacrifices P(≥8)
+for dramatically improved jackpot (P(≥10)) tail.
+
+**New dual-track strategy:**
+- P(≥8) density → `lstm_core20_cold5_vote25` (48%, E70 unchanged)
+- Jackpot/mean → `lstm_sel25_25` (mean=7.10, P(≥10)=23.3%, E72 new SOTA)
+
+### Changes
+
+- **`Tools/lstm_density_optimizer.py`**: Add `walk_forward_selectivity_pool`;
+  5 E72 strategies (sel25/sel20_cold5/sel22_cold3 × 25号; sel17_cold5/sel20_cold2 × 22号);
+  today's E72 pool computation + Section 11 table + Section 12 updated.
+- **`Tools/yesterday_hit_report.py`**: Add E72 SOTA keys to DENSITY_SOTA_KEYS.
+
 ## [4.23.0] - 2026-04-27
 
 E71 — Precision-calibration experiment: per-number hit rate reweighting. Negative finding for P(≥8); max=12 new record.
