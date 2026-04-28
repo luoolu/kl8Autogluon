@@ -1,5 +1,30 @@
 # Changelog
 
+## [4.25.0] - 2026-04-28
+
+E73 — h256/w50-focused selectivity experiments. Negative finding: E72 sel25_25 remains best.
+
+### E73 Findings
+
+Tested three more selective config subsets as the SOTA oracle in the selectivity formula:
+1. h256-only (4 configs: h256×w10/15/40/50): mean=6.39, P(≥8)=29%, P(≥10)=3.2% — **worse**
+2. w50-only (3 configs: h256/512/1024×w50): mean=6.76, P(≥8)=37.9%, P(≥10)=6.9%, max=12
+3. h256∪w50 (~7 configs): mean=6.58, P(≥8)=32.3%, P(≥10)=3.2% — worse
+
+All three are worse than E72 `sel25_25` (mean=7.07, P(≥10)=22.6%). Root cause:
+smaller config subsets give noisier selectivity estimates — the 12-config SOTA set in E72
+provides the right balance between selectivity and statistical stability.
+
+**Dual-track SOTA (unchanged from E72):**
+- P(≥8) density: `lstm_core20_cold5_vote25` (46.2%, n=26)
+- Jackpot/mean: `lstm_sel25_25` (mean=7.07, P(≥10)=22.6%, n=31)
+
+### Changes
+
+- **`Tools/lstm_density_optimizer.py`**: Add 5 E73 strategies (h256sel25/h256sel20_cold5/
+  h256sel22 × 25/22号; w50sel25; h256w50sel25); today's E73 pool computation;
+  Section 11 table + Section 12 updated with E73 findings and dual-track SOTA.
+
 ## [4.24.0] - 2026-04-27
 
 E72 — Selectivity pool: demote universal-consensus numbers, promote SOTA-selective predictions.

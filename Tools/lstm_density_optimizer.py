@@ -1256,6 +1256,39 @@ def build_analysis(date: str) -> tuple[str, dict]:
             pool_size=22, n_cold=2,
             name="lstm_sel20_cold2_22",
         ),
+        # E73: h256-focused selectivity (4 configs only — best architecture as SOTA oracle)
+        walk_forward_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden == 256 and cfg.window in {10, 15, 40, 50},
+            pool_size=25, n_cold=0,
+            name="lstm_h256sel25_25",
+        ),
+        walk_forward_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden == 256 and cfg.window in {10, 15, 40, 50},
+            pool_size=25, n_cold=5,
+            name="lstm_h256sel20_cold5_25",
+        ),
+        walk_forward_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden == 256 and cfg.window in {10, 15, 40, 50},
+            pool_size=22, n_cold=0,
+            name="lstm_h256sel22_22",
+        ),
+        # E73: w50-focused selectivity (3 configs: h256/512/1024 × w50 only)
+        walk_forward_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.window == 50 and cfg.hidden in {256, 512, 1024},
+            pool_size=25, n_cold=0,
+            name="lstm_w50sel25_25",
+        ),
+        # E73: h256+w50 selectivity hybrid — use both h256 and w50 configs
+        walk_forward_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden == 256 or cfg.window == 50,
+            pool_size=25, n_cold=0,
+            name="lstm_h256w50sel25_25",
+        ),
     ]
     joint_results = [
         all_vote_pool_backtest(joint_history, actuals, pool_size=20, min_history_days=0, name="joint_lstm_xlstm_all_vote20"),
@@ -1458,6 +1491,56 @@ def build_analysis(date: str) -> tuple[str, dict]:
     today_sel17_cold5_22_pool = _today_sel_pool(17, 5)
     today_sel20_cold2_22_pool = _today_sel_pool(20, 2)
 
+    # E73: h256-focused selectivity
+    _h256_pred = lambda cfg: cfg.hidden == 256 and cfg.window in {10, 15, 40, 50}
+    _h256_sota_labels = sorted(l for l in today_lstm if _label_predicate(l, _h256_pred))
+    _n_h256 = len(_h256_sota_labels)
+    _h256_v: Counter[int] = Counter()
+    for _l in _h256_sota_labels:
+        _h256_v.update(today_lstm[_l])
+    _h256_sel_score = {
+        n: (_h256_v[n] / _n_h256) * (1.0 - _all_v[n] / _n_all) if _n_h256 and _n_all else 0.0
+        for n in range(1, NUMBER_UNIVERSE + 1)
+    }
+    _h256_sel_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_h256_sel_score[n], n))
+
+    def _today_h256sel_pool(core_size: int, n_cold: int) -> set[int]:
+        core = _h256_sel_ordered[:core_size]
+        cold = [n for n in _cold_today if n not in set(core)][:n_cold]
+        return set(core) | set(cold)
+
+    today_h256sel25_25_pool       = _today_h256sel_pool(25, 0)
+    today_h256sel20_cold5_25_pool = _today_h256sel_pool(20, 5)
+    today_h256sel22_22_pool       = _today_h256sel_pool(22, 0)
+
+    # E73: w50-focused selectivity
+    _w50_pred = lambda cfg: cfg.window == 50 and cfg.hidden in {256, 512, 1024}
+    _w50_sota_labels = sorted(l for l in today_lstm if _label_predicate(l, _w50_pred))
+    _n_w50 = len(_w50_sota_labels)
+    _w50_v: Counter[int] = Counter()
+    for _l in _w50_sota_labels:
+        _w50_v.update(today_lstm[_l])
+    _w50_sel_score = {
+        n: (_w50_v[n] / _n_w50) * (1.0 - _all_v[n] / _n_all) if _n_w50 and _n_all else 0.0
+        for n in range(1, NUMBER_UNIVERSE + 1)
+    }
+    _w50_sel_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_w50_sel_score[n], n))
+    today_w50sel25_25_pool = set(_w50_sel_ordered[:25])
+
+    # E73: h256+w50 combined selectivity
+    _h256w50_pred = lambda cfg: cfg.hidden == 256 or cfg.window == 50
+    _h256w50_labels = sorted(l for l in today_lstm if _label_predicate(l, _h256w50_pred))
+    _n_h256w50 = len(_h256w50_labels)
+    _h256w50_v: Counter[int] = Counter()
+    for _l in _h256w50_labels:
+        _h256w50_v.update(today_lstm[_l])
+    _h256w50_sel_score = {
+        n: (_h256w50_v[n] / _n_h256w50) * (1.0 - _all_v[n] / _n_all) if _n_h256w50 and _n_all else 0.0
+        for n in range(1, NUMBER_UNIVERSE + 1)
+    }
+    _h256w50_sel_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_h256w50_sel_score[n], n))
+    today_h256w50sel25_25_pool = set(_h256w50_sel_ordered[:25])
+
     lines: list[str] = []
     lines.append(f"# LSTM/xLSTM 20号池密度优化 — {date}")
     lines.append("")
@@ -1544,6 +1627,11 @@ def build_analysis(date: str) -> tuple[str, dict]:
     lines.append(f"| `lstm_sel25_25` (E72 pure selectivity) | 25 | `{fmt_nums(today_sel25_25_pool)}` |")
     lines.append(f"| `lstm_sel17_cold5_22` (E72★ 22号 selectivity) | 22 | `{fmt_nums(today_sel17_cold5_22_pool)}` |")
     lines.append(f"| `lstm_sel20_cold2_22` (E72 22号 selectivity) | 22 | `{fmt_nums(today_sel20_cold2_22_pool)}` |")
+    lines.append(f"| `lstm_h256sel25_25` (E73★ h256-focused) | 25 | `{fmt_nums(today_h256sel25_25_pool)}` |")
+    lines.append(f"| `lstm_h256sel20_cold5_25` (E73 h256+cold) | 25 | `{fmt_nums(today_h256sel20_cold5_25_pool)}` |")
+    lines.append(f"| `lstm_h256sel22_22` (E73 h256 22号) | 22 | `{fmt_nums(today_h256sel22_22_pool)}` |")
+    lines.append(f"| `lstm_w50sel25_25` (E73 w50-focused) | 25 | `{fmt_nums(today_w50sel25_25_pool)}` |")
+    lines.append(f"| `lstm_h256w50sel25_25` (E73 h256∪w50) | 25 | `{fmt_nums(today_h256w50sel25_25_pool)}` |")
     if today_joint_pool:
         lines.append(f"| `joint_lstm_xlstm_all_vote20` | 20 | `{fmt_nums(today_joint_pool)}` |")
     lines.append("")
@@ -1557,8 +1645,10 @@ def build_analysis(date: str) -> tuple[str, dict]:
     lines.append("5. **E68**: 22号 `lstm_core17_cold5_vote22` P(≥8)=33.3% (2.67×); 25号 `lstm_core20_cold5_vote25` P(≥8)=45.8% (1.91×).")
     lines.append("6. **E70 新增 (12策略扫描)**: overdue supplement / mixed cold+overdue / recent-10 scoring / joint LSTM+xLSTM / h256-all / h256/512/1024 / core22+cold3 / cold-window60 — 见 9b/9c 回测表选新 SOTA。")
     lines.append("7. **E71 精度校准 (反直觉发现)**: per-number 经验命中率重加权正确移除 22/43/47, 引入 69/34/31。但 P(≥8) 不升反降 (30% vs E70 48%): cold supplement 是 ≥8 密度关键而非精度重权。`prec_filter22_25` 创 max=12 (新纪录)。**E70 SOTA 不变**。")
-    lines.append("8. **E72 selectivity pool**: 每个号码的 selectivity = (SOTA config 预测率) × (1 - 全体 config 预测率); 自动压制万年常客 (15/19/23/27/73/77/4, sel<0.05), 提升选择性信号 (30/43/38/70/34, sel>0.25)。见 9b/9c 回测表。")
-    lines.append("9. **选 SOTA 规则**: 同池大小内 Pareto-dominate (mean + P≥8 + P≥10 全面不劣) 且 CI 下界 > 随机。")
+    lines.append("8. **E72 selectivity pool**: 每个号码 sel = (SOTA预测率) × (1 - 全体预测率); 压制万年常客 (sel<0.05), 提升选择性信号 (sel>0.25)。`sel25_25`: mean=7.07, P(≥10)=22.6% (对比 E70 22.6%→12%, jackpot 频率 2×)。")
+    lines.append("9. **E73 负发现**: h256-only selectivity (4 configs) 比 E72 (12 configs) 更差 — 样本过小导致选择性估计不稳定; w50-focused P(≥10)仅 6.9%, max=12 待验证。**E72 sel25_25 仍是 mean/P(≥10) 最优**。")
+    lines.append("10. **双轨 SOTA**: P(≥8)密度 → `lstm_core20_cold5_vote25` (46.2%, E70); jackpot/mean → `lstm_sel25_25` (mean=7.07, P(≥10)=22.6%, E72)。")
+    lines.append("11. **选 SOTA 规则**: 同池大小内 Pareto-dominate (mean + P≥8 + P≥10 全面不劣) 且 CI 下界 > 随机。")
     lines.append("")
 
     payload = {
@@ -1628,6 +1718,12 @@ def build_analysis(date: str) -> tuple[str, dict]:
             "lstm_sel25_25":       {"labels": _sota_labels_e72, "pool": sorted(today_sel25_25_pool)},
             "lstm_sel17_cold5_22": {"labels": _sota_labels_e72, "pool": sorted(today_sel17_cold5_22_pool)},
             "lstm_sel20_cold2_22": {"labels": _sota_labels_e72, "pool": sorted(today_sel20_cold2_22_pool)},
+            # E73: h256/w50-focused selectivity
+            "lstm_h256sel25_25":       {"labels": _h256_sota_labels, "pool": sorted(today_h256sel25_25_pool)},
+            "lstm_h256sel20_cold5_25": {"labels": _h256_sota_labels, "pool": sorted(today_h256sel20_cold5_25_pool)},
+            "lstm_h256sel22_22":       {"labels": _h256_sota_labels, "pool": sorted(today_h256sel22_22_pool)},
+            "lstm_w50sel25_25":        {"labels": _w50_sota_labels,  "pool": sorted(today_w50sel25_25_pool)},
+            "lstm_h256w50sel25_25":    {"labels": _h256w50_labels,   "pool": sorted(today_h256w50sel25_25_pool)},
         },
     }
 
