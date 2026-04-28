@@ -1,5 +1,41 @@
 # Changelog
 
+## [4.27.0] - 2026-04-28
+
+E75 — selectivity + overdue supplement. New mean SOTA: `sel22_overdue3_25` mean=7.42.
+Also: xLSTM-differential selectivity preview (no backtest yet, ~20 more days needed).
+
+### E75 Findings
+
+Overdue supplement (numbers absent longest from draws) beats cold supplement (least
+frequent in last 30 draws) as the complement to selectivity core:
+
+- `lstm_sel22_overdue3_25`: mean=**7.42** (new SOTA on mean), P(≥7)=67.7%,
+  P(≥8)=38.7%, P(≥10)=19.4%, n=31
+- `lstm_sel20_overdue5_25`: mean=7.32, P(≥7)=**67.7%**, P(≥8)=**41.9%**, n=31
+
+Mechanism: overdue numbers are genuinely uncovered territory (absent from recent draws),
+while cold numbers may just be globally under-predicted by LSTM — still covered by the
+selectivity logic. Overdue adds orthogonal diversity.
+
+**Three-track SOTA (updated):**
+- P(≥8) density: `lstm_core20_cold5_vote25` (46.2%, E70)
+- Jackpot P(≥10): `lstm_sel25_25` (22.6%, E72)
+- **Mean/P(≥7): `lstm_sel22_overdue3_25` (mean=7.42★, P(≥7)=67.7%, E75)**
+
+xLSTM differential analysis (6 days): at matched (h,w) config pairs, xLSTM-unique
+numbers hit 27.6% vs consensus intersection 19.9% (below random!). n=6 is too small
+to act on; E75b will backtest `sel_xl = P(n|SOTA_LSTM)×(1-P(n|all_xLSTM))` when
+≥20 xLSTM days are available (scheduled for 2026-05-19).
+
+### Changes
+
+- **`Tools/lstm_density_optimizer.py`**: Add `n_overdue` parameter to
+  `walk_forward_selectivity_pool`; 3 E75 overdue-supplement backtest configs;
+  xLSTM-differential selectivity for today's pool; Section 11/12 updated with
+  E75 three-track SOTA. `_compute_freq_lift` + `walk_forward_freq_sel_pool` (E74).
+- **`Tools/yesterday_hit_report.py`**: Add E75 SOTA keys to daily hit recap.
+
 ## [4.26.0] - 2026-04-28
 
 E74 — freq×selectivity combined score. Negative finding: historical frequency lift

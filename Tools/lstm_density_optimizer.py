@@ -854,6 +854,7 @@ def walk_forward_selectivity_pool(
     predicate: Callable[[Cfg], bool],
     pool_size: int = 25,
     n_cold: int = 5,
+    n_overdue: int = 0,
     name: str,
 ) -> PoolBacktest:
     """Build pool using selectivity score: sota_rate × (1 − all_config_rate).
@@ -862,8 +863,9 @@ def walk_forward_selectivity_pool(
     get near-zero selectivity and are demoted. Numbers predicted selectively by SOTA
     configs (h256/512/1024 × w10/15/40/50) but *not* by the full ensemble are promoted.
 
-    Core  = top-(pool_size − n_cold) numbers by selectivity score.
-    Cold  = n_cold least-frequent numbers from last 30 draws (not already in core).
+    Core     = top-(pool_size − n_cold − n_overdue) numbers by selectivity score.
+    Cold     = n_cold least-frequent numbers (last 30 draws, not already in core).
+    Overdue  = n_overdue most-absent numbers (not already in core/cold).
     """
     days: list[PoolDay] = []
     for date in sorted(history):
@@ -886,11 +888,25 @@ def walk_forward_selectivity_pool(
             n: (sota_votes[n] / n_sota) * (1.0 - all_votes[n] / n_all)
             for n in range(1, NUMBER_UNIVERSE + 1)
         }
-        core_size = pool_size - n_cold
+        core_size = pool_size - n_cold - n_overdue
         core = sorted(selectivity, key=lambda n: (-selectivity[n], n))[:core_size]
-        cold_all = _compute_cold_numbers(actuals, before_date=date)
-        cold = [n for n in cold_all if n not in set(core)][:n_cold]
-        pool = set(core) | set(cold)
+        core_set = set(core)
+        supplement: set[int] = set()
+        if n_cold > 0:
+            cold_all = _compute_cold_numbers(actuals, before_date=date)
+            for n in cold_all:
+                if len(supplement) >= n_cold:
+                    break
+                if n not in core_set:
+                    supplement.add(n)
+        if n_overdue > 0:
+            overdue_all = _compute_overdue_numbers(actuals, before_date=date)
+            for n in overdue_all:
+                if len([x for x in supplement if x not in core_set]) >= n_cold + n_overdue:
+                    break
+                if n not in core_set and n not in supplement:
+                    supplement.add(n)
+        pool = core_set | supplement
         days.append(PoolDay(date=date, picked_labels=sota_labels, pool=pool, hits=len(pool & actuals[date])))
     return summarize_days(name, days)
 
@@ -1363,6 +1379,25 @@ def build_analysis(date: str) -> tuple[str, dict]:
             pool_size=25, n_cold=0,
             name="lstm_h256w50sel25_25",
         ),
+        # E75: selectivity with overdue supplement (未测试的变体)
+        walk_forward_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=25, n_cold=0, n_overdue=3,
+            name="lstm_sel22_overdue3_25",
+        ),
+        walk_forward_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=25, n_cold=0, n_overdue=5,
+            name="lstm_sel20_overdue5_25",
+        ),
+        walk_forward_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=25, n_cold=2, n_overdue=3,
+            name="lstm_sel20_cold2_overdue3_25",
+        ),
         # E74: freq_lift × selectivity combined score (historical draw frequency boost)
         walk_forward_freq_sel_pool(
             lstm_history, actuals,
@@ -1590,6 +1625,25 @@ def build_analysis(date: str) -> tuple[str, dict]:
     today_sel17_cold5_22_pool = _today_sel_pool(17, 5)
     today_sel20_cold2_22_pool = _today_sel_pool(20, 2)
 
+    # E75: overdue supplement to selectivity core
+    _today_overdue_numbers_for_sel = _compute_overdue_numbers(actuals, before_date=date)
+
+    def _today_sel_overdue_pool(core_size: int, n_ov: int, n_c: int = 0) -> set[int]:
+        core = set(_sel_ordered[:core_size])
+        supp: set[int] = set()
+        if n_c > 0:
+            for n in _cold_today:
+                if len(supp) >= n_c: break
+                if n not in core: supp.add(n)
+        for n in _today_overdue_numbers_for_sel:
+            if len(supp) >= n_c + n_ov: break
+            if n not in core and n not in supp: supp.add(n)
+        return core | supp
+
+    today_sel22_overdue3_25_pool      = _today_sel_overdue_pool(22, 3, 0)
+    today_sel20_overdue5_25_pool      = _today_sel_overdue_pool(20, 5, 0)
+    today_sel20_cold2_overdue3_25_pool = _today_sel_overdue_pool(20, 3, 2)
+
     # E73: h256-focused selectivity
     _h256_pred = lambda cfg: cfg.hidden == 256 and cfg.window in {10, 15, 40, 50}
     _h256_sota_labels = sorted(l for l in today_lstm if _label_predicate(l, _h256_pred))
@@ -1639,6 +1693,26 @@ def build_analysis(date: str) -> tuple[str, dict]:
     }
     _h256w50_sel_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_h256w50_sel_score[n], n))
     today_h256w50sel25_25_pool = set(_h256w50_sel_ordered[:25])
+
+    # E75 preview: xLSTM as selectivity denominator (no backtest — only 6 days overlap)
+    # sel_xl(n) = P(n|SOTA_LSTM) × (1 - P(n|all_xLSTM))
+    _today_xlstm_all_v: Counter[int] = Counter()
+    _n_xlstm_all = len(today_xlstm)
+    for _l, _nums in today_xlstm.items():
+        _today_xlstm_all_v.update(_nums)
+    if _n_sota > 0 and _n_xlstm_all > 0:
+        _sel_xl_score = {
+            n: (_sota_v[n] / _n_sota) * (1.0 - _today_xlstm_all_v[n] / _n_xlstm_all)
+            for n in range(1, NUMBER_UNIVERSE + 1)
+        }
+    else:
+        _sel_xl_score = _sel_score  # fallback to E72 if no xLSTM today
+    _sel_xl_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_sel_xl_score[n], n))
+    today_sel_xl25_pool = set(_sel_xl_ordered[:25])
+    # xLSTM-differential + cold supplement (22 core + up to 3 cold)
+    _xl_core22 = set(_sel_xl_ordered[:22])
+    _xl_cold3 = [n for n in _cold_today if n not in _xl_core22][:3]
+    today_sel_xl22_cold3_pool = _xl_core22 | set(_xl_cold3)
 
     # E74: freq_lift × selectivity combined score
     _today_freq = _compute_freq_lift(actuals, before_date=date)
@@ -1754,10 +1828,16 @@ def build_analysis(date: str) -> tuple[str, dict]:
     lines.append(f"| `lstm_h256sel22_22` (E73 h256 22号) | 22 | `{fmt_nums(today_h256sel22_22_pool)}` |")
     lines.append(f"| `lstm_w50sel25_25` (E73 w50-focused) | 25 | `{fmt_nums(today_w50sel25_25_pool)}` |")
     lines.append(f"| `lstm_h256w50sel25_25` (E73 h256∪w50) | 25 | `{fmt_nums(today_h256w50sel25_25_pool)}` |")
-    lines.append(f"| `lstm_freq_sel25_a05` (E74★ sel×freq^0.5) | 25 | `{fmt_nums(today_freq_sel25_a05_pool)}` |")
+    lines.append(f"| `lstm_freq_sel25_a05` (E74 sel×freq^0.5) | 25 | `{fmt_nums(today_freq_sel25_a05_pool)}` |")
     lines.append(f"| `lstm_freq_sel25_a10` (E74 sel×freq^1.0) | 25 | `{fmt_nums(today_freq_sel25_a10_pool)}` |")
     lines.append(f"| `lstm_freq_sel22_cold3_a05` (E74 22核+3冷) | 25 | `{fmt_nums(today_freq_sel22_cold3_a05_pool)}` |")
     lines.append(f"| `lstm_freq_sel20_cold5_a05` (E74 20核+5冷) | 25 | `{fmt_nums(today_freq_sel20_cold5_a05_pool)}` |")
+    lines.append(f"| `lstm_sel22_overdue3_25` (E75 sel+3过期) | 25 | `{fmt_nums(today_sel22_overdue3_25_pool)}` |")
+    lines.append(f"| `lstm_sel20_overdue5_25` (E75 sel+5过期) | 25 | `{fmt_nums(today_sel20_overdue5_25_pool)}` |")
+    lines.append(f"| `lstm_sel20_cold2_overdue3_25` (E75 sel混合) | 25 | `{fmt_nums(today_sel20_cold2_overdue3_25_pool)}` |")
+    if _n_xlstm_all > 0:
+        lines.append(f"| `lstm_sel_xl25` (E75★ xLSTM差异selectivity, 无回测) | 25 | `{fmt_nums(today_sel_xl25_pool)}` |")
+        lines.append(f"| `lstm_sel_xl22_cold3` (E75 xLSTM差异+3冷) | 25 | `{fmt_nums(today_sel_xl22_cold3_pool)}` |")
     if today_joint_pool:
         lines.append(f"| `joint_lstm_xlstm_all_vote20` | 20 | `{fmt_nums(today_joint_pool)}` |")
     lines.append("")
@@ -1773,9 +1853,11 @@ def build_analysis(date: str) -> tuple[str, dict]:
     lines.append("7. **E71 精度校准 (反直觉发现)**: per-number 经验命中率重加权正确移除 22/43/47, 引入 69/34/31。但 P(≥8) 不升反降 (30% vs E70 48%): cold supplement 是 ≥8 密度关键而非精度重权。`prec_filter22_25` 创 max=12 (新纪录)。**E70 SOTA 不变**。")
     lines.append("8. **E72 selectivity pool**: 每个号码 sel = (SOTA预测率) × (1 - 全体预测率); 压制万年常客 (sel<0.05), 提升选择性信号 (sel>0.25)。`sel25_25`: mean=7.07, P(≥10)=22.6% (对比 E70 22.6%→12%, jackpot 频率 2×)。")
     lines.append("9. **E73 负发现**: h256-only selectivity (4 configs) 比 E72 (12 configs) 更差 — 样本过小导致选择性估计不稳定; w50-focused P(≥10)仅 6.9%, max=12 待验证。**E72 sel25_25 仍是 mean/P(≥10) 最优**。")
-    lines.append("10. **双轨 SOTA**: P(≥8)密度 → `lstm_core20_cold5_vote25` (46.2%, E70); jackpot/mean → `lstm_sel25_25` (mean=7.07, P(≥10)=22.6%, E72)。")
+    lines.append("10. **三轨 SOTA**: P(≥8)密度 → `lstm_core20_cold5_vote25` (46.2%, E70); 极端jackpot/P(≥10) → `lstm_sel25_25` (P(≥10)=22.6%, E72); **mean最优 → `lstm_sel22_overdue3_25` (mean=7.42★新SOTA, E75)**. P(≥7)最优 → `lstm_sel22_overdue3_25` / `lstm_sel20_overdue5_25` (67.7%)。")
     lines.append("11. **E74 负发现 — freq×sel 互斥**: `combined_score = sel × freq_lift^alpha` 回测: alpha=0.5 → P(≥10)=16.1% (-6.5pp vs E72); alpha=1.0 → P(≥10)=12.9% (-9.7pp). 机制: 历史高频号 (27=1.114×) 全局受偏爱但不与当日 SOTA 选择性对齐 — freq_lift 稀释 selectivity 的 jackpot 信号. **E72 sel25_25 仍是 mean/P(≥10) 最优, E74 不上线**。")
-    lines.append("12. **选 SOTA 规则**: 同池大小内 Pareto-dominate (mean + P≥8 + P≥10 全面不劣) 且 CI 下界 > 随机。")
+    lines.append("12. **E75 selectivity+overdue 新SOTA**: `sel22_overdue3_25` mean=7.42★ (新最高均值); `sel20_overdue5_25` P(≥8)=41.9% + P(≥7)=67.7%. 机制: overdue supplement (最久未出现号) 比 cold supplement (30期最少出现号) 更好地补全 selectivity 核心, 因为 overdue 号真正处于空白区, 而 cold 号可能只是被全体 LSTM 共识过滤掉了. 建议: `sel22_overdue3_25` 作为 mean 方向的新日报号码.")
+    lines.append("  xLSTM差异 selectivity: `sel_xl(n) = P(n|SOTA_LSTM) × (1-P(n|all_xLSTM))` — 今日池在 Section 11 (⚠️ 无回测, 仅参考); 回测待 xLSTM≥20天时开展.")
+    lines.append("13. **选 SOTA 规则**: 同池大小内 Pareto-dominate (mean + P≥8 + P≥10 全面不劣) 且 CI 下界 > 随机。")
     lines.append("")
 
     payload = {
@@ -1856,6 +1938,13 @@ def build_analysis(date: str) -> tuple[str, dict]:
             "lstm_freq_sel25_a10":      {"labels": _sota_labels_e72, "pool": sorted(today_freq_sel25_a10_pool)},
             "lstm_freq_sel22_cold3_a05": {"labels": _sota_labels_e72, "pool": sorted(today_freq_sel22_cold3_a05_pool)},
             "lstm_freq_sel20_cold5_a05": {"labels": _sota_labels_e72, "pool": sorted(today_freq_sel20_cold5_a05_pool)},
+            # E75: overdue supplement to selectivity
+            "lstm_sel22_overdue3_25":      {"labels": _sota_labels_e72, "pool": sorted(today_sel22_overdue3_25_pool)},
+            "lstm_sel20_overdue5_25":      {"labels": _sota_labels_e72, "pool": sorted(today_sel20_overdue5_25_pool)},
+            "lstm_sel20_cold2_overdue3_25": {"labels": _sota_labels_e72, "pool": sorted(today_sel20_cold2_overdue3_25_pool)},
+            # E75 preview: xLSTM-differential selectivity (today only, no backtest)
+            "lstm_sel_xl25":       {"labels": _sota_labels_e72, "pool": sorted(today_sel_xl25_pool)},
+            "lstm_sel_xl22_cold3": {"labels": _sota_labels_e72, "pool": sorted(today_sel_xl22_cold3_pool)},
         },
     }
 
