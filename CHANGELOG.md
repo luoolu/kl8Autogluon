@@ -1,5 +1,33 @@
 # Changelog
 
+## [4.26.0] - 2026-04-28
+
+E74 — freq×selectivity combined score. Negative finding: historical frequency lift
+dilutes E72 selectivity signal, reducing P(≥10) by 6-10pp.
+
+### E74 Findings
+
+Tested `combined_score(n) = selectivity(n) × freq_lift(n)^alpha`, where freq_lift
+is computed from the full 1928-draw history (kl8_data.csv).
+
+- alpha=0.5: mean=7.03, P(≥8)=35.5%, P(≥10)=**16.1%** (−6.5pp vs E72)
+- alpha=1.0: mean=6.97, P(≥8)=35.5%, P(≥10)=**12.9%** (−9.7pp vs E72)
+
+Root cause: globally hot numbers (27=1.114×) are boosted but don't align with
+today's selective SOTA config predictions. 19 (high selectivity, lower global freq)
+is demoted despite being a genuine signal. Frequency is a global average, not a
+per-day discriminative signal — it dilutes the jackpot signal from selectivity.
+
+**E72 SOTA unchanged:**
+- P(≥8) density: `lstm_core20_cold5_vote25` (46.2%, n=26)
+- Jackpot/mean: `lstm_sel25_25` (mean=7.07, P(≥10)=22.6%, n=31)
+
+### Changes
+
+- **`Tools/lstm_density_optimizer.py`**: Add `_compute_freq_lift`, `walk_forward_freq_sel_pool`
+  (E74); 4 backtest configs (alpha=0.5/1.0, with cold variants); today's E74 pool
+  computation; Section 11 + Section 12 updated with E74 negative finding.
+
 ## [4.25.0] - 2026-04-28
 
 E73 — h256/w50-focused selectivity experiments. Negative finding: E72 sel25_25 remains best.

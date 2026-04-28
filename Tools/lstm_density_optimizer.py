@@ -495,6 +495,28 @@ def _label_predicate(label: str, predicate: Callable[[Cfg], bool]) -> bool:
         return False
 
 
+def _compute_freq_lift(
+    actuals: dict[str, set[int]],
+    *,
+    before_date: str,
+) -> dict[int, float]:
+    """Global historical frequency lift for each number 1-80.
+
+    lift(n) = observed_count / expected_count, where expected = n_draws * 20/80.
+    Uses ALL draws before `before_date` (including pre-LSTM history).
+    Random baseline = 1.0.
+    """
+    dated = sorted(d for d in actuals if d < before_date)
+    n_draws = len(dated)
+    if n_draws == 0:
+        return {n: 1.0 for n in range(1, NUMBER_UNIVERSE + 1)}
+    counts: Counter[int] = Counter()
+    for d in dated:
+        counts.update(actuals[d])
+    expected = n_draws * 20 / NUMBER_UNIVERSE
+    return {n: counts.get(n, 0) / expected for n in range(1, NUMBER_UNIVERSE + 1)}
+
+
 def walk_forward_topk_recent_vote_pool(
     history: dict[str, dict[str, set[int]]],
     actuals: dict[str, set[int]],
@@ -866,6 +888,58 @@ def walk_forward_selectivity_pool(
         }
         core_size = pool_size - n_cold
         core = sorted(selectivity, key=lambda n: (-selectivity[n], n))[:core_size]
+        cold_all = _compute_cold_numbers(actuals, before_date=date)
+        cold = [n for n in cold_all if n not in set(core)][:n_cold]
+        pool = set(core) | set(cold)
+        days.append(PoolDay(date=date, picked_labels=sota_labels, pool=pool, hits=len(pool & actuals[date])))
+    return summarize_days(name, days)
+
+
+def walk_forward_freq_sel_pool(
+    history: dict[str, dict[str, set[int]]],
+    actuals: dict[str, set[int]],
+    *,
+    predicate: Callable[[Cfg], bool],
+    pool_size: int = 25,
+    n_cold: int = 0,
+    alpha: float = 0.5,
+    name: str,
+) -> PoolBacktest:
+    """E74: combined_score = selectivity(n) × freq_lift(n)^alpha.
+
+    Selectivity (E72) demotes universal-consensus noise; freq_lift from the full
+    draw history promotes numbers that have historically appeared more often.
+    alpha=0 → pure selectivity; alpha=1 → full proportional frequency boost.
+    Uses all historical draws before each prediction date (no lookahead).
+    """
+    days: list[PoolDay] = []
+    for date in sorted(history):
+        if date not in actuals:
+            continue
+        preds = history[date]
+        sota_labels = sorted(l for l in preds if _label_predicate(l, predicate))
+        all_labels  = sorted(preds)
+        if not sota_labels or not all_labels:
+            continue
+        n_sota = len(sota_labels)
+        n_all  = len(all_labels)
+        sota_votes: Counter[int] = Counter()
+        all_votes:  Counter[int] = Counter()
+        for l in sota_labels:
+            sota_votes.update(preds[l])
+        for l in all_labels:
+            all_votes.update(preds[l])
+        selectivity = {
+            n: (sota_votes[n] / n_sota) * (1.0 - all_votes[n] / n_all)
+            for n in range(1, NUMBER_UNIVERSE + 1)
+        }
+        freq = _compute_freq_lift(actuals, before_date=date)
+        combined = {
+            n: selectivity[n] * (freq[n] ** alpha)
+            for n in range(1, NUMBER_UNIVERSE + 1)
+        }
+        core_size = pool_size - n_cold
+        core = sorted(combined, key=lambda n: (-combined[n], n))[:core_size]
         cold_all = _compute_cold_numbers(actuals, before_date=date)
         cold = [n for n in cold_all if n not in set(core)][:n_cold]
         pool = set(core) | set(cold)
@@ -1289,6 +1363,31 @@ def build_analysis(date: str) -> tuple[str, dict]:
             pool_size=25, n_cold=0,
             name="lstm_h256w50sel25_25",
         ),
+        # E74: freq_lift × selectivity combined score (historical draw frequency boost)
+        walk_forward_freq_sel_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=25, n_cold=0, alpha=0.5,
+            name="lstm_freq_sel25_a05",
+        ),
+        walk_forward_freq_sel_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=25, n_cold=0, alpha=1.0,
+            name="lstm_freq_sel25_a10",
+        ),
+        walk_forward_freq_sel_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=25, n_cold=3, alpha=0.5,
+            name="lstm_freq_sel22_cold3_a05",
+        ),
+        walk_forward_freq_sel_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=25, n_cold=5, alpha=0.5,
+            name="lstm_freq_sel20_cold5_a05",
+        ),
     ]
     joint_results = [
         all_vote_pool_backtest(joint_history, actuals, pool_size=20, min_history_days=0, name="joint_lstm_xlstm_all_vote20"),
@@ -1541,6 +1640,29 @@ def build_analysis(date: str) -> tuple[str, dict]:
     _h256w50_sel_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_h256w50_sel_score[n], n))
     today_h256w50sel25_25_pool = set(_h256w50_sel_ordered[:25])
 
+    # E74: freq_lift × selectivity combined score
+    _today_freq = _compute_freq_lift(actuals, before_date=date)
+    _today_freq_sel_a05 = {
+        n: _sel_score[n] * (_today_freq[n] ** 0.5)
+        for n in range(1, NUMBER_UNIVERSE + 1)
+    }
+    _today_freq_sel_a10 = {
+        n: _sel_score[n] * _today_freq[n]
+        for n in range(1, NUMBER_UNIVERSE + 1)
+    }
+    _freq_sel_a05_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_today_freq_sel_a05[n], n))
+    _freq_sel_a10_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_today_freq_sel_a10[n], n))
+
+    def _today_freq_sel_pool(ordered: list[int], core_size: int, n_cold: int) -> set[int]:
+        core = ordered[:core_size]
+        cold = [n for n in _cold_today if n not in set(core)][:n_cold]
+        return set(core) | set(cold)
+
+    today_freq_sel25_a05_pool     = _today_freq_sel_pool(_freq_sel_a05_ordered, 25, 0)
+    today_freq_sel25_a10_pool     = _today_freq_sel_pool(_freq_sel_a10_ordered, 25, 0)
+    today_freq_sel22_cold3_a05_pool = _today_freq_sel_pool(_freq_sel_a05_ordered, 22, 3)
+    today_freq_sel20_cold5_a05_pool = _today_freq_sel_pool(_freq_sel_a05_ordered, 20, 5)
+
     lines: list[str] = []
     lines.append(f"# LSTM/xLSTM 20号池密度优化 — {date}")
     lines.append("")
@@ -1632,6 +1754,10 @@ def build_analysis(date: str) -> tuple[str, dict]:
     lines.append(f"| `lstm_h256sel22_22` (E73 h256 22号) | 22 | `{fmt_nums(today_h256sel22_22_pool)}` |")
     lines.append(f"| `lstm_w50sel25_25` (E73 w50-focused) | 25 | `{fmt_nums(today_w50sel25_25_pool)}` |")
     lines.append(f"| `lstm_h256w50sel25_25` (E73 h256∪w50) | 25 | `{fmt_nums(today_h256w50sel25_25_pool)}` |")
+    lines.append(f"| `lstm_freq_sel25_a05` (E74★ sel×freq^0.5) | 25 | `{fmt_nums(today_freq_sel25_a05_pool)}` |")
+    lines.append(f"| `lstm_freq_sel25_a10` (E74 sel×freq^1.0) | 25 | `{fmt_nums(today_freq_sel25_a10_pool)}` |")
+    lines.append(f"| `lstm_freq_sel22_cold3_a05` (E74 22核+3冷) | 25 | `{fmt_nums(today_freq_sel22_cold3_a05_pool)}` |")
+    lines.append(f"| `lstm_freq_sel20_cold5_a05` (E74 20核+5冷) | 25 | `{fmt_nums(today_freq_sel20_cold5_a05_pool)}` |")
     if today_joint_pool:
         lines.append(f"| `joint_lstm_xlstm_all_vote20` | 20 | `{fmt_nums(today_joint_pool)}` |")
     lines.append("")
@@ -1648,7 +1774,8 @@ def build_analysis(date: str) -> tuple[str, dict]:
     lines.append("8. **E72 selectivity pool**: 每个号码 sel = (SOTA预测率) × (1 - 全体预测率); 压制万年常客 (sel<0.05), 提升选择性信号 (sel>0.25)。`sel25_25`: mean=7.07, P(≥10)=22.6% (对比 E70 22.6%→12%, jackpot 频率 2×)。")
     lines.append("9. **E73 负发现**: h256-only selectivity (4 configs) 比 E72 (12 configs) 更差 — 样本过小导致选择性估计不稳定; w50-focused P(≥10)仅 6.9%, max=12 待验证。**E72 sel25_25 仍是 mean/P(≥10) 最优**。")
     lines.append("10. **双轨 SOTA**: P(≥8)密度 → `lstm_core20_cold5_vote25` (46.2%, E70); jackpot/mean → `lstm_sel25_25` (mean=7.07, P(≥10)=22.6%, E72)。")
-    lines.append("11. **选 SOTA 规则**: 同池大小内 Pareto-dominate (mean + P≥8 + P≥10 全面不劣) 且 CI 下界 > 随机。")
+    lines.append("11. **E74 负发现 — freq×sel 互斥**: `combined_score = sel × freq_lift^alpha` 回测: alpha=0.5 → P(≥10)=16.1% (-6.5pp vs E72); alpha=1.0 → P(≥10)=12.9% (-9.7pp). 机制: 历史高频号 (27=1.114×) 全局受偏爱但不与当日 SOTA 选择性对齐 — freq_lift 稀释 selectivity 的 jackpot 信号. **E72 sel25_25 仍是 mean/P(≥10) 最优, E74 不上线**。")
+    lines.append("12. **选 SOTA 规则**: 同池大小内 Pareto-dominate (mean + P≥8 + P≥10 全面不劣) 且 CI 下界 > 随机。")
     lines.append("")
 
     payload = {
@@ -1724,6 +1851,11 @@ def build_analysis(date: str) -> tuple[str, dict]:
             "lstm_h256sel22_22":       {"labels": _h256_sota_labels, "pool": sorted(today_h256sel22_22_pool)},
             "lstm_w50sel25_25":        {"labels": _w50_sota_labels,  "pool": sorted(today_w50sel25_25_pool)},
             "lstm_h256w50sel25_25":    {"labels": _h256w50_labels,   "pool": sorted(today_h256w50sel25_25_pool)},
+            # E74: freq × selectivity combined
+            "lstm_freq_sel25_a05":      {"labels": _sota_labels_e72, "pool": sorted(today_freq_sel25_a05_pool)},
+            "lstm_freq_sel25_a10":      {"labels": _sota_labels_e72, "pool": sorted(today_freq_sel25_a10_pool)},
+            "lstm_freq_sel22_cold3_a05": {"labels": _sota_labels_e72, "pool": sorted(today_freq_sel22_cold3_a05_pool)},
+            "lstm_freq_sel20_cold5_a05": {"labels": _sota_labels_e72, "pool": sorted(today_freq_sel20_cold5_a05_pool)},
         },
     }
 
