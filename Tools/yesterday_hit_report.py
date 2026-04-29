@@ -225,13 +225,13 @@ def render_markdown(yesterday: str, actual: set[int], stats: list[MethodStats]) 
         )
 
     lines.append("")
-    # SOTA single-pool summary table
+    # SOTA single-pool summary table — all density optimizer strategies
     sota_stats = [
         s for s in stats
-        if s.n_groups == 1 and any(tag in s.name for tag in ("E67", "E68", "E70"))
+        if s.n_groups == 1 and any(tag in s.name for tag in ("E67", "E68", "E70", "E72", "E75"))
     ]
     if sota_stats:
-        lines.append("## ★ E67/E68/E70 SOTA 昨日验证摘要")
+        lines.append("## ★ SOTA 昨日验证摘要 (E67-E75)")
         lines.append("")
         lines.append("| 策略 | 池大小 | 昨日命中 | 命中率 | vs基线 |")
         lines.append("|---|---:|---:|---:|---:|")
@@ -246,7 +246,7 @@ def render_markdown(yesterday: str, actual: set[int], stats: list[MethodStats]) 
     lines.append("- 排序按 `最大/池` 降序, 因为 jackpot 场景 mean 不敏感 (某天 0 命中、某天爆发).")
     lines.append("- `≥k` 列表示该方法中命中数 ≥ k 的组数 — tail 信号, 比 mean 更能识别 'jackpot 方法'.")
     lines.append("- `vs基线` 为 mean_hit_rate 相对随机 25% 的差 (pp = 百分点).")
-    lines.append("- E67/E68/E70 策略为**单池** (组数=1), 来源: `lstm_density_optimizer.json` today_candidates.")
+    lines.append("- E67-E75 策略为**单池** (组数=1), 来源: `lstm_density_optimizer.json` today_candidates.")
     return "\n".join(lines) + "\n"
 
 
