@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FORECAST_ROOT = ROOT / "Forecasted" / "kl8"
 SOTA_HISTORY_PATH = FORECAST_ROOT / "_sota_history.json"
 
-SIZE_GROUPS = (25, 22, 20)  # pool sizes to show, in order
+SIZE_GROUPS = (30, 28, 25, 22, 20)  # pool sizes to show, in order
 
 
 def _load_json(path: Path) -> dict:
@@ -73,12 +73,12 @@ def pick_sota(items: list[dict], *, size: int) -> dict[str, dict | None]:
     }
 
 
-def update_history(date: str, sota_25: dict[str, dict | None]) -> dict:
+def update_history(date: str, sota: dict[str, dict | None]) -> dict:
     history = _load_json(SOTA_HISTORY_PATH) or {"days": {}}
     history["days"][date] = {
         metric: {"name": s["name"], "mean": s["mean"],
                  "p_ge8": s["p_ge8"], "p_ge10": s["p_ge10"]}
-        for metric, s in sota_25.items()
+        for metric, s in sota.items()
         if s
     }
     SOTA_HISTORY_PATH.write_text(
@@ -97,49 +97,76 @@ def render(date: str, items: list[dict], history: dict) -> str:
     lines: list[str] = []
     lines.append(f"# 今日 SOTA 推荐 — {date}")
     lines.append("")
-    lines.append("> 来源: `lstm_density_optimizer.json` (E67-E75 walk-forward 回测)")
+    lines.append("> 来源: `lstm_density_optimizer.json` (E67-E76 walk-forward 回测)")
     lines.append("")
 
-    # Three-track SOTA for size=25
+    sota_30 = pick_sota(items, size=30)
+    sota_28 = pick_sota(items, size=28)
     sota_25 = pick_sota(items, size=25)
     sota_22 = pick_sota(items, size=22)
     sota_20 = pick_sota(items, size=20)
 
-    lines.append("## ★ 三轨 SOTA (size=25)")
-    lines.append("")
-    lines.append("| 用途 | 策略 | n | mean | P(≥8) | P(≥10) |")
-    lines.append("|---|---|---:|---:|---:|---:|")
     TRACK_LABELS = {
         "p_ge8":  "密度 P(≥8)",
         "p_ge10": "Jackpot P(≥10)",
         "mean":   "均值 mean",
     }
+
+    # Primary SOTA table — size=28 and size=30 (E76 new tracks)
+    lines.append("## ★★ 主推 SOTA (E76 — size=28/30)")
+    lines.append("")
+    lines.append("> E76 发现: selectivity 排名 23-30 位的号码仍有正得分, 扩大池后 Pareto-dominate 所有 size=25 策略.")
+    lines.append("")
+    lines.append("| 池大小 | 用途 | 策略 | n | mean | P(≥8) | P(≥10) |")
+    lines.append("|---:|---|---|---:|---:|---:|---:|")
+    for sz, sota in ((28, sota_28), (30, sota_30)):
+        for metric in ("p_ge8", "p_ge10", "mean"):
+            s = sota.get(metric)
+            if not s:
+                continue
+            lines.append(
+                f"| {sz} | **{TRACK_LABELS[metric]}** | `{s['name']}` | {s['n_days']} | "
+                f"{s['mean']:.2f} | {s['p_ge8']:.1%} | {s['p_ge10']:.1%} |"
+            )
+    lines.append("")
+
+    # Today's pools — only for primary size=28 and size=30 SOTAs
+    lines.append("### 今日推荐号码池")
+    lines.append("")
+    shown: set[str] = set()
+    for sz, sota in ((28, sota_28), (30, sota_30)):
+        s = sota.get("mean") or sota.get("p_ge8")
+        if not s:
+            continue
+        if s["name"] not in shown:
+            lines.append(f"**[size={sz} 主推]** `{s['name']}` ({s['size']}号):")
+            lines.append(f"> {fmt_pool(s['today_pool'])}")
+            shown.add(s["name"])
+            lines.append("")
+    # Also show if p_ge8 track differs from mean track
+    for sz, sota in ((28, sota_28), (30, sota_30)):
+        for metric in ("p_ge8", "p_ge10"):
+            s = sota.get(metric)
+            if s and s["name"] not in shown:
+                lines.append(f"**[size={sz} {TRACK_LABELS[metric]}]** `{s['name']}` ({s['size']}号):")
+                lines.append(f"> {fmt_pool(s['today_pool'])}")
+                shown.add(s["name"])
+                lines.append("")
+
+    # size=25 reference (E75)
+    lines.append("## 参考: size=25 SOTA (E75)")
+    lines.append("")
+    lines.append("| 用途 | 策略 | n | mean | P(≥8) | P(≥10) |")
+    lines.append("|---|---|---:|---:|---:|---:|")
     for metric in ("p_ge8", "p_ge10", "mean"):
         s = sota_25.get(metric)
         if not s:
             continue
         lines.append(
-            f"| **{TRACK_LABELS[metric]}** | `{s['name']}` | {s['n_days']} | "
+            f"| {TRACK_LABELS[metric]} | `{s['name']}` | {s['n_days']} | "
             f"{s['mean']:.2f} | {s['p_ge8']:.1%} | {s['p_ge10']:.1%} |"
         )
     lines.append("")
-
-    # Today's pools for three SOTA tracks
-    lines.append("### 今日推荐号码池")
-    lines.append("")
-    shown: set[str] = set()
-    for metric in ("p_ge8", "p_ge10", "mean"):
-        s = sota_25.get(metric)
-        if not s:
-            continue
-        tag = f"[{TRACK_LABELS[metric]}]"
-        if s["name"] in shown:
-            lines.append(f"**{tag}** `{s['name']}`: _(同上)_")
-        else:
-            lines.append(f"**{tag}** `{s['name']}` ({s['size']}号):")
-            lines.append(f"> {fmt_pool(s['today_pool'])}")
-            shown.add(s["name"])
-        lines.append("")
 
     # Compact SOTA for size=22 and size=20
     lines.append("## SOTA — size 22 / 20")
@@ -203,8 +230,8 @@ def render(date: str, items: list[dict], history: dict) -> str:
 
 def run(date: str, write: bool = False) -> str:
     items = gather_strategies(date)
-    sota_25 = pick_sota(items, size=25)
-    history = (update_history(date, sota_25) if write
+    sota_28 = pick_sota(items, size=28)
+    history = (update_history(date, sota_28) if write
                else _load_json(SOTA_HISTORY_PATH) or {"days": {}})
     md = render(date, items, history)
 
@@ -217,11 +244,11 @@ def run(date: str, write: bool = False) -> str:
             json.dumps(
                 {
                     "date": date,
-                    "sota_25": {
+                    "sota_28": {
                         metric: {"name": s["name"], "mean": s["mean"],
                                  "p_ge8": s["p_ge8"], "p_ge10": s["p_ge10"],
                                  "today_pool": s["today_pool"]}
-                        for metric, s in sota_25.items() if s
+                        for metric, s in sota_28.items() if s
                     },
                     "n_strategies": len(items),
                 },

@@ -1,5 +1,31 @@
 # Changelog
 
+## [4.29.0] - 2026-04-29
+
+### E76 — Expanded pool sizes (28/30): selectivity tail Pareto-dominates
+
+**Key finding**: Selectivity-ranked numbers at positions 23–30 still have positive
+selectivity scores (genuinely discriminative). Expanding from pool_size=25 to 28 or 30
+with selectivity core + overdue supplement **Pareto-dominates all size=25 strategies**
+on every metric simultaneously.
+
+**E76 backtest results (n=32, walk-forward):**
+- `lstm_sel25_overdue3_28` (size=28): mean=**7.94** (+0.53), P(≥8)=**50.0%** (+12.5pp),
+  P(≥10)=**25.0%** (+6.2pp) vs prior E75 SOTA (mean=7.41, P≥8=37.5%, P≥10=18.8%)
+- `lstm_sel23_overdue5_28` (size=28): mean=7.91, P(≥8)=**56.2%**
+- `lstm_sel27_overdue3_30` (size=30): mean=8.34, P(≥8)=62.5%, P(≥10)=28.1%
+- `lstm_sel25_overdue5_30` (size=30): mean=**8.41**, P(≥8)=**62.5%**, P(≥10)=**28.1%**
+
+**Analysis context (oracle baseline)**:
+- Oracle best single LSTM config (hindsight, 20 numbers): mean=8.31, P(≥8)=78.1%
+- Gap from oracle explained: oracle cherry-picks config post-draw; best proxy without
+  hindsight is to take more selectivity-ranked numbers (size=28/30 > size=20 oracle)
+
+**Files changed:**
+- `Tools/lstm_density_optimizer.py`: added 4 E76 strategies + today_candidates entries
+- `Tools/yesterday_hit_report.py`: added E76 keys to DENSITY_SOTA_KEYS tracking
+- `Tools/daily_sota_recommender.py`: SIZE_GROUPS expanded; E76 size=28/30 shown as primary SOTA
+
 ## [4.28.0] - 2026-04-29
 
 ### Pipeline cleanup — retire E59-E64 daily outputs

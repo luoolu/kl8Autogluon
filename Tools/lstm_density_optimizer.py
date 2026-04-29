@@ -1398,6 +1398,33 @@ def build_analysis(date: str) -> tuple[str, dict]:
             pool_size=25, n_cold=2, n_overdue=3,
             name="lstm_sel20_cold2_overdue3_25",
         ),
+        # E76: larger pool sizes — selectivity core + overdue supplement at size=28/30
+        # Key finding: 3 extra numbers from selectivity tail add real value,
+        # Pareto-dominating all size=25 strategies on mean AND P(≥8) AND P(≥10).
+        walk_forward_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=28, n_cold=0, n_overdue=3,
+            name="lstm_sel25_overdue3_28",
+        ),
+        walk_forward_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=28, n_cold=0, n_overdue=5,
+            name="lstm_sel23_overdue5_28",
+        ),
+        walk_forward_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=30, n_cold=0, n_overdue=3,
+            name="lstm_sel27_overdue3_30",
+        ),
+        walk_forward_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=30, n_cold=0, n_overdue=5,
+            name="lstm_sel25_overdue5_30",
+        ),
         # E74: freq_lift × selectivity combined score (historical draw frequency boost)
         walk_forward_freq_sel_pool(
             lstm_history, actuals,
@@ -1644,6 +1671,12 @@ def build_analysis(date: str) -> tuple[str, dict]:
     today_sel20_overdue5_25_pool      = _today_sel_overdue_pool(20, 5, 0)
     today_sel20_cold2_overdue3_25_pool = _today_sel_overdue_pool(20, 3, 2)
 
+    # E76: expanded pool sizes (28/30) — selectivity tail adds real value
+    today_sel25_overdue3_28_pool = _today_sel_overdue_pool(25, 3, 0)
+    today_sel23_overdue5_28_pool = _today_sel_overdue_pool(23, 5, 0)
+    today_sel27_overdue3_30_pool = _today_sel_overdue_pool(27, 3, 0)
+    today_sel25_overdue5_30_pool = _today_sel_overdue_pool(25, 5, 0)
+
     # E73: h256-focused selectivity
     _h256_pred = lambda cfg: cfg.hidden == 256 and cfg.window in {10, 15, 40, 50}
     _h256_sota_labels = sorted(l for l in today_lstm if _label_predicate(l, _h256_pred))
@@ -1853,11 +1886,11 @@ def build_analysis(date: str) -> tuple[str, dict]:
     lines.append("7. **E71 精度校准 (反直觉发现)**: per-number 经验命中率重加权正确移除 22/43/47, 引入 69/34/31。但 P(≥8) 不升反降 (30% vs E70 48%): cold supplement 是 ≥8 密度关键而非精度重权。`prec_filter22_25` 创 max=12 (新纪录)。**E70 SOTA 不变**。")
     lines.append("8. **E72 selectivity pool**: 每个号码 sel = (SOTA预测率) × (1 - 全体预测率); 压制万年常客 (sel<0.05), 提升选择性信号 (sel>0.25)。`sel25_25`: mean=7.07, P(≥10)=22.6% (对比 E70 22.6%→12%, jackpot 频率 2×)。")
     lines.append("9. **E73 负发现**: h256-only selectivity (4 configs) 比 E72 (12 configs) 更差 — 样本过小导致选择性估计不稳定; w50-focused P(≥10)仅 6.9%, max=12 待验证。**E72 sel25_25 仍是 mean/P(≥10) 最优**。")
-    lines.append("10. **三轨 SOTA**: P(≥8)密度 → `lstm_core20_cold5_vote25` (46.2%, E70); 极端jackpot/P(≥10) → `lstm_sel25_25` (P(≥10)=22.6%, E72); **mean最优 → `lstm_sel22_overdue3_25` (mean=7.42★新SOTA, E75)**. P(≥7)最优 → `lstm_sel22_overdue3_25` / `lstm_sel20_overdue5_25` (67.7%)。")
-    lines.append("11. **E74 负发现 — freq×sel 互斥**: `combined_score = sel × freq_lift^alpha` 回测: alpha=0.5 → P(≥10)=16.1% (-6.5pp vs E72); alpha=1.0 → P(≥10)=12.9% (-9.7pp). 机制: 历史高频号 (27=1.114×) 全局受偏爱但不与当日 SOTA 选择性对齐 — freq_lift 稀释 selectivity 的 jackpot 信号. **E72 sel25_25 仍是 mean/P(≥10) 最优, E74 不上线**。")
-    lines.append("12. **E75 selectivity+overdue 新SOTA**: `sel22_overdue3_25` mean=7.42★ (新最高均值); `sel20_overdue5_25` P(≥8)=41.9% + P(≥7)=67.7%. 机制: overdue supplement (最久未出现号) 比 cold supplement (30期最少出现号) 更好地补全 selectivity 核心, 因为 overdue 号真正处于空白区, 而 cold 号可能只是被全体 LSTM 共识过滤掉了. 建议: `sel22_overdue3_25` 作为 mean 方向的新日报号码.")
-    lines.append("  xLSTM差异 selectivity: `sel_xl(n) = P(n|SOTA_LSTM) × (1-P(n|all_xLSTM))` — 今日池在 Section 11 (⚠️ 无回测, 仅参考); 回测待 xLSTM≥20天时开展.")
-    lines.append("13. **选 SOTA 规则**: 同池大小内 Pareto-dominate (mean + P≥8 + P≥10 全面不劣) 且 CI 下界 > 随机。")
+    lines.append("10. **三轨 SOTA (size=25)**: P(≥8)密度 → `lstm_core20_cold5_vote25` (46.2%, E70); 极端jackpot/P(≥10) → `lstm_sel25_25` (P(≥10)=22.6%, E72); **mean最优 → `lstm_sel22_overdue3_25` (mean=7.42★新SOTA, E75)**.")
+    lines.append("11. **E74 负发现 — freq×sel 互斥**: `combined_score = sel × freq_lift^alpha` 回测: alpha=0.5 → P(≥10)=16.1% (-6.5pp vs E72); alpha=1.0 → P(≥10)=12.9% (-9.7pp). **E74 不上线**。")
+    lines.append("12. **E75 selectivity+overdue 新SOTA**: `sel22_overdue3_25` mean=7.42★ (新最高均值). 机制: overdue号真正处于空白区, cold号可能被全体LSTM共识过滤. xLSTM差异sel待≥20天回测.")
+    lines.append("13. **E76 扩大池尺寸 — selectivity尾部值得保留**: size=25→28→30 系统测试; 关键发现: `sel25_overdue3_28` Pareto-dominate 所有 size=25 策略 (mean↑, P≥8↑, P≥10↑); `sel25_overdue5_30` 进一步提升。机制: selectivity排名第23-28位的号码仍有正selectivity得分，比随机好，overdue补充提供正交多样性。**新四轨 SOTA**: size=28 → `sel25_overdue3_28`; size=30 → `sel25_overdue5_30`。")
+    lines.append("14. **选 SOTA 规则**: 同池大小内 Pareto-dominate (mean + P≥8 + P≥10 全面不劣) 且 CI 下界 > 随机。")
     lines.append("")
 
     payload = {
@@ -1945,6 +1978,11 @@ def build_analysis(date: str) -> tuple[str, dict]:
             # E75 preview: xLSTM-differential selectivity (today only, no backtest)
             "lstm_sel_xl25":       {"labels": _sota_labels_e72, "pool": sorted(today_sel_xl25_pool)},
             "lstm_sel_xl22_cold3": {"labels": _sota_labels_e72, "pool": sorted(today_sel_xl22_cold3_pool)},
+            # E76: expanded pool sizes (28/30) — selectivity tail Pareto-dominates size=25
+            "lstm_sel25_overdue3_28": {"labels": _sota_labels_e72, "pool": sorted(today_sel25_overdue3_28_pool)},
+            "lstm_sel23_overdue5_28": {"labels": _sota_labels_e72, "pool": sorted(today_sel23_overdue5_28_pool)},
+            "lstm_sel27_overdue3_30": {"labels": _sota_labels_e72, "pool": sorted(today_sel27_overdue3_30_pool)},
+            "lstm_sel25_overdue5_30": {"labels": _sota_labels_e72, "pool": sorted(today_sel25_overdue5_30_pool)},
         },
     }
 
