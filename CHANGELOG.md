@@ -1,5 +1,24 @@
 # Changelog
 
+## [4.28.0] - 2026-04-29
+
+### Pipeline cleanup — retire E59-E64 daily outputs
+
+Removed obsolete E59-E64 tools from the daily pipeline:
+- **Dropped from run_daily.py**: `lstm_meta_selector`, `lstm_xlstm_deep_analysis`,
+  `lstm_xlstm_pool_advanced`, `hot_cold_overdue`, `hybrid_replace_explorer`,
+  `strategy_ensemble`, `quantile_day_comparison`
+- **Rewritten `daily_sota_recommender.py`** (E62 v2): now sources SOTA directly from
+  `lstm_density_optimizer.json` (E67-E75), three-track display (P≥8 / P≥10 / mean)
+- **Cleaned `yesterday_hit_report.py`**: removed dead `we_*` method entries
+  (we_groups_10/9, we_cell_groups, we_groups_legacy); only LSTM + xLSTM + density SOTA
+- **Simplified summary logging** in run_daily.py: shows only active outputs
+  (LSTM_DENSITY_OPTIMIZER, HIGH_HIT_CANDIDATES, YESTERDAY_HITS, DAILY_SOTA)
+
+Active pipeline (KL8): fetch → train → engine_report → we_viewer → lstm → xlstm →
+sota_configs_csv → yesterday_hits → density_optimizer → family_tracker →
+high_prob_picker → daily_sota_recommender
+
 ## [4.27.0] - 2026-04-28
 
 E75 — selectivity + overdue supplement. New mean SOTA: `sel22_overdue3_25` mean=7.42.

@@ -20,13 +20,6 @@ PRED_BASE = PROJECT_ROOT / "Forecasted" / "kl8"
 
 # (method_name, filename, numbers-per-group). None pool_size → inferred from CSV width.
 METHODS: list[tuple[str, str]] = [
-    ("we_groups_10", "we_groups_10.csv"),
-    ("we_groups_9", "we_groups_9.csv"),
-    ("we_cell_groups_10", "we_cell_groups_10.csv"),
-    ("we_cell_groups_9", "we_cell_groups_9.csv"),
-    ("we_groups_10_elite", "we_groups_10_elite.csv"),
-    ("we_groups_9_elite", "we_groups_9_elite.csv"),
-    ("we_groups_legacy", "we_groups.csv"),
     ("lstm_predictions", "lstm_predictions.csv"),
     ("xlstm_predictions", "xlstm_predictions.csv"),
 ]

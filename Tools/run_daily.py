@@ -260,74 +260,34 @@ def run_pipeline(lottery_type, args):
         except Exception:
             pass
 
-    # ── 步骤 4: 日间分位对比 (可选) ──
-    if config['comparison_script'] and config['comparison_script'].exists():
-        # 找前一天预测
-        target_dt = datetime.strptime(target_date, "%Y-%m-%d")
-        for days_back in range(1, 10):
-            yesterday = (target_dt - timedelta(days=days_back)).strftime("%Y-%m-%d")
-            if (pred_base / yesterday / "predictions.csv").exists():
-                comparison_cmd = [sys.executable, str(config['comparison_script']),
-                                  "--today", target_date, "--yesterday", yesterday]
-                run_step(f"日间对比 ({yesterday} → {target_date})", comparison_cmd)
-                break
-        else:
-            log("无前日预测数据, 跳过日间对比", "SKIP")
-
-    # ── 步骤 5: WE Table Viewer + LSTM 预测 + WE分组选号 (KL8 only) ──
+    # ── 步骤 4: WE Table Viewer + LSTM 预测 (KL8 only) ──
     if lottery_type == 'kl8':
         viewer_cmd = [sys.executable, str(TOOLS_DIR / "update_we_viewer.py")]
         run_step("更新 WE Table Viewer", viewer_cmd)
         lstm_cmd = [sys.executable, str(TOOLS_DIR / "lstm_predictor.py"), "--date", target_date]
         run_step("LSTM多窗口预测", lstm_cmd)
-        # E55: xLSTM 多配置预测 (16 configs × 15s ≈ 4min on A6000)
         xlstm_cmd = [sys.executable, str(TOOLS_DIR / "xlstm_predictor.py"), "--date", target_date]
         run_step("xLSTM多配置预测", xlstm_cmd)
         # 合并 LSTM+xLSTM SOTA configs (h256/512/1024 × w10/15/40/50) 到单独 CSV
         write_sota_configs_csv(target_date, config['pred_base'])
-        # v4.12.0 退役: WE 分组生成器 + E43 Cell-pattern + E45 jackpot.
-        # 不再每日产 we_groups/we_cell_groups/we_jackpot CSV/JSON.
-        # E54: 变长高概率号码选号器（跨 130 predictor 加权共识 + Monte Carlo null）
+        # 昨日命中回顾
+        yhit_cmd = [sys.executable, str(TOOLS_DIR / "yesterday_hit_report.py"),
+                    "--date", target_date]
+        run_step("昨日命中回顾", yhit_cmd)
+        # E67-E75: LSTM 密度优化器 (walk-forward 回测 + 今日号码池)
+        density_cmd = [sys.executable, str(TOOLS_DIR / "lstm_density_optimizer.py"),
+                       "--date", target_date, "--write"]
+        run_step("LSTM 密度优化器 (E67-E75)", density_cmd)
+        # LSTM+xLSTM ≥8/≥10 家族跟踪 + 今日高命中候选
+        lfam_cmd = [sys.executable, str(TOOLS_DIR / "lstm_family_tracker.py"),
+                    "--date", target_date]
+        run_step("LSTM+xLSTM 家族跟踪", lfam_cmd)
+        # E54: 变长高概率号码（AG + LSTM + xLSTM 加权共识）
         hp_cmd = [sys.executable, str(TOOLS_DIR / "high_prob_picker.py"),
                   "--date", target_date, "--lookback", "28",
                   "--n-iter", "25000", "--write-outputs", "--update-tracker"]
         run_step("高概率号码(变长)", hp_cmd)
-        yhit_cmd = [sys.executable, str(TOOLS_DIR / "yesterday_hit_report.py"),
-                    "--date", target_date]
-        run_step("昨日日报命中回顾", yhit_cmd)
-        # E67/E68/E70: LSTM 密度优化器 (20/22/25号池 walk-forward 回测 + 今日候选)
-        density_cmd = [sys.executable, str(TOOLS_DIR / "lstm_density_optimizer.py"),
-                       "--date", target_date, "--write"]
-        run_step("LSTM 密度优化器 (E70)", density_cmd)
-        # LSTM+xLSTM ≥8/≥10 家族跟踪 + 今日高命中候选
-        lfam_cmd = [sys.executable, str(TOOLS_DIR / "lstm_family_tracker.py"),
-                    "--date", target_date]
-        run_step("LSTM+xLSTM家族跟踪", lfam_cmd)
-        # E58: LSTM 家族元选择器 (Top-10 / Pool-15 / Pool-20 / Top-25 号码排名)
-        meta_cmd = [sys.executable, str(TOOLS_DIR / "lstm_meta_selector.py"),
-                    "--date", target_date, "--write"]
-        run_step("LSTM 元选择器", meta_cmd)
-        # E58b: LSTM+xLSTM 深度挖掘 (家族 rollup + Top-15 交/并/频 + 跨家族共识 + Plan E2/F2/G2/H/J)
-        deep_cmd = [sys.executable, str(TOOLS_DIR / "lstm_xlstm_deep_analysis.py"),
-                    "--date", target_date, "--write"]
-        run_step("LSTM+xLSTM 深度挖掘", deep_cmd)
-        # E59: 高级号码池 (regime + 频率阈值 + 数字级贪心 + anchor 结构 + 全部回测)
-        adv_cmd = [sys.executable, str(TOOLS_DIR / "lstm_xlstm_pool_advanced.py"),
-                   "--date", target_date, "--write"]
-        run_step("LSTM+xLSTM 高级池", adv_cmd)
-        # E60: Hot/Cold/Overdue 增强 (replace 5 cold Pareto-dominate baseline)
-        hco_cmd = [sys.executable, str(TOOLS_DIR / "hot_cold_overdue.py"),
-                   "--date", target_date, "--write"]
-        run_step("Hot/Cold/Overdue 增强", hco_cmd)
-        # E61: hybrid replace recipes × multi-base (cold+overdue, weighted base)
-        hyb_cmd = [sys.executable, str(TOOLS_DIR / "hybrid_replace_explorer.py"),
-                   "--date", target_date, "--write"]
-        run_step("Hybrid Replace 探索", hyb_cmd)
-        # E64: top-3 SOTA strategy ensemble (union/intersection/majority)
-        ens_cmd = [sys.executable, str(TOOLS_DIR / "strategy_ensemble.py"),
-                   "--date", target_date, "--write"]
-        run_step("Strategy Ensemble", ens_cmd)
-        # E62: 跨工具 SOTA 自动推荐 (单一权威来源 — DAILY_SOTA.md)
+        # SOTA 推荐摘要 (读取密度优化器结果 → DAILY_SOTA.md)
         sota_cmd = [sys.executable, str(TOOLS_DIR / "daily_sota_recommender.py"),
                     "--date", target_date, "--write"]
         run_step("Daily SOTA 推荐", sota_cmd)
@@ -342,21 +302,14 @@ def run_pipeline(lottery_type, args):
         log(f"分析报告:      {report_file}")
     if json_file.exists():
         log(f"回测结果:      {json_file}")
-    yhit_file = pred_dir / "YESTERDAY_HITS.md"
-    if yhit_file.exists():
-        log(f"昨日命中回顾:  {yhit_file}")
     sota_csv = pred_dir / "sota_configs_predictions.csv"
     if sota_csv.exists():
         log(f"SOTA configs CSV: {sota_csv}")
     for name, label in (
-        ("HIGH_HIT_CANDIDATES.md", "高命中候选:    "),
-        ("LSTM_META_SELECTOR.md",  "LSTM 元选择:   "),
-        ("LSTM_XLSTM_DEEP_ANALYSIS.md", "LSTM+xLSTM 深挖:"),
-        ("ADVANCED_POOL_ANALYSIS.md", "高级号码池:    "),
-        ("HOT_COLD_OVERDUE_ANALYSIS.md", "冷热遗漏增强:  "),
-        ("HYBRID_REPLACE_ANALYSIS.md", "Hybrid Replace:"),
-        ("ENSEMBLE_ANALYSIS.md", "Strategy Ensemble:"),
-        ("DAILY_SOTA.md", "★ 今日 SOTA:   "),
+        ("LSTM_DENSITY_OPTIMIZER.md", "密度优化器:    "),
+        ("HIGH_HIT_CANDIDATES.md",    "高命中候选:    "),
+        ("YESTERDAY_HITS.md",         "昨日命中回顾:  "),
+        ("DAILY_SOTA.md",             "★ 今日 SOTA:   "),
     ):
         p = pred_dir / name
         if p.exists():
