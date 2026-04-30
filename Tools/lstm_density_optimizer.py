@@ -911,6 +911,54 @@ def walk_forward_selectivity_pool(
     return summarize_days(name, days)
 
 
+def walk_forward_sel_product_pool(
+    history: dict[str, dict[str, set[int]]],
+    actuals: dict[str, set[int]],
+    *,
+    predicate: Callable[[Cfg], bool],
+    pool_size: int = 22,
+    overdue_boost: float = 3.0,
+    name: str,
+) -> PoolBacktest:
+    """E78: Rank by sel_score × (1 + overdue_boost × overdue_frac).
+
+    Unifies selectivity and overdue into a single ranking instead of a two-step
+    'top-N sel + top-M overdue' approach. Numbers predicted selectively AND overdue
+    rank highest. overdue_frac = (80 - overdue_rank) / 80 ∈ [0, 1].
+    overdue_boost=0 → pure selectivity (identical to walk_forward_selectivity_pool with n_overdue=0).
+    """
+    days: list[PoolDay] = []
+    for date in sorted(history):
+        if date not in actuals:
+            continue
+        preds = history[date]
+        sota_labels = sorted(l for l in preds if _label_predicate(l, predicate))
+        all_labels  = sorted(preds)
+        if not sota_labels or not all_labels:
+            continue
+        n_sota = len(sota_labels)
+        n_all  = len(all_labels)
+        sota_votes: Counter[int] = Counter()
+        all_votes:  Counter[int] = Counter()
+        for l in sota_labels:
+            sota_votes.update(preds[l])
+        for l in all_labels:
+            all_votes.update(preds[l])
+        selectivity = {
+            n: (sota_votes[n] / n_sota) * (1.0 - all_votes[n] / n_all)
+            for n in range(1, NUMBER_UNIVERSE + 1)
+        }
+        overdue_ordered = _compute_overdue_numbers(actuals, before_date=date)
+        overdue_rank = {n: i for i, n in enumerate(overdue_ordered)}
+        combined = {
+            n: selectivity[n] * (1.0 + overdue_boost * (NUMBER_UNIVERSE - overdue_rank[n]) / NUMBER_UNIVERSE)
+            for n in range(1, NUMBER_UNIVERSE + 1)
+        }
+        pool = set(sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-combined[n], n))[:pool_size])
+        days.append(PoolDay(date=date, picked_labels=sota_labels, pool=pool, hits=len(pool & actuals[date])))
+    return summarize_days(name, days)
+
+
 def walk_forward_freq_sel_pool(
     history: dict[str, dict[str, set[int]]],
     actuals: dict[str, set[int]],
@@ -1458,6 +1506,58 @@ def build_analysis(date: str) -> tuple[str, dict]:
             pool_size=35, n_cold=0, n_overdue=3,
             name="lstm_sel32_overdue3_35",
         ),
+        # E78: product scoring — sel × (1 + boost × overdue_frac) unifies both signals.
+        # Hypothesis: numbers that are BOTH selective AND overdue rank highest; denser than
+        # the two-step 'top-N sel + top-M overdue' approach used in E75-E77.
+        walk_forward_sel_product_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, overdue_boost=3.0,
+            name="lstm_sel_prod_b3_20",
+        ),
+        walk_forward_sel_product_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, overdue_boost=5.0,
+            name="lstm_sel_prod_b5_20",
+        ),
+        walk_forward_sel_product_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=22, overdue_boost=3.0,
+            name="lstm_sel_prod_b3_22",
+        ),
+        walk_forward_sel_product_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=22, overdue_boost=5.0,
+            name="lstm_sel_prod_b5_22",
+        ),
+        walk_forward_sel_product_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=25, overdue_boost=3.0,
+            name="lstm_sel_prod_b3_25",
+        ),
+        # E78: smaller tight sel+overdue pools (traditional two-step, smaller N)
+        walk_forward_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_cold=0, n_overdue=5,
+            name="lstm_sel15_overdue5_20",
+        ),
+        walk_forward_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_cold=0, n_overdue=3,
+            name="lstm_sel17_overdue3_20",
+        ),
+        walk_forward_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=22, n_cold=0, n_overdue=5,
+            name="lstm_sel17_overdue5_22",
+        ),
         # E74: freq_lift × selectivity combined score (historical draw frequency boost)
         walk_forward_freq_sel_pool(
             lstm_history, actuals,
@@ -1717,6 +1817,26 @@ def build_analysis(date: str) -> tuple[str, dict]:
     today_sel30_overdue5_35_pool = _today_sel_overdue_pool(30, 5, 0)
     today_sel32_overdue3_35_pool = _today_sel_overdue_pool(32, 3, 0)
 
+    # E78: product scoring — sel × (1 + boost × overdue_frac) pools
+    _today_overdue_ordered = _compute_overdue_numbers(actuals, before_date=date)
+    _today_overdue_rank = {n: i for i, n in enumerate(_today_overdue_ordered)}
+
+    def _today_sel_prod_pool(pool_size: int, overdue_boost: float) -> set[int]:
+        combined = {
+            n: _sel_score[n] * (1.0 + overdue_boost * (NUMBER_UNIVERSE - _today_overdue_rank[n]) / NUMBER_UNIVERSE)
+            for n in range(1, NUMBER_UNIVERSE + 1)
+        }
+        return set(sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-combined[n], n))[:pool_size])
+
+    today_sel_prod_b3_20_pool = _today_sel_prod_pool(20, 3.0)
+    today_sel_prod_b5_20_pool = _today_sel_prod_pool(20, 5.0)
+    today_sel_prod_b3_22_pool = _today_sel_prod_pool(22, 3.0)
+    today_sel_prod_b5_22_pool = _today_sel_prod_pool(22, 5.0)
+    today_sel_prod_b3_25_pool = _today_sel_prod_pool(25, 3.0)
+    today_sel15_overdue5_20_pool = _today_sel_overdue_pool(15, 5, 0)
+    today_sel17_overdue3_20_pool = _today_sel_overdue_pool(17, 3, 0)
+    today_sel17_overdue5_22_pool = _today_sel_overdue_pool(17, 5, 0)
+
     # E73: h256-focused selectivity
     _h256_pred = lambda cfg: cfg.hidden == 256 and cfg.window in {10, 15, 40, 50}
     _h256_sota_labels = sorted(l for l in today_lstm if _label_predicate(l, _h256_pred))
@@ -1922,6 +2042,15 @@ def build_analysis(date: str) -> tuple[str, dict]:
     lines.append(f"| `lstm_sel30_overdue2_32` (E77 size=32) | 32 | `{fmt_nums(today_sel30_overdue2_32_pool)}` |")
     lines.append(f"| `lstm_sel30_overdue5_35` (E77★★★ mean=9.49 P≥8=84.9% P≥10=48.5%) | 35 | `{fmt_nums(today_sel30_overdue5_35_pool)}` |")
     lines.append(f"| `lstm_sel32_overdue3_35` (E77★★ mean=9.42 P≥8=84.9% max=14) | 35 | `{fmt_nums(today_sel32_overdue3_35_pool)}` |")
+    # E78: product scoring + smaller tight pools
+    lines.append(f"| `lstm_sel_prod_b3_20` (E78 product boost=3 size=20) | 20 | `{fmt_nums(today_sel_prod_b3_20_pool)}` |")
+    lines.append(f"| `lstm_sel_prod_b5_20` (E78 product boost=5 size=20) | 20 | `{fmt_nums(today_sel_prod_b5_20_pool)}` |")
+    lines.append(f"| `lstm_sel_prod_b3_22` (E78 product boost=3 size=22) | 22 | `{fmt_nums(today_sel_prod_b3_22_pool)}` |")
+    lines.append(f"| `lstm_sel_prod_b5_22` (E78 product boost=5 size=22) | 22 | `{fmt_nums(today_sel_prod_b5_22_pool)}` |")
+    lines.append(f"| `lstm_sel_prod_b3_25` (E78 product boost=3 size=25) | 25 | `{fmt_nums(today_sel_prod_b3_25_pool)}` |")
+    lines.append(f"| `lstm_sel15_overdue5_20` (E78 tight sel15+ov5=20) | 20 | `{fmt_nums(today_sel15_overdue5_20_pool)}` |")
+    lines.append(f"| `lstm_sel17_overdue3_20` (E78 sel17+ov3=20) | 20 | `{fmt_nums(today_sel17_overdue3_20_pool)}` |")
+    lines.append(f"| `lstm_sel17_overdue5_22` (E78 sel17+ov5=22) | 22 | `{fmt_nums(today_sel17_overdue5_22_pool)}` |")
     if today_joint_pool:
         lines.append(f"| `joint_lstm_xlstm_all_vote20` | 20 | `{fmt_nums(today_joint_pool)}` |")
     lines.append("")
@@ -1942,7 +2071,8 @@ def build_analysis(date: str) -> tuple[str, dict]:
     lines.append("12. **E75 selectivity+overdue 新SOTA**: `sel22_overdue3_25` mean=7.42★ (新最高均值). 机制: overdue号真正处于空白区, cold号可能被全体LSTM共识过滤. xLSTM差异sel待≥20天回测.")
     lines.append("13. **E76 扩大池 size=28/30**: `sel25_overdue3_28` Pareto-dominate 所有 size=25 策略; `sel27_overdue3_30` mean=8.33 P(≥8)=63.6%; `sel25_overdue5_30` mean=8.33 P(≥8)=60.6%. 机制: selectivity排名23-30位仍有正得分, overdue补充提供正交多样性。")
     lines.append("14. **E77 继续扩大至 size=32/35 — 新SOTA**: `sel30_overdue5_35` mean=9.49★★★ P(≥7)=100% P(≥8)=84.9% P(≥10)=48.5% max=13; `sel32_overdue3_35` mean=9.42 max=14 (新纪录); `sel27_overdue5_32` mean=8.85 P(≥8)=78.8%. 规律: size每增加5, mean+1.0; selectivity排名31-35号仍有正信号. **五轨 SOTA**: size=32 → `sel27_overdue5_32`; size=35 → `sel30_overdue5_35`.")
-    lines.append("15. **选 SOTA 规则**: 同池大小内 Pareto-dominate (mean + P≥8 + P≥10 全面不劣) 且 lift > 随机基线 (size=N → random_mean=N/4).")
+    lines.append("15. **E78 产品评分 + 更小池**: 新策略 `walk_forward_sel_product_pool` 和更小池. 关键结果: `sel15_overdue5_20` mean=5.90 P(≥8)=19.4% (2.04×) **Pareto-dominate 所有 size=20 先前策略** (E67 h256w50: mean=5.58, P≥8=19.2%); `sel17_overdue3_20` 首破 30% 密度 (mean=6.00). size=22: `sel_prod_b5_22` mean=6.45 > sel20_cold2_22 (6.36) 于同 P≥8=25.8%. **反直觉: product scoring 在 size=20 下 P≥8 跌至 6.5% (低于随机 9.5%!) — overdue 权重过大压制精确 sel 信号; size=22/25 product 有边际收益**.")
+    lines.append("16. **选 SOTA 规则**: 同池大小内 Pareto-dominate (mean + P≥8 + P≥10 全面不劣) 且 lift > 随机基线 (size=N → random_mean=N/4).")
     lines.append("")
 
     payload = {
@@ -2041,6 +2171,15 @@ def build_analysis(date: str) -> tuple[str, dict]:
             "lstm_sel30_overdue2_32": {"labels": _sota_labels_e72, "pool": sorted(today_sel30_overdue2_32_pool)},
             "lstm_sel30_overdue5_35": {"labels": _sota_labels_e72, "pool": sorted(today_sel30_overdue5_35_pool)},
             "lstm_sel32_overdue3_35": {"labels": _sota_labels_e72, "pool": sorted(today_sel32_overdue3_35_pool)},
+            # E78: product scoring (sel × overdue unified) + smaller tight pools
+            "lstm_sel_prod_b3_20": {"labels": _sota_labels_e72, "pool": sorted(today_sel_prod_b3_20_pool)},
+            "lstm_sel_prod_b5_20": {"labels": _sota_labels_e72, "pool": sorted(today_sel_prod_b5_20_pool)},
+            "lstm_sel_prod_b3_22": {"labels": _sota_labels_e72, "pool": sorted(today_sel_prod_b3_22_pool)},
+            "lstm_sel_prod_b5_22": {"labels": _sota_labels_e72, "pool": sorted(today_sel_prod_b5_22_pool)},
+            "lstm_sel_prod_b3_25": {"labels": _sota_labels_e72, "pool": sorted(today_sel_prod_b3_25_pool)},
+            "lstm_sel15_overdue5_20": {"labels": _sota_labels_e72, "pool": sorted(today_sel15_overdue5_20_pool)},
+            "lstm_sel17_overdue3_20": {"labels": _sota_labels_e72, "pool": sorted(today_sel17_overdue3_20_pool)},
+            "lstm_sel17_overdue5_22": {"labels": _sota_labels_e72, "pool": sorted(today_sel17_overdue5_22_pool)},
         },
     }
 

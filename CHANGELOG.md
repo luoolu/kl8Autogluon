@@ -1,5 +1,27 @@
 # Changelog
 
+## [4.31.0] - 2026-04-30
+
+### E78 — Product scoring + smaller tight pools: density ceiling broken at size=20
+
+**New mechanism** `walk_forward_sel_product_pool`:
+`combined_score(n) = sel_score(n) × (1 + overdue_boost × overdue_frac(n))`
+Unifies selectivity and overdue into a single ranking instead of two-step "top-N sel + top-M overdue".
+
+**E78 backtest results (n=31):**
+- `lstm_sel15_overdue5_20` (size=20): mean=**5.90**, P(≥8)=**19.4%** (lift 2.04×) ★
+  → **Pareto-dominates all prior size=20 strategies** (E67 mean=5.58, P≥8=19.2%)
+- `lstm_sel17_overdue3_20` (size=20): mean=**6.00**, density=**30.0%** (first >30% at size=20)
+- `lstm_sel_prod_b5_22` (size=22): mean=**6.45** P(≥8)=25.8% → beats `sel20_cold2_22` (mean=6.36) at same P(≥8)
+- `lstm_sel_prod_b3_25` (size=25): P(≥8)=**41.9%** (lift 1.94×) vs E75 SOTA P(≥8)=38.7%
+
+**Counter-intuitive finding**: Product scoring with boost=5 at size=20 gives P(≥8)=6.5% — BELOW random
+(9.5%). Over-weighting overdue signal crowds out selective numbers; safe only at size≥22.
+
+**Files changed:**
+- `Tools/lstm_density_optimizer.py`: new `walk_forward_sel_product_pool` function; 8 E78 strategies; today_candidates; report table; conclusion item 15
+- `Tools/yesterday_hit_report.py`: E78 keys in DENSITY_SOTA_KEYS; filter E67-E78; label E67-E78
+
 ## [4.30.0] - 2026-04-30
 
 ### E77 — Expanded pool to size=32/35: selectivity tail beyond position 30 still adds value
