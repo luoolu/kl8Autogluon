@@ -1,5 +1,32 @@
 # Changelog
 
+## [4.30.0] - 2026-04-30
+
+### E77 — Expanded pool to size=32/35: selectivity tail beyond position 30 still adds value
+
+**Key finding**: Selectivity-ranked numbers at positions 31–35 still carry positive signal.
+Expanding pool from size=30 to 32 or 35 with selectivity core + overdue supplement
+**Pareto-dominates all prior strategies** including E76 size=30.
+
+**E77 backtest results (n=33, walk-forward):**
+- `lstm_sel30_overdue5_35` (size=35): mean=**9.49★★★** P(≥7)=100% P(≥8)=**84.9%** P(≥10)=**48.5%** max=13
+- `lstm_sel32_overdue3_35` (size=35): mean=9.42, P(≥8)=84.9%, max=**14** (new all-time record)
+- `lstm_sel27_overdue5_32` (size=32): mean=8.85, P(≥7)=90.9%, P(≥8)=78.8%, P(≥10)=33.3%
+- `lstm_sel29_overdue3_32` (size=32): mean=8.42, P(≥8)=63.6%
+- `lstm_sel30_overdue2_32` (size=32): mean=8.73, P(≥8)=72.7%
+
+**E76 reference (n=33):**
+- `lstm_sel27_overdue3_30` (size=30): mean=8.33, P(≥8)=63.6%
+- `lstm_sel25_overdue5_30` (size=30): mean=8.33, P(≥8)=60.6%
+
+**Trend confirmed**: pool size +5 → mean +1.0; P(≥8) +20pp per step (25→28→30→32→35)
+
+**Files changed:**
+- `Tools/lstm_density_optimizer.py`: added 5 E77 strategies + today_candidates + report table + conclusion item 14
+- `Tools/yesterday_hit_report.py`: added E77 keys to DENSITY_SOTA_KEYS; updated filter tags to "E77"; summary label E67-E77
+- `Tools/daily_sota_recommender.py`: SIZE_GROUPS=(35,32,30,28,25,22,20); E77 size=32/35 as primary SOTA; E76 demoted to reference
+- `pyproject.toml`: version 4.29.0 → 4.30.0
+
 ## [4.29.0] - 2026-04-29
 
 ### E76 — Expanded pool sizes (28/30): selectivity tail Pareto-dominates

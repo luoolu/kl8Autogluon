@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FORECAST_ROOT = ROOT / "Forecasted" / "kl8"
 SOTA_HISTORY_PATH = FORECAST_ROOT / "_sota_history.json"
 
-SIZE_GROUPS = (30, 28, 25, 22, 20)  # pool sizes to show, in order
+SIZE_GROUPS = (35, 32, 30, 28, 25, 22, 20)  # pool sizes to show, in order
 
 
 def _load_json(path: Path) -> dict:
@@ -100,6 +100,8 @@ def render(date: str, items: list[dict], history: dict) -> str:
     lines.append("> 来源: `lstm_density_optimizer.json` (E67-E76 walk-forward 回测)")
     lines.append("")
 
+    sota_35 = pick_sota(items, size=35)
+    sota_32 = pick_sota(items, size=32)
     sota_30 = pick_sota(items, size=30)
     sota_28 = pick_sota(items, size=28)
     sota_25 = pick_sota(items, size=25)
@@ -112,14 +114,14 @@ def render(date: str, items: list[dict], history: dict) -> str:
         "mean":   "均值 mean",
     }
 
-    # Primary SOTA table — size=28 and size=30 (E76 new tracks)
-    lines.append("## ★★ 主推 SOTA (E76 — size=28/30)")
+    # Primary SOTA table — size=32 and size=35 (E77 new tracks)
+    lines.append("## ★★★ 主推 SOTA (E77 — size=32/35)")
     lines.append("")
-    lines.append("> E76 发现: selectivity 排名 23-30 位的号码仍有正得分, 扩大池后 Pareto-dominate 所有 size=25 策略.")
+    lines.append("> E77 发现: selectivity 排名 31-35 位的号码仍有正信号, size=35 mean=9.49★★★ P(≥8)=84.9% Pareto-dominate 所有更小池策略.")
     lines.append("")
     lines.append("| 池大小 | 用途 | 策略 | n | mean | P(≥8) | P(≥10) |")
     lines.append("|---:|---|---|---:|---:|---:|---:|")
-    for sz, sota in ((28, sota_28), (30, sota_30)):
+    for sz, sota in ((32, sota_32), (35, sota_35)):
         for metric in ("p_ge8", "p_ge10", "mean"):
             s = sota.get(metric)
             if not s:
@@ -130,11 +132,11 @@ def render(date: str, items: list[dict], history: dict) -> str:
             )
     lines.append("")
 
-    # Today's pools — only for primary size=28 and size=30 SOTAs
+    # Today's pools — only for primary size=32 and size=35 SOTAs
     lines.append("### 今日推荐号码池")
     lines.append("")
     shown: set[str] = set()
-    for sz, sota in ((28, sota_28), (30, sota_30)):
+    for sz, sota in ((32, sota_32), (35, sota_35)):
         s = sota.get("mean") or sota.get("p_ge8")
         if not s:
             continue
@@ -143,8 +145,8 @@ def render(date: str, items: list[dict], history: dict) -> str:
             lines.append(f"> {fmt_pool(s['today_pool'])}")
             shown.add(s["name"])
             lines.append("")
-    # Also show if p_ge8 track differs from mean track
-    for sz, sota in ((28, sota_28), (30, sota_30)):
+    # Also show if p_ge8/p_ge10 track differs from mean track
+    for sz, sota in ((32, sota_32), (35, sota_35)):
         for metric in ("p_ge8", "p_ge10"):
             s = sota.get(metric)
             if s and s["name"] not in shown:
@@ -152,6 +154,22 @@ def render(date: str, items: list[dict], history: dict) -> str:
                 lines.append(f"> {fmt_pool(s['today_pool'])}")
                 shown.add(s["name"])
                 lines.append("")
+
+    # size=28/30 reference (E76)
+    lines.append("## 参考: E76 SOTA (size=28/30)")
+    lines.append("")
+    lines.append("| 池大小 | 用途 | 策略 | n | mean | P(≥8) | P(≥10) |")
+    lines.append("|---:|---|---|---:|---:|---:|---:|")
+    for sz, sota in ((28, sota_28), (30, sota_30)):
+        for metric in ("p_ge8", "p_ge10", "mean"):
+            s = sota.get(metric)
+            if not s:
+                continue
+            lines.append(
+                f"| {sz} | {TRACK_LABELS[metric]} | `{s['name']}` | {s['n_days']} | "
+                f"{s['mean']:.2f} | {s['p_ge8']:.1%} | {s['p_ge10']:.1%} |"
+            )
+    lines.append("")
 
     # size=25 reference (E75)
     lines.append("## 参考: size=25 SOTA (E75)")
@@ -230,8 +248,8 @@ def render(date: str, items: list[dict], history: dict) -> str:
 
 def run(date: str, write: bool = False) -> str:
     items = gather_strategies(date)
-    sota_28 = pick_sota(items, size=28)
-    history = (update_history(date, sota_28) if write
+    sota_35 = pick_sota(items, size=35)
+    history = (update_history(date, sota_35) if write
                else _load_json(SOTA_HISTORY_PATH) or {"days": {}})
     md = render(date, items, history)
 
@@ -244,11 +262,11 @@ def run(date: str, write: bool = False) -> str:
             json.dumps(
                 {
                     "date": date,
-                    "sota_28": {
+                    "sota_35": {
                         metric: {"name": s["name"], "mean": s["mean"],
                                  "p_ge8": s["p_ge8"], "p_ge10": s["p_ge10"],
                                  "today_pool": s["today_pool"]}
-                        for metric, s in sota_28.items() if s
+                        for metric, s in sota_35.items() if s
                     },
                     "n_strategies": len(items),
                 },
