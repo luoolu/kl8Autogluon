@@ -125,7 +125,10 @@ def compute_method_stats(name: str, groups: list[tuple[str, list[int]]], actual:
 
 DENSITY_SOTA_KEYS = [
     # size=20 — 最高密度池 (长期命中率≥30%)
-    ("lstm_staple_b1_sel15_overdue5_20 (E79★ size=20 密度30.0% P≥8=23.5%)", "lstm_staple_b1_sel15_overdue5_20"),
+    ("lstm_staple_b1_sel17_overdue3_20 (E81★★ size=20 密度31.0% mean=6.21)", "lstm_staple_b1_sel17_overdue3_20"),
+    ("lstm_staple_b1_sel18_overdue2_20 (E81 size=20 密度30.4%)", "lstm_staple_b1_sel18_overdue2_20"),
+    ("lstm_staple_b1_sel16_overdue4_20 (E81 size=20 密度30.3%)", "lstm_staple_b1_sel16_overdue4_20"),
+    ("lstm_staple_b1_sel15_overdue5_20 (E79 size=20 密度30.0% P≥8=23.5%)", "lstm_staple_b1_sel15_overdue5_20"),
     # size=22
     ("lstm_staple_b075_sel15_overdue7_22 (E79 staple size=22 P≥8=32.4%)", "lstm_staple_b075_sel15_overdue7_22"),
     ("lstm_sel_prod_b5_22 (E78 prod-score size=22 mean=6.45)", "lstm_sel_prod_b5_22"),

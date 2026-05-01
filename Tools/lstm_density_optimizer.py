@@ -1946,6 +1946,81 @@ def build_analysis(date: str) -> tuple[str, dict]:
             edge_lookback=30,
             name="lstm_blk6_lb30_sel18_overdue7_25",
         ),
+        # E81: size=20 density sweep — push above 30% threshold.
+        # Vary staple_boost and sel/overdue split to find higher-density combinations.
+        walk_forward_staple_penalized_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=5, persistence_penalty=1.5,
+            name="lstm_staple_b15_sel15_overdue5_20",
+        ),
+        walk_forward_staple_penalized_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=5, persistence_penalty=2.0,
+            name="lstm_staple_b2_sel15_overdue5_20",
+        ),
+        walk_forward_staple_penalized_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=5, persistence_penalty=3.0,
+            name="lstm_staple_b3_sel15_overdue5_20",
+        ),
+        walk_forward_staple_penalized_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=4, persistence_penalty=1.0,
+            name="lstm_staple_b1_sel16_overdue4_20",
+        ),
+        walk_forward_staple_penalized_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=3, persistence_penalty=1.0,
+            name="lstm_staple_b1_sel17_overdue3_20",
+        ),
+        walk_forward_staple_penalized_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=6, persistence_penalty=1.0,
+            name="lstm_staple_b1_sel14_overdue6_20",
+        ),
+        walk_forward_staple_penalized_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=4, persistence_penalty=1.5,
+            name="lstm_staple_b15_sel16_overdue4_20",
+        ),
+        walk_forward_staple_penalized_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=3, persistence_penalty=1.5,
+            name="lstm_staple_b15_sel17_overdue3_20",
+        ),
+        walk_forward_staple_penalized_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=2, persistence_penalty=1.0,
+            name="lstm_staple_b1_sel18_overdue2_20",
+        ),
+        walk_forward_staple_penalized_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=0, persistence_penalty=1.0,
+            name="lstm_staple_b1_sel20_20",
+        ),
+        # E81: E80 blacklist variants at size=20 with gentler blacklist
+        walk_forward_blacklist_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=5, blacklist_size=3, persistence_penalty=0.75,
+            name="lstm_blk3_sel15_overdue5_20",
+        ),
+        walk_forward_blacklist_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=5, blacklist_size=4, persistence_penalty=0.75,
+            name="lstm_blk4_sel15_overdue5_20",
+        ),
         # E74: freq_lift × selectivity combined score (historical draw frequency boost)
         walk_forward_freq_sel_pool(
             lstm_history, actuals,
@@ -2282,6 +2357,19 @@ def build_analysis(date: str) -> tuple[str, dict]:
     today_blk14_sel25_overdue7_32_pool = _today_blacklist_pool(25, 7, 14, 0.75)
     today_blk10_sel28_overdue7_35_pool = _today_blacklist_pool(28, 7, 10, 0.25)
     today_blk14_sel28_overdue7_35_pool = _today_blacklist_pool(28, 7, 14, 0.5)
+    # E81: size=20 density sweep
+    today_staple_b15_sel15_overdue5_20_pool = _today_staple_sel_overdue_pool(15, 5, 1.5)
+    today_staple_b2_sel15_overdue5_20_pool = _today_staple_sel_overdue_pool(15, 5, 2.0)
+    today_staple_b3_sel15_overdue5_20_pool = _today_staple_sel_overdue_pool(15, 5, 3.0)
+    today_staple_b1_sel16_overdue4_20_pool = _today_staple_sel_overdue_pool(16, 4, 1.0)
+    today_staple_b1_sel17_overdue3_20_pool = _today_staple_sel_overdue_pool(17, 3, 1.0)
+    today_staple_b1_sel14_overdue6_20_pool = _today_staple_sel_overdue_pool(14, 6, 1.0)
+    today_staple_b15_sel16_overdue4_20_pool = _today_staple_sel_overdue_pool(16, 4, 1.5)
+    today_staple_b15_sel17_overdue3_20_pool = _today_staple_sel_overdue_pool(17, 3, 1.5)
+    today_staple_b1_sel18_overdue2_20_pool = _today_staple_sel_overdue_pool(18, 2, 1.0)
+    today_staple_b1_sel20_20_pool = _today_staple_sel_overdue_pool(20, 0, 1.0)
+    today_blk3_sel15_overdue5_20_pool = _today_blacklist_pool(15, 5, 3, 0.75)
+    today_blk4_sel15_overdue5_20_pool = _today_blacklist_pool(15, 5, 4, 0.75)
 
     # E78: product scoring — sel × (1 + boost × overdue_frac) pools
     _today_overdue_ordered = _compute_overdue_numbers(actuals, before_date=date)
@@ -2516,6 +2604,18 @@ def build_analysis(date: str) -> tuple[str, dict]:
     lines.append(f"| `lstm_staple_b075_sel25_overdue7_32` (E79 staple penalty size=32) | 32 | `{fmt_nums(today_staple_b075_sel25_overdue7_32_pool)}` |")
     lines.append(f"| `lstm_staple_b025_sel28_overdue7_35` (E79★★★ density size=35) | 35 | `{fmt_nums(today_staple_b025_sel28_overdue7_35_pool)}` |")
     lines.append(f"| `lstm_staple_b1_sel28_overdue7_35` (E79 jackpot size=35) | 35 | `{fmt_nums(today_staple_b1_sel28_overdue7_35_pool)}` |")
+    # E81: size=20 density sweep
+    lines.append(f"| `lstm_staple_b15_sel15_overdue5_20` (E81 b=1.5 sel15+ov5) | 20 | `{fmt_nums(today_staple_b15_sel15_overdue5_20_pool)}` |")
+    lines.append(f"| `lstm_staple_b2_sel15_overdue5_20` (E81 b=2.0 sel15+ov5) | 20 | `{fmt_nums(today_staple_b2_sel15_overdue5_20_pool)}` |")
+    lines.append(f"| `lstm_staple_b1_sel16_overdue4_20` (E81 b=1.0 sel16+ov4) | 20 | `{fmt_nums(today_staple_b1_sel16_overdue4_20_pool)}` |")
+    lines.append(f"| `lstm_staple_b1_sel17_overdue3_20` (E81 b=1.0 sel17+ov3) | 20 | `{fmt_nums(today_staple_b1_sel17_overdue3_20_pool)}` |")
+    lines.append(f"| `lstm_staple_b1_sel14_overdue6_20` (E81 b=1.0 sel14+ov6) | 20 | `{fmt_nums(today_staple_b1_sel14_overdue6_20_pool)}` |")
+    lines.append(f"| `lstm_staple_b15_sel16_overdue4_20` (E81 b=1.5 sel16+ov4) | 20 | `{fmt_nums(today_staple_b15_sel16_overdue4_20_pool)}` |")
+    lines.append(f"| `lstm_staple_b15_sel17_overdue3_20` (E81 b=1.5 sel17+ov3) | 20 | `{fmt_nums(today_staple_b15_sel17_overdue3_20_pool)}` |")
+    lines.append(f"| `lstm_staple_b1_sel18_overdue2_20` (E81 b=1.0 sel18+ov2) | 20 | `{fmt_nums(today_staple_b1_sel18_overdue2_20_pool)}` |")
+    lines.append(f"| `lstm_staple_b1_sel20_20` (E81 pure selectivity no overdue) | 20 | `{fmt_nums(today_staple_b1_sel20_20_pool)}` |")
+    lines.append(f"| `lstm_blk3_sel15_overdue5_20` (E81 blk=3 sel15+ov5) | 20 | `{fmt_nums(today_blk3_sel15_overdue5_20_pool)}` |")
+    lines.append(f"| `lstm_blk4_sel15_overdue5_20` (E81 blk=4 sel15+ov5) | 20 | `{fmt_nums(today_blk4_sel15_overdue5_20_pool)}` |")
     # E78: product scoring + smaller tight pools
     lines.append(f"| `lstm_sel_prod_b3_20` (E78 product boost=3 size=20) | 20 | `{fmt_nums(today_sel_prod_b3_20_pool)}` |")
     lines.append(f"| `lstm_sel_prod_b5_20` (E78 product boost=5 size=20) | 20 | `{fmt_nums(today_sel_prod_b5_20_pool)}` |")
@@ -2679,6 +2779,19 @@ def build_analysis(date: str) -> tuple[str, dict]:
             "lstm_sel_prod_b3_25": {"labels": _sota_labels_e72, "pool": sorted(today_sel_prod_b3_25_pool)},
             "lstm_sel15_overdue5_20": {"labels": _sota_labels_e72, "pool": sorted(today_sel15_overdue5_20_pool)},
             "lstm_sel17_overdue3_20": {"labels": _sota_labels_e72, "pool": sorted(today_sel17_overdue3_20_pool)},
+            # E81: size=20 density sweep
+            "lstm_staple_b15_sel15_overdue5_20": {"labels": _sota_labels_e72, "pool": sorted(today_staple_b15_sel15_overdue5_20_pool)},
+            "lstm_staple_b2_sel15_overdue5_20":  {"labels": _sota_labels_e72, "pool": sorted(today_staple_b2_sel15_overdue5_20_pool)},
+            "lstm_staple_b3_sel15_overdue5_20":  {"labels": _sota_labels_e72, "pool": sorted(today_staple_b3_sel15_overdue5_20_pool)},
+            "lstm_staple_b1_sel16_overdue4_20":  {"labels": _sota_labels_e72, "pool": sorted(today_staple_b1_sel16_overdue4_20_pool)},
+            "lstm_staple_b1_sel17_overdue3_20":  {"labels": _sota_labels_e72, "pool": sorted(today_staple_b1_sel17_overdue3_20_pool)},
+            "lstm_staple_b1_sel14_overdue6_20":  {"labels": _sota_labels_e72, "pool": sorted(today_staple_b1_sel14_overdue6_20_pool)},
+            "lstm_staple_b15_sel16_overdue4_20": {"labels": _sota_labels_e72, "pool": sorted(today_staple_b15_sel16_overdue4_20_pool)},
+            "lstm_staple_b15_sel17_overdue3_20": {"labels": _sota_labels_e72, "pool": sorted(today_staple_b15_sel17_overdue3_20_pool)},
+            "lstm_staple_b1_sel18_overdue2_20":  {"labels": _sota_labels_e72, "pool": sorted(today_staple_b1_sel18_overdue2_20_pool)},
+            "lstm_staple_b1_sel20_20":           {"labels": _sota_labels_e72, "pool": sorted(today_staple_b1_sel20_20_pool)},
+            "lstm_blk3_sel15_overdue5_20":       {"labels": _sota_labels_e72, "pool": sorted(today_blk3_sel15_overdue5_20_pool)},
+            "lstm_blk4_sel15_overdue5_20":       {"labels": _sota_labels_e72, "pool": sorted(today_blk4_sel15_overdue5_20_pool)},
             "lstm_sel17_overdue5_22": {"labels": _sota_labels_e72, "pool": sorted(today_sel17_overdue5_22_pool)},
         },
     }

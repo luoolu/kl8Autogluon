@@ -225,7 +225,7 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
     # Primary SOTA — size=20 (highest density = 命中率最高)
     lines.append("## ★★★ 主推 SOTA (最高命中率 — size=20)")
     lines.append("")
-    lines.append("> 号码池约束在20: size=20 长期命中率30.0% (mean=6.0/20 drawn), Pareto最优密度.")
+    lines.append("> 号码池约束在20: E81发现sel17+ov3达到31.0%密度(mean=6.21/20 drawn), 突破30%门槛.")
     lines.append("")
     lines.append("| 池大小 | 用途 | 策略 | n | mean | 命中率 | P(≥8) | P(≥10) |")
     lines.append("|---:|---|---|---:|---:|---:|---:|---:|")

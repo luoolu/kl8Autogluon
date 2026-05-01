@@ -1,5 +1,42 @@
 # Changelog
 
+## [4.33.0] - 2026-05-01
+
+### E81 — size=20 density sweep: sel17+ov3 breaks 31% ceiling
+
+**Goal.** Push size=20 pool density above the 30% threshold established by E79
+(`lstm_staple_b1_sel15_overdue5_20`, density=30.0%, mean=6.00).
+
+**Mechanism.** Systematic parameter sweep over (sel_count, overdue_count,
+staple_boost) for the E79 `walk_forward_staple_penalized_selectivity_pool`
+and E80 `walk_forward_blacklist_selectivity_pool` at size=20.
+
+**Key finding — more selectivity, fewer overdue.**
+
+| Strategy | density | mean | P(≥8) | P(≥10) |
+|---|---:|---:|---:|---:|
+| `lstm_staple_b1_sel17_overdue3_20` ★★ | **31.03%** | **6.21** | 21% | 3% |
+| `lstm_staple_b1_sel18_overdue2_20` | 30.44% | 6.09 | 18% | 3% |
+| `lstm_staple_b1_sel16_overdue4_20` | 30.29% | 6.06 | 18% | 3% |
+| `lstm_blk3_sel15_overdue5_20` | 30.14% | 6.03 | 24% | 0% |
+| `lstm_staple_b1_sel15_overdue5_20` (E79) | 30.00% | 6.00 | 24% | 0% |
+
+**Pattern.** Increasing sel_count (15→17) and reducing overdue (5→3) pushes
+density from 30.0% to 31.0%. Overdue supplement adds weakly-related numbers;
+pure selectivity at top-17 better tracks actual drawn numbers.
+
+**Reports updated.**
+- Primary SOTA changed to `lstm_staple_b1_sel17_overdue3_20` (density=31%)
+- `DENSITY_SOTA_KEYS` adds E81 top-3 size=20 strategies
+- `daily_sota_recommender.py` description updated
+
+**Files changed in v4.33.0.**
+- `Tools/lstm_density_optimizer.py`: 12 E81 strategies added to backtest,
+  today_candidates, and report section
+- `Tools/yesterday_hit_report.py`: DENSITY_SOTA_KEYS: 3 E81 entries
+- `Tools/daily_sota_recommender.py`: primary SOTA description updated
+- `pyproject.toml`: v4.32.0 → v4.33.0
+
 ## [4.32.0] - 2026-04-30
 
 ### E80 — Negative-edge staple blacklist: size=22 jackpot first crack
