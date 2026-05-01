@@ -143,6 +143,13 @@ DENSITY_SOTA_KEYS = [
     ("lstm_sel17_overdue3_20 (E78 density=30.0% mean=6.00)", "lstm_sel17_overdue3_20"),
     ("lstm_sel_prod_b5_22 (E78 prod-score size=22 mean=6.45)", "lstm_sel_prod_b5_22"),
     ("lstm_sel_prod_b3_25 (E78 prod-score size=25 P≥8=41.9%)", "lstm_sel_prod_b3_25"),
+    ("lstm_staple_b1_sel15_overdue5_20 (E79 staple size=20 P≥8=25.8%)", "lstm_staple_b1_sel15_overdue5_20"),
+    ("lstm_staple_b075_sel15_overdue7_22 (E79 staple size=22 P≥8=35.5%)", "lstm_staple_b075_sel15_overdue7_22"),
+    ("lstm_staple_b075_sel21_overdue7_28 (E79 staple size=28 P≥8=64.5%)", "lstm_staple_b075_sel21_overdue7_28"),
+    ("lstm_staple_b2_sel23_overdue7_30 (E79 staple size=30 P≥8=74.2%)", "lstm_staple_b2_sel23_overdue7_30"),
+    ("lstm_staple_b075_sel25_overdue7_32 (E79 staple size=32 P≥10=41.9%)", "lstm_staple_b075_sel25_overdue7_32"),
+    ("lstm_staple_b025_sel28_overdue7_35 (E79★★★ density size=35)", "lstm_staple_b025_sel28_overdue7_35"),
+    ("lstm_staple_b1_sel28_overdue7_35 (E79 jackpot size=35)", "lstm_staple_b1_sel28_overdue7_35"),
 ]
 
 
@@ -231,10 +238,10 @@ def render_markdown(yesterday: str, actual: set[int], stats: list[MethodStats]) 
     # SOTA single-pool summary table — all density optimizer strategies
     sota_stats = [
         s for s in stats
-        if s.n_groups == 1 and any(tag in s.name for tag in ("E67", "E68", "E70", "E72", "E75", "E76", "E77", "E78"))
+        if s.n_groups == 1 and any(tag in s.name for tag in ("E67", "E68", "E70", "E72", "E75", "E76", "E77", "E78", "E79"))
     ]
     if sota_stats:
-        lines.append("## ★ SOTA 昨日验证摘要 (E67-E78)")
+        lines.append("## ★ SOTA 昨日验证摘要 (E67-E79)")
         lines.append("")
         lines.append("| 策略 | 池大小 | 昨日命中 | 命中率 | vs基线 |")
         lines.append("|---|---:|---:|---:|---:|")
@@ -249,7 +256,7 @@ def render_markdown(yesterday: str, actual: set[int], stats: list[MethodStats]) 
     lines.append("- 排序按 `最大/池` 降序, 因为 jackpot 场景 mean 不敏感 (某天 0 命中、某天爆发).")
     lines.append("- `≥k` 列表示该方法中命中数 ≥ k 的组数 — tail 信号, 比 mean 更能识别 'jackpot 方法'.")
     lines.append("- `vs基线` 为 mean_hit_rate 相对随机 25% 的差 (pp = 百分点).")
-    lines.append("- E67-E78 策略为**单池** (组数=1), 来源: `lstm_density_optimizer.json` today_candidates.")
+    lines.append("- E67-E79 策略为**单池** (组数=1), 来源: `lstm_density_optimizer.json` today_candidates.")
     return "\n".join(lines) + "\n"
 
 

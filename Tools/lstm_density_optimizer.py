@@ -488,6 +488,45 @@ def _compute_overdue_numbers(
     return sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (last_seen.get(n, -1), n))
 
 
+def _compute_prediction_persistence(
+    history: dict[str, dict[str, set[int]]],
+    *,
+    before_date: str,
+    baseline_rate: float = 0.25,
+) -> dict[int, float]:
+    """Per-number prior prediction rate across config rows before ``before_date``.
+
+    This measures cross-day staple behavior: a number predicted by many configs on
+    many prior days has high persistence even before looking at today's votes.
+    """
+    counts: Counter[int] = Counter()
+    total_config_rows = 0
+    for date in sorted(history):
+        if date >= before_date:
+            continue
+        preds = history[date]
+        total_config_rows += len(preds)
+        for nums in preds.values():
+            counts.update(nums)
+    if total_config_rows == 0:
+        return {n: baseline_rate for n in range(1, NUMBER_UNIVERSE + 1)}
+    return {n: counts[n] / total_config_rows for n in range(1, NUMBER_UNIVERSE + 1)}
+
+
+def _staple_penalty_factor(
+    persistence_rate: float,
+    *,
+    penalty: float,
+    baseline_rate: float = 0.25,
+) -> float:
+    """Return a neutral-or-downward factor for cross-day prediction staples."""
+    if penalty <= 0:
+        return 1.0
+    persisted = max(persistence_rate, baseline_rate)
+    denominator = max(1.0 - baseline_rate, 1e-9)
+    return ((1.0 - persisted) / denominator) ** penalty
+
+
 def _label_predicate(label: str, predicate: Callable[[Cfg], bool]) -> bool:
     try:
         return predicate(parse_cfg(label))
@@ -955,6 +994,208 @@ def walk_forward_sel_product_pool(
             for n in range(1, NUMBER_UNIVERSE + 1)
         }
         pool = set(sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-combined[n], n))[:pool_size])
+        days.append(PoolDay(date=date, picked_labels=sota_labels, pool=pool, hits=len(pool & actuals[date])))
+    return summarize_days(name, days)
+
+
+def walk_forward_staple_penalized_selectivity_pool(
+    history: dict[str, dict[str, set[int]]],
+    actuals: dict[str, set[int]],
+    *,
+    predicate: Callable[[Cfg], bool],
+    pool_size: int = 25,
+    n_cold: int = 0,
+    n_overdue: int = 0,
+    persistence_penalty: float = 0.25,
+    baseline_rate: float = 0.25,
+    name: str,
+) -> PoolBacktest:
+    """E79: selectivity with cross-day staple penalty.
+
+    E72 demotes numbers predicted by nearly every config *today*. E79 adds a
+    second, time-axis guardrail: if a number is predicted far more than the 25%
+    random baseline across prior config-days, it receives a neutral-or-downward
+    multiplier. Rates below baseline are not boosted, matching prior negative
+    findings for raw frequency/recency signals.
+    """
+    days: list[PoolDay] = []
+    for date in sorted(history):
+        if date not in actuals:
+            continue
+        preds = history[date]
+        sota_labels = sorted(l for l in preds if _label_predicate(l, predicate))
+        all_labels = sorted(preds)
+        if not sota_labels or not all_labels:
+            continue
+        n_sota = len(sota_labels)
+        n_all = len(all_labels)
+        sota_votes: Counter[int] = Counter()
+        all_votes: Counter[int] = Counter()
+        for label in sota_labels:
+            sota_votes.update(preds[label])
+        for label in all_labels:
+            all_votes.update(preds[label])
+        persistence = _compute_prediction_persistence(
+            history,
+            before_date=date,
+            baseline_rate=baseline_rate,
+        )
+        scores = {
+            n: (
+                (sota_votes[n] / n_sota)
+                * (1.0 - all_votes[n] / n_all)
+                * _staple_penalty_factor(
+                    persistence[n],
+                    penalty=persistence_penalty,
+                    baseline_rate=baseline_rate,
+                )
+            )
+            for n in range(1, NUMBER_UNIVERSE + 1)
+        }
+        core_size = pool_size - n_cold - n_overdue
+        core = sorted(scores, key=lambda n: (-scores[n], n))[:core_size]
+        core_set = set(core)
+        supplement: set[int] = set()
+        if n_cold > 0:
+            for n in _compute_cold_numbers(actuals, before_date=date):
+                if len(supplement) >= n_cold:
+                    break
+                if n not in core_set:
+                    supplement.add(n)
+        if n_overdue > 0:
+            for n in _compute_overdue_numbers(actuals, before_date=date):
+                if len(supplement) >= n_cold + n_overdue:
+                    break
+                if n not in core_set and n not in supplement:
+                    supplement.add(n)
+        pool = core_set | supplement
+        days.append(PoolDay(date=date, picked_labels=sota_labels, pool=pool, hits=len(pool & actuals[date])))
+    return summarize_days(name, days)
+
+
+def _compute_negative_edge_score(
+    history: dict[str, dict[str, set[int]]],
+    actuals: dict[str, set[int]],
+    *,
+    before_date: str,
+    lookback_draws: int = 60,
+    baseline_rate: float = 0.25,
+) -> dict[int, float]:
+    """E80: rank staples whose empirical hit-rate is BELOW random baseline.
+
+    score(n) = persistence_rate(n) × max(0, baseline_rate − hit_rate(n))
+
+    Persistence is measured across *all* prior config-rows (cross-day staleness
+    signal from E79). Hit-rate uses the most recent ``lookback_draws`` actual
+    draws strictly before ``before_date``. A high score means the predictor
+    families keep emitting this number even though it underperforms random —
+    exactly the dead-weight pattern (e.g. 23 −7pp, 47 −7pp, 43 −9pp, 73 −3pp)
+    diluting the E79 staple-penalised pool.
+    """
+    persistence = _compute_prediction_persistence(
+        history, before_date=before_date, baseline_rate=baseline_rate
+    )
+    dated = sorted(d for d in actuals if d < before_date)[-lookback_draws:]
+    if not dated:
+        return {n: 0.0 for n in range(1, NUMBER_UNIVERSE + 1)}
+    counts: Counter[int] = Counter()
+    for d in dated:
+        counts.update(actuals[d])
+    n_d = len(dated)
+    hit_rate = {n: counts[n] / n_d for n in range(1, NUMBER_UNIVERSE + 1)}
+    return {
+        n: persistence[n] * max(0.0, baseline_rate - hit_rate[n])
+        for n in range(1, NUMBER_UNIVERSE + 1)
+    }
+
+
+def walk_forward_blacklist_selectivity_pool(
+    history: dict[str, dict[str, set[int]]],
+    actuals: dict[str, set[int]],
+    *,
+    predicate: Callable[[Cfg], bool],
+    pool_size: int = 30,
+    n_overdue: int = 7,
+    n_cold: int = 0,
+    blacklist_size: int = 10,
+    persistence_penalty: float = 0.75,
+    edge_lookback: int = 60,
+    baseline_rate: float = 0.25,
+    name: str,
+) -> PoolBacktest:
+    """E80: hard blacklist top-K negative-edge staples on top of E79 selectivity+penalty.
+
+    The E79 staple penalty is symmetric: it demotes any high-persistence number
+    regardless of whether the realised hit-rate beats baseline. Empirically over
+    the last 50 draws, ~14 of the top-25 cross-day staples sit BELOW the 25%
+    baseline (e.g. 23, 27, 47, 43, 70, 73). E80 hard-excludes the worst
+    ``blacklist_size`` numbers ranked by ``persistence × max(0, baseline − hit_rate)``
+    *before* selectivity ranking, freeing pool slots for higher-edge candidates
+    while keeping positive-edge staples (4, 38, 42, 69 …) intact.
+
+    Walk-forward: blacklist is recomputed each day from data strictly before
+    that date, so there is no look-ahead leakage.
+    """
+    days: list[PoolDay] = []
+    for date in sorted(history):
+        if date not in actuals:
+            continue
+        preds = history[date]
+        sota_labels = sorted(l for l in preds if _label_predicate(l, predicate))
+        all_labels = sorted(preds)
+        if not sota_labels or not all_labels:
+            continue
+        n_sota = len(sota_labels)
+        n_all = len(all_labels)
+        sota_votes: Counter[int] = Counter()
+        all_votes: Counter[int] = Counter()
+        for label in sota_labels:
+            sota_votes.update(preds[label])
+        for label in all_labels:
+            all_votes.update(preds[label])
+        persistence = _compute_prediction_persistence(
+            history, before_date=date, baseline_rate=baseline_rate
+        )
+        neg_edge = _compute_negative_edge_score(
+            history, actuals,
+            before_date=date,
+            lookback_draws=edge_lookback,
+            baseline_rate=baseline_rate,
+        )
+        blacklist = set(
+            sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size]
+        )
+        scores = {
+            n: (
+                (sota_votes[n] / n_sota)
+                * (1.0 - all_votes[n] / n_all)
+                * _staple_penalty_factor(
+                    persistence[n],
+                    penalty=persistence_penalty,
+                    baseline_rate=baseline_rate,
+                )
+            )
+            for n in range(1, NUMBER_UNIVERSE + 1)
+            if n not in blacklist
+        }
+        core_size = pool_size - n_cold - n_overdue
+        core = sorted(scores, key=lambda n: (-scores[n], n))[:core_size]
+        core_set = set(core)
+        supplement: set[int] = set()
+        if n_cold > 0:
+            for n in _compute_cold_numbers(actuals, before_date=date):
+                if len(supplement) >= n_cold:
+                    break
+                if n not in core_set and n not in blacklist:
+                    supplement.add(n)
+        if n_overdue > 0:
+            for n in _compute_overdue_numbers(actuals, before_date=date):
+                if len(supplement) >= n_cold + n_overdue:
+                    break
+                if n in core_set or n in supplement or n in blacklist:
+                    continue
+                supplement.add(n)
+        pool = core_set | supplement
         days.append(PoolDay(date=date, picked_labels=sota_labels, pool=pool, hits=len(pool & actuals[date])))
     return summarize_days(name, days)
 
@@ -1558,6 +1799,153 @@ def build_analysis(date: str) -> tuple[str, dict]:
             pool_size=22, n_cold=0, n_overdue=5,
             name="lstm_sel17_overdue5_22",
         ),
+        # E79: cross-day staple penalty — E72 selectivity demotes today's universal
+        # consensus; E79 also demotes numbers that are over-predicted across prior days.
+        walk_forward_staple_penalized_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=5, persistence_penalty=1.0,
+            name="lstm_staple_b1_sel15_overdue5_20",
+        ),
+        walk_forward_staple_penalized_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=22, n_overdue=7, persistence_penalty=0.75,
+            name="lstm_staple_b075_sel15_overdue7_22",
+        ),
+        walk_forward_staple_penalized_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=28, n_overdue=7, persistence_penalty=0.75,
+            name="lstm_staple_b075_sel21_overdue7_28",
+        ),
+        walk_forward_staple_penalized_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=30, n_overdue=7, persistence_penalty=2.0,
+            name="lstm_staple_b2_sel23_overdue7_30",
+        ),
+        walk_forward_staple_penalized_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=32, n_overdue=7, persistence_penalty=0.75,
+            name="lstm_staple_b075_sel25_overdue7_32",
+        ),
+        walk_forward_staple_penalized_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=35, n_overdue=7, persistence_penalty=0.25,
+            name="lstm_staple_b025_sel28_overdue7_35",
+        ),
+        walk_forward_staple_penalized_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=35, n_overdue=7, persistence_penalty=1.0,
+            name="lstm_staple_b1_sel28_overdue7_35",
+        ),
+        # E80: hard blacklist top-K negative-edge staples (persistence × max(0, baseline - hit_rate)).
+        # ~14 of the top-25 cross-day staples sit BELOW baseline; E79's symmetric penalty cannot
+        # distinguish those from positive-edge staples. E80 hard-excludes them before ranking.
+        walk_forward_blacklist_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=28, n_overdue=7, blacklist_size=6, persistence_penalty=0.5,
+            name="lstm_blk6_sel21_overdue7_28",
+        ),
+        walk_forward_blacklist_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=28, n_overdue=7, blacklist_size=10, persistence_penalty=0.5,
+            name="lstm_blk10_sel21_overdue7_28",
+        ),
+        walk_forward_blacklist_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=30, n_overdue=7, blacklist_size=8, persistence_penalty=0.75,
+            name="lstm_blk8_sel23_overdue7_30",
+        ),
+        walk_forward_blacklist_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=30, n_overdue=7, blacklist_size=12, persistence_penalty=0.75,
+            name="lstm_blk12_sel23_overdue7_30",
+        ),
+        walk_forward_blacklist_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=32, n_overdue=7, blacklist_size=10, persistence_penalty=0.5,
+            name="lstm_blk10_sel25_overdue7_32",
+        ),
+        walk_forward_blacklist_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=32, n_overdue=7, blacklist_size=14, persistence_penalty=0.75,
+            name="lstm_blk14_sel25_overdue7_32",
+        ),
+        walk_forward_blacklist_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=35, n_overdue=7, blacklist_size=10, persistence_penalty=0.25,
+            name="lstm_blk10_sel28_overdue7_35",
+        ),
+        walk_forward_blacklist_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=35, n_overdue=7, blacklist_size=14, persistence_penalty=0.5,
+            name="lstm_blk14_sel28_overdue7_35",
+        ),
+        # E80 tight pools: blacklist matters more proportionally when pool is tight.
+        walk_forward_blacklist_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=5, blacklist_size=5, persistence_penalty=1.0,
+            name="lstm_blk5_sel15_overdue5_20",
+        ),
+        walk_forward_blacklist_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=5, blacklist_size=8, persistence_penalty=1.0,
+            name="lstm_blk8_sel15_overdue5_20",
+        ),
+        walk_forward_blacklist_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=22, n_overdue=7, blacklist_size=5, persistence_penalty=0.75,
+            name="lstm_blk5_sel15_overdue7_22",
+        ),
+        walk_forward_blacklist_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=22, n_overdue=7, blacklist_size=8, persistence_penalty=0.75,
+            name="lstm_blk8_sel15_overdue7_22",
+        ),
+        walk_forward_blacklist_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=25, n_overdue=7, blacklist_size=6, persistence_penalty=0.5,
+            name="lstm_blk6_sel18_overdue7_25",
+        ),
+        walk_forward_blacklist_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=25, n_overdue=7, blacklist_size=10, persistence_penalty=0.5,
+            name="lstm_blk10_sel18_overdue7_25",
+        ),
+        # E80 short-lookback variants — recent edge signal vs structural baseline
+        walk_forward_blacklist_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=22, n_overdue=7, blacklist_size=5, persistence_penalty=0.75,
+            edge_lookback=30,
+            name="lstm_blk5_lb30_sel15_overdue7_22",
+        ),
+        walk_forward_blacklist_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=25, n_overdue=7, blacklist_size=6, persistence_penalty=0.5,
+            edge_lookback=30,
+            name="lstm_blk6_lb30_sel18_overdue7_25",
+        ),
         # E74: freq_lift × selectivity combined score (historical draw frequency boost)
         walk_forward_freq_sel_pool(
             lstm_history, actuals,
@@ -1817,6 +2205,84 @@ def build_analysis(date: str) -> tuple[str, dict]:
     today_sel30_overdue5_35_pool = _today_sel_overdue_pool(30, 5, 0)
     today_sel32_overdue3_35_pool = _today_sel_overdue_pool(32, 3, 0)
 
+    # E79: cross-day staple penalty on top of E72 selectivity.
+    _today_prediction_persistence = _compute_prediction_persistence(lstm_history, before_date=date)
+
+    def _today_staple_sel_overdue_pool(core_size: int, n_ov: int, penalty: float) -> set[int]:
+        staple_score = {
+            n: _sel_score[n] * _staple_penalty_factor(
+                _today_prediction_persistence[n],
+                penalty=penalty,
+            )
+            for n in range(1, NUMBER_UNIVERSE + 1)
+        }
+        staple_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-staple_score[n], n))
+        core = set(staple_ordered[:core_size])
+        supp: set[int] = set()
+        for n in _today_overdue_numbers_for_sel:
+            if len(supp) >= n_ov:
+                break
+            if n not in core:
+                supp.add(n)
+        return core | supp
+
+    today_staple_b1_sel15_overdue5_20_pool = _today_staple_sel_overdue_pool(15, 5, 1.0)
+    today_staple_b075_sel15_overdue7_22_pool = _today_staple_sel_overdue_pool(15, 7, 0.75)
+    today_staple_b075_sel21_overdue7_28_pool = _today_staple_sel_overdue_pool(21, 7, 0.75)
+    today_staple_b2_sel23_overdue7_30_pool = _today_staple_sel_overdue_pool(23, 7, 2.0)
+    today_staple_b075_sel25_overdue7_32_pool = _today_staple_sel_overdue_pool(25, 7, 0.75)
+    today_staple_b025_sel28_overdue7_35_pool = _today_staple_sel_overdue_pool(28, 7, 0.25)
+    today_staple_b1_sel28_overdue7_35_pool = _today_staple_sel_overdue_pool(28, 7, 1.0)
+
+    # E80: hard blacklist top-K negative-edge staples (persistence × max(0, baseline - hit_rate)).
+    def _today_blacklist_pool(
+        core_size: int,
+        n_ov: int,
+        blacklist_size: int,
+        penalty: float,
+        edge_lookback: int = 60,
+    ) -> set[int]:
+        neg_edge = _compute_negative_edge_score(
+            lstm_history, actuals,
+            before_date=date,
+            lookback_draws=edge_lookback,
+        )
+        blacklist = set(sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size])
+        scores = {
+            n: _sel_score[n] * _staple_penalty_factor(
+                _today_prediction_persistence[n], penalty=penalty,
+            )
+            for n in range(1, NUMBER_UNIVERSE + 1)
+            if n not in blacklist
+        }
+        ordered = sorted(scores, key=lambda n: (-scores[n], n))
+        core = set(ordered[:core_size])
+        supp: set[int] = set()
+        for n in _today_overdue_numbers_for_sel:
+            if len(supp) >= n_ov:
+                break
+            if n in core or n in blacklist:
+                continue
+            supp.add(n)
+        return core | supp
+
+    today_blk5_sel15_overdue5_20_pool = _today_blacklist_pool(15, 5, 5, 1.0)
+    today_blk8_sel15_overdue5_20_pool = _today_blacklist_pool(15, 5, 8, 1.0)
+    today_blk5_sel15_overdue7_22_pool = _today_blacklist_pool(15, 7, 5, 0.75)
+    today_blk8_sel15_overdue7_22_pool = _today_blacklist_pool(15, 7, 8, 0.75)
+    today_blk5_lb30_sel15_overdue7_22_pool = _today_blacklist_pool(15, 7, 5, 0.75, edge_lookback=30)
+    today_blk6_sel18_overdue7_25_pool = _today_blacklist_pool(18, 7, 6, 0.5)
+    today_blk10_sel18_overdue7_25_pool = _today_blacklist_pool(18, 7, 10, 0.5)
+    today_blk6_lb30_sel18_overdue7_25_pool = _today_blacklist_pool(18, 7, 6, 0.5, edge_lookback=30)
+    today_blk6_sel21_overdue7_28_pool = _today_blacklist_pool(21, 7, 6, 0.5)
+    today_blk10_sel21_overdue7_28_pool = _today_blacklist_pool(21, 7, 10, 0.5)
+    today_blk8_sel23_overdue7_30_pool = _today_blacklist_pool(23, 7, 8, 0.75)
+    today_blk12_sel23_overdue7_30_pool = _today_blacklist_pool(23, 7, 12, 0.75)
+    today_blk10_sel25_overdue7_32_pool = _today_blacklist_pool(25, 7, 10, 0.5)
+    today_blk14_sel25_overdue7_32_pool = _today_blacklist_pool(25, 7, 14, 0.75)
+    today_blk10_sel28_overdue7_35_pool = _today_blacklist_pool(28, 7, 10, 0.25)
+    today_blk14_sel28_overdue7_35_pool = _today_blacklist_pool(28, 7, 14, 0.5)
+
     # E78: product scoring — sel × (1 + boost × overdue_frac) pools
     _today_overdue_ordered = _compute_overdue_numbers(actuals, before_date=date)
     _today_overdue_rank = {n: i for i, n in enumerate(_today_overdue_ordered)}
@@ -2042,6 +2508,14 @@ def build_analysis(date: str) -> tuple[str, dict]:
     lines.append(f"| `lstm_sel30_overdue2_32` (E77 size=32) | 32 | `{fmt_nums(today_sel30_overdue2_32_pool)}` |")
     lines.append(f"| `lstm_sel30_overdue5_35` (E77★★★ mean=9.49 P≥8=84.9% P≥10=48.5%) | 35 | `{fmt_nums(today_sel30_overdue5_35_pool)}` |")
     lines.append(f"| `lstm_sel32_overdue3_35` (E77★★ mean=9.42 P≥8=84.9% max=14) | 35 | `{fmt_nums(today_sel32_overdue3_35_pool)}` |")
+    # E79: cross-day staple penalty
+    lines.append(f"| `lstm_staple_b1_sel15_overdue5_20` (E79 staple penalty size=20) | 20 | `{fmt_nums(today_staple_b1_sel15_overdue5_20_pool)}` |")
+    lines.append(f"| `lstm_staple_b075_sel15_overdue7_22` (E79 staple penalty size=22) | 22 | `{fmt_nums(today_staple_b075_sel15_overdue7_22_pool)}` |")
+    lines.append(f"| `lstm_staple_b075_sel21_overdue7_28` (E79 staple penalty size=28) | 28 | `{fmt_nums(today_staple_b075_sel21_overdue7_28_pool)}` |")
+    lines.append(f"| `lstm_staple_b2_sel23_overdue7_30` (E79 staple penalty size=30) | 30 | `{fmt_nums(today_staple_b2_sel23_overdue7_30_pool)}` |")
+    lines.append(f"| `lstm_staple_b075_sel25_overdue7_32` (E79 staple penalty size=32) | 32 | `{fmt_nums(today_staple_b075_sel25_overdue7_32_pool)}` |")
+    lines.append(f"| `lstm_staple_b025_sel28_overdue7_35` (E79★★★ density size=35) | 35 | `{fmt_nums(today_staple_b025_sel28_overdue7_35_pool)}` |")
+    lines.append(f"| `lstm_staple_b1_sel28_overdue7_35` (E79 jackpot size=35) | 35 | `{fmt_nums(today_staple_b1_sel28_overdue7_35_pool)}` |")
     # E78: product scoring + smaller tight pools
     lines.append(f"| `lstm_sel_prod_b3_20` (E78 product boost=3 size=20) | 20 | `{fmt_nums(today_sel_prod_b3_20_pool)}` |")
     lines.append(f"| `lstm_sel_prod_b5_20` (E78 product boost=5 size=20) | 20 | `{fmt_nums(today_sel_prod_b5_20_pool)}` |")
@@ -2073,6 +2547,7 @@ def build_analysis(date: str) -> tuple[str, dict]:
     lines.append("14. **E77 继续扩大至 size=32/35 — 新SOTA**: `sel30_overdue5_35` mean=9.49★★★ P(≥7)=100% P(≥8)=84.9% P(≥10)=48.5% max=13; `sel32_overdue3_35` mean=9.42 max=14 (新纪录); `sel27_overdue5_32` mean=8.85 P(≥8)=78.8%. 规律: size每增加5, mean+1.0; selectivity排名31-35号仍有正信号. **五轨 SOTA**: size=32 → `sel27_overdue5_32`; size=35 → `sel30_overdue5_35`.")
     lines.append("15. **E78 产品评分 + 更小池**: 新策略 `walk_forward_sel_product_pool` 和更小池. 关键结果: `sel15_overdue5_20` mean=5.90 P(≥8)=19.4% (2.04×) **Pareto-dominate 所有 size=20 先前策略** (E67 h256w50: mean=5.58, P≥8=19.2%); `sel17_overdue3_20` 首破 30% 密度 (mean=6.00). size=22: `sel_prod_b5_22` mean=6.45 > sel20_cold2_22 (6.36) 于同 P≥8=25.8%. **反直觉: product scoring 在 size=20 下 P≥8 跌至 6.5% (低于随机 9.5%!) — overdue 权重过大压制精确 sel 信号; size=22/25 product 有边际收益**.")
     lines.append("16. **选 SOTA 规则**: 同池大小内 Pareto-dominate (mean + P≥8 + P≥10 全面不劣) 且 lift > 随机基线 (size=N → random_mean=N/4).")
+    lines.append("17. **E79 跨日常客惩罚**: 在 E72 当日 selectivity 外, 对历史预测率高于 25% 随机基线的万年常客加中性/向下惩罚, 不奖励低频号. 结果: size=35 `staple_b025_sel28_overdue7` mean=9.77 P(≥8)=87.1% P(≥10)=64.5%; `staple_b1_sel28_overdue7` P(≥10)=67.7% max=15. 这是对 04-30 观察到的 4/7/11/15/19/23/27/31/50/54/58/73/77 跨日高频现象的直接修正; xLSTM 同样显示常客问题, 但历史仅 6 天, 暂只作为观察不进回测权重.")
     lines.append("")
 
     payload = {
@@ -2171,6 +2646,31 @@ def build_analysis(date: str) -> tuple[str, dict]:
             "lstm_sel30_overdue2_32": {"labels": _sota_labels_e72, "pool": sorted(today_sel30_overdue2_32_pool)},
             "lstm_sel30_overdue5_35": {"labels": _sota_labels_e72, "pool": sorted(today_sel30_overdue5_35_pool)},
             "lstm_sel32_overdue3_35": {"labels": _sota_labels_e72, "pool": sorted(today_sel32_overdue3_35_pool)},
+            # E79: cross-day staple penalty
+            "lstm_staple_b1_sel15_overdue5_20": {"labels": _sota_labels_e72, "pool": sorted(today_staple_b1_sel15_overdue5_20_pool)},
+            "lstm_staple_b075_sel15_overdue7_22": {"labels": _sota_labels_e72, "pool": sorted(today_staple_b075_sel15_overdue7_22_pool)},
+            "lstm_staple_b075_sel21_overdue7_28": {"labels": _sota_labels_e72, "pool": sorted(today_staple_b075_sel21_overdue7_28_pool)},
+            "lstm_staple_b2_sel23_overdue7_30": {"labels": _sota_labels_e72, "pool": sorted(today_staple_b2_sel23_overdue7_30_pool)},
+            "lstm_staple_b075_sel25_overdue7_32": {"labels": _sota_labels_e72, "pool": sorted(today_staple_b075_sel25_overdue7_32_pool)},
+            "lstm_staple_b025_sel28_overdue7_35": {"labels": _sota_labels_e72, "pool": sorted(today_staple_b025_sel28_overdue7_35_pool)},
+            "lstm_staple_b1_sel28_overdue7_35": {"labels": _sota_labels_e72, "pool": sorted(today_staple_b1_sel28_overdue7_35_pool)},
+            # E80: hard blacklist top-K negative-edge staples
+            "lstm_blk5_sel15_overdue5_20":  {"labels": _sota_labels_e72, "pool": sorted(today_blk5_sel15_overdue5_20_pool)},
+            "lstm_blk8_sel15_overdue5_20":  {"labels": _sota_labels_e72, "pool": sorted(today_blk8_sel15_overdue5_20_pool)},
+            "lstm_blk5_sel15_overdue7_22":  {"labels": _sota_labels_e72, "pool": sorted(today_blk5_sel15_overdue7_22_pool)},
+            "lstm_blk8_sel15_overdue7_22":  {"labels": _sota_labels_e72, "pool": sorted(today_blk8_sel15_overdue7_22_pool)},
+            "lstm_blk5_lb30_sel15_overdue7_22": {"labels": _sota_labels_e72, "pool": sorted(today_blk5_lb30_sel15_overdue7_22_pool)},
+            "lstm_blk6_sel18_overdue7_25":  {"labels": _sota_labels_e72, "pool": sorted(today_blk6_sel18_overdue7_25_pool)},
+            "lstm_blk10_sel18_overdue7_25": {"labels": _sota_labels_e72, "pool": sorted(today_blk10_sel18_overdue7_25_pool)},
+            "lstm_blk6_lb30_sel18_overdue7_25": {"labels": _sota_labels_e72, "pool": sorted(today_blk6_lb30_sel18_overdue7_25_pool)},
+            "lstm_blk6_sel21_overdue7_28":  {"labels": _sota_labels_e72, "pool": sorted(today_blk6_sel21_overdue7_28_pool)},
+            "lstm_blk10_sel21_overdue7_28": {"labels": _sota_labels_e72, "pool": sorted(today_blk10_sel21_overdue7_28_pool)},
+            "lstm_blk8_sel23_overdue7_30":  {"labels": _sota_labels_e72, "pool": sorted(today_blk8_sel23_overdue7_30_pool)},
+            "lstm_blk12_sel23_overdue7_30": {"labels": _sota_labels_e72, "pool": sorted(today_blk12_sel23_overdue7_30_pool)},
+            "lstm_blk10_sel25_overdue7_32": {"labels": _sota_labels_e72, "pool": sorted(today_blk10_sel25_overdue7_32_pool)},
+            "lstm_blk14_sel25_overdue7_32": {"labels": _sota_labels_e72, "pool": sorted(today_blk14_sel25_overdue7_32_pool)},
+            "lstm_blk10_sel28_overdue7_35": {"labels": _sota_labels_e72, "pool": sorted(today_blk10_sel28_overdue7_35_pool)},
+            "lstm_blk14_sel28_overdue7_35": {"labels": _sota_labels_e72, "pool": sorted(today_blk14_sel28_overdue7_35_pool)},
             # E78: product scoring (sel × overdue unified) + smaller tight pools
             "lstm_sel_prod_b3_20": {"labels": _sota_labels_e72, "pool": sorted(today_sel_prod_b3_20_pool)},
             "lstm_sel_prod_b5_20": {"labels": _sota_labels_e72, "pool": sorted(today_sel_prod_b5_20_pool)},

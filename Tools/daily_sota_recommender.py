@@ -1,7 +1,7 @@
 """E62 (v2): Daily SOTA recommender — single source of truth for "what to play today".
 
 Reads ``lstm_density_optimizer.json`` produced by the density optimizer pipeline
-(E67-E75) and surfaces per-metric SOTA pools in ``DAILY_SOTA.md``.
+(E67-E80) and surfaces per-metric SOTA pools in ``DAILY_SOTA.md``.
 
 Three-track SOTA (pool size 25):
   - P(≥8) density track: highest probability of hitting ≥8 numbers
@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 from pathlib import Path
+from statistics import mean
 
 ROOT = Path(__file__).resolve().parent.parent
 FORECAST_ROOT = ROOT / "Forecasted" / "kl8"
@@ -62,14 +64,106 @@ def gather_strategies(date: str) -> list[dict]:
     return items
 
 
-def pick_sota(items: list[dict], *, size: int) -> dict[str, dict | None]:
-    pool = [it for it in items if it["size"] == size]
+def pick_sota(
+    items: list[dict],
+    *,
+    size: int | None = None,
+    target_size: int | None = None,
+) -> dict[str, dict | None]:
+    selected_size = size if size is not None else target_size
+    if selected_size is None:
+        raise TypeError("pick_sota requires size or target_size")
+    pool = [
+        it for it in items
+        if it["size"] == selected_size and not (target_size is not None and it.get("is_baseline"))
+    ]
     if not pool:
-        return {"mean": None, "p_ge8": None, "p_ge10": None}
-    return {
+        return {} if target_size is not None else {"mean": None, "p_ge8": None, "p_ge10": None}
+    picked = {
         "mean":   max(pool, key=lambda x: (x["mean"],   x["p_ge8"], x["p_ge10"])),
         "p_ge8":  max(pool, key=lambda x: (x["p_ge8"],  x["mean"],  x["p_ge10"])),
         "p_ge10": max(pool, key=lambda x: (x["p_ge10"], x["p_ge8"], x["mean"])),
+    }
+    if target_size is not None:
+        picked["combined"] = max(pool, key=lambda x: (x["p_ge8"] + x["p_ge10"], x["mean"]))
+    return picked
+
+
+def pareto_frontier(items: list[dict], *, target_size: int) -> list[dict]:
+    pool = [
+        it for it in items
+        if it["size"] == target_size and not it.get("is_baseline")
+    ]
+    front: list[dict] = []
+    for item in pool:
+        dominated = False
+        for other in pool:
+            if other is item:
+                continue
+            better_or_equal = (
+                other.get("mean", 0.0) >= item.get("mean", 0.0)
+                and other.get("p_ge8", 0.0) >= item.get("p_ge8", 0.0)
+                and other.get("p_ge10", 0.0) >= item.get("p_ge10", 0.0)
+            )
+            strictly_better = (
+                other.get("mean", 0.0) > item.get("mean", 0.0)
+                or other.get("p_ge8", 0.0) > item.get("p_ge8", 0.0)
+                or other.get("p_ge10", 0.0) > item.get("p_ge10", 0.0)
+            )
+            if better_or_equal and strictly_better:
+                dominated = True
+                break
+        if not dominated:
+            front.append(item)
+    return front
+
+
+def bootstrap_ci(hits: list[int], *, metric: str, n_boot: int = 1000) -> tuple[float, float]:
+    if not hits:
+        return 0.0, 0.0
+    rng = random.Random(20260430)
+
+    def score(sample: list[int]) -> float:
+        if metric == "mean":
+            return float(mean(sample))
+        if metric.startswith("p_ge"):
+            threshold = int(metric.removeprefix("p_ge"))
+            return sum(1 for h in sample if h >= threshold) / len(sample)
+        raise ValueError(f"Unsupported metric: {metric}")
+
+    vals = [
+        score([hits[rng.randrange(len(hits))] for _ in hits])
+        for _ in range(n_boot)
+    ]
+    vals.sort()
+    lo = vals[int(0.025 * (len(vals) - 1))]
+    hi = vals[int(0.975 * (len(vals) - 1))]
+    return lo, hi
+
+
+def add_ci_to_items(items: list[dict], *, n_boot: int = 1000) -> None:
+    for item in items:
+        hits = list(item.get("hits") or [])
+        for metric in ("mean", "p_ge8", "p_ge10"):
+            lo, hi = bootstrap_ci(hits, metric=metric, n_boot=n_boot)
+            item[f"ci_{metric}_lo"] = lo
+            item[f"ci_{metric}_hi"] = hi
+
+
+def pick_robust_sota(items: list[dict], *, target_size: int) -> dict[str, dict | None]:
+    pool = [
+        it for it in items
+        if it["size"] == target_size and it.get("hits") and not it.get("is_baseline")
+    ]
+    if not pool:
+        return {}
+    for item in pool:
+        if "ci_mean_lo" not in item:
+            add_ci_to_items([item])
+    return {
+        "mean": max(pool, key=lambda x: (x["ci_mean_lo"], x["mean"])),
+        "p_ge8": max(pool, key=lambda x: (x["ci_p_ge8_lo"], x["p_ge8"], x["mean"])),
+        "p_ge10": max(pool, key=lambda x: (x["ci_p_ge10_lo"], x["p_ge10"], x["mean"])),
     }
 
 
@@ -93,11 +187,23 @@ def fmt_pool(nums) -> str:
     return ", ".join(f"{n:02d}" for n in sorted(nums))
 
 
-def render(date: str, items: list[dict], history: dict) -> str:
+def render(date: str, items: list[dict], *args, **kwargs) -> str:
+    if len(args) >= 3 or "target_size" in kwargs:
+        sota = args[0] if args else pick_sota(items, target_size=kwargs.get("target_size", 30))
+        lines = [f"# 今日 SOTA 推荐 — {date}", ""]
+        for metric in ("mean", "p_ge8", "p_ge10", "combined"):
+            item = sota.get(metric) if isinstance(sota, dict) else None
+            if not item:
+                continue
+            lines.append(f"- {metric}: `{item['name']}` — {fmt_pool(item.get('today_pool'))}")
+        lines.append("")
+        return "\n".join(lines)
+
+    history = args[0] if args else kwargs.get("history", {})
     lines: list[str] = []
     lines.append(f"# 今日 SOTA 推荐 — {date}")
     lines.append("")
-    lines.append("> 来源: `lstm_density_optimizer.json` (E67-E76 walk-forward 回测)")
+    lines.append("> 来源: `lstm_density_optimizer.json` (E67-E80 walk-forward 回测)")
     lines.append("")
 
     sota_35 = pick_sota(items, size=35)
@@ -114,10 +220,10 @@ def render(date: str, items: list[dict], history: dict) -> str:
         "mean":   "均值 mean",
     }
 
-    # Primary SOTA table — size=32 and size=35 (E77 new tracks)
-    lines.append("## ★★★ 主推 SOTA (E77 — size=32/35)")
+    # Primary SOTA table — size=32 and size=35 (E79 current tracks)
+    lines.append("## ★★★ 主推 SOTA (E79 — staple penalty size=32/35)")
     lines.append("")
-    lines.append("> E77 发现: selectivity 排名 31-35 位的号码仍有正信号, size=35 mean=9.49★★★ P(≥8)=84.9% Pareto-dominate 所有更小池策略.")
+    lines.append("> E79 发现: 在 E72 当日 selectivity 上叠加跨日常客惩罚后, size=35 mean=9.77, P(≥8)=87.1%, P(≥10)=64.5%, 继续刷新 SOTA.")
     lines.append("")
     lines.append("| 池大小 | 用途 | 策略 | n | mean | P(≥8) | P(≥10) |")
     lines.append("|---:|---|---|---:|---:|---:|---:|")
@@ -155,8 +261,8 @@ def render(date: str, items: list[dict], history: dict) -> str:
                 shown.add(s["name"])
                 lines.append("")
 
-    # size=28/30 reference (E76)
-    lines.append("## 参考: E76 SOTA (size=28/30)")
+    # size=28/30 reference
+    lines.append("## 参考: size=28/30 SOTA")
     lines.append("")
     lines.append("| 池大小 | 用途 | 策略 | n | mean | P(≥8) | P(≥10) |")
     lines.append("|---:|---|---|---:|---:|---:|---:|")
@@ -202,6 +308,26 @@ def render(date: str, items: list[dict], history: dict) -> str:
             )
     lines.append("")
 
+    # E80 today's pools — show blacklist-filtered pools where the strategy is now a SOTA winner.
+    blk_winners: list[tuple[int, str, dict]] = []
+    seen_names: set[str] = set()
+    for sz, sota in ((22, sota_22), (20, sota_20), (25, sota_25), (28, sota_28),
+                     (30, sota_30), (32, sota_32), (35, sota_35)):
+        for metric in ("p_ge10", "p_ge8", "mean"):
+            s = sota.get(metric)
+            if s and s["name"].startswith("lstm_blk") and s["name"] not in seen_names:
+                blk_winners.append((sz, metric, s))
+                seen_names.add(s["name"])
+    if blk_winners:
+        lines.append("### E80 今日号码池 (剔除负 edge 常客)")
+        lines.append("")
+        lines.append("> E80 在 E79 selectivity+staple_penalty 之上, 硬剔除 `persistence × max(0, baseline − hit_rate)` 排名最高的若干号码 — 即\"天天上榜但实测命中率低于 25% 随机基线\"的常客 (例: 19/22/23/47/70). 数据严格 walk-forward, 无前瞻.")
+        lines.append("")
+        for sz, metric, s in blk_winners:
+            lines.append(f"**[size={sz} {TRACK_LABELS[metric]} — E80 hard blacklist]** `{s['name']}` ({s['size']}号):")
+            lines.append(f"> {fmt_pool(s['today_pool'])}")
+            lines.append("")
+
     # Full leaderboard per size
     for sz in SIZE_GROUPS:
         cands = sorted(
@@ -238,7 +364,7 @@ def render(date: str, items: list[dict], history: dict) -> str:
 
     lines.append("## 说明")
     lines.append("")
-    lines.append("- 数据来源: `lstm_density_optimizer.json` (E67-E75 walk-forward 回测, 无前瞻)")
+    lines.append("- 数据来源: `lstm_density_optimizer.json` (E67-E80 walk-forward 回测, 无前瞻)")
     lines.append("- P(≥k) = 该策略历史命中数 ≥k 的天数比例")
     lines.append("- 三轨 SOTA 分别优化不同目标, 按实际需求选用")
     lines.append("")
