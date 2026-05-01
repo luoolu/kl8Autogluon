@@ -79,10 +79,12 @@ def pick_sota(
     ]
     if not pool:
         return {} if target_size is not None else {"mean": None, "p_ge8": None, "p_ge10": None}
+    pool_with = [it for it in pool if it.get("today_pool")]
+    src = pool_with if pool_with else pool
     picked = {
-        "mean":   max(pool, key=lambda x: (x["mean"],   x["p_ge8"], x["p_ge10"])),
-        "p_ge8":  max(pool, key=lambda x: (x["p_ge8"],  x["mean"],  x["p_ge10"])),
-        "p_ge10": max(pool, key=lambda x: (x["p_ge10"], x["p_ge8"], x["mean"])),
+        "mean":   max(src, key=lambda x: (x["mean"],   x["p_ge8"], x["p_ge10"])),
+        "p_ge8":  max(src, key=lambda x: (x["p_ge8"],  x["mean"],  x["p_ge10"])),
+        "p_ge10": max(src, key=lambda x: (x["p_ge10"], x["p_ge8"], x["mean"])),
     }
     if target_size is not None:
         picked["combined"] = max(pool, key=lambda x: (x["p_ge8"] + x["p_ge10"], x["mean"]))
@@ -203,7 +205,7 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
     lines: list[str] = []
     lines.append(f"# 今日 SOTA 推荐 — {date}")
     lines.append("")
-    lines.append("> 来源: `lstm_density_optimizer.json` (E67-E80 walk-forward 回测)")
+    lines.append("> 来源: `lstm_density_optimizer.json` (E67-E80 walk-forward 回测, 主推 size=20 最高密度策略)")
     lines.append("")
 
     sota_35 = pick_sota(items, size=35)
@@ -220,46 +222,65 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
         "mean":   "均值 mean",
     }
 
-    # Primary SOTA table — size=32 and size=35 (E79 current tracks)
-    lines.append("## ★★★ 主推 SOTA (E79 — staple penalty size=32/35)")
+    # Primary SOTA — size=20 (highest density = 命中率最高)
+    lines.append("## ★★★ 主推 SOTA (最高命中率 — size=20)")
     lines.append("")
-    lines.append("> E79 发现: 在 E72 当日 selectivity 上叠加跨日常客惩罚后, size=35 mean=9.77, P(≥8)=87.1%, P(≥10)=64.5%, 继续刷新 SOTA.")
+    lines.append("> 号码池约束在20: size=20 长期命中率30.0% (mean=6.0/20 drawn), Pareto最优密度.")
     lines.append("")
-    lines.append("| 池大小 | 用途 | 策略 | n | mean | P(≥8) | P(≥10) |")
-    lines.append("|---:|---|---|---:|---:|---:|---:|")
-    for sz, sota in ((32, sota_32), (35, sota_35)):
-        for metric in ("p_ge8", "p_ge10", "mean"):
-            s = sota.get(metric)
-            if not s:
-                continue
-            lines.append(
-                f"| {sz} | **{TRACK_LABELS[metric]}** | `{s['name']}` | {s['n_days']} | "
-                f"{s['mean']:.2f} | {s['p_ge8']:.1%} | {s['p_ge10']:.1%} |"
-            )
+    lines.append("| 池大小 | 用途 | 策略 | n | mean | 命中率 | P(≥8) | P(≥10) |")
+    lines.append("|---:|---|---|---:|---:|---:|---:|---:|")
+    for metric in ("p_ge8", "p_ge10", "mean"):
+        s = sota_20.get(metric)
+        if not s:
+            continue
+        density = s['mean'] / s['size'] if s['size'] else 0
+        lines.append(
+            f"| 20 | **{TRACK_LABELS[metric]}** | `{s['name']}` | {s['n_days']} | "
+            f"{s['mean']:.2f} | {density:.1%} | {s['p_ge8']:.1%} | {s['p_ge10']:.1%} |"
+        )
     lines.append("")
 
-    # Today's pools — only for primary size=32 and size=35 SOTAs
-    lines.append("### 今日推荐号码池")
+    # Today's pool for size=20
+    lines.append("### 今日推荐号码池 (size=20)")
     lines.append("")
     shown: set[str] = set()
+    s20_main = sota_20.get("mean") or sota_20.get("p_ge8")
+    if s20_main:
+        lines.append(f"**[size=20 主推 — 最高命中率]** `{s20_main['name']}` ({s20_main['size']}号):")
+        lines.append(f"> {fmt_pool(s20_main['today_pool'])}")
+        shown.add(s20_main["name"])
+        lines.append("")
+    for metric in ("p_ge8", "p_ge10"):
+        s = sota_20.get(metric)
+        if s and s["name"] not in shown:
+            lines.append(f"**[size=20 {TRACK_LABELS[metric]}]** `{s['name']}` ({s['size']}号):")
+            lines.append(f"> {fmt_pool(s['today_pool'])}")
+            shown.add(s["name"])
+            lines.append("")
+
+    # size=32/35 追求更多绝对命中数
+    lines.append("## 参考: 追求更多绝对命中数 size=32/35")
+    lines.append("")
+    lines.append("| 池大小 | 用途 | 策略 | n | mean | 命中率 | P(≥8) | P(≥10) |")
+    lines.append("|---:|---|---|---:|---:|---:|---:|---:|")
     for sz, sota in ((32, sota_32), (35, sota_35)):
         s = sota.get("mean") or sota.get("p_ge8")
         if not s:
             continue
-        if s["name"] not in shown:
-            lines.append(f"**[size={sz} 主推]** `{s['name']}` ({s['size']}号):")
+        density = s['mean'] / s['size'] if s['size'] else 0
+        lines.append(
+            f"| {sz} | {TRACK_LABELS['mean']} | `{s['name']}` | {s['n_days']} | "
+            f"{s['mean']:.2f} | {density:.1%} | {s['p_ge8']:.1%} | {s['p_ge10']:.1%} |"
+        )
+    lines.append("")
+    # Pools for size=32/35
+    for sz, sota in ((32, sota_32), (35, sota_35)):
+        s = sota.get("mean") or sota.get("p_ge8")
+        if s and s["name"] not in shown:
+            lines.append(f"**[size={sz} 参考]** `{s['name']}` ({s['size']}号):")
             lines.append(f"> {fmt_pool(s['today_pool'])}")
             shown.add(s["name"])
             lines.append("")
-    # Also show if p_ge8/p_ge10 track differs from mean track
-    for sz, sota in ((32, sota_32), (35, sota_35)):
-        for metric in ("p_ge8", "p_ge10"):
-            s = sota.get(metric)
-            if s and s["name"] not in shown:
-                lines.append(f"**[size={sz} {TRACK_LABELS[metric]}]** `{s['name']}` ({s['size']}号):")
-                lines.append(f"> {fmt_pool(s['today_pool'])}")
-                shown.add(s["name"])
-                lines.append("")
 
     # size=28/30 reference
     lines.append("## 参考: size=28/30 SOTA")
@@ -292,20 +313,20 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
         )
     lines.append("")
 
-    # Compact SOTA for size=22 and size=20
-    lines.append("## SOTA — size 22 / 20")
+    # Compact SOTA for size=22 (size=20 is primary above)
+    lines.append("## 参考: size=22 SOTA")
     lines.append("")
-    lines.append("| 池大小 | 用途 | 策略 | n | mean | P(≥8) | P(≥10) |")
-    lines.append("|---:|---|---|---:|---:|---:|---:|")
-    for sz, sota in ((22, sota_22), (20, sota_20)):
-        for metric in ("p_ge8", "p_ge10", "mean"):
-            s = sota.get(metric)
-            if not s:
-                continue
-            lines.append(
-                f"| {sz} | {TRACK_LABELS[metric]} | `{s['name']}` | {s['n_days']} | "
-                f"{s['mean']:.2f} | {s['p_ge8']:.1%} | {s['p_ge10']:.1%} |"
-            )
+    lines.append("| 用途 | 策略 | n | mean | 命中率 | P(≥8) | P(≥10) |")
+    lines.append("|---|---|---:|---:|---:|---:|---:|")
+    for metric in ("p_ge8", "p_ge10", "mean"):
+        s = sota_22.get(metric)
+        if not s:
+            continue
+        density = s['mean'] / s['size'] if s['size'] else 0
+        lines.append(
+            f"| {TRACK_LABELS[metric]} | `{s['name']}` | {s['n_days']} | "
+            f"{s['mean']:.2f} | {density:.1%} | {s['p_ge8']:.1%} | {s['p_ge10']:.1%} |"
+        )
     lines.append("")
 
     # E80 today's pools — show blacklist-filtered pools where the strategy is now a SOTA winner.
