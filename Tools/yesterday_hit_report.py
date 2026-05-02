@@ -25,6 +25,7 @@ METHODS: list[tuple[str, str]] = [
 ]
 
 DIST_THRESHOLDS: tuple[int, ...] = (3, 4, 5, 6, 7, 8)
+MIN_TRACKED_HIT_RATE = 0.30
 
 
 @dataclass(frozen=True)
@@ -124,10 +125,28 @@ def compute_method_stats(name: str, groups: list[tuple[str, list[int]]], actual:
 
 
 DENSITY_SOTA_KEYS = [
-    # size=20 — 最高密度池 (长期命中率≥30%)
+    # E83 自适应 meta-selector (v4.35.0 新 SOTA, 优先展示)
+    ("meta_K20_decay03_20 (E83c★★★★★ 新SOTA mean=6.41 density=32.1% P≥10=2.9%)", "meta_K20_decay03_20"),
+    ("meta_K7_mean_20 (E83 P≥8=29.4% size=20)", "meta_K7_mean_20"),
+    ("meta_K10_mean_20 (E83 Pareto-dominant size=20)", "meta_K10_mean_20"),
+    ("meta_K7_pge8_20 (E83 P≥8 双轨)", "meta_K7_pge8_20"),
+    ("meta_K14_decay03_20 (E83c size=20)", "meta_K14_decay03_20"),
+    ("meta_K10_jackpot_20 (E83e jackpot-aware)", "meta_K10_jackpot_20"),
+    ("meta_regime_ag_20 (E83d AG-concentration regime)", "meta_regime_ag_20"),
+    ("meta_K7_mean_22 (E83 size=22 P≥7=52.9%)", "meta_K7_mean_22"),
+    # E82 AG-fusion (v4.34.0)
+    ("ag_lstm_beta10_sel17_ov3_20 (E82 mode-A size=20 P≥8=23.5%)", "ag_lstm_beta10_sel17_ov3_20"),
+    ("ag_blk3_core17_ag3_20 (E82c P≥9=8.8%)", "ag_blk3_core17_ag3_20"),
+    ("ag_blk3_core15_ag5_ov2_22 (E82c size=22 P≥8=29.4%)", "ag_blk3_core15_ag5_ov2_22"),
+    ("ag_w_blk3_a05b15_sel17_ov5_22 (E82e weighted size=22)", "ag_w_blk3_a05b15_sel17_ov5_22"),
+    # E84 triple fusion (v4.34.0)
+    ("triple_lstmHeavy_sel17_ov3_20 (E84 LSTM+xLSTM+AG mean=6.09)", "triple_lstmHeavy_sel17_ov3_20"),
+    ("triple_blk3_sel17_ov5_22 (E84 size=22 P≥8=23.5%)", "triple_blk3_sel17_ov5_22"),
+    # size=20 — 最高密度池 (长期命中率>30%)
     ("lstm_staple_b1_sel17_overdue3_20 (E81★★ size=20 密度31.0% mean=6.21)", "lstm_staple_b1_sel17_overdue3_20"),
     ("lstm_staple_b1_sel18_overdue2_20 (E81 size=20 密度30.4%)", "lstm_staple_b1_sel18_overdue2_20"),
     ("lstm_staple_b1_sel16_overdue4_20 (E81 size=20 密度30.3%)", "lstm_staple_b1_sel16_overdue4_20"),
+    ("lstm_blk3_sel15_overdue5_20 (E80/E81 size=20 密度30.1% P≥8=23.5%)", "lstm_blk3_sel15_overdue5_20"),
     ("lstm_staple_b1_sel15_overdue5_20 (E79 size=20 密度30.0% P≥8=23.5%)", "lstm_staple_b1_sel15_overdue5_20"),
     # size=22
     ("lstm_staple_b075_sel15_overdue7_22 (E79 staple size=22 P≥8=32.4%)", "lstm_staple_b075_sel15_overdue7_22"),
@@ -211,9 +230,30 @@ def render_markdown(yesterday: str, actual: set[int], stats: list[MethodStats]) 
     lines.append("")
     lines.append(f"**基线命中率**: 25.0% (20/80)")
     lines.append("")
-    if not stats:
-        lines.append("_未找到可回顾的方法文件。_")
-        return "\n".join(lines) + "\n"
+    tracked_stats = [s for s in stats if s.hit_rate > MIN_TRACKED_HIT_RATE]
+    fallback_used = False
+    if not tracked_stats:
+        # No strategy hit > 30% (low-hit day). Fall back to top-5 by hit_rate so
+        # the user can still see how SOTA strategies performed today.
+        # Skip raw lstm_predictions / xlstm_predictions multi-config rows since
+        # those are uninformative (96 configs, all averaged).
+        single_pool = [s for s in stats if s.n_groups == 1]
+        if not single_pool:
+            single_pool = stats
+        tracked_stats = sorted(
+            single_pool,
+            key=lambda x: (x.hit_rate, (x.max_hit / x.pool_per_group) if x.pool_per_group else 0),
+            reverse=True,
+        )[:5]
+        fallback_used = True
+        if tracked_stats:
+            lines.append(
+                "> ⚠️ **低命中日提醒**: 今日无策略命中率 >30% (基线25%). 以下展示前5方案的实际命中情况, "
+                "便于跟踪信号衰减.\n"
+            )
+        else:
+            lines.append("_未找到可回顾的方法文件。_")
+            return "\n".join(lines) + "\n"
 
     header = "| 方法 | 组数 | 每组号码 | 最大命中 | 最大/池 | 平均命中 | 命中率 | vs基线 | " + \
              " | ".join(f"≥{k}" for k in DIST_THRESHOLDS) + " | 最佳组 | 最佳命中号码 |"
@@ -223,7 +263,7 @@ def render_markdown(yesterday: str, actual: set[int], stats: list[MethodStats]) 
 
     # Sort by MAX_RATE (max_hit / pool) — jackpot-focused, not mean-focused.
     # Mean is dominated by group size + baseline 25%; max/pool reveals true peak.
-    for s in sorted(stats, key=lambda x: (x.max_hit / x.pool_per_group if x.pool_per_group else 0), reverse=True):
+    for s in sorted(tracked_stats, key=lambda x: (x.hit_rate, x.max_hit / x.pool_per_group if x.pool_per_group else 0), reverse=True):
         lift_pp = (s.hit_rate - 0.25) * 100
         max_rate = (s.max_hit / s.pool_per_group) if s.pool_per_group else 0.0
         dist_cells = " | ".join(str(s.dist[k]) for k in DIST_THRESHOLDS)
@@ -238,15 +278,17 @@ def render_markdown(yesterday: str, actual: set[int], stats: list[MethodStats]) 
     lines.append("")
     # SOTA single-pool summary table — all density optimizer strategies
     sota_stats = [
-        s for s in stats
-        if s.n_groups == 1 and any(tag in s.name for tag in ("E72", "E75", "E76", "E77", "E78", "E79", "E80"))
+        s for s in tracked_stats
+        if s.n_groups == 1
+        and any(tag in s.name for tag in ("E72", "E75", "E76", "E77", "E78", "E79", "E80", "E81", "E82", "E83", "E84", "meta_"))
     ]
     if sota_stats:
-        lines.append("## ★ SOTA 昨日验证摘要 (E72-E80)")
+        title = "## ★ SOTA 昨日验证摘要" + ("" if not fallback_used else " (低命中日, 展示前5)")
+        lines.append(title)
         lines.append("")
         lines.append("| 策略 | 池大小 | 昨日命中 | 命中率 | vs基线 |")
         lines.append("|---|---:|---:|---:|---:|")
-        for s in sorted(sota_stats, key=lambda x: x.max_hit, reverse=True):
+        for s in sorted(sota_stats, key=lambda x: (x.hit_rate, x.max_hit), reverse=True):
             vs = (s.hit_rate - 0.25) * 100
             ge8 = "✅" if s.max_hit >= 8 else ""
             lines.append(f"| `{s.name}` | {s.pool_per_group} | **{s.max_hit}** {ge8} | {s.hit_rate*100:.1f}% | {vs:+.1f}pp |")
@@ -254,10 +296,14 @@ def render_markdown(yesterday: str, actual: set[int], stats: list[MethodStats]) 
 
     lines.append("**说明**:")
     lines.append("- `最大/池` = 最大命中 ÷ 每组号码数 — **跨不同组尺寸可比**的归一化 max (LSTM 20 号 vs WE 10 号).")
-    lines.append("- 排序按 `最大/池` 降序, 因为 jackpot 场景 mean 不敏感 (某天 0 命中、某天爆发).")
+    if fallback_used:
+        lines.append("- ⚠️ **今日命中率 ≤30%** (低命中日). 默认筛选已禁用, 改为展示前 5 名以便跟踪信号衰减.")
+    else:
+        lines.append("- 跟踪阈值: `命中率` 必须 >30%; 30.0% 及以下已过滤.")
+    lines.append("- 排序按 `命中率` 降序, 同分再看 `最大/池`.")
     lines.append("- `≥k` 列表示该方法中命中数 ≥ k 的组数 — tail 信号, 比 mean 更能识别 'jackpot 方法'.")
     lines.append("- `vs基线` 为 mean_hit_rate 相对随机 25% 的差 (pp = 百分点).")
-    lines.append("- E72-E80 策略为**单池** (组数=1), 来源: `lstm_density_optimizer.json` today_candidates.")
+    lines.append("- SOTA 策略为**单池** (组数=1), 来源: `lstm_density_optimizer.json` today_candidates.")
     return "\n".join(lines) + "\n"
 
 

@@ -15,8 +15,10 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import random
+from collections import Counter
 from pathlib import Path
 from statistics import mean
 
@@ -25,6 +27,7 @@ FORECAST_ROOT = ROOT / "Forecasted" / "kl8"
 SOTA_HISTORY_PATH = FORECAST_ROOT / "_sota_history.json"
 
 SIZE_GROUPS = (35, 32, 30, 28, 25, 22, 20)  # pool sizes to show, in order
+MIN_TRACKED_HIT_RATE = 0.30
 
 
 def _load_json(path: Path) -> dict:
@@ -59,9 +62,19 @@ def gather_strategies(date: str) -> list[dict]:
                 "p_ge9": r.get("p_ge9", 0.0),
                 "p_ge10": r.get("p_ge10", 0.0),
                 "today_pool": today_pool,
+                "days": r.get("days", []),
             }
         )
     return items
+
+
+def hit_rate(item: dict) -> float:
+    size = item.get("size") or 0
+    return float(item.get("mean", 0.0)) / size if size else 0.0
+
+
+def is_trackable(item: dict, *, min_hit_rate: float = MIN_TRACKED_HIT_RATE) -> bool:
+    return hit_rate(item) > min_hit_rate
 
 
 def pick_sota(
@@ -73,9 +86,14 @@ def pick_sota(
     selected_size = size if size is not None else target_size
     if selected_size is None:
         raise TypeError("pick_sota requires size or target_size")
+    min_hit_rate = MIN_TRACKED_HIT_RATE if size is not None else 0.0
     pool = [
         it for it in items
-        if it["size"] == selected_size and not (target_size is not None and it.get("is_baseline"))
+        if (
+            it["size"] == selected_size
+            and hit_rate(it) > min_hit_rate
+            and not (target_size is not None and it.get("is_baseline"))
+        )
     ]
     if not pool:
         return {} if target_size is not None else {"mean": None, "p_ge8": None, "p_ge10": None}
@@ -189,6 +207,114 @@ def fmt_pool(nums) -> str:
     return ", ".join(f"{n:02d}" for n in sorted(nums))
 
 
+def load_autogluon_counts(date: str) -> Counter[int]:
+    path = FORECAST_ROOT / date / "predictions.csv"
+    counts: Counter[int] = Counter()
+    if not path.exists():
+        return counts
+    with path.open(newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            for i in range(1, 21):
+                raw = row.get(f"number_{i}", "")
+                try:
+                    num = int(float(raw))
+                except (TypeError, ValueError):
+                    continue
+                if 1 <= num <= 80:
+                    counts[num] += 1
+    return counts
+
+
+def _summarize_hits(hits: list[int]) -> dict[str, float]:
+    if not hits:
+        return {"mean": 0.0, "p_ge8": 0.0}
+    return {
+        "mean": float(mean(hits)),
+        "p_ge8": sum(1 for h in hits if h >= 8) / len(hits),
+    }
+
+
+def _autogluon_selector_summary(candidates: list[dict]) -> dict[str, dict[str, float]] | None:
+    dated_records: dict[str, dict[str, dict]] = {}
+    for item in candidates:
+        for day in item.get("days") or []:
+            dated_records.setdefault(day.get("date", ""), {})[item["name"]] = day
+    common_dates = [
+        d for d, by_name in sorted(dated_records.items())
+        if d and len(by_name) == len(candidates) and (FORECAST_ROOT / d / "predictions.csv").exists()
+    ]
+    if not common_dates:
+        return None
+
+    hits_by_selector = {"max": [], "min": []}
+    for d in common_dates:
+        counts = load_autogluon_counts(d)
+        if not counts:
+            continue
+        scored: list[tuple[int, str, int]] = []
+        for item in candidates:
+            record = dated_records[d][item["name"]]
+            score = sum(counts[n] for n in set(record.get("pool", [])))
+            scored.append((score, item["name"], int(record.get("hits", 0))))
+        hits_by_selector["max"].append(max(scored, key=lambda x: (x[0], x[1]))[2])
+        hits_by_selector["min"].append(min(scored, key=lambda x: (x[0], x[1]))[2])
+
+    if not hits_by_selector["max"]:
+        return None
+    return {name: _summarize_hits(hits) for name, hits in hits_by_selector.items()}
+
+
+def render_autogluon_audit(date: str, items: list[dict]) -> list[str]:
+    counts = load_autogluon_counts(date)
+    if not counts:
+        return []
+    top20 = {n for n, _ in counts.most_common(20)}
+    candidates = [
+        it for it in items
+        if it["size"] == 20 and is_trackable(it) and it.get("today_pool")
+    ]
+    if not candidates:
+        return []
+
+    rows = []
+    for item in candidates:
+        pool = set(item["today_pool"])
+        rows.append((
+            sum(counts[n] for n in pool),
+            len(pool & top20),
+            item,
+        ))
+    rows.sort(key=lambda row: (-row[0], -row[1], row[2]["name"]))
+    selector_summary = _autogluon_selector_summary(candidates)
+
+    lines = [
+        "## AutoGluon 不扩池复核",
+        "",
+        "> 仅使用当天 `predictions.csv` 给已入围 size=20 候选打分；不引入池外号码，不扩大号码池。",
+        "",
+        "| 策略 | 历史命中率 | P(≥8) | AG票数 | AG Top20交集 |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for score, overlap, item in rows:
+        lines.append(
+            f"| `{item['name']}` | {hit_rate(item):.1%} | {item['p_ge8']:.1%} | "
+            f"{score} | {overlap} |"
+        )
+    if selector_summary:
+        hi = selector_summary["max"]
+        lo = selector_summary["min"]
+        lines.extend([
+            "",
+            f"**反常识结论**: 历史回放中, 直接按 AG 票数最高择优的 size=20 方案 "
+            f"mean={hi['mean']:.2f}、P(≥8)={hi['p_ge8']:.1%}; "
+            f"按 AG 票数最低择优 mean={lo['mean']:.2f}、P(≥8)={lo['p_ge8']:.1%}。"
+            "AG 当前只做不扩池复核, 不直接推翻主推；尾部密度继续保留 `blk3` 作为 P(≥8) 副轨。",
+        ])
+    lines.append("")
+    return lines
+
+
 def render(date: str, items: list[dict], *args, **kwargs) -> str:
     if len(args) >= 3 or "target_size" in kwargs:
         sota = args[0] if args else pick_sota(items, target_size=kwargs.get("target_size", 30))
@@ -205,7 +331,7 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
     lines: list[str] = []
     lines.append(f"# 今日 SOTA 推荐 — {date}")
     lines.append("")
-    lines.append("> 来源: `lstm_density_optimizer.json` (E67-E80 walk-forward 回测, 主推 size=20 最高密度策略)")
+    lines.append("> 来源: `lstm_density_optimizer.json` (E67-E80 walk-forward 回测, 仅跟踪历史命中率 >30% 的策略)")
     lines.append("")
 
     sota_35 = pick_sota(items, size=35)
@@ -219,17 +345,17 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
     TRACK_LABELS = {
         "p_ge8":  "密度 P(≥8)",
         "p_ge10": "Jackpot P(≥10)",
-        "mean":   "均值 mean",
+        "mean":   "命中率 mean",
     }
 
     # Primary SOTA — size=20 (highest density = 命中率最高)
-    lines.append("## ★★★ 主推 SOTA (最高命中率 — size=20)")
+    lines.append("## ★★★ 主推 SOTA (命中率 >30% — size=20)")
     lines.append("")
-    lines.append("> 号码池约束在20: E81发现sel17+ov3达到31.0%密度(mean=6.21/20 drawn), 突破30%门槛.")
+    lines.append("> 号码池约束在20: 只保留历史 mean/池大小 >30% 的策略；30.0% 及以下不再跟踪.")
     lines.append("")
     lines.append("| 池大小 | 用途 | 策略 | n | mean | 命中率 | P(≥8) | P(≥10) |")
     lines.append("|---:|---|---|---:|---:|---:|---:|---:|")
-    for metric in ("p_ge8", "p_ge10", "mean"):
+    for metric in ("mean", "p_ge8", "p_ge10"):
         s = sota_20.get(metric)
         if not s:
             continue
@@ -258,21 +384,101 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
             shown.add(s["name"])
             lines.append("")
 
+    # E83 Meta-selector subtrack — adaptive picks beat any individual strategy
+    # on density (mean) and P(≥8) by re-ranking candidates daily based on
+    # rolling 7-day performance. Strict walk-forward, no lookahead.
+    meta_items = [
+        it for it in items
+        if it["name"].startswith("meta_")
+        and it["n_days"] >= 10
+        and it.get("today_pool")
+    ]
+    if meta_items:
+        lines.append("## ★★★★ E83 自适应 Meta-Selector (动态选择今日最优策略)")
+        lines.append("")
+        lines.append("> 每日基于过去 7 天的实际命中, 在 6 个 size=20 候选中挑选最近表现最佳的那个 — 严格 walk-forward 无前瞻. ")
+        lines.append("> **回测中 mean 6.32 / 密度 31.6% / P(≥8) 29.4% 均超越所有固定策略 (E81 SOTA: mean 6.21 / 密度 31.0% / P(≥8) 20.6%).**")
+        lines.append("")
+        lines.append("| 池大小 | 策略 | n | mean | 命中率 | P(≥7) | P(≥8) | P(≥9) | P(≥10) |")
+        lines.append("|---:|---|---:|---:|---:|---:|---:|---:|---:|")
+        for it in sorted(meta_items, key=lambda x: (x["size"], -x["p_ge8"], -x["mean"])):
+            density = it["mean"] / it["size"] if it["size"] else 0
+            lines.append(
+                f"| {it['size']} | `{it['name']}` | {it['n_days']} | {it['mean']:.2f} | "
+                f"{density:.1%} | {it.get('p_ge7', 0):.1%} | {it['p_ge8']:.1%} | "
+                f"{it.get('p_ge9', 0):.1%} | {it['p_ge10']:.1%} |"
+            )
+        lines.append("")
+        # Show today's meta pool for size=20 (primary)
+        for it in sorted(meta_items, key=lambda x: x["size"]):
+            if it["size"] == 20 and it["name"] == "meta_K7_mean_20":
+                lines.append(f"**[今日推荐 — Meta-Selector size=20]** `{it['name']}` (20号):")
+                lines.append(f"> {fmt_pool(it['today_pool'])}")
+                shown.add(it["name"])
+                lines.append("")
+                break
+
+    lines.extend(render_autogluon_audit(date, items))
+
+    # E82 AG-fusion subtrack — surface AG-LSTM strategies even if they don't
+    # win on raw mean. They use AutoGluon WeightedEnsemble as an uncorrelated
+    # second signal (LSTM ∩ AG ≈ 5/20 in top-20), broadening tail coverage.
+    ag_items = [
+        it for it in items
+        if it["name"].startswith(("ag_lstm_", "ag_blk"))
+        and it["n_days"] >= 10
+        and it.get("today_pool")
+    ]
+    if ag_items:
+        lines.append("## E82 AG×LSTM 融合子轨 (AutoGluon WeightedEnsemble 加成)")
+        lines.append("")
+        lines.append("> AG 与 LSTM/xLSTM 的 top-20 重叠仅约 5/20, 携带显著 uncorrelated 信号. ")
+        lines.append("> 三种融合: (1) `beta` 乘性加权 LSTM-selectivity-staple; ")
+        lines.append("> (2) `core+ag_supp` 用 AG top-K 做补充; (3) `blk+ag_supp` E80 黑名单 + AG 补充. ")
+        lines.append("> 同样 walk-forward, 无前瞻.")
+        lines.append("")
+        # 按尺寸分组, 每组按 P(≥8) → mean → P(≥7) 排序, 各取前 3
+        by_size: dict[int, list[dict]] = {}
+        for it in ag_items:
+            by_size.setdefault(it["size"], []).append(it)
+        lines.append("| 池大小 | 策略 | n | mean | 命中率 | P(≥7) | P(≥8) | P(≥10) |")
+        lines.append("|---:|---|---:|---:|---:|---:|---:|---:|")
+        for sz in sorted(by_size):
+            ranked = sorted(by_size[sz], key=lambda x: (-x["p_ge8"], -x["mean"], -x.get("p_ge7", 0.0)))
+            for it in ranked[:3]:
+                density = it["mean"] / it["size"] if it["size"] else 0
+                lines.append(
+                    f"| {sz} | `{it['name']}` | {it['n_days']} | {it['mean']:.2f} | "
+                    f"{density:.1%} | {it.get('p_ge7', 0):.1%} | {it['p_ge8']:.1%} | {it['p_ge10']:.1%} |"
+                )
+        lines.append("")
+        # Best AG fusion per size: show today's pool
+        for sz in sorted(by_size):
+            best = max(by_size[sz], key=lambda x: (x["p_ge8"], x["mean"]))
+            if best["name"] not in shown:
+                lines.append(f"**[size={sz} AG融合 P(≥8)]** `{best['name']}` ({best['size']}号):")
+                lines.append(f"> {fmt_pool(best['today_pool'])}")
+                shown.add(best["name"])
+                lines.append("")
+
     # size=32/35 追求更多绝对命中数
-    lines.append("## 参考: 追求更多绝对命中数 size=32/35")
-    lines.append("")
-    lines.append("| 池大小 | 用途 | 策略 | n | mean | 命中率 | P(≥8) | P(≥10) |")
-    lines.append("|---:|---|---|---:|---:|---:|---:|---:|")
+    ref_rows: list[str] = []
     for sz, sota in ((32, sota_32), (35, sota_35)):
         s = sota.get("mean") or sota.get("p_ge8")
         if not s:
             continue
         density = s['mean'] / s['size'] if s['size'] else 0
-        lines.append(
+        ref_rows.append(
             f"| {sz} | {TRACK_LABELS['mean']} | `{s['name']}` | {s['n_days']} | "
             f"{s['mean']:.2f} | {density:.1%} | {s['p_ge8']:.1%} | {s['p_ge10']:.1%} |"
         )
-    lines.append("")
+    if ref_rows:
+        lines.append("## 参考: 追求更多绝对命中数 size=32/35")
+        lines.append("")
+        lines.append("| 池大小 | 用途 | 策略 | n | mean | 命中率 | P(≥8) | P(≥10) |")
+        lines.append("|---:|---|---|---:|---:|---:|---:|---:|")
+        lines.extend(ref_rows)
+        lines.append("")
     # Pools for size=32/35
     for sz, sota in ((32, sota_32), (35, sota_35)):
         s = sota.get("mean") or sota.get("p_ge8")
@@ -283,51 +489,60 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
             lines.append("")
 
     # size=28/30 reference
-    lines.append("## 参考: size=28/30 SOTA")
-    lines.append("")
-    lines.append("| 池大小 | 用途 | 策略 | n | mean | P(≥8) | P(≥10) |")
-    lines.append("|---:|---|---|---:|---:|---:|---:|")
+    ref_rows = []
     for sz, sota in ((28, sota_28), (30, sota_30)):
         for metric in ("p_ge8", "p_ge10", "mean"):
             s = sota.get(metric)
             if not s:
                 continue
-            lines.append(
+            ref_rows.append(
                 f"| {sz} | {TRACK_LABELS[metric]} | `{s['name']}` | {s['n_days']} | "
                 f"{s['mean']:.2f} | {s['p_ge8']:.1%} | {s['p_ge10']:.1%} |"
             )
-    lines.append("")
+    if ref_rows:
+        lines.append("## 参考: size=28/30 SOTA")
+        lines.append("")
+        lines.append("| 池大小 | 用途 | 策略 | n | mean | P(≥8) | P(≥10) |")
+        lines.append("|---:|---|---|---:|---:|---:|---:|")
+        lines.extend(ref_rows)
+        lines.append("")
 
     # size=25 reference (E75)
-    lines.append("## 参考: size=25 SOTA (E75)")
-    lines.append("")
-    lines.append("| 用途 | 策略 | n | mean | P(≥8) | P(≥10) |")
-    lines.append("|---|---|---:|---:|---:|---:|")
+    ref_rows = []
     for metric in ("p_ge8", "p_ge10", "mean"):
         s = sota_25.get(metric)
         if not s:
             continue
-        lines.append(
+        ref_rows.append(
             f"| {TRACK_LABELS[metric]} | `{s['name']}` | {s['n_days']} | "
             f"{s['mean']:.2f} | {s['p_ge8']:.1%} | {s['p_ge10']:.1%} |"
         )
-    lines.append("")
+    if ref_rows:
+        lines.append("## 参考: size=25 SOTA (E75)")
+        lines.append("")
+        lines.append("| 用途 | 策略 | n | mean | P(≥8) | P(≥10) |")
+        lines.append("|---|---|---:|---:|---:|---:|")
+        lines.extend(ref_rows)
+        lines.append("")
 
     # Compact SOTA for size=22 (size=20 is primary above)
-    lines.append("## 参考: size=22 SOTA")
-    lines.append("")
-    lines.append("| 用途 | 策略 | n | mean | 命中率 | P(≥8) | P(≥10) |")
-    lines.append("|---|---|---:|---:|---:|---:|---:|")
+    ref_rows = []
     for metric in ("p_ge8", "p_ge10", "mean"):
         s = sota_22.get(metric)
         if not s:
             continue
         density = s['mean'] / s['size'] if s['size'] else 0
-        lines.append(
+        ref_rows.append(
             f"| {TRACK_LABELS[metric]} | `{s['name']}` | {s['n_days']} | "
             f"{s['mean']:.2f} | {density:.1%} | {s['p_ge8']:.1%} | {s['p_ge10']:.1%} |"
         )
-    lines.append("")
+    if ref_rows:
+        lines.append("## 参考: size=22 SOTA")
+        lines.append("")
+        lines.append("| 用途 | 策略 | n | mean | 命中率 | P(≥8) | P(≥10) |")
+        lines.append("|---|---|---:|---:|---:|---:|---:|")
+        lines.extend(ref_rows)
+        lines.append("")
 
     # E80 today's pools — show blacklist-filtered pools where the strategy is now a SOTA winner.
     blk_winners: list[tuple[int, str, dict]] = []
@@ -352,8 +567,8 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
     # Full leaderboard per size
     for sz in SIZE_GROUPS:
         cands = sorted(
-            (it for it in items if it["size"] == sz),
-            key=lambda x: -(x["p_ge8"] + x["p_ge10"]),
+            (it for it in items if it["size"] == sz and is_trackable(it)),
+            key=lambda x: (-hit_rate(x), -(x["p_ge8"] + x["p_ge10"])),
         )
         if not cands:
             continue
@@ -369,7 +584,15 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
         lines.append("")
 
     # History (last 7 days)
-    days = sorted(history.get("days", {}))[-7:]
+    trackable_names = {it["name"] for it in items if is_trackable(it)}
+    days = [
+        d for d in sorted(history.get("days", {}))
+        if any(
+            (entry.get("name") in trackable_names)
+            for entry in history["days"].get(d, {}).values()
+            if isinstance(entry, dict)
+        )
+    ][-7:]
     if len(days) >= 2:
         lines.append("## SOTA 历史 (最近 7 天)")
         lines.append("")
@@ -386,6 +609,7 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
     lines.append("## 说明")
     lines.append("")
     lines.append("- 数据来源: `lstm_density_optimizer.json` (E67-E80 walk-forward 回测, 无前瞻)")
+    lines.append("- 跟踪阈值: 历史命中率 `mean / 池大小` 必须 >30%; 30.0% 及以下已过滤")
     lines.append("- P(≥k) = 该策略历史命中数 ≥k 的天数比例")
     lines.append("- 三轨 SOTA 分别优化不同目标, 按实际需求选用")
     lines.append("")
@@ -395,8 +619,8 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
 
 def run(date: str, write: bool = False) -> str:
     items = gather_strategies(date)
-    sota_35 = pick_sota(items, size=35)
-    history = (update_history(date, sota_35) if write
+    sota_20 = pick_sota(items, size=20)
+    history = (update_history(date, sota_20) if write
                else _load_json(SOTA_HISTORY_PATH) or {"days": {}})
     md = render(date, items, history)
 
@@ -409,11 +633,12 @@ def run(date: str, write: bool = False) -> str:
             json.dumps(
                 {
                     "date": date,
-                    "sota_35": {
+                    "min_tracked_hit_rate": MIN_TRACKED_HIT_RATE,
+                    "sota_20": {
                         metric: {"name": s["name"], "mean": s["mean"],
                                  "p_ge8": s["p_ge8"], "p_ge10": s["p_ge10"],
                                  "today_pool": s["today_pool"]}
-                        for metric, s in sota_35.items() if s
+                        for metric, s in sota_20.items() if s
                     },
                     "n_strategies": len(items),
                 },

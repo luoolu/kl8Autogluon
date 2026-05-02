@@ -63,6 +63,18 @@ def test_pick_sota_skips_baselines() -> None:
     assert sota["p_ge8"]["name"] == "strategy"
 
 
+def test_pick_sota_filters_density_at_or_below_30_percent() -> None:
+    mod = _load()
+    items = [
+        _item(name="too_low", size=20, mean=6.0, p_ge8=0.9, p_ge10=0.9),
+        _item(name="winner", size=20, mean=6.1, p_ge8=0.4, p_ge10=0.2),
+    ]
+    sota = mod.pick_sota(items, size=20)
+    assert sota["mean"]["name"] == "winner"
+    assert sota["p_ge8"]["name"] == "winner"
+    assert sota["p_ge10"]["name"] == "winner"
+
+
 def test_pick_sota_empty_items_returns_empty_dict() -> None:
     mod = _load()
     assert mod.pick_sota([], target_size=30) == {}
@@ -127,6 +139,31 @@ def test_render_includes_sota_card_with_pool() -> None:
     assert "今日 SOTA 推荐" in md
     assert "winner" in md
     assert "05, 10, 15" in md  # numbers formatted
+
+
+def test_render_includes_autogluon_non_expanding_audit(tmp_path) -> None:
+    mod = _load()
+    old_root = mod.FORECAST_ROOT
+    mod.FORECAST_ROOT = tmp_path
+    date_dir = tmp_path / "2026-04-24"
+    date_dir.mkdir()
+    header = ["model", "preset", "timestamp", "quantile"] + [f"number_{i}" for i in range(1, 21)]
+    row = ["WeightedEnsemble", "test", "2026-04-24 00:00:00", "mean"] + [str(i) for i in range(1, 21)]
+    (date_dir / "predictions.csv").write_text(
+        ",".join(header) + "\n" + ",".join(row) + "\n",
+        encoding="utf-8",
+    )
+    try:
+        items = [
+            _item(name="A", size=20, mean=6.2, p_ge8=0.2, today_pool=list(range(1, 21))),
+            _item(name="B", size=20, mean=6.1, p_ge8=0.3, today_pool=list(range(21, 41))),
+        ]
+        md = mod.render("2026-04-24", items, {"days": {}})
+    finally:
+        mod.FORECAST_ROOT = old_root
+    assert "AutoGluon 不扩池复核" in md
+    assert "`A` | 31.0% | 20.0% | 20 | 20 |" in md
+    assert "`B` | 30.5% | 30.0% | 0 | 0 |" in md
 
 
 # ----------------------------------------------------------------------

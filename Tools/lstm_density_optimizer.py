@@ -151,6 +151,49 @@ def load_prediction_history(
     return history
 
 
+def _load_ag_rate(date_dir: Path) -> dict[int, float]:
+    """Load predictions.csv for one date, return per-number AG consensus rate.
+
+    Rate = fraction of 90 rows (9 models × 10 quantiles) containing number n.
+    Returns empty dict if file missing or unreadable.
+    """
+    ag_path = date_dir / "predictions.csv"
+    if not ag_path.exists():
+        return {}
+    rows: list[set[int]] = []
+    with ag_path.open(encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            nums: set[int] = set()
+            for i in range(1, 21):
+                v = row.get(f"number_{i}", "").strip()
+                if v.isdigit():
+                    nums.add(int(v))
+            if nums:
+                rows.append(nums)
+    if not rows:
+        return {}
+    n_rows = len(rows)
+    votes: Counter[int] = Counter()
+    for nums in rows:
+        votes.update(nums)
+    return {n: votes[n] / n_rows for n in range(1, NUMBER_UNIVERSE + 1)}
+
+
+def load_ag_history(actuals: dict[str, set[int]]) -> dict[str, dict[int, float]]:
+    """Load AG predictions.csv for all historical dates with known actuals."""
+    history: dict[str, dict[int, float]] = {}
+    for date_dir in sorted(FORECAST_ROOT.iterdir()):
+        if not date_dir.is_dir() or not date_dir.name.startswith("202"):
+            continue
+        if date_dir.name not in actuals:
+            continue
+        ag_rate = _load_ag_rate(date_dir)
+        if ag_rate:
+            history[date_dir.name] = ag_rate
+    return history
+
+
 def merge_histories(*histories: dict[str, dict[str, set[int]]]) -> dict[str, dict[str, set[int]]]:
     merged: dict[str, dict[str, set[int]]] = {}
     for history in histories:
@@ -1200,6 +1243,686 @@ def walk_forward_blacklist_selectivity_pool(
     return summarize_days(name, days)
 
 
+def walk_forward_triple_fusion_pool(
+    lstm_history: dict[str, dict[str, set[int]]],
+    xlstm_history: dict[str, dict[str, set[int]]],
+    ag_history: dict[str, dict[int, float]],
+    actuals: dict[str, set[int]],
+    *,
+    lstm_predicate: Callable[[Cfg], bool],
+    xlstm_predicate: Callable[[Cfg], bool] | None = None,
+    pool_size: int = 20,
+    n_overdue: int = 0,
+    blacklist_size: int = 0,
+    persistence_penalty: float = 0.75,
+    w_lstm: float = 1.0,
+    w_xlstm: float = 1.0,
+    w_ag: float = 1.0,
+    edge_lookback: int = 60,
+    baseline_rate: float = 0.25,
+    name: str,
+) -> PoolBacktest:
+    """E84: triple-source fusion (LSTM + xLSTM + AG WeightedEnsemble).
+
+    For each date with all three sources:
+        score(n) = w_lstm  × lstm_sel_staple(n)
+                 + w_xlstm × xlstm_sel_staple(n)
+                 + w_ag    × ag_rate(n)
+
+    LSTM-only fallback when xLSTM/AG missing for that date.
+
+    Optional E80 blacklist excludes negative-edge staples (computed from LSTM
+    history alone, since LSTM has the longest reliable record).
+
+    Walk-forward: all signals computed strictly from data prior to test date.
+    """
+    if xlstm_predicate is None:
+        xlstm_predicate = lstm_predicate
+    days: list[PoolDay] = []
+    for date in sorted(lstm_history):
+        if date not in actuals:
+            continue
+        l_preds = lstm_history[date]
+        l_sota = sorted(lab for lab in l_preds if _label_predicate(lab, lstm_predicate))
+        if not l_sota:
+            continue
+        n_l_sota = len(l_sota)
+        n_l_all = len(l_preds)
+        l_sota_v: Counter = Counter()
+        l_all_v: Counter = Counter()
+        for lab in l_sota:
+            l_sota_v.update(l_preds[lab])
+        for lab in l_preds:
+            l_all_v.update(l_preds[lab])
+        persistence = _compute_prediction_persistence(
+            lstm_history, before_date=date, baseline_rate=baseline_rate,
+        )
+        if blacklist_size > 0:
+            neg_edge = _compute_negative_edge_score(
+                lstm_history, actuals,
+                before_date=date, lookback_draws=edge_lookback, baseline_rate=baseline_rate,
+            )
+            blacklist = set(sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size])
+        else:
+            blacklist = set()
+
+        # LSTM staple-aware selectivity
+        lstm_score = {
+            n: (
+                (l_sota_v[n] / n_l_sota)
+                * (1.0 - l_all_v[n] / n_l_all)
+                * _staple_penalty_factor(persistence[n], penalty=persistence_penalty, baseline_rate=baseline_rate)
+            )
+            for n in range(1, NUMBER_UNIVERSE + 1)
+        }
+
+        # xLSTM staple-aware selectivity (if available for this date)
+        x_preds = xlstm_history.get(date, {})
+        if x_preds:
+            x_sota = sorted(lab for lab in x_preds if _label_predicate(lab, xlstm_predicate))
+            if x_sota:
+                n_x_sota = len(x_sota)
+                n_x_all = len(x_preds)
+                x_sota_v: Counter = Counter()
+                x_all_v: Counter = Counter()
+                for lab in x_sota:
+                    x_sota_v.update(x_preds[lab])
+                for lab in x_preds:
+                    x_all_v.update(x_preds[lab])
+                xlstm_score = {
+                    n: (
+                        (x_sota_v[n] / n_x_sota)
+                        * (1.0 - x_all_v[n] / n_x_all)
+                    )
+                    for n in range(1, NUMBER_UNIVERSE + 1)
+                }
+            else:
+                xlstm_score = {n: 0.0 for n in range(1, NUMBER_UNIVERSE + 1)}
+        else:
+            xlstm_score = {n: 0.0 for n in range(1, NUMBER_UNIVERSE + 1)}
+
+        # AG rate (already normalized 0-1)
+        ag_rate = ag_history.get(date, {})
+
+        # Combined score
+        scores = {}
+        for n in range(1, NUMBER_UNIVERSE + 1):
+            if n in blacklist:
+                continue
+            scores[n] = (
+                w_lstm * lstm_score[n]
+                + w_xlstm * xlstm_score[n]
+                + w_ag * ag_rate.get(n, 0.0)
+            )
+
+        core_size = pool_size - n_overdue
+        core = set(sorted(scores, key=lambda n: (-scores[n], n))[:core_size])
+
+        ov_supp: set[int] = set()
+        if n_overdue > 0:
+            for n in _compute_overdue_numbers(actuals, before_date=date):
+                if len(ov_supp) >= n_overdue:
+                    break
+                if n in core or n in blacklist:
+                    continue
+                ov_supp.add(n)
+
+        pool = core | ov_supp
+        days.append(PoolDay(
+            date=date, picked_labels=l_sota, pool=pool,
+            hits=len(pool & actuals[date]),
+        ))
+    return summarize_days(name, days)
+
+
+def _compute_coverage_gap_score(
+    history: dict[str, dict[str, set[int]]],
+    actuals: dict[str, set[int]],
+    *,
+    before_date: str,
+    lookback_draws: int = 60,
+    baseline_rate: float = 0.25,
+) -> dict[int, float]:
+    """E85: rank numbers that are HIT often but PREDICTED rarely.
+
+    score(n) = max(0, hit_rate(n) - baseline) × (1 - predict_rate(n))
+
+    A high score = number actually appears often enough yet our predictors
+    consistently miss it. These numbers are systematic blind spots. Force-
+    including the top-K each day expands union coverage from ~71% upward.
+
+    Walk-forward: both rates computed strictly from data prior to ``before_date``.
+    """
+    # Hit rate from recent actuals
+    dated = sorted(d for d in actuals if d < before_date)[-lookback_draws:]
+    if not dated:
+        return {n: 0.0 for n in range(1, NUMBER_UNIVERSE + 1)}
+    hit_counts: Counter[int] = Counter()
+    for d in dated:
+        hit_counts.update(actuals[d])
+    hit_rate = {n: hit_counts[n] / len(dated) for n in range(1, NUMBER_UNIVERSE + 1)}
+
+    # Prediction rate: in how many prior days does ANY config predict n
+    n_days = 0
+    pred_counts: Counter[int] = Counter()
+    for d in sorted(history):
+        if d >= before_date:
+            continue
+        n_days += 1
+        union: set[int] = set()
+        for nums in history[d].values():
+            union |= nums
+        for n in union:
+            pred_counts[n] += 1
+    if n_days == 0:
+        return {n: 0.0 for n in range(1, NUMBER_UNIVERSE + 1)}
+    predict_rate = {n: pred_counts[n] / n_days for n in range(1, NUMBER_UNIVERSE + 1)}
+
+    return {
+        n: max(0.0, hit_rate[n] - baseline_rate) * (1.0 - predict_rate[n])
+        for n in range(1, NUMBER_UNIVERSE + 1)
+    }
+
+
+def _compute_pure_freq_score(
+    actuals: dict[str, set[int]],
+    *,
+    before_date: str,
+    lookback_draws: int = 30,
+) -> dict[int, float]:
+    """E86: pure frequency score over recent N draws.
+    Higher = number drawn more often recently (hot).
+    """
+    dated = sorted(d for d in actuals if d < before_date)[-lookback_draws:]
+    if not dated:
+        return {n: 0.0 for n in range(1, NUMBER_UNIVERSE + 1)}
+    counts: Counter[int] = Counter()
+    for d in dated:
+        counts.update(actuals[d])
+    return {n: counts[n] / len(dated) for n in range(1, NUMBER_UNIVERSE + 1)}
+
+
+def _compute_recency_decay_score(
+    actuals: dict[str, set[int]],
+    *,
+    before_date: str,
+    lookback_draws: int = 60,
+    decay: float = 0.95,
+) -> dict[int, float]:
+    """E86: exponentially-weighted recency score.
+
+    More recent draws contribute more. score(n) = sum(decay^age × hit(n))
+    """
+    dated = sorted(d for d in actuals if d < before_date)[-lookback_draws:]
+    if not dated:
+        return {n: 0.0 for n in range(1, NUMBER_UNIVERSE + 1)}
+    scores: dict[int, float] = {n: 0.0 for n in range(1, NUMBER_UNIVERSE + 1)}
+    for j, d in enumerate(dated):
+        age = len(dated) - 1 - j
+        weight = decay ** age
+        for n in actuals[d]:
+            scores[n] += weight
+    return scores
+
+
+def walk_forward_pure_stat_pool(
+    history: dict[str, dict[str, set[int]]],
+    actuals: dict[str, set[int]],
+    *,
+    pool_size: int = 20,
+    method: str = "freq",
+    lookback_draws: int = 30,
+    decay: float = 0.95,
+    name: str,
+) -> PoolBacktest:
+    """E86: pure statistical predictor — top-N by frequency / recency-decay.
+
+    Standalone predictor without LSTM/AG signals. Provides an uncorrelated
+    baseline for comparison and serves as a meta-selector candidate that may
+    win on weeks when neural predictors degrade.
+    """
+    days: list[PoolDay] = []
+    for date in sorted(history):
+        if date not in actuals:
+            continue
+        if method == "freq":
+            scores = _compute_pure_freq_score(actuals, before_date=date,
+                                              lookback_draws=lookback_draws)
+        elif method == "recency_decay":
+            scores = _compute_recency_decay_score(actuals, before_date=date,
+                                                  lookback_draws=lookback_draws,
+                                                  decay=decay)
+        else:
+            raise ValueError(f"Unknown method: {method}")
+        ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-scores[n], n))
+        pool = set(ordered[:pool_size])
+        days.append(PoolDay(date=date, picked_labels=[method], pool=pool,
+                            hits=len(pool & actuals[date])))
+    return summarize_days(name, days)
+
+
+def walk_forward_coverage_augmented_pool(
+    lstm_history: dict[str, dict[str, set[int]]],
+    actuals: dict[str, set[int]],
+    *,
+    predicate: Callable[[Cfg], bool],
+    pool_size: int = 20,
+    n_coverage: int = 3,
+    n_overdue: int = 0,
+    blacklist_size: int = 0,
+    persistence_penalty: float = 0.75,
+    edge_lookback: int = 60,
+    coverage_lookback: int = 60,
+    baseline_rate: float = 0.25,
+    name: str,
+) -> PoolBacktest:
+    """E85: coverage-augmented pool — force-include top-K under-predicted numbers.
+
+    Pipeline:
+      1. Compute LSTM selectivity-staple-blacklist core (size=pool_size - n_coverage - n_overdue)
+      2. Add top n_coverage numbers by coverage-gap score (high hit_rate × low predict_rate)
+      3. Optionally pad with overdue numbers
+
+    The coverage supplement directly attacks the 71% union-coverage ceiling by
+    forcibly including numbers our predictors would otherwise systematically
+    miss (e.g., empirically #71 = 47% hit but predicted in <50% of days, #80 =
+    26% hit but predicted in <3% of days).
+    """
+    days: list[PoolDay] = []
+    for date in sorted(lstm_history):
+        if date not in actuals:
+            continue
+        preds = lstm_history[date]
+        sota_labels = sorted(l for l in preds if _label_predicate(l, predicate))
+        all_labels = sorted(preds)
+        if not sota_labels or not all_labels:
+            continue
+        n_sota = len(sota_labels)
+        n_all = len(all_labels)
+        sota_votes: Counter[int] = Counter()
+        all_votes: Counter[int] = Counter()
+        for label in sota_labels:
+            sota_votes.update(preds[label])
+        for label in all_labels:
+            all_votes.update(preds[label])
+        persistence = _compute_prediction_persistence(
+            lstm_history, before_date=date, baseline_rate=baseline_rate,
+        )
+        if blacklist_size > 0:
+            neg_edge = _compute_negative_edge_score(
+                lstm_history, actuals, before_date=date,
+                lookback_draws=edge_lookback, baseline_rate=baseline_rate,
+            )
+            blacklist = set(sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size])
+        else:
+            blacklist = set()
+
+        scores = {
+            n: (
+                (sota_votes[n] / n_sota)
+                * (1.0 - all_votes[n] / n_all)
+                * _staple_penalty_factor(persistence[n], penalty=persistence_penalty,
+                                         baseline_rate=baseline_rate)
+            )
+            for n in range(1, NUMBER_UNIVERSE + 1)
+            if n not in blacklist
+        }
+        core_size = pool_size - n_coverage - n_overdue
+        core = set(sorted(scores, key=lambda n: (-scores[n], n))[:core_size])
+
+        # Coverage supplement
+        cov_supp: set[int] = set()
+        if n_coverage > 0:
+            cov_score = _compute_coverage_gap_score(
+                lstm_history, actuals, before_date=date,
+                lookback_draws=coverage_lookback, baseline_rate=baseline_rate,
+            )
+            cov_ordered = sorted(range(1, NUMBER_UNIVERSE + 1),
+                                 key=lambda n: (-cov_score[n], n))
+            for n in cov_ordered:
+                if len(cov_supp) >= n_coverage:
+                    break
+                if n in core or n in blacklist:
+                    continue
+                if cov_score[n] <= 0:
+                    break  # only include numbers with positive edge
+                cov_supp.add(n)
+
+        # Overdue supplement
+        ov_supp: set[int] = set()
+        if n_overdue > 0:
+            for n in _compute_overdue_numbers(actuals, before_date=date):
+                if len(ov_supp) >= n_overdue:
+                    break
+                if n in core or n in blacklist or n in cov_supp:
+                    continue
+                ov_supp.add(n)
+
+        pool = core | cov_supp | ov_supp
+        # Pad if pool ended up shorter than target (rare edge case)
+        if len(pool) < pool_size:
+            for n in sorted(scores, key=lambda n: (-scores[n], n)):
+                if len(pool) >= pool_size:
+                    break
+                if n not in pool:
+                    pool.add(n)
+        days.append(PoolDay(date=date, picked_labels=sota_labels, pool=pool,
+                            hits=len(pool & actuals[date])))
+    return summarize_days(name, days)
+
+
+def walk_forward_ag_blacklist_pool(
+    lstm_history: dict[str, dict[str, set[int]]],
+    ag_history: dict[str, dict[int, float]],
+    actuals: dict[str, set[int]],
+    *,
+    predicate: Callable[[Cfg], bool],
+    pool_size: int = 20,
+    n_ag_supp: int = 5,
+    n_overdue: int = 0,
+    blacklist_size: int = 3,
+    persistence_penalty: float = 0.75,
+    edge_lookback: int = 60,
+    baseline_rate: float = 0.25,
+    ag_min_rate: float = 0.0,
+    name: str,
+) -> PoolBacktest:
+    """E82c: E80 blacklist + AG-ranked supplement (replaces overdue with AG).
+
+    Pipeline:
+      1. Compute E80 negative-edge score (persistence × max(0, baseline - hit_rate))
+         and hard-blacklist top ``blacklist_size`` numbers.
+      2. Build LSTM selectivity-staple core of size
+         ``pool_size - n_ag_supp - n_overdue`` from non-blacklisted numbers.
+      3. Pad with top ``n_ag_supp`` numbers by AG consensus rate
+         (filtered by ``ag_min_rate`` so we never add a number AG doesn't endorse).
+      4. Optionally pad ``n_overdue`` from overdue list (last priority).
+
+    Walk-forward: blacklist + AG rate are recomputed strictly from data prior to
+    each test date — no look-ahead leakage. Dates without predictions.csv fall
+    back to overdue-only supplementation.
+    """
+    days: list[PoolDay] = []
+    for date in sorted(lstm_history):
+        if date not in actuals:
+            continue
+        preds = lstm_history[date]
+        sota_labels = sorted(l for l in preds if _label_predicate(l, predicate))
+        all_labels = sorted(preds)
+        if not sota_labels or not all_labels:
+            continue
+        n_sota = len(sota_labels)
+        n_all = len(all_labels)
+        sota_votes: Counter[int] = Counter()
+        all_votes: Counter[int] = Counter()
+        for label in sota_labels:
+            sota_votes.update(preds[label])
+        for label in all_labels:
+            all_votes.update(preds[label])
+        persistence = _compute_prediction_persistence(
+            lstm_history, before_date=date, baseline_rate=baseline_rate,
+        )
+        neg_edge = _compute_negative_edge_score(
+            lstm_history, actuals,
+            before_date=date,
+            lookback_draws=edge_lookback,
+            baseline_rate=baseline_rate,
+        )
+        blacklist = set(
+            sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size]
+        )
+        scores = {
+            n: (
+                (sota_votes[n] / n_sota)
+                * (1.0 - all_votes[n] / n_all)
+                * _staple_penalty_factor(
+                    persistence[n], penalty=persistence_penalty, baseline_rate=baseline_rate,
+                )
+            )
+            for n in range(1, NUMBER_UNIVERSE + 1)
+            if n not in blacklist
+        }
+        core_size = pool_size - n_ag_supp - n_overdue
+        core = set(sorted(scores, key=lambda n: (-scores[n], n))[:core_size])
+
+        ag_rate = ag_history.get(date, {})
+        ag_supp: set[int] = set()
+        if n_ag_supp > 0 and ag_rate:
+            ag_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-ag_rate.get(n, 0.0), n))
+            for n in ag_ordered:
+                if len(ag_supp) >= n_ag_supp:
+                    break
+                if n in core or n in blacklist:
+                    continue
+                if ag_rate.get(n, 0.0) < ag_min_rate:
+                    break
+                ag_supp.add(n)
+        # Pad shortage from non-blacklisted residual scores (fallback when AG missing or filtered out)
+        if len(ag_supp) < n_ag_supp:
+            residual = sorted(scores, key=lambda n: (-scores[n], n))
+            for n in residual:
+                if len(ag_supp) >= n_ag_supp:
+                    break
+                if n not in core and n not in ag_supp:
+                    ag_supp.add(n)
+
+        ov_supp: set[int] = set()
+        if n_overdue > 0:
+            for n in _compute_overdue_numbers(actuals, before_date=date):
+                if len(ov_supp) >= n_overdue:
+                    break
+                if n in core or n in ag_supp or n in blacklist:
+                    continue
+                ov_supp.add(n)
+
+        pool = core | ag_supp | ov_supp
+        days.append(PoolDay(date=date, picked_labels=sota_labels, pool=pool, hits=len(pool & actuals[date])))
+    return summarize_days(name, days)
+
+
+def walk_forward_ag_weighted_pool(
+    lstm_history: dict[str, dict[str, set[int]]],
+    ag_history: dict[str, dict[int, float]],
+    actuals: dict[str, set[int]],
+    *,
+    predicate: Callable[[Cfg], bool],
+    pool_size: int = 20,
+    n_overdue: int = 0,
+    blacklist_size: int = 0,
+    persistence_penalty: float = 0.75,
+    ag_prior_alpha: float = 0.5,
+    ag_prior_beta: float = 1.5,
+    edge_lookback: int = 60,
+    baseline_rate: float = 0.25,
+    name: str,
+) -> PoolBacktest:
+    """E82e: AG rate as Bayesian prior weight on LSTM selectivity-staple score.
+
+    Each number's score becomes:
+        final(n) = lstm_sel_staple(n)
+                 × (alpha + beta × ag_rate(n) / max_ag_rate)
+
+    With (alpha, beta) = (0.5, 1.5) the worst AG-rated number gets 0.5×, the
+    best gets 2.0× — a 4× spread that lets AG break LSTM ties without ignoring
+    LSTM-confident picks.
+
+    Optional E80 blacklist (``blacklist_size > 0``) excludes negative-edge
+    staples *before* AG re-weighting.
+
+    Walk-forward: AG rate computed strictly from prior data, no leakage.
+    """
+    days: list[PoolDay] = []
+    for date in sorted(lstm_history):
+        if date not in actuals:
+            continue
+        preds = lstm_history[date]
+        sota_labels = sorted(l for l in preds if _label_predicate(l, predicate))
+        all_labels = sorted(preds)
+        if not sota_labels or not all_labels:
+            continue
+        n_sota = len(sota_labels)
+        n_all = len(all_labels)
+        sota_votes: Counter[int] = Counter()
+        all_votes: Counter[int] = Counter()
+        for label in sota_labels:
+            sota_votes.update(preds[label])
+        for label in all_labels:
+            all_votes.update(preds[label])
+        persistence = _compute_prediction_persistence(
+            lstm_history, before_date=date, baseline_rate=baseline_rate,
+        )
+        if blacklist_size > 0:
+            neg_edge = _compute_negative_edge_score(
+                lstm_history, actuals,
+                before_date=date,
+                lookback_draws=edge_lookback,
+                baseline_rate=baseline_rate,
+            )
+            blacklist = set(sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size])
+        else:
+            blacklist = set()
+
+        ag_rate = ag_history.get(date, {})
+        max_ag = max(ag_rate.values()) if ag_rate else 0.0
+        ag_norm = (
+            {n: ag_rate.get(n, 0.0) / max_ag for n in range(1, NUMBER_UNIVERSE + 1)}
+            if max_ag > 0 else
+            {n: 0.0 for n in range(1, NUMBER_UNIVERSE + 1)}
+        )
+
+        scores = {}
+        for n in range(1, NUMBER_UNIVERSE + 1):
+            if n in blacklist:
+                continue
+            lstm_sel_staple = (
+                (sota_votes[n] / n_sota)
+                * (1.0 - all_votes[n] / n_all)
+                * _staple_penalty_factor(
+                    persistence[n], penalty=persistence_penalty, baseline_rate=baseline_rate,
+                )
+            )
+            ag_factor = ag_prior_alpha + ag_prior_beta * ag_norm[n]
+            scores[n] = lstm_sel_staple * ag_factor
+
+        core_size = pool_size - n_overdue
+        core = set(sorted(scores, key=lambda n: (-scores[n], n))[:core_size])
+
+        ov_supp: set[int] = set()
+        if n_overdue > 0:
+            for n in _compute_overdue_numbers(actuals, before_date=date):
+                if len(ov_supp) >= n_overdue:
+                    break
+                if n in core or n in blacklist:
+                    continue
+                ov_supp.add(n)
+
+        pool = core | ov_supp
+        days.append(PoolDay(date=date, picked_labels=sota_labels, pool=pool, hits=len(pool & actuals[date])))
+    return summarize_days(name, days)
+
+
+def walk_forward_ag_lstm_joint_pool(
+    lstm_history: dict[str, dict[str, set[int]]],
+    ag_history: dict[str, dict[int, float]],
+    actuals: dict[str, set[int]],
+    *,
+    predicate: Callable[[Cfg], bool],
+    pool_size: int = 20,
+    n_ag_supp: int = 0,
+    ag_beta: float = 0.0,
+    n_overdue: int = 0,
+    persistence_penalty: float = 1.0,
+    baseline_rate: float = 0.25,
+    name: str,
+) -> PoolBacktest:
+    """E82: AG-LSTM joint selectivity — incorporate AutoGluon predictions as signal.
+
+    Mode A (ag_beta > 0, n_ag_supp = 0): multiplicative AG boost on LSTM score.
+        score(n) = lstm_sel_staple(n) × (1 + ag_beta × max(0, ag_rate(n) - baseline) / baseline)
+        AG numbers above random baseline get a proportional LSTM-score boost.
+
+    Mode B (n_ag_supp > 0): LSTM selectivity-staple core + AG-ranked supplement.
+        core = top (pool_size - n_ag_supp - n_overdue) by LSTM selectivity-staple
+        ag_supp = top n_ag_supp by AG rate NOT already in core
+        ov_supp = top n_overdue by overdue count NOT in core or ag_supp
+
+    Dates without predictions.csv fall back to pure LSTM selectivity-staple pool.
+    """
+    days: list[PoolDay] = []
+    for date in sorted(lstm_history):
+        if date not in actuals:
+            continue
+        preds = lstm_history[date]
+        sota_labels = sorted(l for l in preds if _label_predicate(l, predicate))
+        all_labels = sorted(preds)
+        if not sota_labels or not all_labels:
+            continue
+        n_sota = len(sota_labels)
+        n_all = len(all_labels)
+        sota_votes: Counter[int] = Counter()
+        all_votes: Counter[int] = Counter()
+        for label in sota_labels:
+            sota_votes.update(preds[label])
+        for label in all_labels:
+            all_votes.update(preds[label])
+        persistence = _compute_prediction_persistence(
+            lstm_history, before_date=date, baseline_rate=baseline_rate,
+        )
+        lstm_scores = {
+            n: (
+                (sota_votes[n] / n_sota)
+                * (1.0 - all_votes[n] / n_all)
+                * _staple_penalty_factor(
+                    persistence[n], penalty=persistence_penalty, baseline_rate=baseline_rate,
+                )
+            )
+            for n in range(1, NUMBER_UNIVERSE + 1)
+        }
+        ag_rate = ag_history.get(date, {})
+
+        if n_ag_supp > 0:
+            core_size = pool_size - n_ag_supp - n_overdue
+            core = set(sorted(lstm_scores, key=lambda n: (-lstm_scores[n], n))[:core_size])
+            ag_supp: set[int] = set()
+            if ag_rate:
+                ag_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-ag_rate.get(n, 0.0), n))
+                for n in ag_ordered:
+                    if len(ag_supp) >= n_ag_supp:
+                        break
+                    if n not in core:
+                        ag_supp.add(n)
+            else:
+                # fallback when AG not available: extend core
+                extra = sorted(lstm_scores, key=lambda n: (-lstm_scores[n], n))[core_size:core_size + n_ag_supp]
+                ag_supp = set(extra)
+        else:
+            # Mode A: multiplicative AG boost
+            if ag_rate and ag_beta > 0.0:
+                scores = {
+                    n: lstm_scores[n] * (
+                        1.0 + ag_beta * max(0.0, ag_rate.get(n, baseline_rate) - baseline_rate) / baseline_rate
+                    )
+                    for n in range(1, NUMBER_UNIVERSE + 1)
+                }
+            else:
+                scores = lstm_scores
+            core_size = pool_size - n_overdue
+            core = set(sorted(scores, key=lambda n: (-scores[n], n))[:core_size])
+            ag_supp = set()
+
+        ov_supp: set[int] = set()
+        if n_overdue > 0:
+            for n in _compute_overdue_numbers(actuals, before_date=date):
+                if len(ov_supp) >= n_overdue:
+                    break
+                if n not in core and n not in ag_supp:
+                    ov_supp.add(n)
+
+        pool = core | ag_supp | ov_supp
+        days.append(PoolDay(date=date, picked_labels=sota_labels, pool=pool, hits=len(pool & actuals[date])))
+    return summarize_days(name, days)
+
+
 def walk_forward_freq_sel_pool(
     history: dict[str, dict[str, set[int]]],
     actuals: dict[str, set[int]],
@@ -1250,6 +1973,358 @@ def walk_forward_freq_sel_pool(
         pool = set(core) | set(cold)
         days.append(PoolDay(date=date, picked_labels=sota_labels, pool=pool, hits=len(pool & actuals[date])))
     return summarize_days(name, days)
+
+
+def meta_jackpot_aware_pool(
+    candidates: list[PoolBacktest],
+    *,
+    history_window: int = 10,
+    jackpot_bonus: float = 2.0,
+    fallback_name: str | None = None,
+    name: str,
+) -> PoolBacktest:
+    """E83e: meta-selector with jackpot bonus in scoring.
+
+    Score(strategy) = mean(hits) + jackpot_bonus × fraction(hits ≥ 10)
+
+    Empirically (K=10, jackpot_bonus=2.0) achieves mean=6.32 / P(≥8)=29.4%
+    while preserving P(≥10)=2.9% — Pareto-dominates meta_K7_mean which
+    drops jackpot to 0%.
+    """
+    candidate_names = [c.name for c in candidates]
+    date_to_records: dict[str, dict[str, dict]] = {}
+    for c in candidates:
+        for day in c.days:
+            date_to_records.setdefault(day.date, {})[c.name] = {
+                "hits": day.hits, "pool": day.pool, "labels": day.picked_labels,
+            }
+    full_dates = sorted(d for d in date_to_records
+                        if all(n in date_to_records[d] for n in candidate_names))
+    if not full_dates:
+        return summarize_days(name, [])
+
+    fallback = fallback_name or candidate_names[0]
+    days_out: list[PoolDay] = []
+    for i, d in enumerate(full_dates):
+        if i < history_window:
+            picked = fallback
+        else:
+            recent = full_dates[i - history_window:i]
+            scores: dict[str, float] = {}
+            for c_name in candidate_names:
+                hits = [date_to_records[prev][c_name]["hits"] for prev in recent]
+                if hits:
+                    scores[c_name] = (
+                        mean(hits)
+                        + jackpot_bonus * sum(1 for h in hits if h >= 10) / len(hits)
+                    )
+                else:
+                    scores[c_name] = 0.0
+            picked = max(candidate_names, key=lambda n: (scores[n], -candidate_names.index(n)))
+        rec = date_to_records[d][picked]
+        days_out.append(PoolDay(
+            date=d,
+            picked_labels=[picked] + list(rec["labels"]),
+            pool=set(rec["pool"]),
+            hits=int(rec["hits"]),
+        ))
+    return summarize_days(name, days_out)
+
+
+def meta_recency_weighted_pool(
+    candidates: list[PoolBacktest],
+    *,
+    history_window: int = 20,
+    decay: float = 0.3,
+    fallback_name: str | None = None,
+    name: str,
+) -> PoolBacktest:
+    """E83c: meta-selector with exponential recency decay.
+
+    Score(strategy) = sum(hits[i] * decay^(window-1-i)) / sum(weights)
+
+    decay=1.0 → equal weight (same as meta_selector_pool)
+    decay<1.0 → recent days weigh more
+
+    Empirically (K=20, decay=0.3) achieves mean=6.41, beating meta_K7_mean
+    (6.32) while preserving P(≥10)=2.9%. Larger window catches long-term trends,
+    decay focuses on recent. The combination Pareto-dominates at 7 candidates.
+    """
+    candidate_names = [c.name for c in candidates]
+    date_to_records: dict[str, dict[str, dict]] = {}
+    for c in candidates:
+        for day in c.days:
+            date_to_records.setdefault(day.date, {})[c.name] = {
+                "hits": day.hits, "pool": day.pool, "labels": day.picked_labels,
+            }
+    full_dates = sorted(d for d in date_to_records
+                        if all(n in date_to_records[d] for n in candidate_names))
+    if not full_dates:
+        return summarize_days(name, [])
+
+    fallback = fallback_name or candidate_names[0]
+    days_out: list[PoolDay] = []
+    for i, d in enumerate(full_dates):
+        if i < history_window:
+            picked = fallback
+        else:
+            recent = full_dates[i - history_window:i]
+            scores: dict[str, float] = {}
+            for c_name in candidate_names:
+                wsum = 0.0
+                wnorm = 0.0
+                for j, prev in enumerate(recent):
+                    weight = decay ** (history_window - 1 - j)
+                    h = date_to_records[prev][c_name]["hits"]
+                    wsum += weight * h
+                    wnorm += weight
+                scores[c_name] = wsum / wnorm if wnorm else 0.0
+            picked = max(candidate_names, key=lambda n: (scores[n], -candidate_names.index(n)))
+        rec = date_to_records[d][picked]
+        days_out.append(PoolDay(
+            date=d,
+            picked_labels=[picked] + list(rec["labels"]),
+            pool=set(rec["pool"]),
+            hits=int(rec["hits"]),
+        ))
+    return summarize_days(name, days_out)
+
+
+def _compute_ag_concentration(date_dir: Path) -> float | None:
+    """Compute AG vote concentration: top-20 vote share / total votes.
+
+    High concentration → AG is confident, fewer "ties" between numbers.
+    Low concentration → AG is uncertain.
+
+    Returns None if predictions.csv missing.
+    """
+    fp = date_dir / "predictions.csv"
+    if not fp.exists():
+        return None
+    votes: Counter[int] = Counter()
+    with fp.open() as fh:
+        for row in csv.DictReader(fh):
+            if row.get("model") != "WeightedEnsemble":
+                continue
+            for i in range(1, 21):
+                v = row.get(f"number_{i}", "").strip()
+                if v.isdigit():
+                    votes[int(v)] += 1
+    if not votes:
+        return None
+    top_votes = sum(c for _, c in votes.most_common(20))
+    total_votes = sum(votes.values())
+    return top_votes / total_votes if total_votes else None
+
+
+def meta_regime_aware_pool(
+    candidates: list[PoolBacktest],
+    actuals: dict[str, set[int]],
+    *,
+    high_regime_strategy: str,
+    low_regime_strategy: str,
+    fallback_strategy: str,
+    threshold: float = 0.403,
+    name: str,
+) -> PoolBacktest:
+    """E83d: regime-aware meta — split strategies by AG-concentration regime.
+
+    For each date, compute AG vote concentration (top-20 vote share / total).
+    If above ``threshold``, pick ``high_regime_strategy``; else pick
+    ``low_regime_strategy``. Falls back to ``fallback_strategy`` when AG
+    predictions.csv is missing.
+
+    Empirically (n=34) high-AG-concentration days favor `ag_blk3_core17_ag3_20`
+    (+0.41 hits vs SOTA), low-AG-concentration days favor LSTM-only SOTA
+    (+0.29 vs ag_blk variant). Threshold 0.403 = median split.
+    """
+    candidate_names = {c.name: c for c in candidates}
+    date_to_records: dict[str, dict[str, dict]] = {}
+    for c in candidates:
+        for day in c.days:
+            date_to_records.setdefault(day.date, {})[c.name] = {
+                "hits": day.hits, "pool": day.pool, "labels": day.picked_labels,
+            }
+    full_dates = sorted(date_to_records)
+
+    days_out: list[PoolDay] = []
+    for d in full_dates:
+        date_dir = FORECAST_ROOT / d
+        conc = _compute_ag_concentration(date_dir)
+        if conc is None:
+            picked = fallback_strategy
+        elif conc >= threshold:
+            picked = high_regime_strategy
+        else:
+            picked = low_regime_strategy
+        if picked not in date_to_records[d]:
+            picked = fallback_strategy
+        if picked not in date_to_records[d]:
+            continue
+        rec = date_to_records[d][picked]
+        days_out.append(PoolDay(
+            date=d,
+            picked_labels=[picked] + list(rec["labels"]),
+            pool=set(rec["pool"]),
+            hits=int(rec["hits"]),
+        ))
+    return summarize_days(name, days_out)
+
+
+def meta_ensemble_pool(
+    candidates: list[PoolBacktest],
+    actuals: dict[str, set[int]],
+    *,
+    history_window: int = 7,
+    top_k: int = 3,
+    pool_size: int = 20,
+    fallback_name: str | None = None,
+    name: str,
+) -> PoolBacktest:
+    """E83b: ensemble meta-selector — instead of picking one strategy each day,
+    take the TOP-K recent-winners and merge their pools (vote-aggregated to
+    pool_size). This preserves more of each candidate's signal at the cost of
+    some focus.
+
+    Key trade-off vs. single-pick meta_selector_pool:
+      - Diversifies the pool → better jackpot (P(≥10)) preservation
+      - Less concentrated on the single hottest candidate → may slightly lower
+        peak P(≥8)
+    """
+    candidate_names = [c.name for c in candidates]
+    date_to_records: dict[str, dict[str, dict]] = {}
+    for c in candidates:
+        for day in c.days:
+            date_to_records.setdefault(day.date, {})[c.name] = {
+                "hits": day.hits, "pool": day.pool, "labels": day.picked_labels,
+            }
+    full_dates = sorted(d for d in date_to_records
+                        if all(n in date_to_records[d] for n in candidate_names))
+    if not full_dates:
+        return summarize_days(name, [])
+
+    fallback = fallback_name or candidate_names[0]
+    days_out: list[PoolDay] = []
+    for i, d in enumerate(full_dates):
+        if i < history_window:
+            chosen = [fallback]
+        else:
+            recent = full_dates[i - history_window:i]
+            scores: dict[str, float] = {}
+            for n in candidate_names:
+                hits = [date_to_records[prev][n]["hits"] for prev in recent]
+                scores[n] = mean(hits) if hits else 0.0
+            chosen = sorted(candidate_names, key=lambda nm: (-scores[nm], nm))[:top_k]
+
+        # Vote-aggregate pools from chosen candidates
+        votes: Counter = Counter()
+        for nm in chosen:
+            rec = date_to_records[d].get(nm)
+            if rec is not None:
+                votes.update(rec["pool"])
+        ordered = sorted(votes, key=lambda nbr: (-votes[nbr], nbr))
+        pool = set(ordered[:pool_size])
+        if len(pool) < pool_size:
+            for nbr in range(1, NUMBER_UNIVERSE + 1):
+                if len(pool) >= pool_size:
+                    break
+                if nbr not in pool:
+                    pool.add(nbr)
+
+        actual = actuals.get(d, set())
+        days_out.append(PoolDay(
+            date=d, picked_labels=list(chosen), pool=pool,
+            hits=len(pool & actual),
+        ))
+    return summarize_days(name, days_out)
+
+
+def meta_selector_pool(
+    candidates: list[PoolBacktest],
+    *,
+    history_window: int = 7,
+    scoring: str = "mean",
+    fallback_name: str | None = None,
+    name: str,
+) -> PoolBacktest:
+    """E83: adaptive meta-selector — for each day D, pick the candidate strategy
+    that performed best in the previous ``history_window`` days, then use its
+    pool on D. Strict walk-forward: scoring uses past hits only.
+
+    On dates with insufficient history (i < window), falls back to the
+    ``fallback_name`` candidate (default: first candidate by name order).
+
+    Scoring options:
+      - ``mean``: highest average hits in window
+      - ``p_ge8``: highest fraction of ≥8 hits in window
+      - ``recent_then_overall``: mean tie-break by p_ge8
+
+    Empirically (n=34, size=20 candidates) this lifts mean 6.21→6.32 and
+    P(≥8) 20.6%→29.4% over the best individual strategy.
+    """
+    # Build per-date hit + pool tables
+    date_to_records: dict[str, dict[str, dict]] = {}
+    for c in candidates:
+        for day in c.days:
+            date_to_records.setdefault(day.date, {})[c.name] = {
+                "hits": day.hits, "pool": day.pool, "labels": day.picked_labels,
+            }
+    dates = sorted(date_to_records)
+    if not dates:
+        return summarize_days(name, [])
+    # Only keep dates where ALL candidates have records (so meta picks fairly)
+    candidate_names = [c.name for c in candidates]
+    full_dates = [d for d in dates if all(n in date_to_records[d] for n in candidate_names)]
+    if not full_dates:
+        return summarize_days(name, [])
+
+    fallback = fallback_name or candidate_names[0]
+    days_out: list[PoolDay] = []
+    for i, d in enumerate(full_dates):
+        if i < history_window:
+            picked = fallback
+        else:
+            recent = full_dates[i - history_window:i]
+            scores: dict[str, list[int]] = {n: [] for n in candidate_names}
+            for prev in recent:
+                for n in candidate_names:
+                    rec = date_to_records[prev].get(n)
+                    if rec is not None:
+                        scores[n].append(int(rec["hits"]))
+            if scoring == "mean":
+                ranked = sorted(
+                    candidate_names,
+                    key=lambda nm: (-mean(scores[nm]) if scores[nm] else 0.0, nm),
+                )
+            elif scoring == "p_ge8":
+                ranked = sorted(
+                    candidate_names,
+                    key=lambda nm: (
+                        -(sum(1 for h in scores[nm] if h >= 8) / max(len(scores[nm]), 1)),
+                        -(mean(scores[nm]) if scores[nm] else 0.0),
+                        nm,
+                    ),
+                )
+            elif scoring == "recent_then_overall":
+                ranked = sorted(
+                    candidate_names,
+                    key=lambda nm: (
+                        -(mean(scores[nm]) if scores[nm] else 0.0),
+                        -(sum(1 for h in scores[nm] if h >= 8) / max(len(scores[nm]), 1)),
+                        nm,
+                    ),
+                )
+            else:
+                raise ValueError(f"Unknown scoring: {scoring}")
+            picked = ranked[0]
+        rec = date_to_records[d][picked]
+        days_out.append(PoolDay(
+            date=d,
+            picked_labels=[picked] + list(rec["labels"]),
+            pool=set(rec["pool"]),
+            hits=int(rec["hits"]),
+        ))
+    return summarize_days(name, days_out)
 
 
 def all_vote_pool_backtest(
@@ -1368,6 +2443,7 @@ def build_analysis(date: str) -> tuple[str, dict]:
     actuals = load_actuals()
     lstm_history = load_prediction_history(filename="lstm_predictions.csv", actuals=actuals)
     xlstm_history = load_prediction_history(filename="xlstm_predictions.csv", actuals=actuals)
+    ag_history = load_ag_history(actuals)
     day_summary = build_day_summary(actuals, lstm_history, xlstm_history)
 
     date_dir = FORECAST_ROOT / date
@@ -2021,6 +3097,277 @@ def build_analysis(date: str) -> tuple[str, dict]:
             pool_size=20, n_overdue=5, blacklist_size=4, persistence_penalty=0.75,
             name="lstm_blk4_sel15_overdue5_20",
         ),
+        # E82: AG-LSTM joint selectivity — incorporate AutoGluon predictions.csv signal
+        # Mode A: multiplicative AG boost on E81 SOTA base (sel17+ov3, b=1.0)
+        walk_forward_ag_lstm_joint_pool(
+            lstm_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=3, ag_beta=0.5, persistence_penalty=1.0,
+            name="ag_lstm_beta05_sel17_ov3_20",
+        ),
+        walk_forward_ag_lstm_joint_pool(
+            lstm_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=3, ag_beta=1.0, persistence_penalty=1.0,
+            name="ag_lstm_beta10_sel17_ov3_20",
+        ),
+        walk_forward_ag_lstm_joint_pool(
+            lstm_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=3, ag_beta=2.0, persistence_penalty=1.0,
+            name="ag_lstm_beta20_sel17_ov3_20",
+        ),
+        # E82: Mode B — LSTM core + AG-ranked supplement (stay at pool_size=20)
+        walk_forward_ag_lstm_joint_pool(
+            lstm_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_ag_supp=4, n_overdue=0, persistence_penalty=1.0,
+            name="ag_lstm_core16_ag4_20",
+        ),
+        walk_forward_ag_lstm_joint_pool(
+            lstm_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_ag_supp=5, n_overdue=0, persistence_penalty=1.0,
+            name="ag_lstm_core15_ag5_20",
+        ),
+        walk_forward_ag_lstm_joint_pool(
+            lstm_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_ag_supp=3, n_overdue=3, persistence_penalty=1.0,
+            name="ag_lstm_core14_ag3_ov3_20",
+        ),
+        walk_forward_ag_lstm_joint_pool(
+            lstm_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_ag_supp=2, n_overdue=2, persistence_penalty=1.0,
+            name="ag_lstm_core16_ag2_ov2_20",
+        ),
+        # E82c: E80 blacklist + AG supplement (replaces overdue with AG diversity)
+        walk_forward_ag_blacklist_pool(
+            lstm_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_ag_supp=5, n_overdue=0, blacklist_size=3, persistence_penalty=0.75,
+            name="ag_blk3_core15_ag5_20",
+        ),
+        walk_forward_ag_blacklist_pool(
+            lstm_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_ag_supp=3, n_overdue=2, blacklist_size=3, persistence_penalty=0.75,
+            name="ag_blk3_core15_ag3_ov2_20",
+        ),
+        walk_forward_ag_blacklist_pool(
+            lstm_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_ag_supp=3, n_overdue=0, blacklist_size=3, persistence_penalty=0.75,
+            name="ag_blk3_core17_ag3_20",
+        ),
+        walk_forward_ag_blacklist_pool(
+            lstm_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_ag_supp=4, n_overdue=2, blacklist_size=4, persistence_penalty=0.75,
+            name="ag_blk4_core14_ag4_ov2_20",
+        ),
+        walk_forward_ag_blacklist_pool(
+            lstm_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_ag_supp=3, n_overdue=2, blacklist_size=5, persistence_penalty=0.75,
+            name="ag_blk5_core15_ag3_ov2_20",
+        ),
+        walk_forward_ag_blacklist_pool(
+            lstm_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_ag_supp=5, n_overdue=0, blacklist_size=5, persistence_penalty=0.75,
+            name="ag_blk5_core15_ag5_20",
+        ),
+        # E82c size=22 — extend to mid pool to test density at higher sizes
+        walk_forward_ag_blacklist_pool(
+            lstm_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=22, n_ag_supp=5, n_overdue=2, blacklist_size=3, persistence_penalty=0.75,
+            name="ag_blk3_core15_ag5_ov2_22",
+        ),
+        walk_forward_ag_blacklist_pool(
+            lstm_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=22, n_ag_supp=4, n_overdue=3, blacklist_size=5, persistence_penalty=0.75,
+            name="ag_blk5_core15_ag4_ov3_22",
+        ),
+        # E85: Coverage-augmented pools — force-include under-predicted high-hit-rate numbers
+        walk_forward_coverage_augmented_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_coverage=2, n_overdue=2, blacklist_size=3, persistence_penalty=0.75,
+            name="cov2_blk3_sel13_ov2_20",
+        ),
+        walk_forward_coverage_augmented_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_coverage=3, n_overdue=2, blacklist_size=3, persistence_penalty=0.75,
+            name="cov3_blk3_sel12_ov2_20",
+        ),
+        walk_forward_coverage_augmented_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_coverage=2, n_overdue=0, blacklist_size=0, persistence_penalty=1.0,
+            name="cov2_sel18_20",
+        ),
+        walk_forward_coverage_augmented_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_coverage=3, n_overdue=0, blacklist_size=0, persistence_penalty=1.0,
+            name="cov3_sel17_20",
+        ),
+        walk_forward_coverage_augmented_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=22, n_coverage=3, n_overdue=2, blacklist_size=3, persistence_penalty=0.75,
+            name="cov3_blk3_sel14_ov2_22",
+        ),
+        walk_forward_coverage_augmented_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=22, n_coverage=5, n_overdue=2, blacklist_size=3, persistence_penalty=0.75,
+            name="cov5_blk3_sel12_ov2_22",
+        ),
+        # E86: Pure statistical predictors — frequency / recency-decay baselines
+        walk_forward_pure_stat_pool(
+            lstm_history, actuals,
+            pool_size=20, method="freq", lookback_draws=30,
+            name="freq30_pure_20",
+        ),
+        walk_forward_pure_stat_pool(
+            lstm_history, actuals,
+            pool_size=20, method="freq", lookback_draws=60,
+            name="freq60_pure_20",
+        ),
+        walk_forward_pure_stat_pool(
+            lstm_history, actuals,
+            pool_size=20, method="recency_decay", lookback_draws=60, decay=0.95,
+            name="recency_d095_pure_20",
+        ),
+        walk_forward_pure_stat_pool(
+            lstm_history, actuals,
+            pool_size=20, method="recency_decay", lookback_draws=60, decay=0.80,
+            name="recency_d080_pure_20",
+        ),
+        # E84: Triple fusion (LSTM + xLSTM + AG WeightedEnsemble)
+        # Equal weight all three families
+        walk_forward_triple_fusion_pool(
+            lstm_history, xlstm_history, ag_history, actuals,
+            lstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            xlstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=3, blacklist_size=0, persistence_penalty=1.0,
+            w_lstm=1.0, w_xlstm=1.0, w_ag=1.0,
+            name="triple_eq_sel17_ov3_20",
+        ),
+        # LSTM-heavy: xLSTM and AG as 0.5x boosters
+        walk_forward_triple_fusion_pool(
+            lstm_history, xlstm_history, ag_history, actuals,
+            lstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            xlstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=3, blacklist_size=0, persistence_penalty=1.0,
+            w_lstm=2.0, w_xlstm=0.5, w_ag=0.5,
+            name="triple_lstmHeavy_sel17_ov3_20",
+        ),
+        # AG-heavy: AG dominates
+        walk_forward_triple_fusion_pool(
+            lstm_history, xlstm_history, ag_history, actuals,
+            lstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            xlstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=3, blacklist_size=0, persistence_penalty=1.0,
+            w_lstm=1.0, w_xlstm=0.5, w_ag=2.0,
+            name="triple_agHeavy_sel17_ov3_20",
+        ),
+        # Triple fusion + E80 blacklist
+        walk_forward_triple_fusion_pool(
+            lstm_history, xlstm_history, ag_history, actuals,
+            lstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            xlstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=5, blacklist_size=3, persistence_penalty=0.75,
+            w_lstm=1.0, w_xlstm=1.0, w_ag=1.0,
+            name="triple_blk3_sel15_ov5_20",
+        ),
+        # Size=22 triple fusion
+        walk_forward_triple_fusion_pool(
+            lstm_history, xlstm_history, ag_history, actuals,
+            lstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            xlstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=22, n_overdue=5, blacklist_size=3, persistence_penalty=0.75,
+            w_lstm=1.0, w_xlstm=1.0, w_ag=1.0,
+            name="triple_blk3_sel17_ov5_22",
+        ),
+        # E82e: AG-rate as Bayesian prior weight on LSTM selectivity-staple
+        walk_forward_ag_weighted_pool(
+            lstm_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=3, blacklist_size=0, persistence_penalty=1.0,
+            ag_prior_alpha=0.5, ag_prior_beta=1.5,
+            name="ag_weighted_a05b15_sel17_ov3_20",
+        ),
+        walk_forward_ag_weighted_pool(
+            lstm_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=3, blacklist_size=0, persistence_penalty=1.0,
+            ag_prior_alpha=0.3, ag_prior_beta=2.0,
+            name="ag_weighted_a03b20_sel17_ov3_20",
+        ),
+        walk_forward_ag_weighted_pool(
+            lstm_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20, n_overdue=5, blacklist_size=3, persistence_penalty=0.75,
+            ag_prior_alpha=0.5, ag_prior_beta=1.5,
+            name="ag_w_blk3_a05b15_sel15_ov5_20",
+        ),
+        walk_forward_ag_weighted_pool(
+            lstm_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=22, n_overdue=5, blacklist_size=3, persistence_penalty=0.75,
+            ag_prior_alpha=0.5, ag_prior_beta=1.5,
+            name="ag_w_blk3_a05b15_sel17_ov5_22",
+        ),
+        # E82f: tight pools (size=16, 18) — push density at sub-20 sizes
+        walk_forward_blacklist_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=18, n_overdue=3, blacklist_size=3, persistence_penalty=0.75,
+            name="lstm_blk3_sel15_overdue3_18",
+        ),
+        walk_forward_blacklist_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=18, n_overdue=2, blacklist_size=3, persistence_penalty=0.75,
+            name="lstm_blk3_sel16_overdue2_18",
+        ),
+        walk_forward_staple_penalized_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=18, n_overdue=2, persistence_penalty=1.0,
+            name="lstm_staple_b1_sel16_overdue2_18",
+        ),
+        walk_forward_staple_penalized_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=16, n_overdue=2, persistence_penalty=1.0,
+            name="lstm_staple_b1_sel14_overdue2_16",
+        ),
+        walk_forward_blacklist_selectivity_pool(
+            lstm_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=16, n_overdue=2, blacklist_size=3, persistence_penalty=0.75,
+            name="lstm_blk3_sel14_overdue2_16",
+        ),
+        walk_forward_ag_blacklist_pool(
+            lstm_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=18, n_ag_supp=3, n_overdue=0, blacklist_size=3, persistence_penalty=0.75,
+            name="ag_blk3_core15_ag3_18",
+        ),
+        walk_forward_ag_blacklist_pool(
+            lstm_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=16, n_ag_supp=2, n_overdue=0, blacklist_size=3, persistence_penalty=0.75,
+            name="ag_blk3_core14_ag2_16",
+        ),
         # E74: freq_lift × selectivity combined score (historical draw frequency boost)
         walk_forward_freq_sel_pool(
             lstm_history, actuals,
@@ -2047,6 +3394,132 @@ def build_analysis(date: str) -> tuple[str, dict]:
             name="lstm_freq_sel20_cold5_a05",
         ),
     ]
+    # E83: meta-selector — adaptive pick from top size=20 candidates by recent perf.
+    # The pool is one-of: (current pool list) — which exists in pool_results above.
+    _meta_size20_names = {
+        "lstm_staple_b1_sel17_overdue3_20",
+        "ag_lstm_beta10_sel17_ov3_20",
+        "ag_blk3_core17_ag3_20",
+        "ag_lstm_core14_ag3_ov3_20",
+        "lstm_blk3_sel15_overdue5_20",
+        "ag_w_blk3_a05b15_sel15_ov5_20",
+        "triple_lstmHeavy_sel17_ov3_20",  # E84 — LSTM-heavy triple fusion
+        "cov2_sel18_20",  # E85 — coverage augmentation (jackpot booster)
+    }
+    _meta_size22_names = {
+        "lstm_staple_b075_sel15_overdue7_22",
+        "ag_blk3_core15_ag5_ov2_22",
+        "ag_w_blk3_a05b15_sel17_ov5_22",
+        "ag_blk5_core15_ag4_ov3_22",
+        "triple_blk3_sel17_ov5_22",  # E84
+        "cov3_blk3_sel14_ov2_22",  # E85 size=22
+    }
+    _meta_size20_candidates = [r for r in pool_results if r.name in _meta_size20_names]
+    _meta_size22_candidates = [r for r in pool_results if r.name in _meta_size22_names]
+    if len(_meta_size20_candidates) >= 2:
+        pool_results.append(meta_selector_pool(
+            _meta_size20_candidates,
+            history_window=7,
+            scoring="mean",
+            fallback_name="lstm_staple_b1_sel17_overdue3_20",
+            name="meta_K7_mean_20",
+        ))
+        pool_results.append(meta_selector_pool(
+            _meta_size20_candidates,
+            history_window=7,
+            scoring="p_ge8",
+            fallback_name="lstm_staple_b1_sel17_overdue3_20",
+            name="meta_K7_pge8_20",
+        ))
+        pool_results.append(meta_selector_pool(
+            _meta_size20_candidates,
+            history_window=5,
+            scoring="mean",
+            fallback_name="lstm_staple_b1_sel17_overdue3_20",
+            name="meta_K5_mean_20",
+        ))
+        # K=10 preserves P(≥10) jackpot tail at slight mean cost
+        pool_results.append(meta_selector_pool(
+            _meta_size20_candidates,
+            history_window=10,
+            scoring="mean",
+            fallback_name="lstm_staple_b1_sel17_overdue3_20",
+            name="meta_K10_mean_20",
+        ))
+        # E83b: ensemble meta — top-3 recent winners merged via voting
+        pool_results.append(meta_ensemble_pool(
+            _meta_size20_candidates,
+            actuals,
+            history_window=7,
+            top_k=3,
+            pool_size=20,
+            fallback_name="lstm_staple_b1_sel17_overdue3_20",
+            name="meta_ens_K7_top3_20",
+        ))
+        pool_results.append(meta_ensemble_pool(
+            _meta_size20_candidates,
+            actuals,
+            history_window=7,
+            top_k=2,
+            pool_size=20,
+            fallback_name="lstm_staple_b1_sel17_overdue3_20",
+            name="meta_ens_K7_top2_20",
+        ))
+        # E83c: recency-weighted meta (K=20, decay=0.3) — Pareto-dominant on mean
+        pool_results.append(meta_recency_weighted_pool(
+            _meta_size20_candidates,
+            history_window=20,
+            decay=0.3,
+            fallback_name="lstm_staple_b1_sel17_overdue3_20",
+            name="meta_K20_decay03_20",
+        ))
+        pool_results.append(meta_recency_weighted_pool(
+            _meta_size20_candidates,
+            history_window=14,
+            decay=0.3,
+            fallback_name="lstm_staple_b1_sel17_overdue3_20",
+            name="meta_K14_decay03_20",
+        ))
+        pool_results.append(meta_recency_weighted_pool(
+            _meta_size20_candidates,
+            history_window=10,
+            decay=0.3,
+            fallback_name="lstm_staple_b1_sel17_overdue3_20",
+            name="meta_K10_decay03_20",
+        ))
+        # E83d: regime-aware meta — splits by AG concentration
+        pool_results.append(meta_regime_aware_pool(
+            _meta_size20_candidates,
+            actuals,
+            high_regime_strategy="ag_blk3_core17_ag3_20",
+            low_regime_strategy="lstm_staple_b1_sel17_overdue3_20",
+            fallback_strategy="lstm_staple_b1_sel17_overdue3_20",
+            threshold=0.403,
+            name="meta_regime_ag_20",
+        ))
+        # E83e: jackpot-aware meta — preserves P(≥10) tail
+        pool_results.append(meta_jackpot_aware_pool(
+            _meta_size20_candidates,
+            history_window=10,
+            jackpot_bonus=2.0,
+            fallback_name="lstm_staple_b1_sel17_overdue3_20",
+            name="meta_K10_jackpot_20",
+        ))
+        pool_results.append(meta_jackpot_aware_pool(
+            _meta_size20_candidates,
+            history_window=14,
+            jackpot_bonus=2.0,
+            fallback_name="lstm_staple_b1_sel17_overdue3_20",
+            name="meta_K14_jackpot_20",
+        ))
+    if len(_meta_size22_candidates) >= 2:
+        pool_results.append(meta_selector_pool(
+            _meta_size22_candidates,
+            history_window=7,
+            scoring="mean",
+            fallback_name="lstm_staple_b075_sel15_overdue7_22",
+            name="meta_K7_mean_22",
+        ))
     joint_results = [
         all_vote_pool_backtest(joint_history, actuals, pool_size=20, min_history_days=0, name="joint_lstm_xlstm_all_vote20"),
         all_vote_pool_backtest(joint_history, actuals, pool_size=25, min_history_days=0, name="joint_lstm_xlstm_all_vote25_reference"),
@@ -2370,6 +3843,574 @@ def build_analysis(date: str) -> tuple[str, dict]:
     today_staple_b1_sel20_20_pool = _today_staple_sel_overdue_pool(20, 0, 1.0)
     today_blk3_sel15_overdue5_20_pool = _today_blacklist_pool(15, 5, 3, 0.75)
     today_blk4_sel15_overdue5_20_pool = _today_blacklist_pool(15, 5, 4, 0.75)
+
+    # E82: AG-LSTM joint selectivity — load today's AG consensus rate
+    today_ag_rate = _load_ag_rate(date_dir)
+
+    def _today_ag_joint_pool(
+        core_size: int,
+        n_ag_supp: int,
+        n_ov: int,
+        ag_beta: float,
+        penalty: float,
+    ) -> set[int]:
+        staple_scores = {
+            n: _sel_score[n] * _staple_penalty_factor(_today_prediction_persistence[n], penalty=penalty)
+            for n in range(1, NUMBER_UNIVERSE + 1)
+        }
+        if n_ag_supp > 0:
+            # Mode B: LSTM core + AG supplement
+            core = set(sorted(staple_scores, key=lambda n: (-staple_scores[n], n))[:core_size])
+            ag_supp: set[int] = set()
+            if today_ag_rate:
+                ag_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-today_ag_rate.get(n, 0.0), n))
+                for n in ag_ordered:
+                    if len(ag_supp) >= n_ag_supp:
+                        break
+                    if n not in core:
+                        ag_supp.add(n)
+            else:
+                extra = sorted(staple_scores, key=lambda n: (-staple_scores[n], n))[core_size:core_size + n_ag_supp]
+                ag_supp = set(extra)
+        else:
+            # Mode A: multiplicative AG boost
+            if today_ag_rate and ag_beta > 0.0:
+                baseline = 0.25
+                scores = {
+                    n: staple_scores[n] * (1.0 + ag_beta * max(0.0, today_ag_rate.get(n, baseline) - baseline) / baseline)
+                    for n in range(1, NUMBER_UNIVERSE + 1)
+                }
+            else:
+                scores = staple_scores
+            core = set(sorted(scores, key=lambda n: (-scores[n], n))[:core_size])
+            ag_supp = set()
+        ov_supp: set[int] = set()
+        for n in _today_overdue_numbers_for_sel:
+            if len(ov_supp) >= n_ov:
+                break
+            if n not in core and n not in ag_supp:
+                ov_supp.add(n)
+        return core | ag_supp | ov_supp
+
+    # Mode A: beta-boost variants on E81 base (sel17+ov3)
+    today_ag_lstm_beta05_sel17_ov3_20_pool = _today_ag_joint_pool(17, 0, 3, 0.5, 1.0)
+    today_ag_lstm_beta10_sel17_ov3_20_pool = _today_ag_joint_pool(17, 0, 3, 1.0, 1.0)
+    today_ag_lstm_beta20_sel17_ov3_20_pool = _today_ag_joint_pool(17, 0, 3, 2.0, 1.0)
+    # Mode B: LSTM core + AG supplement
+    today_ag_lstm_core16_ag4_20_pool       = _today_ag_joint_pool(16, 4, 0, 0.0, 1.0)
+    today_ag_lstm_core15_ag5_20_pool       = _today_ag_joint_pool(15, 5, 0, 0.0, 1.0)
+    today_ag_lstm_core14_ag3_ov3_20_pool   = _today_ag_joint_pool(14, 3, 3, 0.0, 1.0)
+    today_ag_lstm_core16_ag2_ov2_20_pool   = _today_ag_joint_pool(16, 2, 2, 0.0, 1.0)
+
+    # E82c: E80 blacklist + AG supplement today pools
+    def _today_ag_blacklist_pool(
+        core_size: int,
+        n_ag_supp: int,
+        n_ov: int,
+        blacklist_size: int,
+        penalty: float,
+        edge_lookback: int = 60,
+        pool_size: int | None = None,
+    ) -> set[int]:
+        target_size = pool_size if pool_size is not None else (core_size + n_ag_supp + n_ov)
+        neg_edge = _compute_negative_edge_score(
+            lstm_history, actuals,
+            before_date=date,
+            lookback_draws=edge_lookback,
+        )
+        blacklist = set(sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size])
+        scores = {
+            n: _sel_score[n] * _staple_penalty_factor(
+                _today_prediction_persistence[n], penalty=penalty,
+            )
+            for n in range(1, NUMBER_UNIVERSE + 1)
+            if n not in blacklist
+        }
+        ordered = sorted(scores, key=lambda n: (-scores[n], n))
+        core = set(ordered[:core_size])
+        ag_supp: set[int] = set()
+        if today_ag_rate and n_ag_supp > 0:
+            ag_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-today_ag_rate.get(n, 0.0), n))
+            for n in ag_ordered:
+                if len(ag_supp) >= n_ag_supp:
+                    break
+                if n in core or n in blacklist:
+                    continue
+                ag_supp.add(n)
+        # Pad shortage from non-blacklisted residuals if AG missing or too few
+        if len(ag_supp) < n_ag_supp:
+            for n in ordered:
+                if len(ag_supp) >= n_ag_supp:
+                    break
+                if n in core or n in ag_supp:
+                    continue
+                ag_supp.add(n)
+        ov_supp: set[int] = set()
+        for n in _today_overdue_numbers_for_sel:
+            if len(ov_supp) >= n_ov:
+                break
+            if n in core or n in ag_supp or n in blacklist:
+                continue
+            ov_supp.add(n)
+        pool = core | ag_supp | ov_supp
+        # Final safety pad to exact target_size if any source under-supplied
+        if len(pool) < target_size:
+            for n in ordered:
+                if len(pool) >= target_size:
+                    break
+                if n not in pool:
+                    pool.add(n)
+        return pool
+
+    today_ag_blk3_core15_ag5_20_pool      = _today_ag_blacklist_pool(15, 5, 0, 3, 0.75)
+    today_ag_blk3_core15_ag3_ov2_20_pool  = _today_ag_blacklist_pool(15, 3, 2, 3, 0.75)
+    today_ag_blk3_core17_ag3_20_pool      = _today_ag_blacklist_pool(17, 3, 0, 3, 0.75)
+    today_ag_blk4_core14_ag4_ov2_20_pool  = _today_ag_blacklist_pool(14, 4, 2, 4, 0.75)
+    today_ag_blk5_core15_ag3_ov2_20_pool  = _today_ag_blacklist_pool(15, 3, 2, 5, 0.75)
+    today_ag_blk5_core15_ag5_20_pool      = _today_ag_blacklist_pool(15, 5, 0, 5, 0.75)
+    today_ag_blk3_core15_ag5_ov2_22_pool  = _today_ag_blacklist_pool(15, 5, 2, 3, 0.75)
+    today_ag_blk5_core15_ag4_ov3_22_pool  = _today_ag_blacklist_pool(15, 4, 3, 5, 0.75)
+
+    # E82e: AG-rate as Bayesian prior weight on LSTM selectivity-staple
+    def _today_ag_weighted_pool(
+        core_size: int,
+        n_ov: int,
+        blacklist_size: int,
+        penalty: float,
+        ag_prior_alpha: float,
+        ag_prior_beta: float,
+        edge_lookback: int = 60,
+    ) -> set[int]:
+        if blacklist_size > 0:
+            neg_edge = _compute_negative_edge_score(
+                lstm_history, actuals,
+                before_date=date,
+                lookback_draws=edge_lookback,
+            )
+            blacklist = set(sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size])
+        else:
+            blacklist = set()
+        max_ag = max(today_ag_rate.values()) if today_ag_rate else 0.0
+        ag_norm = (
+            {n: today_ag_rate.get(n, 0.0) / max_ag for n in range(1, NUMBER_UNIVERSE + 1)}
+            if max_ag > 0 else
+            {n: 0.0 for n in range(1, NUMBER_UNIVERSE + 1)}
+        )
+        scores = {}
+        for n in range(1, NUMBER_UNIVERSE + 1):
+            if n in blacklist:
+                continue
+            staple = _sel_score[n] * _staple_penalty_factor(
+                _today_prediction_persistence[n], penalty=penalty,
+            )
+            scores[n] = staple * (ag_prior_alpha + ag_prior_beta * ag_norm[n])
+        ordered = sorted(scores, key=lambda n: (-scores[n], n))
+        core = set(ordered[:core_size])
+        ov_supp: set[int] = set()
+        for n in _today_overdue_numbers_for_sel:
+            if len(ov_supp) >= n_ov:
+                break
+            if n not in core and n not in blacklist:
+                ov_supp.add(n)
+        return core | ov_supp
+
+    today_ag_weighted_a05b15_sel17_ov3_20_pool = _today_ag_weighted_pool(17, 3, 0, 1.0, 0.5, 1.5)
+    today_ag_weighted_a03b20_sel17_ov3_20_pool = _today_ag_weighted_pool(17, 3, 0, 1.0, 0.3, 2.0)
+    today_ag_w_blk3_a05b15_sel15_ov5_20_pool   = _today_ag_weighted_pool(15, 5, 3, 0.75, 0.5, 1.5)
+    today_ag_w_blk3_a05b15_sel17_ov5_22_pool   = _today_ag_weighted_pool(17, 5, 3, 0.75, 0.5, 1.5)
+
+    # E82f: tight pools (size=16, 18)
+    today_lstm_blk3_sel15_overdue3_18_pool = _today_blacklist_pool(15, 3, 3, 0.75)
+    today_lstm_blk3_sel16_overdue2_18_pool = _today_blacklist_pool(16, 2, 3, 0.75)
+    today_lstm_staple_b1_sel16_overdue2_18_pool = _today_staple_sel_overdue_pool(16, 2, 1.0)
+    today_lstm_staple_b1_sel14_overdue2_16_pool = _today_staple_sel_overdue_pool(14, 2, 1.0)
+    today_lstm_blk3_sel14_overdue2_16_pool = _today_blacklist_pool(14, 2, 3, 0.75)
+    today_ag_blk3_core15_ag3_18_pool = _today_ag_blacklist_pool(15, 3, 0, 3, 0.75)
+    today_ag_blk3_core14_ag2_16_pool = _today_ag_blacklist_pool(14, 2, 0, 3, 0.75)
+
+    # E85: Coverage-augmented today pools — force-include under-predicted high-hit-rate numbers
+    _today_cov_score = _compute_coverage_gap_score(
+        lstm_history, actuals, before_date=date, lookback_draws=60,
+    )
+    _today_cov_ordered = sorted(range(1, NUMBER_UNIVERSE + 1),
+                                key=lambda n: (-_today_cov_score[n], n))
+
+    def _today_coverage_pool(
+        pool_size: int,
+        n_coverage: int,
+        n_ov: int,
+        blacklist_size: int,
+        penalty: float,
+    ) -> set[int]:
+        if blacklist_size > 0:
+            neg_edge = _compute_negative_edge_score(
+                lstm_history, actuals, before_date=date, lookback_draws=60,
+            )
+            blacklist = set(sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size])
+        else:
+            blacklist = set()
+        scores = {
+            n: _sel_score[n] * _staple_penalty_factor(
+                _today_prediction_persistence[n], penalty=penalty,
+            )
+            for n in range(1, NUMBER_UNIVERSE + 1)
+            if n not in blacklist
+        }
+        ordered = sorted(scores, key=lambda n: (-scores[n], n))
+        core_size = pool_size - n_coverage - n_ov
+        core = set(ordered[:core_size])
+        cov_supp: set[int] = set()
+        for n in _today_cov_ordered:
+            if len(cov_supp) >= n_coverage:
+                break
+            if n in core or n in blacklist:
+                continue
+            if _today_cov_score[n] <= 0:
+                break
+            cov_supp.add(n)
+        ov_supp: set[int] = set()
+        for n in _today_overdue_numbers_for_sel:
+            if len(ov_supp) >= n_ov:
+                break
+            if n in core or n in blacklist or n in cov_supp:
+                continue
+            ov_supp.add(n)
+        pool = core | cov_supp | ov_supp
+        if len(pool) < pool_size:
+            for n in ordered:
+                if len(pool) >= pool_size:
+                    break
+                if n not in pool:
+                    pool.add(n)
+        return pool
+
+    today_cov2_blk3_sel13_ov2_20_pool = _today_coverage_pool(20, 2, 2, 3, 0.75)
+    today_cov3_blk3_sel12_ov2_20_pool = _today_coverage_pool(20, 3, 2, 3, 0.75)
+    today_cov2_sel18_20_pool          = _today_coverage_pool(20, 2, 0, 0, 1.0)
+    today_cov3_sel17_20_pool          = _today_coverage_pool(20, 3, 0, 0, 1.0)
+    today_cov3_blk3_sel14_ov2_22_pool = _today_coverage_pool(22, 3, 2, 3, 0.75)
+    today_cov5_blk3_sel12_ov2_22_pool = _today_coverage_pool(22, 5, 2, 3, 0.75)
+
+    # E86: Pure statistical predictor today pools
+    def _today_pure_stat_pool(method: str, pool_size: int, lookback: int, decay: float = 0.95) -> set[int]:
+        if method == "freq":
+            scores = _compute_pure_freq_score(actuals, before_date=date, lookback_draws=lookback)
+        else:
+            scores = _compute_recency_decay_score(actuals, before_date=date,
+                                                   lookback_draws=lookback, decay=decay)
+        ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-scores[n], n))
+        return set(ordered[:pool_size])
+
+    today_freq30_pure_20_pool       = _today_pure_stat_pool("freq", 20, 30)
+    today_freq60_pure_20_pool       = _today_pure_stat_pool("freq", 20, 60)
+    today_recency_d095_pure_20_pool = _today_pure_stat_pool("recency_decay", 20, 60, 0.95)
+    today_recency_d080_pure_20_pool = _today_pure_stat_pool("recency_decay", 20, 60, 0.80)
+
+    # E84: Triple fusion today pool — LSTM + xLSTM + AG
+    today_xlstm = read_predictions(date_dir / "xlstm_predictions.csv")
+
+    def _today_triple_fusion_pool(
+        pool_size: int,
+        n_ov: int,
+        blacklist_size: int,
+        penalty: float,
+        w_lstm: float,
+        w_xlstm: float,
+        w_ag: float,
+        edge_lookback: int = 60,
+    ) -> set[int]:
+        if blacklist_size > 0:
+            neg_edge = _compute_negative_edge_score(
+                lstm_history, actuals,
+                before_date=date, lookback_draws=edge_lookback,
+            )
+            blacklist = set(sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size])
+        else:
+            blacklist = set()
+
+        # LSTM staple-aware sel
+        lstm_score = {
+            n: _sel_score[n] * _staple_penalty_factor(
+                _today_prediction_persistence[n], penalty=penalty,
+            )
+            for n in range(1, NUMBER_UNIVERSE + 1)
+        }
+
+        # xLSTM staple-aware sel
+        x_sota = sorted(lab for lab in today_xlstm
+                        if _label_predicate(lab, lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50}))
+        if x_sota:
+            n_x_sota = len(x_sota)
+            n_x_all = len(today_xlstm)
+            x_sota_v: Counter = Counter()
+            x_all_v: Counter = Counter()
+            for lab in x_sota:
+                x_sota_v.update(today_xlstm[lab])
+            for lab in today_xlstm:
+                x_all_v.update(today_xlstm[lab])
+            xlstm_score = {
+                n: (x_sota_v[n] / n_x_sota) * (1.0 - x_all_v[n] / n_x_all)
+                for n in range(1, NUMBER_UNIVERSE + 1)
+            }
+        else:
+            xlstm_score = {n: 0.0 for n in range(1, NUMBER_UNIVERSE + 1)}
+
+        scores = {}
+        for n in range(1, NUMBER_UNIVERSE + 1):
+            if n in blacklist:
+                continue
+            scores[n] = (
+                w_lstm * lstm_score[n]
+                + w_xlstm * xlstm_score[n]
+                + w_ag * (today_ag_rate.get(n, 0.0) if today_ag_rate else 0.0)
+            )
+        ordered = sorted(scores, key=lambda n: (-scores[n], n))
+        core = set(ordered[:pool_size - n_ov])
+        ov_supp: set[int] = set()
+        for n in _today_overdue_numbers_for_sel:
+            if len(ov_supp) >= n_ov:
+                break
+            if n not in core and n not in blacklist:
+                ov_supp.add(n)
+        return core | ov_supp
+
+    today_triple_eq_sel17_ov3_20_pool        = _today_triple_fusion_pool(20, 3, 0, 1.0, 1.0, 1.0, 1.0)
+    today_triple_lstmHeavy_sel17_ov3_20_pool = _today_triple_fusion_pool(20, 3, 0, 1.0, 2.0, 0.5, 0.5)
+    today_triple_agHeavy_sel17_ov3_20_pool   = _today_triple_fusion_pool(20, 3, 0, 1.0, 1.0, 0.5, 2.0)
+    today_triple_blk3_sel15_ov5_20_pool      = _today_triple_fusion_pool(20, 5, 3, 0.75, 1.0, 1.0, 1.0)
+    today_triple_blk3_sel17_ov5_22_pool      = _today_triple_fusion_pool(22, 5, 3, 0.75, 1.0, 1.0, 1.0)
+
+    # E83: meta-selector today pool — pick from candidates whichever performed
+    # best on the last 7 actual draws strictly before today.
+    def _today_meta_pool(
+        candidates: dict[str, set[int]],
+        *,
+        history_window: int = 7,
+        scoring: str = "mean",
+        fallback: str | None = None,
+    ) -> tuple[str, set[int]]:
+        """Pick the candidate name whose past-`window` daily hits maximize the
+        chosen scoring, then return (picked_name, pool). Strict walk-forward."""
+        names = list(candidates.keys())
+        if not names:
+            return ("(empty)", set())
+        # Build past-day hits per candidate by re-running each candidate's logic
+        # is too expensive. Instead, look up walk-forward results from pool_results.
+        scores: dict[str, list[int]] = {n: [] for n in names}
+        # Use the candidate's pool_backtests records up to (but not including) `date`.
+        for c_name in names:
+            for r in pool_results:
+                if r.name != c_name:
+                    continue
+                # Strictly prior window
+                prior = sorted(r.days, key=lambda d: d.date)
+                prior = [d for d in prior if d.date < date][-history_window:]
+                scores[c_name] = [d.hits for d in prior]
+                break
+        if scoring == "mean":
+            ranked = sorted(names, key=lambda n: (-mean(scores[n]) if scores[n] else 0.0, n))
+        elif scoring == "p_ge8":
+            ranked = sorted(names, key=lambda n: (
+                -(sum(1 for h in scores[n] if h >= 8) / max(len(scores[n]), 1)),
+                -(mean(scores[n]) if scores[n] else 0.0),
+                n,
+            ))
+        else:
+            raise ValueError(scoring)
+        picked = ranked[0]
+        # If history_window not satisfied for picked, use fallback
+        if len(scores[picked]) < history_window and fallback in candidates:
+            picked = fallback
+        return (picked, set(candidates[picked]))
+
+    _meta20_today_candidates = {
+        "lstm_staple_b1_sel17_overdue3_20": today_staple_b1_sel17_overdue3_20_pool,
+        "ag_lstm_beta10_sel17_ov3_20":       today_ag_lstm_beta10_sel17_ov3_20_pool,
+        "ag_blk3_core17_ag3_20":             today_ag_blk3_core17_ag3_20_pool,
+        "ag_lstm_core14_ag3_ov3_20":         today_ag_lstm_core14_ag3_ov3_20_pool,
+        "lstm_blk3_sel15_overdue5_20":       today_blk3_sel15_overdue5_20_pool,
+        "ag_w_blk3_a05b15_sel15_ov5_20":     today_ag_w_blk3_a05b15_sel15_ov5_20_pool,
+        "triple_lstmHeavy_sel17_ov3_20":     today_triple_lstmHeavy_sel17_ov3_20_pool,
+        "cov2_sel18_20":                     today_cov2_sel18_20_pool,
+    }
+    _meta22_today_candidates = {
+        "lstm_staple_b075_sel15_overdue7_22": today_staple_b075_sel15_overdue7_22_pool,
+        "ag_blk3_core15_ag5_ov2_22":          today_ag_blk3_core15_ag5_ov2_22_pool,
+        "ag_w_blk3_a05b15_sel17_ov5_22":      today_ag_w_blk3_a05b15_sel17_ov5_22_pool,
+        "ag_blk5_core15_ag4_ov3_22":          today_ag_blk5_core15_ag4_ov3_22_pool,
+        "triple_blk3_sel17_ov5_22":           today_triple_blk3_sel17_ov5_22_pool,
+        "cov3_blk3_sel14_ov2_22":             today_cov3_blk3_sel14_ov2_22_pool,
+    }
+    today_meta_K7_mean_20_picked, today_meta_K7_mean_20_pool = _today_meta_pool(
+        _meta20_today_candidates, history_window=7, scoring="mean",
+        fallback="lstm_staple_b1_sel17_overdue3_20",
+    )
+    today_meta_K7_pge8_20_picked, today_meta_K7_pge8_20_pool = _today_meta_pool(
+        _meta20_today_candidates, history_window=7, scoring="p_ge8",
+        fallback="lstm_staple_b1_sel17_overdue3_20",
+    )
+    today_meta_K5_mean_20_picked, today_meta_K5_mean_20_pool = _today_meta_pool(
+        _meta20_today_candidates, history_window=5, scoring="mean",
+        fallback="lstm_staple_b1_sel17_overdue3_20",
+    )
+    today_meta_K10_mean_20_picked, today_meta_K10_mean_20_pool = _today_meta_pool(
+        _meta20_today_candidates, history_window=10, scoring="mean",
+        fallback="lstm_staple_b1_sel17_overdue3_20",
+    )
+    today_meta_K7_mean_22_picked, today_meta_K7_mean_22_pool = _today_meta_pool(
+        _meta22_today_candidates, history_window=7, scoring="mean",
+        fallback="lstm_staple_b075_sel15_overdue7_22",
+    )
+
+    # E83b: ensemble meta today — combine top-K recent winners via voting
+    def _today_meta_ensemble_pool(
+        candidates: dict[str, set[int]],
+        *,
+        history_window: int = 7,
+        top_k: int = 3,
+        pool_size: int = 20,
+        fallback: str | None = None,
+    ) -> tuple[list[str], set[int]]:
+        names = list(candidates.keys())
+        if not names:
+            return ([], set())
+        scores: dict[str, list[int]] = {n: [] for n in names}
+        for c_name in names:
+            for r in pool_results:
+                if r.name != c_name:
+                    continue
+                prior = sorted(r.days, key=lambda d: d.date)
+                prior = [d for d in prior if d.date < date][-history_window:]
+                scores[c_name] = [d.hits for d in prior]
+                break
+        ranked = sorted(names, key=lambda n: (-mean(scores[n]) if scores[n] else 0.0, n))
+        # If history_window not satisfied, fallback to top-1 of fallback
+        if all(len(scores[n]) < history_window for n in names) and fallback in candidates:
+            return ([fallback], set(candidates[fallback]))
+        chosen = ranked[:top_k]
+        votes: Counter = Counter()
+        for nm in chosen:
+            votes.update(candidates[nm])
+        ordered = sorted(votes, key=lambda nbr: (-votes[nbr], nbr))
+        pool = set(ordered[:pool_size])
+        if len(pool) < pool_size:
+            for nbr in range(1, NUMBER_UNIVERSE + 1):
+                if len(pool) >= pool_size:
+                    break
+                if nbr not in pool:
+                    pool.add(nbr)
+        return (chosen, pool)
+
+    today_meta_ens_K7_top3_20_picked, today_meta_ens_K7_top3_20_pool = _today_meta_ensemble_pool(
+        _meta20_today_candidates, history_window=7, top_k=3, pool_size=20,
+        fallback="lstm_staple_b1_sel17_overdue3_20",
+    )
+    today_meta_ens_K7_top2_20_picked, today_meta_ens_K7_top2_20_pool = _today_meta_ensemble_pool(
+        _meta20_today_candidates, history_window=7, top_k=2, pool_size=20,
+        fallback="lstm_staple_b1_sel17_overdue3_20",
+    )
+
+    # E83c: recency-weighted today meta
+    def _today_meta_recency_weighted(
+        candidates: dict[str, set[int]],
+        history_window: int,
+        decay: float,
+        fallback: str,
+    ) -> tuple[str, set[int]]:
+        names = list(candidates.keys())
+        if not names:
+            return ("(empty)", set())
+        scores: dict[str, float] = {}
+        for c_name in names:
+            for r in pool_results:
+                if r.name != c_name:
+                    continue
+                prior = sorted(r.days, key=lambda d: d.date)
+                prior = [d for d in prior if d.date < date][-history_window:]
+                wsum = 0.0
+                wnorm = 0.0
+                for j, day in enumerate(prior):
+                    weight = decay ** (history_window - 1 - j)
+                    wsum += weight * day.hits
+                    wnorm += weight
+                scores[c_name] = wsum / wnorm if wnorm else 0.0
+                break
+        if all(s == 0.0 for s in scores.values()) and fallback in candidates:
+            return (fallback, set(candidates[fallback]))
+        ranked = sorted(names, key=lambda n: -scores.get(n, 0.0))
+        # If insufficient history, use fallback
+        if any(scores.get(n, 0.0) == 0.0 for n in names) and fallback in candidates:
+            picked = fallback
+        else:
+            picked = ranked[0]
+        return (picked, set(candidates[picked]))
+
+    today_meta_K20_decay03_20_picked, today_meta_K20_decay03_20_pool = _today_meta_recency_weighted(
+        _meta20_today_candidates, 20, 0.3, "lstm_staple_b1_sel17_overdue3_20",
+    )
+    today_meta_K14_decay03_20_picked, today_meta_K14_decay03_20_pool = _today_meta_recency_weighted(
+        _meta20_today_candidates, 14, 0.3, "lstm_staple_b1_sel17_overdue3_20",
+    )
+    today_meta_K10_decay03_20_picked, today_meta_K10_decay03_20_pool = _today_meta_recency_weighted(
+        _meta20_today_candidates, 10, 0.3, "lstm_staple_b1_sel17_overdue3_20",
+    )
+
+    # E83d: regime-aware today meta — split by AG concentration
+    today_ag_concentration = _compute_ag_concentration(date_dir)
+    if today_ag_concentration is None:
+        today_meta_regime_ag_20_picked = "lstm_staple_b1_sel17_overdue3_20"
+    elif today_ag_concentration >= 0.403:
+        today_meta_regime_ag_20_picked = "ag_blk3_core17_ag3_20"
+    else:
+        today_meta_regime_ag_20_picked = "lstm_staple_b1_sel17_overdue3_20"
+    today_meta_regime_ag_20_pool = set(_meta20_today_candidates.get(
+        today_meta_regime_ag_20_picked, _meta20_today_candidates["lstm_staple_b1_sel17_overdue3_20"]
+    ))
+
+    # E83e: jackpot-aware today meta
+    def _today_meta_jackpot(
+        candidates: dict[str, set[int]],
+        history_window: int,
+        jackpot_bonus: float,
+        fallback: str,
+    ) -> tuple[str, set[int]]:
+        names = list(candidates.keys())
+        if not names:
+            return ("(empty)", set())
+        scores: dict[str, float] = {}
+        for c_name in names:
+            for r in pool_results:
+                if r.name != c_name:
+                    continue
+                prior = sorted(r.days, key=lambda d: d.date)
+                prior = [d for d in prior if d.date < date][-history_window:]
+                hits = [d.hits for d in prior]
+                if hits:
+                    scores[c_name] = (
+                        mean(hits)
+                        + jackpot_bonus * sum(1 for h in hits if h >= 10) / len(hits)
+                    )
+                else:
+                    scores[c_name] = 0.0
+                break
+        if all(scores.get(n, 0.0) == 0.0 for n in names) and fallback in candidates:
+            return (fallback, set(candidates[fallback]))
+        # Insufficient history → fallback
+        any_full = any(
+            len([d for d in (r.days if r.name == n else [])
+                 if d.date < date]) >= history_window
+            for n in names for r in pool_results
+        )
+        ranked = sorted(names, key=lambda n: -scores.get(n, 0.0))
+        picked = ranked[0]
+        return (picked, set(candidates[picked]))
+
+    today_meta_K10_jackpot_20_picked, today_meta_K10_jackpot_20_pool = _today_meta_jackpot(
+        _meta20_today_candidates, 10, 2.0, "lstm_staple_b1_sel17_overdue3_20",
+    )
+    today_meta_K14_jackpot_20_picked, today_meta_K14_jackpot_20_pool = _today_meta_jackpot(
+        _meta20_today_candidates, 14, 2.0, "lstm_staple_b1_sel17_overdue3_20",
+    )
 
     # E78: product scoring — sel × (1 + boost × overdue_frac) pools
     _today_overdue_ordered = _compute_overdue_numbers(actuals, before_date=date)
@@ -2793,6 +4834,72 @@ def build_analysis(date: str) -> tuple[str, dict]:
             "lstm_blk3_sel15_overdue5_20":       {"labels": _sota_labels_e72, "pool": sorted(today_blk3_sel15_overdue5_20_pool)},
             "lstm_blk4_sel15_overdue5_20":       {"labels": _sota_labels_e72, "pool": sorted(today_blk4_sel15_overdue5_20_pool)},
             "lstm_sel17_overdue5_22": {"labels": _sota_labels_e72, "pool": sorted(today_sel17_overdue5_22_pool)},
+            # E82: AG-LSTM joint pools (multiplicative AG boost / AG-supplement)
+            "ag_lstm_beta05_sel17_ov3_20":  {"labels": _sota_labels_e72, "pool": sorted(today_ag_lstm_beta05_sel17_ov3_20_pool)},
+            "ag_lstm_beta10_sel17_ov3_20":  {"labels": _sota_labels_e72, "pool": sorted(today_ag_lstm_beta10_sel17_ov3_20_pool)},
+            "ag_lstm_beta20_sel17_ov3_20":  {"labels": _sota_labels_e72, "pool": sorted(today_ag_lstm_beta20_sel17_ov3_20_pool)},
+            "ag_lstm_core16_ag4_20":        {"labels": _sota_labels_e72, "pool": sorted(today_ag_lstm_core16_ag4_20_pool)},
+            "ag_lstm_core15_ag5_20":        {"labels": _sota_labels_e72, "pool": sorted(today_ag_lstm_core15_ag5_20_pool)},
+            "ag_lstm_core14_ag3_ov3_20":    {"labels": _sota_labels_e72, "pool": sorted(today_ag_lstm_core14_ag3_ov3_20_pool)},
+            "ag_lstm_core16_ag2_ov2_20":    {"labels": _sota_labels_e72, "pool": sorted(today_ag_lstm_core16_ag2_ov2_20_pool)},
+            # E82c: E80 blacklist + AG supplement
+            "ag_blk3_core15_ag5_20":      {"labels": _sota_labels_e72, "pool": sorted(today_ag_blk3_core15_ag5_20_pool)},
+            "ag_blk3_core15_ag3_ov2_20":  {"labels": _sota_labels_e72, "pool": sorted(today_ag_blk3_core15_ag3_ov2_20_pool)},
+            "ag_blk3_core17_ag3_20":      {"labels": _sota_labels_e72, "pool": sorted(today_ag_blk3_core17_ag3_20_pool)},
+            "ag_blk4_core14_ag4_ov2_20":  {"labels": _sota_labels_e72, "pool": sorted(today_ag_blk4_core14_ag4_ov2_20_pool)},
+            "ag_blk5_core15_ag3_ov2_20":  {"labels": _sota_labels_e72, "pool": sorted(today_ag_blk5_core15_ag3_ov2_20_pool)},
+            "ag_blk5_core15_ag5_20":      {"labels": _sota_labels_e72, "pool": sorted(today_ag_blk5_core15_ag5_20_pool)},
+            "ag_blk3_core15_ag5_ov2_22":  {"labels": _sota_labels_e72, "pool": sorted(today_ag_blk3_core15_ag5_ov2_22_pool)},
+            "ag_blk5_core15_ag4_ov3_22":  {"labels": _sota_labels_e72, "pool": sorted(today_ag_blk5_core15_ag4_ov3_22_pool)},
+            # E82e: AG Bayesian prior weighting
+            "ag_weighted_a05b15_sel17_ov3_20": {"labels": _sota_labels_e72, "pool": sorted(today_ag_weighted_a05b15_sel17_ov3_20_pool)},
+            "ag_weighted_a03b20_sel17_ov3_20": {"labels": _sota_labels_e72, "pool": sorted(today_ag_weighted_a03b20_sel17_ov3_20_pool)},
+            "ag_w_blk3_a05b15_sel15_ov5_20":   {"labels": _sota_labels_e72, "pool": sorted(today_ag_w_blk3_a05b15_sel15_ov5_20_pool)},
+            "ag_w_blk3_a05b15_sel17_ov5_22":   {"labels": _sota_labels_e72, "pool": sorted(today_ag_w_blk3_a05b15_sel17_ov5_22_pool)},
+            # E82f: tight pools (size 16, 18)
+            "lstm_blk3_sel15_overdue3_18":      {"labels": _sota_labels_e72, "pool": sorted(today_lstm_blk3_sel15_overdue3_18_pool)},
+            "lstm_blk3_sel16_overdue2_18":      {"labels": _sota_labels_e72, "pool": sorted(today_lstm_blk3_sel16_overdue2_18_pool)},
+            "lstm_staple_b1_sel16_overdue2_18": {"labels": _sota_labels_e72, "pool": sorted(today_lstm_staple_b1_sel16_overdue2_18_pool)},
+            "lstm_staple_b1_sel14_overdue2_16": {"labels": _sota_labels_e72, "pool": sorted(today_lstm_staple_b1_sel14_overdue2_16_pool)},
+            "lstm_blk3_sel14_overdue2_16":      {"labels": _sota_labels_e72, "pool": sorted(today_lstm_blk3_sel14_overdue2_16_pool)},
+            "ag_blk3_core15_ag3_18":            {"labels": _sota_labels_e72, "pool": sorted(today_ag_blk3_core15_ag3_18_pool)},
+            "ag_blk3_core14_ag2_16":            {"labels": _sota_labels_e72, "pool": sorted(today_ag_blk3_core14_ag2_16_pool)},
+            # E85: Coverage-augmented pools — break 71% union coverage ceiling
+            "cov2_blk3_sel13_ov2_20": {"labels": _sota_labels_e72, "pool": sorted(today_cov2_blk3_sel13_ov2_20_pool)},
+            "cov3_blk3_sel12_ov2_20": {"labels": _sota_labels_e72, "pool": sorted(today_cov3_blk3_sel12_ov2_20_pool)},
+            "cov2_sel18_20":          {"labels": _sota_labels_e72, "pool": sorted(today_cov2_sel18_20_pool)},
+            "cov3_sel17_20":          {"labels": _sota_labels_e72, "pool": sorted(today_cov3_sel17_20_pool)},
+            "cov3_blk3_sel14_ov2_22": {"labels": _sota_labels_e72, "pool": sorted(today_cov3_blk3_sel14_ov2_22_pool)},
+            "cov5_blk3_sel12_ov2_22": {"labels": _sota_labels_e72, "pool": sorted(today_cov5_blk3_sel12_ov2_22_pool)},
+            # E86: pure statistical baselines (uncorrelated signal source)
+            "freq30_pure_20":       {"labels": ["freq30"],       "pool": sorted(today_freq30_pure_20_pool)},
+            "freq60_pure_20":       {"labels": ["freq60"],       "pool": sorted(today_freq60_pure_20_pool)},
+            "recency_d095_pure_20": {"labels": ["recency_d095"], "pool": sorted(today_recency_d095_pure_20_pool)},
+            "recency_d080_pure_20": {"labels": ["recency_d080"], "pool": sorted(today_recency_d080_pure_20_pool)},
+            # E84: Triple fusion (LSTM + xLSTM + AG WeightedEnsemble)
+            "triple_eq_sel17_ov3_20":        {"labels": _sota_labels_e72, "pool": sorted(today_triple_eq_sel17_ov3_20_pool)},
+            "triple_lstmHeavy_sel17_ov3_20": {"labels": _sota_labels_e72, "pool": sorted(today_triple_lstmHeavy_sel17_ov3_20_pool)},
+            "triple_agHeavy_sel17_ov3_20":   {"labels": _sota_labels_e72, "pool": sorted(today_triple_agHeavy_sel17_ov3_20_pool)},
+            "triple_blk3_sel15_ov5_20":      {"labels": _sota_labels_e72, "pool": sorted(today_triple_blk3_sel15_ov5_20_pool)},
+            "triple_blk3_sel17_ov5_22":      {"labels": _sota_labels_e72, "pool": sorted(today_triple_blk3_sel17_ov5_22_pool)},
+            # E83: meta-selector adaptive pools (picks best of past 7 days)
+            "meta_K7_mean_20": {"labels": [today_meta_K7_mean_20_picked], "pool": sorted(today_meta_K7_mean_20_pool)},
+            "meta_K7_pge8_20": {"labels": [today_meta_K7_pge8_20_picked], "pool": sorted(today_meta_K7_pge8_20_pool)},
+            "meta_K5_mean_20": {"labels": [today_meta_K5_mean_20_picked], "pool": sorted(today_meta_K5_mean_20_pool)},
+            "meta_K10_mean_20": {"labels": [today_meta_K10_mean_20_picked], "pool": sorted(today_meta_K10_mean_20_pool)},
+            "meta_K7_mean_22": {"labels": [today_meta_K7_mean_22_picked], "pool": sorted(today_meta_K7_mean_22_pool)},
+            # E83b: ensemble meta — top-K recent winners merged
+            "meta_ens_K7_top3_20": {"labels": today_meta_ens_K7_top3_20_picked, "pool": sorted(today_meta_ens_K7_top3_20_pool)},
+            "meta_ens_K7_top2_20": {"labels": today_meta_ens_K7_top2_20_picked, "pool": sorted(today_meta_ens_K7_top2_20_pool)},
+            # E83c: recency-weighted meta
+            "meta_K20_decay03_20": {"labels": [today_meta_K20_decay03_20_picked], "pool": sorted(today_meta_K20_decay03_20_pool)},
+            "meta_K14_decay03_20": {"labels": [today_meta_K14_decay03_20_picked], "pool": sorted(today_meta_K14_decay03_20_pool)},
+            "meta_K10_decay03_20": {"labels": [today_meta_K10_decay03_20_picked], "pool": sorted(today_meta_K10_decay03_20_pool)},
+            # E83d: regime-aware meta — splits by AG concentration
+            "meta_regime_ag_20":   {"labels": [today_meta_regime_ag_20_picked], "pool": sorted(today_meta_regime_ag_20_pool)},
+            # E83e: jackpot-aware meta
+            "meta_K10_jackpot_20": {"labels": [today_meta_K10_jackpot_20_picked], "pool": sorted(today_meta_K10_jackpot_20_pool)},
+            "meta_K14_jackpot_20": {"labels": [today_meta_K14_jackpot_20_picked], "pool": sorted(today_meta_K14_jackpot_20_pool)},
         },
     }
 

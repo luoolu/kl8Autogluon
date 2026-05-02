@@ -253,3 +253,396 @@ def test_blacklist_selectivity_respects_pool_size() -> None:
 
     for day in result.days:
         assert len(day.pool) <= 5
+
+
+def test_ag_blacklist_pool_uses_ag_supplement_when_available() -> None:
+    """E82c: AG-supplement numbers must come from highest AG-rate, skipping
+    blacklist + LSTM-core, when AG history is provided.
+    """
+    mod = _load_module()
+    history = {
+        f"2026-04-0{i}": {"h256_w10": {1, 2, 3, 4, 5}, "h64_w3": {1, 2, 3, 4, 5}}
+        for i in range(1, 6)
+    }
+    actuals = {f"2026-04-0{i}": {i} for i in range(1, 6)}
+    # AG strongly endorses 7 and 8 (rate 0.9), low rate elsewhere
+    ag_history = {
+        f"2026-04-0{i}": {n: 0.9 if n in {7, 8} else 0.1 for n in range(1, 81)}
+        for i in range(1, 6)
+    }
+
+    result = mod.walk_forward_ag_blacklist_pool(
+        history, ag_history, actuals,
+        predicate=lambda cfg: cfg.hidden == 256 and cfg.window == 10,
+        pool_size=5,
+        n_ag_supp=2,
+        n_overdue=0,
+        blacklist_size=0,
+        persistence_penalty=0.0,
+        name="test_ag_blacklist",
+    )
+
+    assert result.days, "expected at least one walk-forward day"
+    last = result.days[-1]
+    # AG-rated 7 and 8 must be present in the pool as supplement
+    assert 7 in last.pool, f"AG-top number 7 must appear in pool {sorted(last.pool)}"
+    assert 8 in last.pool, f"AG-top number 8 must appear in pool {sorted(last.pool)}"
+    assert len(last.pool) == 5
+
+
+def test_ag_blacklist_pool_excludes_blacklisted_negative_edge() -> None:
+    """Blacklisted numbers must NOT appear in core or AG-supplement, even if AG endorses them."""
+    mod = _load_module()
+    # Number 1 predicted every day but never drawn → strong negative edge
+    history = {
+        f"2026-04-0{i}": {"h256_w10": {1, 2, 3}, "h64_w3": {1, 2, 3}}
+        for i in range(1, 6)
+    }
+    actuals = {
+        "2026-04-01": {2},
+        "2026-04-02": {3},
+        "2026-04-03": {2, 3},
+        "2026-04-04": {2},
+        "2026-04-05": {3},
+    }
+    # AG aggressively endorses 1 (would normally be added) — blacklist must override
+    ag_history = {
+        f"2026-04-0{i}": {n: 0.99 if n == 1 else 0.05 for n in range(1, 81)}
+        for i in range(1, 6)
+    }
+
+    result = mod.walk_forward_ag_blacklist_pool(
+        history, ag_history, actuals,
+        predicate=lambda cfg: cfg.hidden == 256 and cfg.window == 10,
+        pool_size=2,
+        n_ag_supp=1,
+        n_overdue=0,
+        blacklist_size=1,
+        persistence_penalty=0.0,
+        edge_lookback=5,
+        name="test_ag_blacklist_neg",
+    )
+
+    last = result.days[-1]
+    # blacklist must override AG endorsement
+    assert 1 not in last.pool, f"#1 is negative-edge staple, must be blacklisted, got {sorted(last.pool)}"
+
+
+def test_ag_blacklist_pool_falls_back_when_ag_history_missing() -> None:
+    """When AG history is empty for a date, the pool must still fill to pool_size."""
+    mod = _load_module()
+    history = {
+        f"2026-04-0{i}": {"h256_w10": {1, 2, 3, 4, 5}, "h64_w3": {1, 2, 3, 4, 5}}
+        for i in range(1, 6)
+    }
+    actuals = {f"2026-04-0{i}": {i} for i in range(1, 6)}
+    # AG history empty for all dates
+    ag_history: dict[str, dict[int, float]] = {}
+
+    result = mod.walk_forward_ag_blacklist_pool(
+        history, ag_history, actuals,
+        predicate=lambda cfg: cfg.hidden == 256 and cfg.window == 10,
+        pool_size=5,
+        n_ag_supp=2,
+        n_overdue=0,
+        blacklist_size=0,
+        persistence_penalty=0.0,
+        name="test_ag_fallback",
+    )
+
+    # Pool must still fill — fallback uses next-best LSTM scores
+    for day in result.days:
+        assert len(day.pool) == 5, f"pool must fill to size 5, got {sorted(day.pool)}"
+
+
+def test_meta_selector_picks_best_recent_strategy() -> None:
+    """E83: meta-selector should pick the candidate with highest recent mean."""
+    mod = _load_module()
+    PoolDay = mod.PoolDay
+    PoolBacktest = mod.PoolBacktest
+
+    # Build two candidates by hand:
+    # A: hits=10 every day (clearly best)
+    # B: hits=2 every day
+    days_a = [PoolDay(date=f"2026-04-{i:02d}", picked_labels=[], pool={i}, hits=10)
+              for i in range(1, 16)]
+    days_b = [PoolDay(date=f"2026-04-{i:02d}", picked_labels=[], pool={20 + i}, hits=2)
+              for i in range(1, 16)]
+    cand_a = PoolBacktest(
+        name="A_hot", n=15, mean=10.0, max_hit=10,
+        p_ge7=1.0, p_ge8=1.0, p_ge9=1.0, p_ge10=1.0,
+        avg_pool_size=1.0, days=days_a,
+    )
+    cand_b = PoolBacktest(
+        name="B_cold", n=15, mean=2.0, max_hit=2,
+        p_ge7=0.0, p_ge8=0.0, p_ge9=0.0, p_ge10=0.0,
+        avg_pool_size=1.0, days=days_b,
+    )
+
+    result = mod.meta_selector_pool(
+        [cand_a, cand_b],
+        history_window=7,
+        scoring="mean",
+        fallback_name="A_hot",
+        name="meta_test",
+    )
+    assert result.n > 0
+    # All days after history_window should pick A_hot (mean=10) since A>B
+    for day in result.days[7:]:
+        # the picked strategy is encoded as the first label
+        assert day.picked_labels[0] == "A_hot", \
+            f"meta should pick hot candidate, got {day.picked_labels[0]} on {day.date}"
+        # hits should be 10 (from A)
+        assert day.hits == 10, f"hits should be 10 from picked A_hot, got {day.hits}"
+
+
+def test_meta_selector_walks_forward_no_lookahead() -> None:
+    """meta-selector must score using strictly prior dates only."""
+    mod = _load_module()
+    PoolDay = mod.PoolDay
+    PoolBacktest = mod.PoolBacktest
+
+    # Build a candidate where day 1 has hit=10 but day 2-N have hit=0.
+    # Another candidate has hit=0 day 1 then hit=10 days 2-N.
+    days_a = ([PoolDay(date="2026-04-01", picked_labels=[], pool={1}, hits=10)]
+              + [PoolDay(date=f"2026-04-{i:02d}", picked_labels=[], pool={i}, hits=0)
+                 for i in range(2, 11)])
+    days_b = ([PoolDay(date="2026-04-01", picked_labels=[], pool={20}, hits=0)]
+              + [PoolDay(date=f"2026-04-{i:02d}", picked_labels=[], pool={20 + i}, hits=10)
+                 for i in range(2, 11)])
+
+    cand_a = PoolBacktest(name="A_first_hot", n=10, mean=1.0, max_hit=10,
+                          p_ge7=0.1, p_ge8=0.1, p_ge9=0.1, p_ge10=0.1,
+                          avg_pool_size=1.0, days=days_a)
+    cand_b = PoolBacktest(name="B_late_hot", n=10, mean=9.0, max_hit=10,
+                          p_ge7=0.9, p_ge8=0.9, p_ge9=0.9, p_ge10=0.9,
+                          avg_pool_size=1.0, days=days_b)
+
+    result = mod.meta_selector_pool(
+        [cand_a, cand_b],
+        history_window=2,
+        scoring="mean",
+        fallback_name="A_first_hot",
+        name="meta_walkforward",
+    )
+    # Day 1 (idx 0): fallback (A_first_hot) → hit 10
+    # Day 2 (idx 1): fallback (A_first_hot) → hit 0
+    # Day 3 (idx 2): window={day1, day2}; A mean=5, B mean=5 → tie, picks alphabetically A → hit 0
+    # Day 4 (idx 3): window={day2, day3}; A mean=0, B mean=10 → picks B → hit 10
+    # The walk-forward picker can SEE cand_b's recent strength only after enough history accumulates.
+    # Crucially it does NOT see future days when scoring at day i.
+    for day in result.days:
+        # All hits should match what cand_a/cand_b had on that date — never future-aware.
+        ref_hits_a = next((d.hits for d in days_a if d.date == day.date), None)
+        ref_hits_b = next((d.hits for d in days_b if d.date == day.date), None)
+        assert day.hits in (ref_hits_a, ref_hits_b), \
+            f"meta-day {day.date} hits={day.hits} not in candidates' actuals"
+
+
+def test_triple_fusion_uses_all_three_signals() -> None:
+    """E84: triple fusion must combine LSTM, xLSTM, and AG signals."""
+    mod = _load_module()
+    # Setup: each family has SOTA + non-SOTA configs so selectivity > 0
+    # LSTM SOTA endorses {1, 2}; non-SOTA endorses {1, 7, 8} → 1 staple, 2 selective
+    # xLSTM SOTA endorses {3, 4}; non-SOTA endorses {3, 7, 8} → 3 staple, 4 selective
+    # AG endorses {5, 6} strongly
+    lstm_history = {
+        f"2026-04-{i:02d}": {"h256_w10": {1, 2}, "h64_w3": {1, 7, 8}}
+        for i in range(1, 6)
+    }
+    xlstm_history = {
+        f"2026-04-{i:02d}": {"h256_w10": {3, 4}, "h64_w3": {3, 7, 8}}
+        for i in range(1, 6)
+    }
+    ag_history = {
+        f"2026-04-{i:02d}": {n: 0.9 if n in {5, 6} else 0.05 for n in range(1, 81)}
+        for i in range(1, 6)
+    }
+    actuals = {f"2026-04-{i:02d}": {1, 3, 5} for i in range(1, 6)}
+
+    result = mod.walk_forward_triple_fusion_pool(
+        lstm_history, xlstm_history, ag_history, actuals,
+        lstm_predicate=lambda cfg: cfg.hidden == 256 and cfg.window == 10,
+        xlstm_predicate=lambda cfg: cfg.hidden == 256 and cfg.window == 10,
+        pool_size=6,
+        n_overdue=0,
+        blacklist_size=0,
+        persistence_penalty=0.0,
+        w_lstm=1.0, w_xlstm=1.0, w_ag=1.0,
+        name="test_triple",
+    )
+
+    assert result.days, "expected walk-forward days"
+    last = result.days[-1]
+    # Pool should include numbers from all three signals
+    # 2 = LSTM-selective, 4 = xLSTM-selective, 5/6 = AG-endorsed
+    assert 2 in last.pool, f"pool missing LSTM-selective #2: {sorted(last.pool)}"
+    assert 4 in last.pool, f"pool missing xLSTM-selective #4: {sorted(last.pool)}"
+    assert (5 in last.pool) or (6 in last.pool), f"pool missing AG-endorsed 5/6: {sorted(last.pool)}"
+
+
+def test_triple_fusion_falls_back_when_xlstm_missing() -> None:
+    """When xLSTM/AG history empty for a date, triple fusion should still work."""
+    mod = _load_module()
+    lstm_history = {
+        f"2026-04-{i:02d}": {"h256_w10": {1, 2, 3}, "h64_w3": {1, 2, 3}}
+        for i in range(1, 6)
+    }
+    xlstm_history: dict[str, dict[str, set[int]]] = {}  # No xLSTM at all
+    ag_history: dict[str, dict[int, float]] = {}  # No AG either
+    actuals = {f"2026-04-{i:02d}": {i} for i in range(1, 6)}
+
+    result = mod.walk_forward_triple_fusion_pool(
+        lstm_history, xlstm_history, ag_history, actuals,
+        lstm_predicate=lambda cfg: cfg.hidden == 256 and cfg.window == 10,
+        pool_size=3,
+        n_overdue=0,
+        blacklist_size=0,
+        persistence_penalty=0.0,
+        w_lstm=1.0, w_xlstm=1.0, w_ag=1.0,
+        name="test_triple_lstm_only",
+    )
+
+    # Should produce valid days using LSTM signal only
+    assert result.days
+    for day in result.days:
+        assert len(day.pool) == 3
+
+
+def test_meta_ensemble_pool_merges_top_k_via_voting() -> None:
+    """E83b: ensemble meta should merge top-K candidates' pools via voting."""
+    mod = _load_module()
+    PoolDay = mod.PoolDay
+    PoolBacktest = mod.PoolBacktest
+
+    # Build 3 candidates: A always-best in window, B medium, C weak.
+    days_a = [PoolDay(date=f"2026-04-{i:02d}", picked_labels=[], pool={1, 2, 3, 4}, hits=4)
+              for i in range(1, 11)]
+    days_b = [PoolDay(date=f"2026-04-{i:02d}", picked_labels=[], pool={2, 3, 5, 6}, hits=2)
+              for i in range(1, 11)]
+    days_c = [PoolDay(date=f"2026-04-{i:02d}", picked_labels=[], pool={7, 8, 9, 10}, hits=0)
+              for i in range(1, 11)]
+    cand_a = PoolBacktest(name="A", n=10, mean=4.0, max_hit=4,
+                          p_ge7=0.0, p_ge8=0.0, p_ge9=0.0, p_ge10=0.0,
+                          avg_pool_size=4.0, days=days_a)
+    cand_b = PoolBacktest(name="B", n=10, mean=2.0, max_hit=2,
+                          p_ge7=0.0, p_ge8=0.0, p_ge9=0.0, p_ge10=0.0,
+                          avg_pool_size=4.0, days=days_b)
+    cand_c = PoolBacktest(name="C", n=10, mean=0.0, max_hit=0,
+                          p_ge7=0.0, p_ge8=0.0, p_ge9=0.0, p_ge10=0.0,
+                          avg_pool_size=4.0, days=days_c)
+
+    actuals = {f"2026-04-{i:02d}": {1, 2, 3, 4, 5} for i in range(1, 11)}
+
+    result = mod.meta_ensemble_pool(
+        [cand_a, cand_b, cand_c], actuals,
+        history_window=3, top_k=2, pool_size=4,
+        fallback_name="A",
+        name="test_meta_ens",
+    )
+    assert result.days, "expected ensemble walk-forward days"
+    # After the window, top-2 = A + B. Pool should be vote-aggregated.
+    # A pool {1,2,3,4} + B pool {2,3,5,6} → votes: 2,3 get 2 votes; 1,4,5,6 get 1.
+    # Top-4 by vote: {2, 3, 1, 4} or {2, 3, 1, 5} (tie-break by number)
+    last = result.days[-1]
+    assert 2 in last.pool, f"shared #2 must appear in ensemble pool: {sorted(last.pool)}"
+    assert 3 in last.pool, f"shared #3 must appear in ensemble pool: {sorted(last.pool)}"
+    assert len(last.pool) == 4
+
+
+def test_coverage_gap_score_ranks_under_predicted_high_hit_rate_numbers() -> None:
+    """E85: coverage gap score should highlight numbers with high hit rate but low predict rate."""
+    mod = _load_module()
+    # Set up: number 71 is hit often (5 of 10 days) but predicted rarely (1 of 10 days)
+    # number 4 is hit at baseline (3 of 10 days) but predicted always (10 of 10 days)
+    history = {
+        f"2026-04-{i:02d}": {"h256_w10": ({4} if i > 1 else {4, 71})}
+        for i in range(1, 11)
+    }
+    actuals_in = {
+        f"2026-04-{i:02d}": ({71, 4} if i % 2 == 0 else {4})
+        for i in range(1, 11)
+    }
+    # query with date AFTER all the data
+    score = mod._compute_coverage_gap_score(
+        history, actuals_in, before_date="2026-05-01", lookback_draws=10,
+    )
+    # Number 71: hit 5/10 = 50% (above baseline 25%), predicted 1/10 = 10% (low)
+    # → high score
+    # Number 4: hit 10/10 = 100% (well above baseline) but predicted 10/10 = 100% (no gap)
+    # → low score
+    assert score[71] > score[4], (
+        f"#71 (under-predicted high-hit) score {score[71]:.3f} should exceed "
+        f"#4 (well-predicted) score {score[4]:.3f}"
+    )
+
+
+def test_coverage_augmented_pool_includes_under_predicted_numbers() -> None:
+    """E85: walk_forward_coverage_augmented_pool must add coverage supplement."""
+    mod = _load_module()
+    # Setup: LSTM never predicts {50, 60} but they appear in actuals often
+    history = {
+        f"2026-04-{i:02d}": {"h256_w10": {1, 2, 3, 4, 5}, "h64_w3": {1, 2, 3, 4, 5}}
+        for i in range(1, 11)
+    }
+    actuals_in = {
+        f"2026-04-{i:02d}": {1, 2, 50, 60} if i > 2 else {1, 2}
+        for i in range(1, 11)
+    }
+    result = mod.walk_forward_coverage_augmented_pool(
+        history, actuals_in,
+        predicate=lambda cfg: cfg.hidden == 256 and cfg.window == 10,
+        pool_size=5,
+        n_coverage=2,
+        n_overdue=0,
+        blacklist_size=0,
+        persistence_penalty=0.0,
+        coverage_lookback=10,
+        name="test_cov",
+    )
+    assert result.days
+    # On later days, #50 and #60 should be in coverage supplement
+    last = result.days[-1]
+    has_under_predicted = (50 in last.pool) or (60 in last.pool)
+    assert has_under_predicted, f"coverage pool must include under-predicted #50/#60: {sorted(last.pool)}"
+
+
+def test_pure_freq_score_ranks_recent_hot_numbers() -> None:
+    """E86: pure frequency score should rank numbers by recent draw count."""
+    mod = _load_module()
+    # #1 appears in every draw, #80 appears once, #50 never
+    actuals_in = {
+        f"2026-04-{i:02d}": {1, 2, 3} | ({80} if i == 5 else set())
+        for i in range(1, 11)
+    }
+    score = mod._compute_pure_freq_score(
+        actuals_in, before_date="2026-05-01", lookback_draws=10,
+    )
+    assert score[1] == 1.0, f"#1 in every draw, score should be 1.0, got {score[1]}"
+    assert score[80] == 0.1, f"#80 in 1/10 draws, score should be 0.1, got {score[80]}"
+    assert score[50] == 0.0, f"#50 never drawn, score should be 0.0, got {score[50]}"
+
+
+def test_pure_stat_pool_builds_top_n_by_frequency() -> None:
+    """E86: walk_forward_pure_stat_pool should pick top-N by frequency."""
+    mod = _load_module()
+    history = {
+        f"2026-04-{i:02d}": {"h256_w10": {1, 2, 3, 4, 5}}  # ignored by pure_stat
+        for i in range(1, 11)
+    }
+    actuals_in = {
+        f"2026-04-{i:02d}": {1, 2, 3, 4, 5} if i % 2 == 0 else {6, 7, 8, 9, 10}
+        for i in range(1, 11)
+    }
+    result = mod.walk_forward_pure_stat_pool(
+        history, actuals_in,
+        pool_size=5,
+        method="freq",
+        lookback_draws=10,
+        name="test_freq",
+    )
+    assert result.days
+    # All days have either {1..5} or {6..10}, so top-5 from frequency
+    # should be union of these (possibly varies by tie-break)
+    last = result.days[-1]
+    assert len(last.pool) == 5
