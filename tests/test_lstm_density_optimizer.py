@@ -729,3 +729,138 @@ def test_zone_rebalance_no_swap_when_already_balanced() -> None:
     out = mod.zone_rebalance_pool_set(pool, votes, min_target=2, max_target=4)
 
     assert out == pool
+
+
+# ===========================================================================
+# E90 / E91: sparse + NeuralForecast helpers
+# ===========================================================================
+def test_read_sparse_predictions_parses_csv_and_prefixes_labels(tmp_path) -> None:
+    """E90: read_sparse_predictions accepts opaque labels and prefixes them."""
+    mod = _load_module()
+    csv_path = tmp_path / "sparse_predictions.csv"
+    header = "window," + ",".join(f"num_{i}" for i in range(1, 21))
+    rows = [
+        header,
+        "Croston_classic," + ",".join(str(n) for n in range(1, 21)),
+        "NPTS," + ",".join(str(n) for n in range(61, 81)),
+    ]
+    csv_path.write_text("\n".join(rows), encoding="utf-8")
+
+    out = mod.read_sparse_predictions(csv_path, prefix="S")
+    assert "S::Croston_classic" in out
+    assert "S::NPTS" in out
+    assert out["S::Croston_classic"] == set(range(1, 21))
+    assert out["S::NPTS"] == set(range(61, 81))
+
+
+def test_read_sparse_predictions_returns_empty_when_missing(tmp_path) -> None:
+    mod = _load_module()
+    out = mod.read_sparse_predictions(tmp_path / "does_not_exist.csv")
+    assert out == {}
+
+
+def test_read_nf_predictions_uses_n_prefix(tmp_path) -> None:
+    """E91: read_nf_predictions emits N:: prefix to avoid label collisions."""
+    mod = _load_module()
+    csv_path = tmp_path / "nf_predictions.csv"
+    header = "window," + ",".join(f"num_{i}" for i in range(1, 21))
+    rows = [
+        header,
+        "DeepAR_Bernoulli," + ",".join(str(n) for n in range(1, 21)),
+        "NHITS_MAE," + ",".join(str(n) for n in range(11, 31)),
+        "PatchTST_MAE," + ",".join(str(n) for n in range(21, 41)),
+    ]
+    csv_path.write_text("\n".join(rows), encoding="utf-8")
+
+    out = mod.read_nf_predictions(csv_path, prefix="N")
+    assert set(out) == {"N::DeepAR_Bernoulli", "N::NHITS_MAE", "N::PatchTST_MAE"}
+    assert out["N::DeepAR_Bernoulli"] == set(range(1, 21))
+
+
+def test_walk_forward_sparse_only_pool_runs_and_filters(tmp_path) -> None:
+    """E90: walk_forward_sparse_only_pool builds vote pools only from filtered labels."""
+    mod = _load_module()
+    sparse_history = {
+        "2025-01-01": {
+            "S::Croston_classic": {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20},
+            "S::NPTS":             {31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50},
+        },
+        "2025-01-02": {
+            "S::Croston_classic": {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20},
+            "S::NPTS":             {41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60},
+        },
+    }
+    actuals = {
+        "2025-01-01": {1, 2, 3, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47},
+        "2025-01-02": {41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60},
+    }
+
+    # NPTS-only pool should hit heavily on day 2 (matches all 20 actuals).
+    res = mod.walk_forward_sparse_only_pool(
+        sparse_history, actuals,
+        pool_size=20, label_filter=("NPTS",),
+        name="t_sparse_npts_only",
+    )
+    assert res.n == 2
+    # Day 2 actuals are exactly the NPTS picks → 20 hits.
+    day2 = next(d for d in res.days if d.date == "2025-01-02")
+    assert day2.hits == 20
+
+
+def test_walk_forward_nf_supplement_falls_back_to_overdue() -> None:
+    """E91: when nf_history lacks a date, NF supplement falls back to overdue.
+
+    With LSTM core fully covering pool_size, no supplement is needed and the
+    fallback path is unreached. We trigger fallback by core_size < pool_size
+    and an empty nf_history for the test date.
+    """
+    mod = _load_module()
+    # 30 dates so min_history_days=5 doesn't disqualify anything we test.
+    history: dict[str, dict[str, set[int]]] = {}
+    actuals: dict[str, set[int]] = {}
+    for d in range(1, 31):
+        date = f"2025-01-{d:02d}"
+        # Single SOTA-matching config picks numbers 1..20 every day.
+        history[date] = {"h256_w50": set(range(1, 21))}
+        # Actual hits: include at least 8 from picks so day counts vary.
+        actuals[date] = set(range(1, 11)) | set(range(50, 60))
+
+    nf_history: dict[str, dict[str, set[int]]] = {}  # missing on every date
+
+    res = mod.walk_forward_nf_supplement_pool(
+        history, nf_history, actuals,
+        predicate=lambda cfg: cfg.hidden == 256,
+        core_size=15, pool_size=20, label_filter=None,
+        name="t_nf_fallback",
+    )
+    assert res.n > 0
+    # Pool size = 20, with core 15 and supplement 5 from overdue/random fallback.
+    assert all(d.pool and len(d.pool) == 20 for d in res.days)
+
+
+def test_walk_forward_nf_supplement_pool_uses_nf_when_present() -> None:
+    """E91: when nf_history has signal, supplement preferentially uses NF picks."""
+    mod = _load_module()
+    history: dict[str, dict[str, set[int]]] = {}
+    actuals: dict[str, set[int]] = {}
+    nf_history: dict[str, dict[str, set[int]]] = {}
+    for d in range(1, 31):
+        date = f"2025-01-{d:02d}"
+        history[date] = {"h256_w50": set(range(1, 21))}  # core picks 1..20
+        actuals[date] = set(range(15, 35))  # actual draw is 15..34
+        nf_history[date] = {
+            "N::DeepAR_Bernoulli": {21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+                                    31, 32, 33, 34, 50, 51, 52, 53, 54, 55},
+        }
+
+    res = mod.walk_forward_nf_supplement_pool(
+        history, nf_history, actuals,
+        predicate=lambda cfg: cfg.hidden == 256,
+        core_size=15, pool_size=20, label_filter=None,
+        name="t_nf_present",
+    )
+    assert res.n > 0
+    # Pool[15..19] = NF top-5 numbers not in core; those are 21..25.
+    sample = res.days[-1]
+    assert {21, 22, 23, 24, 25}.issubset(sample.pool)
+

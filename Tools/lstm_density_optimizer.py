@@ -207,6 +207,58 @@ def load_sparse_history(
     return history
 
 
+# ---------------------------------------------------------------------------
+# E91: NeuralForecast (DeepAR Bernoulli / NHITS / PatchTST) loaders
+# ---------------------------------------------------------------------------
+def read_nf_predictions(path: Path, *, prefix: str = "N") -> dict[str, set[int]]:
+    """Load ``nf_predictions.csv`` (E91) — labels are NF model aliases.
+
+    Identical schema to ``read_sparse_predictions``: rows = model alias,
+    cols = num_1..num_20. Returns ``{prefixed_label: set_of_top_numbers}``;
+    the ``N::`` prefix prevents collision with sparse / LSTM labels.
+    Empty dict on missing file — NF is optional and missing dates fall
+    back to overdue in supplement strategies.
+    """
+    if not path.exists():
+        return {}
+    out: dict[str, set[int]] = {}
+    with path.open(newline="", encoding="utf-8") as fh:
+        reader = csv.DictReader(fh)
+        for row in reader:
+            label = (row.get("window") or "").strip()
+            if not label:
+                continue
+            nums: set[int] = set()
+            for i in range(1, 21):
+                try:
+                    n = int(row[f"num_{i}"])
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if 1 <= n <= NUMBER_UNIVERSE:
+                    nums.add(n)
+            if nums:
+                out[f"{prefix}::{label}" if prefix else label] = nums
+    return out
+
+
+def load_nf_history(
+    actuals: dict[str, set[int]],
+    *,
+    prefix: str = "N",
+) -> dict[str, dict[str, set[int]]]:
+    """Walk historical date dirs for ``nf_predictions.csv`` files (E91)."""
+    history: dict[str, dict[str, set[int]]] = {}
+    for date_dir in sorted(FORECAST_ROOT.iterdir()):
+        if not date_dir.is_dir() or not date_dir.name.startswith("202"):
+            continue
+        if date_dir.name not in actuals:
+            continue
+        preds = read_nf_predictions(date_dir / "nf_predictions.csv", prefix=prefix)
+        if preds:
+            history[date_dir.name] = preds
+    return history
+
+
 def _load_ag_rate(date_dir: Path) -> dict[int, float]:
     """Load predictions.csv for one date, return per-number AG consensus rate.
 
@@ -948,6 +1000,101 @@ def walk_forward_sparse_supplement_pool(
         )
         supplement: list[int] = list(sparse_supp_sorted[:pool_size - len(core)])
         # If sparse missing or under-fills, top up with overdue (deterministic fallback).
+        if len(supplement) < pool_size - len(core):
+            overdue_sorted = _compute_overdue_numbers(actuals, before_date=date)
+            for n in overdue_sorted:
+                if len(supplement) >= pool_size - len(core):
+                    break
+                if n not in core and n not in supplement:
+                    supplement.append(n)
+        pool = core | set(supplement)
+        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+    return summarize_days(name, days)
+
+
+# ---------------------------------------------------------------------------
+# E91: NeuralForecast pool builders
+# ---------------------------------------------------------------------------
+def walk_forward_nf_only_pool(
+    nf_history: dict[str, dict[str, set[int]]],
+    actuals: dict[str, set[int]],
+    *,
+    pool_size: int = 25,
+    label_filter: tuple[str, ...] | None = None,
+    min_history_days: int = 1,
+    name: str,
+) -> PoolBacktest:
+    """Vote pool from NeuralForecast deep models only (E91 — DeepAR / NHITS / PatchTST).
+
+    Unlike sparse-stat models the three NF architectures emit distinctly
+    different top-20s (Bernoulli-likelihood AR vs hierarchical interp vs
+    patch-attention) so the union vote is informative even with `n=3`
+    voters. ``label_filter`` keeps only labels containing one of the
+    given tokens (substring match, case-sensitive) — e.g.
+    ``("DeepAR",)`` for DeepAR-only votes.
+    """
+    days: list[PoolDay] = []
+    for date in sorted(nf_history):
+        if date not in actuals:
+            continue
+        all_preds = nf_history[date]
+        if label_filter:
+            preds = {
+                label: nums for label, nums in all_preds.items()
+                if any(tok in label for tok in label_filter)
+            }
+        else:
+            preds = all_preds
+        if not preds:
+            continue
+        labels = sorted(preds)
+        pool = build_vote_pool(preds, labels, pool_size=pool_size)
+        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+        _ = min_history_days  # accepted for API parity
+    return summarize_days(name, days)
+
+
+def walk_forward_nf_supplement_pool(
+    history: dict[str, dict[str, set[int]]],
+    nf_history: dict[str, dict[str, set[int]]],
+    actuals: dict[str, set[int]],
+    *,
+    predicate: Callable[[Cfg], bool],
+    core_size: int,
+    pool_size: int,
+    label_filter: tuple[str, ...] | None = None,
+    min_history_days: int = 5,
+    name: str,
+) -> PoolBacktest:
+    """LSTM core + numbers picked from NeuralForecast votes that LSTM missed.
+
+    ``label_filter=None`` (default) takes union vote across all NF aliases;
+    pass ``("DeepAR",)`` to use the Bernoulli-loss model alone. Falls back
+    to overdue when NF missing for that date.
+    """
+    days: list[PoolDay] = []
+    for idx, date in enumerate(sorted(history)):
+        if idx < min_history_days or date not in actuals:
+            continue
+        preds = history[date]
+        labels = sorted(label for label in preds if _label_predicate(label, predicate))
+        if not labels:
+            continue
+        core = build_vote_pool(preds, labels, pool_size=core_size)
+        nf_preds = nf_history.get(date, {})
+        if label_filter:
+            nf_preds = {
+                label: nums for label, nums in nf_preds.items()
+                if any(tok in label for tok in label_filter)
+            }
+        nf_votes: Counter = Counter()
+        for nums in nf_preds.values():
+            nf_votes.update(nums)
+        nf_supp_sorted = sorted(
+            (n for n in nf_votes if n not in core),
+            key=lambda n: (-nf_votes[n], n),
+        )
+        supplement: list[int] = list(nf_supp_sorted[:pool_size - len(core)])
         if len(supplement) < pool_size - len(core):
             overdue_sorted = _compute_overdue_numbers(actuals, before_date=date)
             for n in overdue_sorted:
@@ -2811,6 +2958,7 @@ def build_analysis(date: str) -> tuple[str, dict]:
     xlstm_history = load_prediction_history(filename="xlstm_predictions.csv", actuals=actuals)
     ag_history = load_ag_history(actuals)
     sparse_history = load_sparse_history(actuals)  # E90: sparse statistical signals
+    nf_history = load_nf_history(actuals)  # E91: NeuralForecast deep models
     day_summary = build_day_summary(actuals, lstm_history, xlstm_history)
 
     date_dir = FORECAST_ROOT / date
@@ -3805,6 +3953,57 @@ def build_analysis(date: str) -> tuple[str, dict]:
             core_size=17, pool_size=22, label_filter=("NPTS",),
             name="lstm_core17_npts5_22",
         ),
+        # E91: NeuralForecast (DeepAR Bernoulli + NHITS + PatchTST) signals
+        # ----------------------------------------------------------------
+        # Three NF deep models with distinct inductive biases (BernoulliAR /
+        # frequency decomposition / patch-token attention) emit highly diverse
+        # top-20s; in contrast to E90 sparse-stat the union vote is
+        # informative even with only 3 voters per date.
+        walk_forward_nf_only_pool(
+            nf_history, actuals,
+            pool_size=20, label_filter=None,
+            name="nf_all_vote_20",
+        ),
+        walk_forward_nf_only_pool(
+            nf_history, actuals,
+            pool_size=25, label_filter=None,
+            name="nf_all_vote_25",
+        ),
+        walk_forward_nf_only_pool(
+            nf_history, actuals,
+            pool_size=20, label_filter=("DeepAR",),
+            name="nf_deepar_only_20",
+        ),
+        walk_forward_nf_supplement_pool(
+            lstm_history, nf_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            core_size=17, pool_size=20, label_filter=None,
+            name="lstm_core17_nf3_20",
+        ),
+        walk_forward_nf_supplement_pool(
+            lstm_history, nf_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            core_size=15, pool_size=20, label_filter=None,
+            name="lstm_core15_nf5_20",
+        ),
+        walk_forward_nf_supplement_pool(
+            lstm_history, nf_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            core_size=20, pool_size=25, label_filter=None,
+            name="lstm_core20_nf5_25",
+        ),
+        walk_forward_nf_supplement_pool(
+            lstm_history, nf_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            core_size=17, pool_size=22, label_filter=None,
+            name="lstm_core17_nf5_22",
+        ),
+        walk_forward_nf_supplement_pool(
+            lstm_history, nf_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            core_size=17, pool_size=20, label_filter=("DeepAR",),
+            name="lstm_core17_deepar3_20",
+        ),
     ]
     # E83: meta-selector — adaptive pick from top size=20 candidates by recent perf.
     # The pool is one-of: (current pool list) — which exists in pool_results above.
@@ -4093,6 +4292,54 @@ def build_analysis(date: str) -> tuple[str, dict]:
     )
     today_core20_npts5_25_pool = _today_npts_supplement_pool(today_core20, 25)
     today_core17_npts5_22_pool = _today_npts_supplement_pool(today_core17, 22)
+
+    # E91: today's NeuralForecast pools (DeepAR + NHITS + PatchTST)
+    today_nf_preds = read_nf_predictions(date_dir / "nf_predictions.csv", prefix="N")
+    today_deepar_preds = {
+        label: nums for label, nums in today_nf_preds.items() if "DeepAR" in label
+    }
+    today_nf_all_vote_20_pool = build_vote_pool(
+        today_nf_preds, sorted(today_nf_preds), pool_size=20,
+    ) if today_nf_preds else set()
+    today_nf_all_vote_25_pool = build_vote_pool(
+        today_nf_preds, sorted(today_nf_preds), pool_size=25,
+    ) if today_nf_preds else set()
+    today_deepar_only_20_pool = build_vote_pool(
+        today_deepar_preds, sorted(today_deepar_preds), pool_size=20,
+    ) if today_deepar_preds else set()
+
+    def _today_nf_supplement_pool(
+        core: set[int],
+        total_size: int,
+        nf_subset: dict[str, set[int]] | None = None,
+    ) -> set[int]:
+        """LSTM core + NF-distinct numbers (fallback to overdue)."""
+        source_preds = nf_subset if nf_subset is not None else today_nf_preds
+        nf_votes: Counter = Counter()
+        for nums in source_preds.values():
+            nf_votes.update(nums)
+        nf_supp_sorted = sorted(
+            (n for n in nf_votes if n not in core),
+            key=lambda n: (-nf_votes[n], n),
+        )
+        supp = list(nf_supp_sorted[: total_size - len(core)])
+        if len(supp) < total_size - len(core):
+            for n in today_overdue_numbers:
+                if len(supp) >= total_size - len(core):
+                    break
+                if n not in core and n not in supp:
+                    supp.append(n)
+        return core | set(supp)
+
+    today_core17_nf3_20_pool = _today_nf_supplement_pool(today_core17, 20)
+    today_core15_nf5_20_pool = _today_nf_supplement_pool(
+        build_vote_pool(today_lstm, today_combo_labels, pool_size=15), 20,
+    )
+    today_core20_nf5_25_pool = _today_nf_supplement_pool(today_core20, 25)
+    today_core17_nf5_22_pool = _today_nf_supplement_pool(today_core17, 22)
+    today_core17_deepar3_20_pool = _today_nf_supplement_pool(
+        today_core17, 20, nf_subset=today_deepar_preds,
+    )
     # E70: mixed cold3+overdue2 for 25号
     _today_cold3_set: set[int] = set()
     for n in today_cold_numbers:
@@ -5586,6 +5833,15 @@ def build_analysis(date: str) -> tuple[str, dict]:
             "lstm_core15_npts5_20": {"labels": today_combo_labels, "pool": sorted(today_core15_npts5_20_pool)},
             "lstm_core20_npts5_25": {"labels": today_combo_labels, "pool": sorted(today_core20_npts5_25_pool)},
             "lstm_core17_npts5_22": {"labels": today_combo_labels, "pool": sorted(today_core17_npts5_22_pool)},
+            # E91: NeuralForecast deep models (DeepAR Bernoulli + NHITS + PatchTST)
+            "nf_all_vote_20":     {"labels": sorted(today_nf_preds),     "pool": sorted(today_nf_all_vote_20_pool)},
+            "nf_all_vote_25":     {"labels": sorted(today_nf_preds),     "pool": sorted(today_nf_all_vote_25_pool)},
+            "nf_deepar_only_20":  {"labels": sorted(today_deepar_preds), "pool": sorted(today_deepar_only_20_pool)},
+            "lstm_core17_nf3_20":     {"labels": today_combo_labels, "pool": sorted(today_core17_nf3_20_pool)},
+            "lstm_core15_nf5_20":     {"labels": today_combo_labels, "pool": sorted(today_core15_nf5_20_pool)},
+            "lstm_core20_nf5_25":     {"labels": today_combo_labels, "pool": sorted(today_core20_nf5_25_pool)},
+            "lstm_core17_nf5_22":     {"labels": today_combo_labels, "pool": sorted(today_core17_nf5_22_pool)},
+            "lstm_core17_deepar3_20": {"labels": today_combo_labels, "pool": sorted(today_core17_deepar3_20_pool)},
         },
     }
 

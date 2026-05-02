@@ -1,5 +1,43 @@
 # Changelog
 
+## [4.40.0] - 2026-05-02
+
+### E91 — NeuralForecast density-optimizer integration + 14d backfill
+
+Direct continuation of v4.39.0 (E91 preview). Previously the NF predictor only emitted today's signal; now it is fully wired into the walk-forward backtest pipeline with 14 days of historical predictions.
+
+**Backfill — 14 days in 2.5 minutes.** Single-GPU loop with `CUDA_VISIBLE_DEVICES=0` and `--max-steps 50` covers 2026-04-19 → 2026-05-02 in 12 s/date including PyTorch Lightning init.
+
+**Density-optimizer integration (`Tools/lstm_density_optimizer.py`).**
+- New `read_nf_predictions` / `load_nf_history` helpers (mirror E90 sparse loaders, `N::` prefix).
+- New `walk_forward_nf_only_pool` (vote across NF models) and `walk_forward_nf_supplement_pool` (LSTM core + NF supplement, fallback to overdue).
+- 8 new strategies in `pool_results` and `today_candidates`:
+  - `nf_all_vote_{20,25}` — union of DeepAR / NHITS / PatchTST.
+  - `nf_deepar_only_20` — Bernoulli-loss model alone.
+  - `lstm_core{15,17,20}_nf{3,5}_{20,22,25}` — four LSTM-NF supplement variants.
+  - `lstm_core17_deepar3_20` — DeepAR-only supplement.
+
+**Backtest highlights (n=13-30 days).**
+NF supplements **strictly improve over E90 NPTS supplements** in 3/4 head-to-head comparisons (same LSTM core + pool size, only the supplement source differs):
+
+| Pool | E90 NPTS supp | E91 NF supp | Δ mean | Δ P(≥8) |
+|---|---|---|---:|---:|
+| core15+supp5 (20) | 5.43 | 5.67 | +0.24 | +0pp |
+| core17+supp3 (20) | 5.67 | 5.77 | +0.10 | +0pp |
+| **core17+supp5 (22)** | 5.97 | **6.30** | **+0.33** | **+6.6pp** |
+| **core20+supp5 (25)** | 6.60 | **7.00** | **+0.40** | **+6.7pp** |
+
+Best NF strategy: `lstm_core20_nf5_25` mean=7.00 / P(≥8)=40.0% / P(≥10)=6.7% — competitive at size=25 but does not break E88 size=20 SOTA (mean=6.49, P(≥10)=8.6%).
+
+**Tests — 6 new** in `tests/test_lstm_density_optimizer.py` covering `read_sparse_predictions` / `read_nf_predictions` schemas and prefix correctness, `walk_forward_sparse_only_pool` filter logic, and NF supplement fallback-to-overdue behaviour. **Suite: 215/215 passing**.
+
+**Verdict — modestly positive, partially shipped.** NF supplements measurably better than classical sparse-stat supplements; signal-source-expansion track validated. Standalone NF strategies still below random (n=13, low statistical power). No SOTA promotion this round — `MIN_TRACKED_HIT_RATE=0.30` filter naturally gates `lstm_core20_nf5_25` (hit-rate 28.0% < 0.30) until P(≥8) accumulates.
+
+**Open follow-ups documented in `project_e91_neural_forecast_preview.md`:**
+1. Test **20-target framing** (TFT / iTransformer with cross-series attention + static_exog covariates) — fair head-to-head against BiLSTM 20-target setup; this may be where genuine SOTA improvement lives.
+2. **Score-blend variants** using `nf_scores.csv` raw probabilities — beta-weighted blends with `ag_rate` and `lstm_sel_staple`.
+3. **Higher max_steps** (200-500) + larger NF model dimensions to sharpen DeepAR Bernoulli output.
+
 ## [4.39.0] - 2026-05-02
 
 ### E91 — NeuralForecast preview (DeepAR Bernoulli + NHITS + PatchTST)
