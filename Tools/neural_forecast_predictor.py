@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+KL8 NeuralForecast Predictor (E91 — preview track)
+====================================================
+
+Trains a small ensemble of NeuralForecast deep models on the 80 per-number
+binary 0/1 occurrence series, emitting one top-20 ranking per model.
+
+Why this exists (and how it differs from E90 sparse stats):
+
+    E89 / E90 established that classical Croston-family models degenerate
+    on KL8's near-i.i.d. Bernoulli(0.25), and that **expanding the signal
+    space** is the only path past the size=20 ceiling.  NeuralForecast
+    offers genuinely new model families that current LSTM/xLSTM grids do
+    not approximate:
+
+      * **DeepAR** — autoregressive probabilistic with a Bernoulli
+        likelihood, well-suited to binary 0/1 horizons.
+      * **NHITS** — multi-rate hierarchical interpolation (decomposition
+        bias rather than recurrence).
+      * **PatchTST** — transformer with patch-token attention.
+
+    All three operate on the 80-binary framing (one series per number),
+    NOT on the 20-target framing the existing BiLSTM uses, so they may
+    surface a complementary or anti-correlated signal.  Whether they add
+    *predictive* value beyond E88 — given KL8 binary is close to i.i.d.
+    Bernoulli — is an open empirical question.  This preview ships the
+    daily signal stream so that 30+ days of history can be evaluated.
+
+Outputs (per target date, written to ``Forecasted/kl8/<date>/``):
+    - ``nf_predictions.csv``  — top-20 per model in LSTM csv schema.
+    - ``nf_scores.csv``       — per-number predicted probability.
+    - ``NF_PREDICTIONS.md``   — diagnostic.
+
+Usage::
+
+    python Tools/neural_forecast_predictor.py --date 2026-05-02 \
+        --cutoff 2026-05-02 --max-steps 100
+
+This is a **preview** — not yet wired into the density optimizer or SOTA
+recommender.  Strategies on top of these signals will be added in a
+follow-up after enough history has accumulated.
+"""
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+import sys
+import warnings
+from collections import Counter
+from pathlib import Path
+
+warnings.filterwarnings("ignore")
+os.environ.setdefault("PYTORCH_LIGHTNING_DISABLE_PRINT_LOGS", "1")
+logging.getLogger("pytorch_lightning").setLevel(logging.ERROR)
+logging.getLogger("lightning_fabric").setLevel(logging.ERROR)
+logging.getLogger("neuralforecast").setLevel(logging.ERROR)
+
+import numpy as np
+import pandas as pd
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from Tools.sparse_stat_predictor import (  # reuse vetted loaders / writers
+    load_kl8_binary_matrix,
+    top_k_from_scores,
+)
+
+PRED_BASE = PROJECT_ROOT / "Forecasted" / "kl8"
+
+NUMBER_UNIVERSE = 80
+TOP_K_OUT = 20
+
+
+def _build_neural_forecast_models(*, max_steps: int):
+    """Construct an NF model list. Imported lazily so unit tests don't pay GPU/import cost."""
+    from neuralforecast.models import DeepAR, NHITS, PatchTST
+    from neuralforecast.losses.pytorch import DistributionLoss, MAE
+
+    common = {
+        "h": 1,
+        "input_size": 20,
+        "max_steps": max_steps,
+        "scaler_type": "standard",
+        "random_seed": 20260502,
+    }
+    return [
+        DeepAR(
+            **common,
+            lstm_n_layers=2,
+            lstm_hidden_size=64,
+            trajectory_samples=200,
+            loss=DistributionLoss(distribution="Bernoulli", level=[80]),
+            valid_loss=DistributionLoss(distribution="Bernoulli", level=[80]),
+            alias="DeepAR_Bernoulli",
+        ),
+        NHITS(
+            **common,
+            n_blocks=[1, 1, 1],
+            mlp_units=[[32, 32], [32, 32], [32, 32]],
+            n_pool_kernel_size=[2, 2, 1],
+            n_freq_downsample=[2, 1, 1],
+            loss=MAE(),
+            alias="NHITS_MAE",
+        ),
+        PatchTST(
+            **common,
+            patch_len=4,
+            stride=2,
+            hidden_size=32,
+            n_heads=2,
+            encoder_layers=2,
+            loss=MAE(),
+            alias="PatchTST_MAE",
+        ),
+    ]
+
+
+def _build_long_dataframe(binary: np.ndarray) -> pd.DataFrame:
+    """NeuralForecast Y_df schema: unique_id / ds / y."""
+    T, N = binary.shape
+    base_ts = pd.Timestamp("2000-01-01")
+    ds = pd.date_range(start=base_ts, periods=T, freq="D")
+    parts: list[pd.DataFrame] = []
+    for n_idx in range(N):
+        parts.append(
+            pd.DataFrame(
+                {
+                    "unique_id": f"num_{n_idx + 1:03d}",
+                    "ds": ds,
+                    "y": binary[:, n_idx].astype(float),
+                }
+            )
+        )
+    return pd.concat(parts, ignore_index=True)
+
+
+def _extract_scores(preds_df: pd.DataFrame, model_alias: str) -> dict[int, float]:
+    """Pull per-number expected next-step value from NF prediction frame.
+
+    DeepAR with DistributionLoss exposes a column equal to the alias (mean) —
+    this is the per-number P(drawn) estimate. Point-forecast models like
+    NHITS / PatchTST expose the same alias column with a continuous score.
+    """
+    if model_alias not in preds_df.columns:
+        # Some NF distributions append "" suffix; fall back to first column starting with alias
+        candidates = [c for c in preds_df.columns if c.startswith(model_alias)]
+        if not candidates:
+            return {}
+        col = candidates[0]
+    else:
+        col = model_alias
+    scores: dict[int, float] = {}
+    for unique_id, value in zip(preds_df["unique_id"].to_numpy(), preds_df[col].to_numpy()):
+        if not str(unique_id).startswith("num_"):
+            continue
+        try:
+            n = int(str(unique_id).split("_")[1])
+        except (ValueError, IndexError):
+            continue
+        v = float(value)
+        if not np.isfinite(v):
+            v = 0.0
+        scores[n] = v
+    return scores
+
+
+def fit_predict_neural_forecast(
+    binary: np.ndarray,
+    *,
+    max_steps: int = 100,
+) -> dict[str, dict[int, float]]:
+    """Train NF ensemble + return per-model per-number probability dictionaries."""
+    from neuralforecast import NeuralForecast
+
+    Y_df = _build_long_dataframe(binary)
+    models = _build_neural_forecast_models(max_steps=max_steps)
+    nf = NeuralForecast(models=models, freq="D")
+    nf.fit(df=Y_df, verbose=False)
+    preds = nf.predict()
+    if "unique_id" not in preds.columns:
+        preds = preds.reset_index()
+    out: dict[str, dict[int, float]] = {}
+    for m in models:
+        alias = m.alias
+        scores = _extract_scores(preds, alias)
+        if scores:
+            out[alias] = scores
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Output writers (mirror sparse_stat_predictor formatting conventions)
+# ---------------------------------------------------------------------------
+def write_nf_predictions_csv(out_dir: Path, scores_by_model: dict[str, dict[int, float]]) -> Path:
+    rows = []
+    for label, scores in scores_by_model.items():
+        top = sorted(top_k_from_scores(scores, k=TOP_K_OUT))
+        row = {"window": label}
+        for i, n in enumerate(top, start=1):
+            row[f"num_{i}"] = n
+        rows.append(row)
+    df = pd.DataFrame(rows)
+    csv_path = out_dir / "nf_predictions.csv"
+    df.to_csv(csv_path, index=False)
+    return csv_path
+
+
+def write_nf_scores_csv(out_dir: Path, scores_by_model: dict[str, dict[int, float]]) -> Path:
+    cols = [f"num_{n:03d}" for n in range(1, NUMBER_UNIVERSE + 1)]
+    rows = []
+    for label, scores in scores_by_model.items():
+        row = {"model": label}
+        for n in range(1, NUMBER_UNIVERSE + 1):
+            row[f"num_{n:03d}"] = float(scores.get(n, 0.0))
+        rows.append(row)
+    df = pd.DataFrame(rows, columns=["model"] + cols)
+    csv_path = out_dir / "nf_scores.csv"
+    df.to_csv(csv_path, index=False, float_format="%.6f")
+    return csv_path
+
+
+def write_nf_markdown(
+    out_dir: Path,
+    target_date: str,
+    scores_by_model: dict[str, dict[int, float]],
+    n_draws_used: int,
+) -> Path:
+    lines: list[str] = [
+        f"# KL8 NeuralForecast Predictions — {target_date}\n",
+        "Models: NeuralForecast — DeepAR (Bernoulli) + NHITS + PatchTST\n",
+        f"Training rows used: {n_draws_used} draws\n\n",
+        "## Top-20 by model\n",
+    ]
+    header_cells = ["Model"] + [f"#{i}" for i in range(1, TOP_K_OUT + 1)]
+    lines.append("| " + " | ".join(header_cells) + " |")
+    lines.append("|" + "-----|" * len(header_cells))
+    for label, scores in scores_by_model.items():
+        top = sorted(top_k_from_scores(scores, k=TOP_K_OUT))
+        cells = [f"**{label}**"] + [f"{n:02d}" for n in top]
+        lines.append("| " + " | ".join(cells) + " |")
+    lines.append("")
+    counts: Counter = Counter()
+    for scores in scores_by_model.values():
+        counts.update(top_k_from_scores(scores, k=TOP_K_OUT))
+    n_models = len(scores_by_model) or 1
+    lines.append("\n## Cross-model consensus\n")
+    for thresh in (n_models, max(1, n_models - 1), max(1, n_models // 2)):
+        consensus = sorted(n for n, c in counts.items() if c >= thresh)
+        if consensus:
+            lines.append(
+                f"- **≥{thresh}/{n_models} models**: ({len(consensus)} numbers) "
+                f"{', '.join(f'{n:02d}' for n in consensus)}"
+            )
+    lines.append("")
+    lines.append(
+        "\n> **Preview signal — not yet integrated into SOTA recommender.** "
+        "DeepAR / NHITS / PatchTST are deep models with very different inductive "
+        "biases from BiLSTM / mLSTM. We accumulate ≥30 days of history before "
+        "deciding whether they add value beyond E88 SOTA.\n"
+    )
+    md_path = out_dir / "NF_PREDICTIONS.md"
+    md_path.write_text("\n".join(lines), encoding="utf-8")
+    return md_path
+
+
+# ---------------------------------------------------------------------------
+# Entry point
+# ---------------------------------------------------------------------------
+def run_predictions(
+    target_date: str | None = None,
+    cutoff_date: str | None = None,
+    *,
+    max_steps: int = 100,
+) -> dict[str, dict[int, float]] | None:
+    print("=" * 60)
+    print("  KL8 NeuralForecast Predictor (E91 preview)")
+    print("=" * 60)
+    if cutoff_date is None and target_date is not None:
+        cutoff_date = target_date
+    binary, dates = load_kl8_binary_matrix(cutoff_date=cutoff_date)
+    if binary.shape[0] < 100:
+        print(f"  [ERROR] Only {binary.shape[0]} draws — need ≥100.")
+        return None
+    print(f"  Draws used: {len(dates)} ({dates[0]} ~ {dates[-1]})")
+    if cutoff_date:
+        print(f"  Cutoff: < {cutoff_date} (no leakage)")
+
+    if target_date is None:
+        pred_dirs = sorted(
+            d.name for d in PRED_BASE.iterdir()
+            if d.is_dir() and d.name.startswith("2")
+            and (d / "predictions.csv").exists()
+        )
+        target_date = pred_dirs[-1] if pred_dirs else dates[-1]
+    print(f"  Target: {target_date} | max_steps={max_steps}")
+
+    print("\n  Training NeuralForecast ensemble (this can take 5-10 min on CPU)...")
+    scores_by_model = fit_predict_neural_forecast(binary, max_steps=max_steps)
+    if not scores_by_model:
+        print("  [ERROR] All models failed.")
+        return None
+
+    out_dir = PRED_BASE / target_date
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pred_csv = write_nf_predictions_csv(out_dir, scores_by_model)
+    score_csv = write_nf_scores_csv(out_dir, scores_by_model)
+    md = write_nf_markdown(out_dir, target_date, scores_by_model, len(dates))
+    print(f"\n  Saved: {pred_csv}")
+    print(f"  Saved: {score_csv}")
+    print(f"  Saved: {md}")
+    print("\n  Per-model top-10:")
+    for label, scores in scores_by_model.items():
+        top10 = top_k_from_scores(scores, k=10)
+        print(f"    {label:20s} → {sorted(top10)}")
+    return scores_by_model
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="KL8 NeuralForecast preview predictor")
+    parser.add_argument("--date", type=str, default=None)
+    parser.add_argument("--cutoff", type=str, default=None)
+    parser.add_argument("--max-steps", type=int, default=100,
+                        help="Per-model training step count (default 100, ~5 min CPU).")
+    args = parser.parse_args()
+    out = run_predictions(
+        target_date=args.date,
+        cutoff_date=args.cutoff,
+        max_steps=args.max_steps,
+    )
+    return 0 if out else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

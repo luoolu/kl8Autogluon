@@ -1,0 +1,154 @@
+"""Unit tests for ``Tools/neural_forecast_predictor`` (E91 preview track).
+
+Like ``test_sparse_stat_predictor.py`` we avoid running the heavy NF fit
+in regular CI and gate the slow integration test by ``KL8_RUN_SLOW=1``.
+The fast tests cover only:
+  * Y_df schema produced by ``_build_long_dataframe``
+  * top-K helpers (re-exported from sparse_stat_predictor)
+  * CSV / markdown writer schemas
+  * Output extractor handles missing-column fallback
+"""
+from __future__ import annotations
+
+import csv
+import importlib.util
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+PRED_PATH = REPO_ROOT / "Tools" / "neural_forecast_predictor.py"
+
+
+@pytest.fixture(scope="module")
+def nf_module():
+    spec = importlib.util.spec_from_file_location("neural_forecast_predictor", PRED_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_long_dataframe_schema_is_unique_id_ds_y(nf_module):
+    binary = np.zeros((30, 80), dtype=np.int32)
+    rng = np.random.default_rng(0)
+    for t in range(30):
+        chosen = rng.choice(80, size=20, replace=False)
+        binary[t, chosen] = 1
+    df = nf_module._build_long_dataframe(binary)
+    assert list(df.columns) == ["unique_id", "ds", "y"]
+    # 80 series × 30 rows = 2400 rows.
+    assert len(df) == 80 * 30
+    # IDs are zero-padded num_001..num_080.
+    ids = sorted(df["unique_id"].unique().tolist())
+    assert ids == [f"num_{n:03d}" for n in range(1, 81)]
+    assert df["y"].isin([0.0, 1.0]).all()
+
+
+def test_extract_scores_uses_alias_column_directly(nf_module):
+    """``_extract_scores`` should pick the alias column when present."""
+    preds = pd.DataFrame(
+        {
+            "unique_id": [f"num_{n:03d}" for n in range(1, 11)],
+            "DeepAR_Bernoulli": [0.1 * (n + 1) for n in range(10)],
+            "NHITS_MAE": [0.05 * n for n in range(10)],
+        }
+    )
+    scores = nf_module._extract_scores(preds, "DeepAR_Bernoulli")
+    assert scores[1] == pytest.approx(0.1)
+    assert scores[10] == pytest.approx(1.0)
+    assert len(scores) == 10
+
+
+def test_extract_scores_falls_back_to_prefix_match(nf_module):
+    """If exact alias missing, take the first column starting with the alias name."""
+    preds = pd.DataFrame(
+        {
+            "unique_id": ["num_005", "num_006"],
+            "DeepAR_Bernoulli-mean": [0.42, 0.58],
+        }
+    )
+    scores = nf_module._extract_scores(preds, "DeepAR_Bernoulli")
+    assert scores == {5: pytest.approx(0.42), 6: pytest.approx(0.58)}
+
+
+def test_extract_scores_returns_empty_for_missing(nf_module):
+    preds = pd.DataFrame({"unique_id": ["num_001"], "OtherModel": [0.5]})
+    assert nf_module._extract_scores(preds, "DeepAR_Bernoulli") == {}
+
+
+def test_extract_scores_handles_nan(nf_module):
+    preds = pd.DataFrame(
+        {
+            "unique_id": ["num_001", "num_002"],
+            "DeepAR_Bernoulli": [float("nan"), 0.7],
+        }
+    )
+    scores = nf_module._extract_scores(preds, "DeepAR_Bernoulli")
+    assert scores[1] == 0.0
+    assert scores[2] == pytest.approx(0.7)
+
+
+def test_write_nf_predictions_csv_matches_sparse_schema(tmp_path, nf_module):
+    scores = {
+        "DeepAR_Bernoulli": {n: float(81 - n) for n in range(1, 81)},
+        "NHITS_MAE":        {n: float(n) for n in range(1, 81)},
+    }
+    out = nf_module.write_nf_predictions_csv(tmp_path, scores)
+    assert out.exists()
+    with out.open(newline="", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    assert {r["window"] for r in rows} == {"DeepAR_Bernoulli", "NHITS_MAE"}
+    expected = ["window"] + [f"num_{i}" for i in range(1, 21)]
+    assert list(rows[0].keys()) == expected
+
+
+def test_write_nf_scores_csv_has_80_number_cols(tmp_path, nf_module):
+    scores = {"DeepAR_Bernoulli": {n: 0.05 + n * 0.001 for n in range(1, 81)}}
+    out = nf_module.write_nf_scores_csv(tmp_path, scores)
+    assert out.exists()
+    df = pd.read_csv(out)
+    assert "model" in df.columns
+    for n in range(1, 81):
+        assert f"num_{n:03d}" in df.columns
+    for n in range(1, 81):
+        recovered = float(df.iloc[0][f"num_{n:03d}"])
+        assert abs(recovered - (0.05 + n * 0.001)) < 1e-5
+
+
+def test_markdown_includes_consensus_and_preview_warning(tmp_path, nf_module):
+    scores = {
+        "DeepAR_Bernoulli": {n: float(n in {2, 6, 12, 13}) for n in range(1, 81)},
+        "NHITS_MAE":        {n: float(n in {2, 6, 24, 27}) for n in range(1, 81)},
+    }
+    md = nf_module.write_nf_markdown(tmp_path, "2026-05-02", scores, n_draws_used=1500)
+    text = md.read_text(encoding="utf-8")
+    assert "Cross-model consensus" in text
+    assert "Preview signal" in text  # explicit not-yet-SOTA disclaimer
+    assert "DeepAR_Bernoulli" in text
+
+
+@pytest.mark.skipif(
+    os.environ.get("KL8_RUN_SLOW") != "1",
+    reason="NF model fit is slow; gated by KL8_RUN_SLOW=1",
+)
+def test_end_to_end_smoke(tmp_path, monkeypatch, nf_module):
+    """Slow integration: verify a tiny NF run end-to-end produces expected outputs."""
+    rng = np.random.default_rng(0)
+    binary = np.zeros((150, 80), dtype=np.int32)
+    for t in range(150):
+        chosen = rng.choice(80, size=20, replace=False)
+        binary[t, chosen] = 1
+    monkeypatch.setattr(nf_module, "PRED_BASE", tmp_path)
+    # Mock load_kl8_binary_matrix to avoid touching the real csv.
+    monkeypatch.setattr(
+        nf_module, "load_kl8_binary_matrix",
+        lambda *a, **kw: (binary, [f"2025-01-{(d % 28) + 1:02d}" for d in range(150)]),
+    )
+    out = nf_module.run_predictions(target_date="2025-12-31", max_steps=5)
+    assert out is not None
+    assert (tmp_path / "2025-12-31" / "nf_predictions.csv").exists()

@@ -1,5 +1,35 @@
 # Changelog
 
+## [4.39.0] - 2026-05-02
+
+### E91 — NeuralForecast preview (DeepAR Bernoulli + NHITS + PatchTST)
+
+Direct follow-up to E90's empirical finding that classical AG sparse-stat models (Croston/ADIDA/IMAPA) collapse on Bernoulli ~0.25. We need signal sources whose inductive bias is genuinely different from the existing BiLSTM/mLSTM grids.
+
+**New tool — `Tools/neural_forecast_predictor.py`.**
+- Trains a NeuralForecast 3.1.6 ensemble on the 80×0/1 series:
+  - **DeepAR with Bernoulli `DistributionLoss`** — autoregressive RNN with explicit binary likelihood (current LSTM regresses continuous targets)
+  - **NHITS** — multi-rate hierarchical interpolation, frequency-decomposition bias
+  - **PatchTST** — transformer with patch-token attention (no transformer in current stack)
+- Reuses `load_kl8_binary_matrix` + `top_k_from_scores` from E90 (DRY).
+- Lazy `neuralforecast` import — unit tests don't pay torch/lightning import cost.
+- Outputs match LSTM/sparse conventions: `nf_predictions.csv` (top-20/model), `nf_scores.csv`, `NF_PREDICTIONS.md`.
+- CLI: `--max-steps 100` ≈ 5-10 min CPU, ~30 s GPU.
+- Wired into `run_daily.py` after E90 sparse predictor, before SOTA-config CSV consolidation.
+
+**Smoke-test signals (2026-05-02, max_steps=30).**
+Three top-20 sets share **only #46** in all three; only #18, #29, #76 in 2 of 3 — much higher diversity than the Croston-family collapse seen in E90. Cross-stream pairwise jaccard with LSTM and sparse: ≤ 0.30. Confirms the inductive-bias hypothesis: deep + heterogeneous architectures see the binary series very differently.
+
+**Tests — 8 fast in `tests/test_neural_forecast_predictor.py`** (Y_df schema, score-extractor alias / prefix-fallback / NaN handling, CSV/markdown writers) + 1 slow gated by `KL8_RUN_SLOW=1`. **Total suite: 209 passed / 2 skipped**.
+
+**Status — preview only.** Daily NF predictions ship from 2026-05-02 onwards. Density-optimizer integration (walk_forward_nf_only_pool, nf_supplement variants) intentionally deferred until ≥ 10 daily snapshots can answer whether DeepAR / NHITS / PatchTST single-day hit-rates beat random — same gating discipline applied to E90.
+
+**Open follow-ups documented in `project_e91_neural_forecast_preview.md`:**
+1. Backfill 14 days at max_steps=100 (~2.5 h on GPU).
+2. Add `walk_forward_nf_only_pool` + fusion variants once backfill exists.
+3. Test 20-target framing (TFT / iTransformer with cross-series attention + static covariates) — fair head-to-head against current BiLSTM 20-target setup.
+4. Score-blend variants combining `nf_scores.csv` + `ag_rate` + `lstm_sel_staple`.
+
 ## [4.38.0] - 2026-05-02
 
 ### E90 — AG Sparse Statistical Predictor (Croston / ADIDA / IMAPA / NPTS)

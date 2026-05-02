@@ -272,6 +272,10 @@ def run_pipeline(lottery_type, args):
         sparse_cmd = [sys.executable, str(TOOLS_DIR / "sparse_stat_predictor.py"),
                       "--date", target_date, "--cutoff", target_date]
         run_step("E90 稀疏统计预测", sparse_cmd)
+        # E91: NeuralForecast 深度模型 (DeepAR Bernoulli + NHITS + PatchTST 在 80 个 0/1 序列上)
+        nf_cmd = [sys.executable, str(TOOLS_DIR / "neural_forecast_predictor.py"),
+                  "--date", target_date, "--cutoff", target_date, "--max-steps", "100"]
+        run_step("E91 NeuralForecast 预测 (preview)", nf_cmd)
         # 合并 LSTM+xLSTM SOTA configs (h256/512/1024 × w10/15/40/50) 到单独 CSV
         write_sota_configs_csv(target_date, config['pred_base'])
         # 昨日命中回顾
