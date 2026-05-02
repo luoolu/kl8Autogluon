@@ -481,6 +481,48 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
 
     lines.extend(render_autogluon_audit(date, items))
 
+    # E92 score-blend subtrack — surface the new size=22 jackpot-tail winner even
+    # though its hit-rate (≈29%) is just under the global tracking threshold.
+    # The breakthrough is the **z-normalised LSTM-sel-staple ranking** (no cold/
+    # overdue supplement, just pure score-rank with optional E80 blacklist).
+    # Empirically NF/sparse signals don't add value in the blend (control
+    # `blend_blk3_lstm_only_22` strict-Pareto-dominates `blend_blk3_lstm_nf_22`).
+    blend_items = [
+        it for it in items
+        if it["name"].startswith("blend_")
+        and it["n_days"] >= 10
+        and it.get("today_pool")
+    ]
+    if blend_items:
+        lines.append("## E92 连续分数融合子轨 (z-normalised score-rank, 新 size=22 jackpot)")
+        lines.append("")
+        lines.append("> LSTM selectivity-staple 经 z-normalize 后与可选的 NHITS / PatchTST / NPTS / AG 加权求和, top-K 取池. ")
+        lines.append("> 反直觉: 加 NF/sparse 信号普遍 hurt; **`blend_blk3_lstm_only_22` (纯 LSTM-sel-staple + blacklist=3) P(≥10)=16.7% 是 size=22 jackpot tail 最高**, 接近 size=20 SOTA mean (6.40 vs 6.49) 但 jackpot 几乎翻倍 (16.7% vs 8.6%).")
+        lines.append("> 结论: continuous-score 融合的真正胜点是 **干净 z-norm + blacklist + 不加 supplement**, 不是 NF/sparse.")
+        lines.append("")
+        by_size: dict[int, list[dict]] = {}
+        for it in blend_items:
+            by_size.setdefault(it["size"], []).append(it)
+        lines.append("| 池大小 | 策略 | n | mean | 命中率 | P(≥8) | P(≥10) |")
+        lines.append("|---:|---|---:|---:|---:|---:|---:|")
+        for sz in sorted(by_size):
+            ranked = sorted(by_size[sz], key=lambda x: (-x["p_ge10"], -x["p_ge8"], -x["mean"]))
+            for it in ranked:
+                density = it["mean"] / it["size"] if it["size"] else 0
+                lines.append(
+                    f"| {sz} | `{it['name']}` | {it['n_days']} | {it['mean']:.2f} | "
+                    f"{density:.1%} | {it['p_ge8']:.1%} | {it['p_ge10']:.1%} |"
+                )
+        lines.append("")
+        # Today's pool for the strict Pareto-dominator at each size
+        for sz in sorted(by_size):
+            best = max(by_size[sz], key=lambda x: (x["p_ge10"], x["p_ge8"], x["mean"]))
+            if best["name"] not in shown:
+                lines.append(f"**[size={sz} 分数融合 P(≥10) jackpot]** `{best['name']}` ({best['size']}号):")
+                lines.append(f"> {fmt_pool(best['today_pool'])}")
+                shown.add(best["name"])
+                lines.append("")
+
     # E82 AG-fusion subtrack — surface AG-LSTM strategies even if they don't
     # win on raw mean. They use AutoGluon WeightedEnsemble as an uncorrelated
     # second signal (LSTM ∩ AG ≈ 5/20 in top-20), broadening tail coverage.

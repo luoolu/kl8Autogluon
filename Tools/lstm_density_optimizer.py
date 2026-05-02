@@ -259,6 +259,199 @@ def load_nf_history(
     return history
 
 
+# ---------------------------------------------------------------------------
+# E92: continuous score loaders (nf_scores.csv / sparse_scores.csv)
+# ---------------------------------------------------------------------------
+def read_score_csv(path: Path) -> dict[str, dict[int, float]]:
+    """Read a score CSV (nf_scores.csv or sparse_scores.csv).
+
+    Schema: rows = model alias, columns = ``model`` + ``num_001 .. num_080``.
+    Returns ``{model_alias: {number: float}}``. Empty dict if missing.
+    """
+    if not path.exists():
+        return {}
+    out: dict[str, dict[int, float]] = {}
+    with path.open(newline="", encoding="utf-8") as fh:
+        reader = csv.DictReader(fh)
+        for row in reader:
+            model = (row.get("model") or "").strip()
+            if not model:
+                continue
+            scores: dict[int, float] = {}
+            for n in range(1, NUMBER_UNIVERSE + 1):
+                col = f"num_{n:03d}"
+                v = row.get(col)
+                if v is None or v == "":
+                    continue
+                try:
+                    scores[n] = float(v)
+                except ValueError:
+                    continue
+            if scores:
+                out[model] = scores
+    return out
+
+
+def load_score_history(
+    actuals: dict[str, set[int]],
+    *,
+    filename: str,
+) -> dict[str, dict[str, dict[int, float]]]:
+    """Walk historical date dirs for one of {nf_scores.csv, sparse_scores.csv}.
+
+    Returns ``{date: {model_alias: {number: score}}}``.
+    """
+    history: dict[str, dict[str, dict[int, float]]] = {}
+    for date_dir in sorted(FORECAST_ROOT.iterdir()):
+        if not date_dir.is_dir() or not date_dir.name.startswith("202"):
+            continue
+        if date_dir.name not in actuals:
+            continue
+        scores = read_score_csv(date_dir / filename)
+        if scores:
+            history[date_dir.name] = scores
+    return history
+
+
+def _z_normalize(scores: dict[int, float]) -> dict[int, float]:
+    """Standard-score a per-number signal so heterogeneous sources can be summed.
+
+    Numbers with no entry stay at 0.0 (post-z-norm). Constant or empty scores
+    return all zeros — they contribute no ranking signal.
+    """
+    if not scores:
+        return {n: 0.0 for n in range(1, NUMBER_UNIVERSE + 1)}
+    vals = list(scores.values())
+    mean_v = sum(vals) / len(vals)
+    var = sum((v - mean_v) ** 2 for v in vals) / len(vals)
+    std = var ** 0.5
+    if std < 1e-9:
+        return {n: 0.0 for n in range(1, NUMBER_UNIVERSE + 1)}
+    return {
+        n: (scores.get(n, mean_v) - mean_v) / std
+        for n in range(1, NUMBER_UNIVERSE + 1)
+    }
+
+
+def walk_forward_score_blend_pool(
+    lstm_history: dict[str, dict[str, set[int]]],
+    nf_score_history: dict[str, dict[str, dict[int, float]]],
+    sparse_score_history: dict[str, dict[str, dict[int, float]]],
+    ag_history: dict[str, dict[int, float]],
+    actuals: dict[str, set[int]],
+    *,
+    predicate: Callable[[Cfg], bool],
+    pool_size: int,
+    w_lstm_sel: float,
+    w_nhits: float,
+    w_patchtst: float,
+    w_npts: float,
+    w_ag: float,
+    persistence_penalty: float = 1.0,
+    blacklist_size: int = 0,
+    edge_lookback: int = 60,
+    baseline_rate: float = 0.25,
+    min_history_days: int = 5,
+    name: str,
+) -> PoolBacktest:
+    """E92: continuous-score blend across LSTM-sel-staple + NHITS + PatchTST + NPTS + AG.
+
+    Each source contributes a z-normalised per-number score; the weighted
+    sum ranks all 80 numbers and the top-K builds the pool.
+
+    Scores come from existing artifacts:
+      * LSTM sel-staple: built on the fly from `lstm_history` + persistence
+        like other E80+ pools (selectivity × staple penalty).
+      * NHITS / PatchTST: rows of `nf_scores.csv`.
+      * NPTS: row of `sparse_scores.csv`.
+      * AG rate: per-number rate from `predictions.csv` (ag_history).
+
+    Continuous-score blending is structurally different from vote-supplement
+    fusion (E91 `walk_forward_nf_supplement_pool`) because every signal
+    contributes to the ranking of every number simultaneously, not just to
+    a tail-pad slot.
+
+    Walk-forward: every score is computed from data strictly prior to the
+    test date (LSTM persistence/edge use earlier draws; NF/NPTS/AG read the
+    artifact saved on that exact date, which itself was generated with
+    `--cutoff` to enforce no-leakage).
+    """
+    days: list[PoolDay] = []
+    for idx, date in enumerate(sorted(lstm_history)):
+        if idx < min_history_days or date not in actuals:
+            continue
+        preds = lstm_history[date]
+        labels = sorted(label for label in preds if _label_predicate(label, predicate))
+        if not labels:
+            continue
+        # ---- LSTM selectivity-staple ----
+        n_l_sota = len(labels)
+        n_l_all = len(preds)
+        sota_v: Counter = Counter()
+        all_v: Counter = Counter()
+        for lab in labels:
+            sota_v.update(preds[lab])
+        for lab in preds:
+            all_v.update(preds[lab])
+        persistence = _compute_prediction_persistence(
+            lstm_history, before_date=date, baseline_rate=baseline_rate,
+        )
+        lstm_sel_raw = {
+            n: (
+                (sota_v[n] / n_l_sota)
+                * (1.0 - all_v[n] / n_l_all)
+                * _staple_penalty_factor(
+                    persistence[n], penalty=persistence_penalty, baseline_rate=baseline_rate,
+                )
+            )
+            for n in range(1, NUMBER_UNIVERSE + 1)
+        }
+        # Optional E80 negative-edge blacklist
+        if blacklist_size > 0:
+            neg_edge = _compute_negative_edge_score(
+                lstm_history, actuals,
+                before_date=date, lookback_draws=edge_lookback, baseline_rate=baseline_rate,
+            )
+            blacklist = set(sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size])
+        else:
+            blacklist = set()
+
+        lstm_z = _z_normalize(lstm_sel_raw)
+
+        # ---- NF NHITS / PatchTST ----
+        nf_today = nf_score_history.get(date, {})
+        nhits_z = _z_normalize(
+            next((s for k, s in nf_today.items() if "NHITS" in k), {})
+        )
+        patchtst_z = _z_normalize(
+            next((s for k, s in nf_today.items() if "PatchTST" in k), {})
+        )
+        # ---- Sparse NPTS ----
+        sparse_today = sparse_score_history.get(date, {})
+        npts_z = _z_normalize(
+            next((s for k, s in sparse_today.items() if "NPTS" in k), {})
+        )
+        # ---- AG rate ----
+        ag_today = ag_history.get(date, {})
+        ag_z = _z_normalize(ag_today)
+
+        total = {
+            n: (
+                w_lstm_sel * lstm_z[n]
+                + w_nhits * nhits_z[n]
+                + w_patchtst * patchtst_z[n]
+                + w_npts * npts_z[n]
+                + w_ag * ag_z[n]
+            )
+            for n in range(1, NUMBER_UNIVERSE + 1)
+            if n not in blacklist
+        }
+        ordered = sorted(total, key=lambda n: (-total[n], n))
+        pool = set(ordered[:pool_size])
+        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+    return summarize_days(name, days)
+
+
 def _load_ag_rate(date_dir: Path) -> dict[int, float]:
     """Load predictions.csv for one date, return per-number AG consensus rate.
 
@@ -2959,6 +3152,8 @@ def build_analysis(date: str) -> tuple[str, dict]:
     ag_history = load_ag_history(actuals)
     sparse_history = load_sparse_history(actuals)  # E90: sparse statistical signals
     nf_history = load_nf_history(actuals)  # E91: NeuralForecast deep models
+    nf_score_history = load_score_history(actuals, filename="nf_scores.csv")  # E92
+    sparse_score_history = load_score_history(actuals, filename="sparse_scores.csv")  # E92
     day_summary = build_day_summary(actuals, lstm_history, xlstm_history)
 
     date_dir = FORECAST_ROOT / date
@@ -4004,6 +4199,111 @@ def build_analysis(date: str) -> tuple[str, dict]:
             core_size=17, pool_size=20, label_filter=("DeepAR",),
             name="lstm_core17_deepar3_20",
         ),
+        # E92: Continuous-score blend across LSTM + NHITS + PatchTST + NPTS + AG
+        # ----------------------------------------------------------------
+        # Each source's per-number score is z-normalised then weighted-summed;
+        # top-K builds the pool. Tests whether continuous fusion can beat
+        # vote-supplement (E91) on the size=20 frontier.
+        walk_forward_score_blend_pool(
+            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            w_lstm_sel=1.0, w_nhits=0.3, w_patchtst=0.2, w_npts=0.1, w_ag=0.0,
+            persistence_penalty=1.0,
+            name="blend_lstm10_nhits3_patch2_npts1_20",
+        ),
+        walk_forward_score_blend_pool(
+            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            w_lstm_sel=1.0, w_nhits=0.5, w_patchtst=0.0, w_npts=0.0, w_ag=0.0,
+            persistence_penalty=1.0,
+            name="blend_lstm10_nhits5_20",
+        ),
+        walk_forward_score_blend_pool(
+            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            w_lstm_sel=1.0, w_nhits=0.5, w_patchtst=0.3, w_npts=0.2, w_ag=0.5,
+            persistence_penalty=1.0,
+            name="blend_balanced_20",
+        ),
+        walk_forward_score_blend_pool(
+            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            w_lstm_sel=1.0, w_nhits=0.5, w_patchtst=0.3, w_npts=0.0, w_ag=0.0,
+            persistence_penalty=0.75,
+            blacklist_size=3, edge_lookback=60,
+            name="blend_blk3_lstm_nf_20",
+        ),
+        walk_forward_score_blend_pool(
+            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=22,
+            w_lstm_sel=1.0, w_nhits=0.5, w_patchtst=0.3, w_npts=0.0, w_ag=0.0,
+            persistence_penalty=0.75,
+            blacklist_size=3, edge_lookback=60,
+            name="blend_blk3_lstm_nf_22",
+        ),
+        walk_forward_score_blend_pool(
+            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=25,
+            w_lstm_sel=1.0, w_nhits=0.5, w_patchtst=0.3, w_npts=0.2, w_ag=0.0,
+            persistence_penalty=1.0,
+            name="blend_lstm_nf_npts_25",
+        ),
+        # E92 controls — isolate which signal is doing the work.
+        walk_forward_score_blend_pool(
+            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=22,
+            w_lstm_sel=1.0, w_nhits=0.0, w_patchtst=0.0, w_npts=0.0, w_ag=0.0,
+            persistence_penalty=0.75, blacklist_size=3,
+            name="blend_blk3_lstm_only_22",
+        ),
+        walk_forward_score_blend_pool(
+            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=22,
+            w_lstm_sel=0.0, w_nhits=1.0, w_patchtst=0.5, w_npts=0.3, w_ag=0.0,
+            persistence_penalty=1.0,
+            name="blend_nf_only_22",
+        ),
+        # E92 size=20 controls — pure z-normalised LSTM-sel ranking with blacklist
+        walk_forward_score_blend_pool(
+            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            w_lstm_sel=1.0, w_nhits=0.0, w_patchtst=0.0, w_npts=0.0, w_ag=0.0,
+            persistence_penalty=0.75, blacklist_size=3,
+            name="blend_blk3_lstm_only_20",
+        ),
+        walk_forward_score_blend_pool(
+            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            w_lstm_sel=1.0, w_nhits=0.0, w_patchtst=0.0, w_npts=0.0, w_ag=0.0,
+            persistence_penalty=1.0, blacklist_size=0,
+            name="blend_lstm_only_20",
+        ),
+        walk_forward_score_blend_pool(
+            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=22,
+            w_lstm_sel=1.0, w_nhits=0.0, w_patchtst=0.0, w_npts=0.0, w_ag=0.0,
+            persistence_penalty=1.0, blacklist_size=0,
+            name="blend_lstm_only_22",
+        ),
+        walk_forward_score_blend_pool(
+            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            w_lstm_sel=1.0, w_nhits=0.0, w_patchtst=0.0, w_npts=0.0, w_ag=0.5,
+            persistence_penalty=0.75, blacklist_size=3,
+            name="blend_blk3_lstm_ag_20",
+        ),
     ]
     # E83: meta-selector — adaptive pick from top size=20 candidates by recent perf.
     # The pool is one-of: (current pool list) — which exists in pool_results above.
@@ -4494,6 +4794,86 @@ def build_analysis(date: str) -> tuple[str, dict]:
     today_sel25_25_pool       = _today_sel_pool(25, 0)
     today_sel17_cold5_22_pool = _today_sel_pool(17, 5)
     today_sel20_cold2_22_pool = _today_sel_pool(20, 2)
+
+    # E92: today's score-blend pools (LSTM-sel-staple ± NF / sparse / AG)
+    today_nf_scores = read_score_csv(date_dir / "nf_scores.csv")
+    today_sparse_scores = read_score_csv(date_dir / "sparse_scores.csv")
+    _today_ag_rate_for_blend = _load_ag_rate(date_dir)
+    _today_persistence_for_blend = _compute_prediction_persistence(
+        lstm_history, before_date=date,
+    )
+    _today_neg_edge_for_blend = _compute_negative_edge_score(
+        lstm_history, actuals, before_date=date, lookback_draws=60,
+    )
+
+    def _today_blend_pool(
+        pool_size: int,
+        w_lstm_sel: float,
+        w_nhits: float,
+        w_patchtst: float,
+        w_npts: float,
+        w_ag: float,
+        persistence_penalty: float = 1.0,
+        blacklist_size: int = 0,
+    ) -> set[int]:
+        """Today's z-normalised score-blend pool — mirrors walk_forward_score_blend_pool."""
+        n_l_sota = _n_sota or 1
+        n_l_all = _n_all or 1
+        if blacklist_size > 0:
+            blacklist = set(
+                sorted(_today_neg_edge_for_blend, key=lambda n: (-_today_neg_edge_for_blend[n], n))[:blacklist_size]
+            )
+        else:
+            blacklist = set()
+        lstm_raw = {
+            n: (
+                (_sota_v[n] / n_l_sota) * (1.0 - _all_v[n] / n_l_all)
+                * _staple_penalty_factor(
+                    _today_persistence_for_blend[n], penalty=persistence_penalty,
+                )
+            )
+            for n in range(1, NUMBER_UNIVERSE + 1)
+        }
+        lstm_z = _z_normalize(lstm_raw)
+        nhits_z = _z_normalize(
+            next((s for k, s in today_nf_scores.items() if "NHITS" in k), {})
+        )
+        patchtst_z = _z_normalize(
+            next((s for k, s in today_nf_scores.items() if "PatchTST" in k), {})
+        )
+        npts_z = _z_normalize(
+            next((s for k, s in today_sparse_scores.items() if "NPTS" in k), {})
+        )
+        ag_z = _z_normalize(_today_ag_rate_for_blend)
+        total = {
+            n: (
+                w_lstm_sel * lstm_z[n]
+                + w_nhits * nhits_z[n]
+                + w_patchtst * patchtst_z[n]
+                + w_npts * npts_z[n]
+                + w_ag * ag_z[n]
+            )
+            for n in range(1, NUMBER_UNIVERSE + 1)
+            if n not in blacklist
+        }
+        ordered = sorted(total, key=lambda n: (-total[n], n))
+        return set(ordered[:pool_size])
+
+    today_blend_blk3_lstm_only_22_pool = _today_blend_pool(
+        22, 1.0, 0.0, 0.0, 0.0, 0.0, persistence_penalty=0.75, blacklist_size=3,
+    )
+    today_blend_blk3_lstm_only_20_pool = _today_blend_pool(
+        20, 1.0, 0.0, 0.0, 0.0, 0.0, persistence_penalty=0.75, blacklist_size=3,
+    )
+    today_blend_blk3_lstm_nf_22_pool = _today_blend_pool(
+        22, 1.0, 0.5, 0.3, 0.0, 0.0, persistence_penalty=0.75, blacklist_size=3,
+    )
+    today_blend_lstm_nf_npts_25_pool = _today_blend_pool(
+        25, 1.0, 0.5, 0.3, 0.2, 0.0, persistence_penalty=1.0, blacklist_size=0,
+    )
+    today_blend_lstm_only_22_pool = _today_blend_pool(
+        22, 1.0, 0.0, 0.0, 0.0, 0.0, persistence_penalty=1.0, blacklist_size=0,
+    )
 
     # E75: overdue supplement to selectivity core
     _today_overdue_numbers_for_sel = _compute_overdue_numbers(actuals, before_date=date)
@@ -5842,6 +6222,12 @@ def build_analysis(date: str) -> tuple[str, dict]:
             "lstm_core20_nf5_25":     {"labels": today_combo_labels, "pool": sorted(today_core20_nf5_25_pool)},
             "lstm_core17_nf5_22":     {"labels": today_combo_labels, "pool": sorted(today_core17_nf5_22_pool)},
             "lstm_core17_deepar3_20": {"labels": today_combo_labels, "pool": sorted(today_core17_deepar3_20_pool)},
+            # E92: continuous-score blend (LSTM-sel-staple ± NF / sparse / AG, z-normalised)
+            "blend_blk3_lstm_only_20":   {"labels": _sota_labels_e72, "pool": sorted(today_blend_blk3_lstm_only_20_pool)},
+            "blend_blk3_lstm_only_22":   {"labels": _sota_labels_e72, "pool": sorted(today_blend_blk3_lstm_only_22_pool)},
+            "blend_lstm_only_22":        {"labels": _sota_labels_e72, "pool": sorted(today_blend_lstm_only_22_pool)},
+            "blend_blk3_lstm_nf_22":     {"labels": _sota_labels_e72, "pool": sorted(today_blend_blk3_lstm_nf_22_pool)},
+            "blend_lstm_nf_npts_25":     {"labels": _sota_labels_e72, "pool": sorted(today_blend_lstm_nf_npts_25_pool)},
         },
     }
 

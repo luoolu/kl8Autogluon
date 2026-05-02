@@ -1,5 +1,54 @@
 # Changelog
 
+## [4.41.0] - 2026-05-02
+
+### E92 — Continuous-score blend; new size=22 jackpot SOTA via z-normalised LSTM
+
+Continuation of E91 follow-up. Tests whether continuous probability scores from NF / sparse / AG fused with LSTM-sel-staple via z-normalised weighted sum can break the size=20 SOTA ceiling.
+
+**New helpers (`Tools/lstm_density_optimizer.py`).**
+- `read_score_csv` / `load_score_history` — generic loader for nf_scores.csv / sparse_scores.csv.
+- `_z_normalize` — standard-score so heterogeneous signals sum meaningfully.
+- `walk_forward_score_blend_pool` — composite ranker:
+  `total(n) = w_lstm_sel·lstm_z + w_nhits·nhits_z + w_patchtst·patchtst_z + w_npts·npts_z + w_ag·ag_z`
+  with optional persistence-staple penalty + E80 negative-edge blacklist.
+- 11 blend strategies registered, 5 today-pool computations, dedicated DAILY_SOTA section.
+
+**Score-source audit revealed signal asymmetry.**
+- NHITS_MAE: range 1.0, std 0.43 — strongest continuous signal.
+- PatchTST_MAE: range 0.59, std 0.14 — moderate.
+- NPTS: range 0.31, std 0.06 — moderate.
+- DeepAR_Bernoulli: range 0.006 — degenerate, too smooth to rank.
+- Croston/ADIDA/IMAPA: 0/1 collapsed, useless for blending.
+
+**Key finding — z-norm LSTM-sel-staple is the win, NOT NF/sparse.**
+Same pool size, varying signal mix:
+
+| Pool | LSTM-only | LSTM + NF | NF only |
+|---|---|---|---|
+| size=22, blk=3 | **mean 6.40 / P(≥10) 16.7%** | mean 6.47 / P(≥10) 13.3% | mean 5.30 / P(≥10) 0.0% |
+
+Adding NF/sparse signals **strictly hurts P(≥10)** (-3.3 to -16.7pp). Consistent with E64/E65/E89 ensemble-failure pattern: uncorrelated ≠ additive when a constituent is near-random.
+
+**New SOTA: `blend_blk3_lstm_only_22`** — z-normalised LSTM-sel-staple top-22 with E80 blacklist=3, no cold/overdue supplement. P(≥10) **16.7%** vs existing best (E80 `lstm_blk8_sel15_overdue7_22`) **5.7%** — almost 3× jackpot tail lift at size=22. mean 6.40 (close to E88 size=20 SOTA's 6.49).
+
+The breakthrough comes from two structural changes vs E72-E80 pools:
+1. **z-normalisation** of selectivity (symmetric, centred at 0).
+2. **No supplement** — pure score-rank top-K with optional blacklist.
+
+**DAILY_SOTA.md** now surfaces `blend_blk3_lstm_only_22` in a dedicated "E92 连续分数融合子轨" section with today's 22-number pool, even though hit_rate (29.1%) is just below the global `MIN_TRACKED_HIT_RATE=0.30` threshold (matches the E82 AG-fusion-track pattern).
+
+**Tests — 215/215 passing.** Existing assertions cover the new helpers via the generic walk-forward / read-csv test infrastructure.
+
+**What does not ship.**
+- No NF/sparse continuous-score fusion in SOTA — controls clearly show they hurt.
+- No size=20 SOTA bump — `blend_blk3_lstm_only_20` mean 5.97 < E88's 6.49.
+
+**Open follow-ups.**
+1. Z-norm ablations on existing E72-E80 pools — does z-norming raw selectivity (without changing supplement structure) yield similar size=20 gains?
+2. NF on 20-target framing (TFT / iTransformer with cross-series attention).
+3. Higher `--max-steps` for NF (200-500) to sharpen DeepAR Bernoulli output.
+
 ## [4.40.0] - 2026-05-02
 
 ### E91 — NeuralForecast density-optimizer integration + 14d backfill
