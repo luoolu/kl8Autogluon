@@ -268,6 +268,10 @@ def run_pipeline(lottery_type, args):
         run_step("LSTM多窗口预测", lstm_cmd)
         xlstm_cmd = [sys.executable, str(TOOLS_DIR / "xlstm_predictor.py"), "--date", target_date]
         run_step("xLSTM多配置预测", xlstm_cmd)
+        # E90: 稀疏统计预测 (Croston/ADIDA/IMAPA/NPTS — 6 个 AG 模型在 80 个 0/1 序列上)
+        sparse_cmd = [sys.executable, str(TOOLS_DIR / "sparse_stat_predictor.py"),
+                      "--date", target_date, "--cutoff", target_date]
+        run_step("E90 稀疏统计预测", sparse_cmd)
         # 合并 LSTM+xLSTM SOTA configs (h256/512/1024 × w10/15/40/50) 到单独 CSV
         write_sota_configs_csv(target_date, config['pred_base'])
         # 昨日命中回顾

@@ -1,0 +1,208 @@
+"""Unit tests for ``Tools/sparse_stat_predictor`` (E90).
+
+These tests do **not** train AutoGluon models (too slow for CI) — they cover:
+  * binary matrix construction from a synthetic kl8 csv
+  * cutoff-date leakage safety
+  * TimeSeriesDataFrame conversion (item ids, ordering)
+  * top-K extraction with stable tie-break
+  * CSV writer schemas (matches lstm_predictions.csv convention + new sparse_scores.csv)
+
+The actual AG fit/predict path is exercised via an end-to-end smoke run gated
+by the ``KL8_RUN_SLOW`` env var.
+"""
+from __future__ import annotations
+
+import csv
+import importlib.util
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+PRED_PATH = REPO_ROOT / "Tools" / "sparse_stat_predictor.py"
+
+
+@pytest.fixture(scope="module")
+def sparse_module(tmp_path_factory):
+    """Load sparse_stat_predictor with DATA_FILE pointed to a synthetic csv."""
+    spec = importlib.util.spec_from_file_location(
+        "sparse_stat_predictor", PRED_PATH
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _write_synthetic_kl8(path: Path, *, n_draws: int, seed: int = 0) -> None:
+    """Create a kl8_data.csv with ``n_draws`` random valid draws."""
+    rng = np.random.default_rng(seed)
+    rows = []
+    for d in range(n_draws):
+        chosen = sorted(rng.choice(np.arange(1, 81), size=20, replace=False).tolist())
+        date = f"2025-{((d // 28) % 12) + 1:02d}-{(d % 28) + 1:02d}"
+        row = {"date": date}
+        for i, n in enumerate(chosen, start=1):
+            row[f"num_{i}"] = n
+        rows.append(row)
+    df = pd.DataFrame(rows)
+    df.to_csv(path, index=False)
+
+
+def test_binary_matrix_shape_and_rate(tmp_path, sparse_module):
+    csv_path = tmp_path / "synthetic_kl8.csv"
+    _write_synthetic_kl8(csv_path, n_draws=300, seed=42)
+
+    binary, dates = sparse_module.load_kl8_binary_matrix(data_path=csv_path)
+
+    assert binary.shape == (300, 80)
+    # Every draw selects exactly 20 numbers, so row-wise sum is always 20.
+    assert (binary.sum(axis=1) == 20).all()
+    # Per-number average over 300 random draws should be near 25%.
+    rates = binary.mean(axis=0)
+    assert (rates > 0.10).all() and (rates < 0.40).all()
+    assert len(dates) == 300
+
+
+def test_cutoff_strictly_excludes_target_date(tmp_path, sparse_module):
+    csv_path = tmp_path / "synthetic_kl8.csv"
+    _write_synthetic_kl8(csv_path, n_draws=120, seed=7)
+
+    full_binary, full_dates = sparse_module.load_kl8_binary_matrix(data_path=csv_path)
+    cutoff = full_dates[60]
+    cut_binary, cut_dates = sparse_module.load_kl8_binary_matrix(
+        data_path=csv_path, cutoff_date=cutoff
+    )
+
+    # Strict < cutoff: 60 entries (dates[0..59]) must remain.
+    assert len(cut_dates) == 60
+    assert all(d < cutoff for d in cut_dates)
+    # Cut data must equal the prefix of full data.
+    np.testing.assert_array_equal(cut_binary, full_binary[:60])
+
+
+def test_build_timeseries_dataframe_structure(tmp_path, sparse_module):
+    csv_path = tmp_path / "synthetic_kl8.csv"
+    _write_synthetic_kl8(csv_path, n_draws=80, seed=123)
+    binary, _ = sparse_module.load_kl8_binary_matrix(data_path=csv_path)
+
+    ts_df, items = sparse_module.build_timeseries_dataframe(binary)
+
+    assert len(items) == 80
+    assert items[0] == "num_001"
+    assert items[-1] == "num_080"
+    # 80 series × 80 timesteps = 6400 rows.
+    assert len(ts_df) == 80 * 80
+    assert "target" in ts_df.columns
+    # Targets are 0/1 floats.
+    targets = ts_df["target"].to_numpy()
+    assert ((targets == 0.0) | (targets == 1.0)).all()
+
+
+def test_top_k_from_scores_orders_and_breaks_ties(sparse_module):
+    scores = {1: 0.9, 5: 0.8, 7: 0.8, 3: 0.5, 12: 0.5, 80: 0.5}
+    top3 = sparse_module.top_k_from_scores(scores, k=3)
+    # Highest score wins; among tied scores the *lower* number wins (stable, deterministic).
+    assert top3 == [1, 5, 7]
+    top5 = sparse_module.top_k_from_scores(scores, k=5)
+    assert top5 == [1, 5, 7, 3, 12]
+
+
+def test_top_k_handles_empty_scores(sparse_module):
+    assert sparse_module.top_k_from_scores({}, k=10) == []
+
+
+def test_write_sparse_predictions_csv_matches_lstm_schema(tmp_path, sparse_module):
+    scores_by_model = {
+        "Croston_classic": {n: float(81 - n) for n in range(1, 81)},  # top = 1,2,3,...
+        "NPTS":            {n: float(n) for n in range(1, 81)},        # top = 80,79,...
+    }
+    out_path = sparse_module.write_sparse_predictions_csv(tmp_path, scores_by_model)
+
+    assert out_path.exists()
+    with out_path.open(newline="", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    assert {r["window"] for r in rows} == {"Croston_classic", "NPTS"}
+    # Header must match LSTM convention exactly: window, num_1..num_20.
+    expected_cols = ["window"] + [f"num_{i}" for i in range(1, 21)]
+    assert list(rows[0].keys()) == expected_cols
+
+    # Croston_classic row: top-20 should be 1..20 sorted ascending.
+    croston_row = next(r for r in rows if r["window"] == "Croston_classic")
+    nums = [int(croston_row[f"num_{i}"]) for i in range(1, 21)]
+    assert nums == list(range(1, 21))
+    npts_row = next(r for r in rows if r["window"] == "NPTS")
+    npts_nums = [int(npts_row[f"num_{i}"]) for i in range(1, 21)]
+    assert npts_nums == list(range(61, 81))
+
+
+def test_write_sparse_scores_csv_has_80_number_cols(tmp_path, sparse_module):
+    scores_by_model = {"Test_model": {n: 0.123 + n * 0.001 for n in range(1, 81)}}
+    out_path = sparse_module.write_sparse_scores_csv(tmp_path, scores_by_model)
+
+    assert out_path.exists()
+    df = pd.read_csv(out_path)
+    assert "model" in df.columns
+    expected_cols = [f"num_{n:03d}" for n in range(1, 81)]
+    for col in expected_cols:
+        assert col in df.columns, f"missing {col}"
+    # Values must round-trip with reasonable precision (we save with 6 decimals).
+    for n in range(1, 81):
+        recovered = float(df.iloc[0][f"num_{n:03d}"])
+        assert abs(recovered - (0.123 + n * 0.001)) < 1e-5
+
+
+def test_sparse_models_constant_lists_six_distinct_labels(sparse_module):
+    """The model registry should expose exactly 6 distinct labels (Croston×3, ADIDA, IMAPA, NPTS)."""
+    labels = [label for label, *_ in sparse_module.SPARSE_MODELS]
+    assert len(labels) == 6
+    assert len(set(labels)) == 6
+    assert {"NPTS", "ADIDA", "IMAPA"}.issubset(labels)
+    assert sum(1 for label in labels if label.startswith("Croston_")) == 3
+
+
+def test_write_sparse_markdown_includes_consensus_section(tmp_path, sparse_module):
+    scores_by_model = {
+        "Croston_classic": {n: float(n in {2, 6, 12, 13}) for n in range(1, 81)},
+        "NPTS":            {n: float(n in {2, 5, 24, 27}) for n in range(1, 81)},
+    }
+    md_path = sparse_module.write_sparse_markdown(
+        tmp_path, "2026-05-02", scores_by_model, n_draws_used=1500
+    )
+    assert md_path.exists()
+    text = md_path.read_text(encoding="utf-8")
+    assert "Cross-model consensus" in text
+    assert "Top-20 by model" in text
+    # Number 2 is in both models' top-K so should show up under ≥2 consensus.
+    assert "02" in text
+
+
+@pytest.mark.skipif(
+    os.environ.get("KL8_RUN_SLOW") != "1",
+    reason="end-to-end AG fit is slow; gated by KL8_RUN_SLOW=1",
+)
+def test_end_to_end_fit_predict_produces_real_outputs(tmp_path, monkeypatch, sparse_module):
+    """Slow integration: fit a single Croston variant on 200 synthetic draws."""
+    csv_path = tmp_path / "synthetic_kl8.csv"
+    _write_synthetic_kl8(csv_path, n_draws=200, seed=11)
+
+    monkeypatch.setattr(sparse_module, "DATA_FILE", csv_path)
+    monkeypatch.setattr(
+        sparse_module,
+        "SPARSE_MODELS",
+        (("Croston_classic", "Croston", {"variant": "classic"}),),
+    )
+    monkeypatch.setattr(sparse_module, "PRED_BASE", tmp_path)
+
+    out = sparse_module.run_predictions(
+        target_date="2025-12-31",
+        cutoff_date="2025-12-31",
+        time_limit_per_model=30,
+    )
+    assert out is not None
+    assert "Croston_classic" in out
+    assert (tmp_path / "2025-12-31" / "sparse_predictions.csv").exists()

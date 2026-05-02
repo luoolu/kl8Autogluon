@@ -1,5 +1,38 @@
 # Changelog
 
+## [4.38.0] - 2026-05-02
+
+### E90 — AG Sparse Statistical Predictor (Croston / ADIDA / IMAPA / NPTS)
+
+**Trigger.** User asked to add AutoGluon sparse-data statistical models (CrostonModel signal etc.) to push density and SOTA — the explicit follow-on to E89's conclusion that "突破需要新预测信号源, 不是聚合 trick".
+
+**New tool — `Tools/sparse_stat_predictor.py`.**
+- Builds 80 binary 0/1 series (`y_n(t)=1` iff number `n` was drawn at draw `t`); per-number occurrence ≈ Bernoulli(0.25), the canonical sparse-intermittent setup AG's CrostonModel was designed for.
+- Trains 6 statistical models: Croston (classic / SBA / optimized), ADIDA, IMAPA, NPTS, each in isolation with `enable_ensemble=False`, ≤ 90 s per model.
+- Outputs `sparse_predictions.csv` (top-20/model, mirrors LSTM csv schema) + `sparse_scores.csv` (raw per-number probability) + `SPARSE_PREDICTIONS.md`.
+- `--cutoff YYYY-MM-DD` enforces strict no-leakage backfill.
+
+**Empirical finding — Croston-family degeneracy on Bernoulli ~0.25.**
+On near-i.i.d. Bernoulli (KL8 per-number rate ≈ 25%), all 5 classical Croston/ADIDA/IMAPA variants emit the **same top-20** — the alpha smoothing settles to a single binary cutoff. Only NPTS (non-parametric) gives non-degenerate per-number probabilities in `[0.04, 0.52]`. Sparse-stat models therefore provide **2 distinct signals** (Croston-unified ≈ frequency baseline, NPTS ≈ recency-weighted empirical), not 6.
+
+**Density-optimizer integration (`Tools/lstm_density_optimizer.py`).**
+- New helpers `read_sparse_predictions` / `load_sparse_history` (opaque labels prefixed `S::`, no Cfg parsing).
+- New pool builders `walk_forward_sparse_only_pool` (sparse votes only) and `walk_forward_sparse_supplement_pool` (LSTM core + NPTS-distinct supplement, fallback to overdue).
+- 7 new strategies registered + wired into `today_candidates`:
+  - `sparse_all_vote_25` / `sparse_npts_only_20` / `sparse_npts_only_25`
+  - `lstm_core15_npts5_20` / `lstm_core17_npts3_20` / `lstm_core17_npts5_22` / `lstm_core20_npts5_25`
+
+**Pipeline integration (`Tools/run_daily.py`).**
+- Sparse predictor runs **after** xLSTM, **before** SOTA-config CSV consolidation. Walk-forward sees today's sparse signal immediately.
+
+**Tests — 10 new in `tests/test_sparse_stat_predictor.py`.**
+- Binary-matrix shape, cutoff strict-< safety, TimeSeriesDataFrame structure, top-K stable tie-break, predictions/scores CSV schemas, MD diagnostic.
+- 9 fast + 1 slow gated by `KL8_RUN_SLOW=1`. **Total suite: 211 / 211 passing**.
+
+**Status & next steps.**
+- Today + 13 prior days backfilled (2026-04-19 → 2026-05-02). `sparse_npts_only_*` walk-forward `n` will accumulate; not promoted to DAILY_SOTA tracks until `n ≥ 30` (SOTA recommender's `MIN_TRACKED_HIT_RATE = 0.30` filter naturally gates promotion).
+- E91 follow-up planned: NeuralForecast 3.1.6 with DeepAR (Bernoulli loss) / DeepNPTS / NHITS / PatchTST on the same 80×0/1 framing — truly orthogonal signals (deep probabilistic + decomposition + patch-attention) vs current BiLSTM/mLSTM autoregressive bias.
+
 ## [4.37.0] - 2026-05-02
 
 ### E88 — Zone Rebalance (917500 jiben8-1 inspired) Pareto-improves size=20 SOTA

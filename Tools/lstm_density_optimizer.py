@@ -151,6 +151,62 @@ def load_prediction_history(
     return history
 
 
+# ---------------------------------------------------------------------------
+# E90: sparse statistical predictor signal loaders
+# ---------------------------------------------------------------------------
+def read_sparse_predictions(path: Path, *, prefix: str = "S") -> dict[str, set[int]]:
+    """Load ``sparse_predictions.csv`` (E90) — labels are model names, not Cfg.
+
+    Returns a dict ``{prefixed_label: set_of_top_numbers}`` keyed by sparse model
+    name (e.g. ``S::Croston_classic``, ``S::NPTS``). The `S::` prefix prevents
+    accidental collision with LSTM/xLSTM labels and disambiguates in joint
+    histories. Returns an empty dict if the file is missing — sparse data is
+    optional, walk-forward strategies must tolerate dates without it.
+    """
+    if not path.exists():
+        return {}
+    out: dict[str, set[int]] = {}
+    with path.open(newline="", encoding="utf-8") as fh:
+        reader = csv.DictReader(fh)
+        for row in reader:
+            label = (row.get("window") or "").strip()
+            if not label:
+                continue
+            nums: set[int] = set()
+            for i in range(1, 21):
+                try:
+                    n = int(row[f"num_{i}"])
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if 1 <= n <= NUMBER_UNIVERSE:
+                    nums.add(n)
+            if nums:
+                out[f"{prefix}::{label}" if prefix else label] = nums
+    return out
+
+
+def load_sparse_history(
+    actuals: dict[str, set[int]],
+    *,
+    prefix: str = "S",
+) -> dict[str, dict[str, set[int]]]:
+    """Walk historical date dirs for ``sparse_predictions.csv`` files (E90).
+
+    Mirrors :func:`load_prediction_history` but drops Cfg parsing — sparse
+    models use opaque labels like ``Croston_classic``/``NPTS``.
+    """
+    history: dict[str, dict[str, set[int]]] = {}
+    for date_dir in sorted(FORECAST_ROOT.iterdir()):
+        if not date_dir.is_dir() or not date_dir.name.startswith("202"):
+            continue
+        if date_dir.name not in actuals:
+            continue
+        preds = read_sparse_predictions(date_dir / "sparse_predictions.csv", prefix=prefix)
+        if preds:
+            history[date_dir.name] = preds
+    return history
+
+
 def _load_ag_rate(date_dir: Path) -> dict[int, float]:
     """Load predictions.csv for one date, return per-number AG consensus rate.
 
@@ -797,6 +853,108 @@ def walk_forward_overdue_supplement_pool(
                 break
             if n not in core:
                 supplement.append(n)
+        pool = core | set(supplement)
+        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+    return summarize_days(name, days)
+
+
+# ---------------------------------------------------------------------------
+# E90: sparse statistical predictor pool builders
+# ---------------------------------------------------------------------------
+def walk_forward_sparse_only_pool(
+    sparse_history: dict[str, dict[str, set[int]]],
+    actuals: dict[str, set[int]],
+    *,
+    pool_size: int = 25,
+    label_filter: tuple[str, ...] | None = None,
+    min_history_days: int = 1,
+    name: str,
+) -> PoolBacktest:
+    """Vote pool from sparse models only (E90 — Croston/ADIDA/IMAPA/NPTS family).
+
+    No prior-history scoring (sparse stat models do not have a rich enough
+    grid for top-K selection). Every model gets one vote per number it picks.
+    Optional ``label_filter`` keeps only labels containing one of the given
+    tokens (case-sensitive substring match) — e.g. ``("NPTS",)`` for the
+    non-Croston signal alone.
+
+    Walk-forward only counts dates with sparse predictions available, so backtest
+    n grows from the day backfill begins. ``min_history_days=1`` admits today
+    once accumulated.
+    """
+    days: list[PoolDay] = []
+    for date in sorted(sparse_history):
+        if date not in actuals:
+            continue
+        all_preds = sparse_history[date]
+        if label_filter:
+            preds = {
+                label: nums for label, nums in all_preds.items()
+                if any(tok in label for tok in label_filter)
+            }
+        else:
+            preds = all_preds
+        if not preds:
+            continue
+        labels = sorted(preds)
+        pool = build_vote_pool(preds, labels, pool_size=pool_size)
+        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+        _ = min_history_days  # accepted for API parity; sparse signal is opaque
+    return summarize_days(name, days)
+
+
+def walk_forward_sparse_supplement_pool(
+    history: dict[str, dict[str, set[int]]],
+    sparse_history: dict[str, dict[str, set[int]]],
+    actuals: dict[str, set[int]],
+    *,
+    predicate: Callable[[Cfg], bool],
+    core_size: int,
+    pool_size: int,
+    label_filter: tuple[str, ...] | None = ("NPTS",),
+    min_history_days: int = 5,
+    name: str,
+) -> PoolBacktest:
+    """LSTM core + ``pool_size - core_size`` numbers picked from sparse models.
+
+    Default ``label_filter=("NPTS",)`` — empirically the 5 Croston/ADIDA/IMAPA
+    variants collapse to the same top-20 (Bernoulli-rate degeneracy) on KL8,
+    leaving NPTS as the only sparse signal that disagrees with their consensus.
+    Falls back to overdue supplement when a date lacks sparse predictions, so
+    the function works on every date in the LSTM history.
+    """
+    days: list[PoolDay] = []
+    for idx, date in enumerate(sorted(history)):
+        if idx < min_history_days or date not in actuals:
+            continue
+        preds = history[date]
+        labels = sorted(label for label in preds if _label_predicate(label, predicate))
+        if not labels:
+            continue
+        core = build_vote_pool(preds, labels, pool_size=core_size)
+        sparse_preds = sparse_history.get(date, {})
+        if label_filter:
+            sparse_preds = {
+                label: nums for label, nums in sparse_preds.items()
+                if any(tok in label for tok in label_filter)
+            }
+        sparse_votes: Counter = Counter()
+        for nums in sparse_preds.values():
+            sparse_votes.update(nums)
+        # Numbers in sparse signal that LSTM core missed, ranked by sparse votes.
+        sparse_supp_sorted = sorted(
+            (n for n in sparse_votes if n not in core),
+            key=lambda n: (-sparse_votes[n], n),
+        )
+        supplement: list[int] = list(sparse_supp_sorted[:pool_size - len(core)])
+        # If sparse missing or under-fills, top up with overdue (deterministic fallback).
+        if len(supplement) < pool_size - len(core):
+            overdue_sorted = _compute_overdue_numbers(actuals, before_date=date)
+            for n in overdue_sorted:
+                if len(supplement) >= pool_size - len(core):
+                    break
+                if n not in core and n not in supplement:
+                    supplement.append(n)
         pool = core | set(supplement)
         days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
     return summarize_days(name, days)
@@ -2652,6 +2810,7 @@ def build_analysis(date: str) -> tuple[str, dict]:
     lstm_history = load_prediction_history(filename="lstm_predictions.csv", actuals=actuals)
     xlstm_history = load_prediction_history(filename="xlstm_predictions.csv", actuals=actuals)
     ag_history = load_ag_history(actuals)
+    sparse_history = load_sparse_history(actuals)  # E90: sparse statistical signals
     day_summary = build_day_summary(actuals, lstm_history, xlstm_history)
 
     date_dir = FORECAST_ROOT / date
@@ -3601,6 +3760,51 @@ def build_analysis(date: str) -> tuple[str, dict]:
             pool_size=25, n_cold=5, alpha=0.5,
             name="lstm_freq_sel20_cold5_a05",
         ),
+        # E90: sparse statistical signals (Croston / ADIDA / IMAPA / NPTS)
+        # ----------------------------------------------------------------
+        # Backtest n grows with sparse predictions backfill — strategies stay
+        # registered so SOTA tracking accumulates as days roll forward. Each
+        # strategy is a probe of "do AG sparse models add complementary signal
+        # to BiLSTM/mLSTM?" answer eventually emerges from walk-forward stats.
+        walk_forward_sparse_only_pool(
+            sparse_history, actuals,
+            pool_size=25, label_filter=None,
+            name="sparse_all_vote_25",
+        ),
+        walk_forward_sparse_only_pool(
+            sparse_history, actuals,
+            pool_size=20, label_filter=("NPTS",),
+            name="sparse_npts_only_20",
+        ),
+        walk_forward_sparse_only_pool(
+            sparse_history, actuals,
+            pool_size=25, label_filter=("NPTS",),
+            name="sparse_npts_only_25",
+        ),
+        walk_forward_sparse_supplement_pool(
+            lstm_history, sparse_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            core_size=17, pool_size=20, label_filter=("NPTS",),
+            name="lstm_core17_npts3_20",
+        ),
+        walk_forward_sparse_supplement_pool(
+            lstm_history, sparse_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            core_size=15, pool_size=20, label_filter=("NPTS",),
+            name="lstm_core15_npts5_20",
+        ),
+        walk_forward_sparse_supplement_pool(
+            lstm_history, sparse_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            core_size=20, pool_size=25, label_filter=("NPTS",),
+            name="lstm_core20_npts5_25",
+        ),
+        walk_forward_sparse_supplement_pool(
+            lstm_history, sparse_history, actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            core_size=17, pool_size=22, label_filter=("NPTS",),
+            name="lstm_core17_npts5_22",
+        ),
     ]
     # E83: meta-selector — adaptive pick from top size=20 candidates by recent perf.
     # The pool is one-of: (current pool list) — which exists in pool_results above.
@@ -3842,6 +4046,53 @@ def build_analysis(date: str) -> tuple[str, dict]:
     # E70: overdue supplement for 25号
     today_core20_overdue5 = [n for n in today_overdue_numbers if n not in today_core20][:5]
     today_core20_overdue5_25_pool = today_core20 | set(today_core20_overdue5)
+
+    # E90: today's sparse statistical pools (NPTS-only, then LSTM-core + NPTS supplement).
+    # Sparse predictions live in `<date_dir>/sparse_predictions.csv` produced by
+    # ``Tools/sparse_stat_predictor.py``. Croston/ADIDA/IMAPA all collapse to the
+    # same top-20 on KL8 binary data, so by default we only consume NPTS — the
+    # one sparse model with non-degenerate per-number scores. The supplement
+    # falls back to overdue numbers when sparse output is missing.
+    today_sparse_preds = read_sparse_predictions(
+        date_dir / "sparse_predictions.csv", prefix="S",
+    )
+    today_npts_preds = {
+        label: nums for label, nums in today_sparse_preds.items() if "NPTS" in label
+    }
+    today_sparse_all_pool = build_vote_pool(
+        today_sparse_preds, sorted(today_sparse_preds), pool_size=25,
+    ) if today_sparse_preds else set()
+    today_npts_only_20_pool = build_vote_pool(
+        today_npts_preds, sorted(today_npts_preds), pool_size=20,
+    ) if today_npts_preds else set()
+    today_npts_only_25_pool = build_vote_pool(
+        today_npts_preds, sorted(today_npts_preds), pool_size=25,
+    ) if today_npts_preds else set()
+
+    def _today_npts_supplement_pool(core: set[int], total_size: int) -> set[int]:
+        """LSTM core + NPTS-distinct numbers (fallback to overdue)."""
+        npts_votes: Counter = Counter()
+        for nums in today_npts_preds.values():
+            npts_votes.update(nums)
+        sparse_supp_sorted = sorted(
+            (n for n in npts_votes if n not in core),
+            key=lambda n: (-npts_votes[n], n),
+        )
+        supp = list(sparse_supp_sorted[: total_size - len(core)])
+        if len(supp) < total_size - len(core):
+            for n in today_overdue_numbers:
+                if len(supp) >= total_size - len(core):
+                    break
+                if n not in core and n not in supp:
+                    supp.append(n)
+        return core | set(supp)
+
+    today_core17_npts3_20_pool = _today_npts_supplement_pool(today_core17, 20)
+    today_core15_npts5_20_pool = _today_npts_supplement_pool(
+        build_vote_pool(today_lstm, today_combo_labels, pool_size=15), 20,
+    )
+    today_core20_npts5_25_pool = _today_npts_supplement_pool(today_core20, 25)
+    today_core17_npts5_22_pool = _today_npts_supplement_pool(today_core17, 22)
     # E70: mixed cold3+overdue2 for 25号
     _today_cold3_set: set[int] = set()
     for n in today_cold_numbers:
@@ -5327,6 +5578,14 @@ def build_analysis(date: str) -> tuple[str, dict]:
                 "labels": ["zone_rebal[2,4]", today_meta_K20_decay03_20_picked],
                 "pool": sorted(today_zone24_meta_K20_decay03_pool),
             },
+            # E90: sparse statistical predictor pools (Croston/ADIDA/IMAPA/NPTS)
+            "sparse_all_vote_25":  {"labels": sorted(today_sparse_preds), "pool": sorted(today_sparse_all_pool)},
+            "sparse_npts_only_20": {"labels": sorted(today_npts_preds),   "pool": sorted(today_npts_only_20_pool)},
+            "sparse_npts_only_25": {"labels": sorted(today_npts_preds),   "pool": sorted(today_npts_only_25_pool)},
+            "lstm_core17_npts3_20": {"labels": today_combo_labels, "pool": sorted(today_core17_npts3_20_pool)},
+            "lstm_core15_npts5_20": {"labels": today_combo_labels, "pool": sorted(today_core15_npts5_20_pool)},
+            "lstm_core20_npts5_25": {"labels": today_combo_labels, "pool": sorted(today_core20_npts5_25_pool)},
+            "lstm_core17_npts5_22": {"labels": today_combo_labels, "pool": sorted(today_core17_npts5_22_pool)},
         },
     }
 
