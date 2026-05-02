@@ -1,7 +1,7 @@
 """E62 (v2): Daily SOTA recommender — single source of truth for "what to play today".
 
 Reads ``lstm_density_optimizer.json`` produced by the density optimizer pipeline
-(E67-E80) and surfaces per-metric SOTA pools in ``DAILY_SOTA.md``.
+(E67-E87) and surfaces per-metric SOTA pools in ``DAILY_SOTA.md``.
 
 Three-track SOTA (pool size 25):
   - P(≥8) density track: highest probability of hitting ≥8 numbers
@@ -265,6 +265,56 @@ def _autogluon_selector_summary(candidates: list[dict]) -> dict[str, dict[str, f
     return {name: _summarize_hits(hits) for name, hits in hits_by_selector.items()}
 
 
+_ZONE_BOUNDS: tuple[tuple[int, int], ...] = (
+    (1, 10), (11, 20), (21, 30), (31, 40),
+    (41, 50), (51, 60), (61, 70), (71, 80),
+)
+
+
+def _zone_idx(num: int) -> int:
+    for i, (lo, hi) in enumerate(_ZONE_BOUNDS):
+        if lo <= num <= hi:
+            return i
+    return -1
+
+
+def render_zone_breakdown(items: list[dict], target_names: list[str]) -> list[str]:
+    """E88: render per-zone counts for selected SOTA pools so the user can
+    cross-check against 917500.cn 分区走势 (8-zone trend) charts.
+    """
+    by_name = {it["name"]: it for it in items}
+    rows: list[str] = []
+    for n in target_names:
+        it = by_name.get(n)
+        if not it or not it.get("today_pool"):
+            continue
+        pool = it["today_pool"]
+        zc = Counter(_zone_idx(x) for x in pool)
+        cells = [str(zc.get(i, 0)) for i in range(8)]
+        chi2 = sum((zc.get(i, 0) - 2.5) ** 2 / 2.5 for i in range(8))
+        empty = sum(1 for i in range(8) if zc.get(i, 0) == 0)
+        max_z = max(zc.get(i, 0) for i in range(8)) if zc else 0
+        rows.append(
+            f"| `{n}` | "
+            + " | ".join(cells)
+            + f" | {chi2:.2f} | {empty} | {max_z} |"
+        )
+    if not rows:
+        return []
+    out = [
+        "### 分区分布对照 (8 区 — 对接 917500.cn 分区走势)",
+        "",
+        "> 每区目标 ≈ 2.5 (= 20/8). χ² 越低越均衡; 经回测 χ²<5 的池 mean 比 χ²≥5 高约 +1.0 hits.",
+        "> `zone24_*` 已在历史上将均衡度收紧, 详情见 E88 实验.",
+        "",
+        "| 策略 | 01-10 | 11-20 | 21-30 | 31-40 | 41-50 | 51-60 | 61-70 | 71-80 | χ²(uniform) | 空区 | 最大 |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    out.extend(rows)
+    out.append("")
+    return out
+
+
 def render_autogluon_audit(date: str, items: list[dict]) -> list[str]:
     counts = load_autogluon_counts(date)
     if not counts:
@@ -331,7 +381,7 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
     lines: list[str] = []
     lines.append(f"# 今日 SOTA 推荐 — {date}")
     lines.append("")
-    lines.append("> 来源: `lstm_density_optimizer.json` (E67-E80 walk-forward 回测, 仅跟踪历史命中率 >30% 的策略)")
+    lines.append("> 来源: `lstm_density_optimizer.json` (E67-E87 walk-forward 回测, 仅跟踪历史命中率 >30% 的策略)")
     lines.append("")
 
     sota_35 = pick_sota(items, size=35)
@@ -384,20 +434,31 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
             shown.add(s["name"])
             lines.append("")
 
+    # E88: 分区分布对照 — covers the size=20 SOTA winners and zone24_* pairs.
+    _zone_targets: list[str] = []
+    for metric in ("mean", "p_ge8", "p_ge10"):
+        s = sota_20.get(metric)
+        if s and s["name"] not in _zone_targets:
+            _zone_targets.append(s["name"])
+            base = s["name"][len("zone24_"):] if s["name"].startswith("zone24_") else f"zone24_{s['name']}"
+            if base and base not in _zone_targets:
+                _zone_targets.append(base)
+    lines.extend(render_zone_breakdown(items, _zone_targets))
+
     # E83 Meta-selector subtrack — adaptive picks beat any individual strategy
     # on density (mean) and P(≥8) by re-ranking candidates daily based on
     # rolling 7-day performance. Strict walk-forward, no lookahead.
     meta_items = [
         it for it in items
-        if it["name"].startswith("meta_")
+        if it["name"].startswith(("meta_", "meta2_"))
         and it["n_days"] >= 10
         and it.get("today_pool")
     ]
     if meta_items:
-        lines.append("## ★★★★ E83 自适应 Meta-Selector (动态选择今日最优策略)")
+        lines.append("## ★★★★ E83/E87 自适应 Meta-Selector (动态选择今日最优策略)")
         lines.append("")
-        lines.append("> 每日基于过去 7 天的实际命中, 在 6 个 size=20 候选中挑选最近表现最佳的那个 — 严格 walk-forward 无前瞻. ")
-        lines.append("> **回测中 mean 6.32 / 密度 31.6% / P(≥8) 29.4% 均超越所有固定策略 (E81 SOTA: mean 6.21 / 密度 31.0% / P(≥8) 20.6%).**")
+        lines.append("> 每日基于过去窗口内的实际命中, 在 size=20 候选族中挑选或加权融合最近表现最佳的池 — 严格 walk-forward 无前瞻. ")
+        lines.append("> E87 二阶 meta 在已过 30% 密度阈值的 SOTA 池上再投票, 用于提升 mean 或 P(≥8) 密度.")
         lines.append("")
         lines.append("| 池大小 | 策略 | n | mean | 命中率 | P(≥7) | P(≥8) | P(≥9) | P(≥10) |")
         lines.append("|---:|---|---:|---:|---:|---:|---:|---:|---:|")
@@ -409,14 +470,14 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
                 f"{it.get('p_ge9', 0):.1%} | {it['p_ge10']:.1%} |"
             )
         lines.append("")
-        # Show today's meta pool for size=20 (primary)
-        for it in sorted(meta_items, key=lambda x: x["size"]):
-            if it["size"] == 20 and it["name"] == "meta_K7_mean_20":
-                lines.append(f"**[今日推荐 — Meta-Selector size=20]** `{it['name']}` (20号):")
-                lines.append(f"> {fmt_pool(it['today_pool'])}")
-                shown.add(it["name"])
-                lines.append("")
-                break
+        # Show today's strongest meta pool for size=20.
+        meta20 = [it for it in meta_items if it["size"] == 20]
+        if meta20:
+            best_meta20 = max(meta20, key=lambda x: (x["mean"], x["p_ge8"], x["p_ge10"]))
+            lines.append(f"**[今日推荐 — Meta-Selector size=20]** `{best_meta20['name']}` (20号):")
+            lines.append(f"> {fmt_pool(best_meta20['today_pool'])}")
+            shown.add(best_meta20["name"])
+            lines.append("")
 
     lines.extend(render_autogluon_audit(date, items))
 
@@ -608,7 +669,7 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
 
     lines.append("## 说明")
     lines.append("")
-    lines.append("- 数据来源: `lstm_density_optimizer.json` (E67-E80 walk-forward 回测, 无前瞻)")
+    lines.append("- 数据来源: `lstm_density_optimizer.json` (E67-E87 walk-forward 回测, 无前瞻)")
     lines.append("- 跟踪阈值: 历史命中率 `mean / 池大小` 必须 >30%; 30.0% 及以下已过滤")
     lines.append("- P(≥k) = 该策略历史命中数 ≥k 的天数比例")
     lines.append("- 三轨 SOTA 分别优化不同目标, 按实际需求选用")

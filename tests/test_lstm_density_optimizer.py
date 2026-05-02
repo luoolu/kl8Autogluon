@@ -550,6 +550,51 @@ def test_meta_ensemble_pool_merges_top_k_via_voting() -> None:
     assert len(last.pool) == 4
 
 
+def test_meta_weighted_ensemble_pool_uses_score_weights() -> None:
+    """E87: weighted meta should let stronger recent candidates win vote ties."""
+    mod = _load_module()
+    PoolDay = mod.PoolDay
+    PoolBacktest = mod.PoolBacktest
+
+    days_hot = [
+        PoolDay(date="2026-04-01", picked_labels=[], pool={7, 8}, hits=10),
+        PoolDay(date="2026-04-02", picked_labels=[], pool={7, 8}, hits=10),
+        PoolDay(date="2026-04-03", picked_labels=[], pool={7, 8}, hits=2),
+    ]
+    days_cold = [
+        PoolDay(date="2026-04-01", picked_labels=[], pool={1, 2}, hits=1),
+        PoolDay(date="2026-04-02", picked_labels=[], pool={1, 2}, hits=1),
+        PoolDay(date="2026-04-03", picked_labels=[], pool={1, 2}, hits=0),
+    ]
+    hot = PoolBacktest(name="hot_high_numbers", n=3, mean=7.33, max_hit=10,
+                       p_ge7=2 / 3, p_ge8=2 / 3, p_ge9=2 / 3, p_ge10=2 / 3,
+                       avg_pool_size=2.0, days=days_hot)
+    cold = PoolBacktest(name="cold_low_numbers", n=3, mean=0.67, max_hit=1,
+                        p_ge7=0.0, p_ge8=0.0, p_ge9=0.0, p_ge10=0.0,
+                        avg_pool_size=2.0, days=days_cold)
+    actuals = {
+        "2026-04-01": {7, 8},
+        "2026-04-02": {7, 8},
+        "2026-04-03": {7, 8},
+    }
+
+    result = mod.meta_weighted_ensemble_pool(
+        [hot, cold], actuals,
+        history_window=2,
+        top_k=2,
+        pool_size=2,
+        scoring="mean",
+        weight_mode="score",
+        fallback_name="cold_low_numbers",
+        name="test_meta_weighted",
+    )
+
+    last = result.days[-1]
+    assert last.picked_labels == ["hot_high_numbers", "cold_low_numbers"]
+    assert last.pool == {7, 8}
+    assert last.hits == 2
+
+
 def test_coverage_gap_score_ranks_under_predicted_high_hit_rate_numbers() -> None:
     """E85: coverage gap score should highlight numbers with high hit rate but low predict rate."""
     mod = _load_module()
@@ -646,3 +691,41 @@ def test_pure_stat_pool_builds_top_n_by_frequency() -> None:
     # should be union of these (possibly varies by tie-break)
     last = result.days[-1]
     assert len(last.pool) == 5
+
+
+def test_zone_rebalance_keeps_pool_size_and_targets_zone_balance() -> None:
+    """E88: zone rebalance keeps |pool|=20 and brings every zone into [min,max]."""
+    from collections import Counter as _C
+
+    mod = _load_module()
+    # Seed pool: 5 numbers in zone 31-40, 0 in zone 71-80, balanced elsewhere.
+    pool = {1, 2, 11, 12, 21, 22, 31, 32, 33, 34, 35, 41, 42, 51, 52, 61, 62, 63, 64, 65}
+    # Votes give every "outside" number some signal; #71 has highest vote in zone 71-80.
+    votes = _C({n: 1 for n in range(1, 81)})
+    votes[71] = 99
+    votes[35] = 0  # least vote inside thinning zone -> swapped out
+
+    new_pool = mod.zone_rebalance_pool_set(pool, votes, min_target=2, max_target=4)
+
+    assert len(new_pool) == 20
+    # 35 was the lowest-vote member of zone 31-40 with 5 entries -> dropped
+    assert 35 not in new_pool
+    # 71 is the highest-vote candidate in empty zone 71-80 -> added
+    assert 71 in new_pool
+
+
+def test_zone_rebalance_no_swap_when_already_balanced() -> None:
+    """E88: when no zone violates [min,max], rebalance is identity."""
+    from collections import Counter as _C
+
+    mod = _load_module()
+    # 2-3 per zone exactly, total = 20.
+    pool = {
+        1, 2, 11, 12, 21, 22, 31, 32, 41, 42,
+        51, 52, 61, 62, 71, 72, 3, 13, 23, 33,
+    }
+    votes = _C({n: 1 for n in range(1, 81)})
+
+    out = mod.zone_rebalance_pool_set(pool, votes, min_target=2, max_target=4)
+
+    assert out == pool

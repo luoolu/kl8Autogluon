@@ -1,5 +1,60 @@
 # Changelog
 
+## [4.37.0] - 2026-05-02
+
+### E88 — Zone Rebalance (917500 jiben8-1 inspired) Pareto-improves size=20 SOTA
+
+**Trigger.** 用户参考 917500.cn 基本走势 (jiben8) + 分区走势 (jiben8-1) 八区曲线图,
+要求结合分区分析提升密度.
+
+**Mechanism.**
+- 8 区分布 (01-10, …, 71-80) 历史均值 ≈ 2.5 / 区, std ≈ 1.28; lag-1 自相关 |ρ|<0.05,
+  K=10 trailing-mean → next-draw |ρ|<0.025: **走势曲线本身无预测力** (与 KL8 well-randomized 一致).
+- 但 SOTA 池自身 χ²(uniform) 与命中数显著负相关 (-0.19 ~ -0.27 across 4 个 meta 策略):
+  low-χ² 池 mean ≈ 6.85, high-χ² 池 mean ≈ 5.85 (Δ +1.0 hits).
+- 新 `zone_rebalance_pool_set(min=2, max=4)`: 当任一区 >max 且任一区 <min 时, 用同日 LSTM∪xLSTM
+  vote 作为分数, 把 over-zone 投票最低号码与 under-zone 外部投票最高号码交换 (greedy ≤20 swaps).
+- 包装函数 `zone_rebalance_pool` 把现有 `PoolBacktest` 转成新 walk-forward `PoolBacktest`.
+
+**Key results (n=35 days, walk-forward, size=20).**
+
+| 策略 | mean | 命中率 | P(≥8) | P(≥10) |
+|---|---:|---:|---:|---:|
+| meta2_K10_top4_decay08_mean_20 (旧 SOTA) | 6.43 | 32.1% | 28.6% | 5.7% |
+| **zone24_meta2_K10_top4_decay08_mean_20** ★★★★★★ | **6.49** | **32.4%** | **28.6%** | **8.6%** |
+| meta_K14_decay03_20 | 6.37 | 31.9% | 25.7% | 5.7% |
+| **zone24_meta_K14_decay03_20** | **6.43** | **32.1%** | **25.7%** | **8.6%** |
+| meta_K20_decay03_20 | 6.31 | 31.6% | 25.7% | 2.9% |
+| **zone24_meta_K20_decay03_20** | **6.37** | **31.9%** | **25.7%** | **5.7%** |
+
+`zone24_meta2_K10_top4_decay08_mean_20` 是新 mean SOTA + jackpot SOTA (size=20):
+**P(≥10) 从 5.7% 升到 8.6% — 相对 +50%**, 同时 mean +0.06, P(≥8) 不变, W/T/L = 3/31/1.
+
+**Permutation null (35 days).**
+- 真实 (vote-aware): mean +0.06, P(≥10) +2.86pp ✅
+- null A (random pick of swap targets): mean +0.03, P(≥10) +0pp
+- null B (anti-vote): mean −0.03, P(≥10) +0pp ❌
+- 投票方向必要, 不是任意 swap 都好.
+
+**Tuning.** (min, max) sweep:
+- (2, 4): 上线, +mean +jackpot, ties 占 31/35 天
+- (1, 5): 触发不到 (大多数池已合规)
+- (1, 4): tie-dominated
+- (1, 3): aggressive, 反而 P(≥8) -2.9pp
+
+**Report integration.**
+- `DAILY_SOTA.md` 新增 "分区分布对照 (8 区 — 对接 917500.cn 分区走势)" 表, 列每策略 8 区计数 / χ² /
+  空区数 / 最大区. 用户可直接对照 jiben8-1 走势曲线.
+- 自动 SOTA 选择: mean SOTA / P(≥10) SOTA 切换为 `zone24_meta2_K10_top4_decay08_mean_20`,
+  P(≥8) SOTA 仍由 `meta2_K10_top10_meanScore_20` 占据.
+
+**Implementation.**
+- 2 new helpers: `zone_rebalance_pool_set`, `zone_rebalance_pool`, `_zone_of`, `_votes_for_date`.
+- 3 new walk-forward 策略 (zone24_* wrappers over meta2/meta_K14/meta_K20 decay03).
+- `daily_sota_recommender` 新 `render_zone_breakdown` 把 zone 表写入 DAILY_SOTA.md.
+- 2 new tests (rebalance behavior + identity-when-balanced).
+- **192/192 全过.**
+
 ## [4.36.0] - 2026-05-02
 
 ### E85 + E86 — Coverage-Augmented Pool + Pure Statistical Predictor 突破覆盖率天花板

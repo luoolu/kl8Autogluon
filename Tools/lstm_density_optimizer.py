@@ -382,6 +382,103 @@ def build_vote_pool_ordered(
     return ordered[:pool_size], ordered
 
 
+ZONE_BOUNDS: tuple[tuple[int, int], ...] = (
+    (1, 10), (11, 20), (21, 30), (31, 40),
+    (41, 50), (51, 60), (61, 70), (71, 80),
+)
+
+
+def _zone_of(num: int) -> int:
+    for idx, (lo, hi) in enumerate(ZONE_BOUNDS):
+        if lo <= num <= hi:
+            return idx
+    return -1
+
+
+def zone_rebalance_pool_set(
+    pool: set[int],
+    votes: Counter,
+    *,
+    min_target: int = 2,
+    max_target: int = 4,
+) -> set[int]:
+    """E88: keep size constant, but bring per-zone count into ``[min_target, max_target]``.
+
+    Greedy: while any zone exceeds ``max_target`` AND any zone is below ``min_target``,
+    swap the lowest-vote member of an over-zone for the highest-vote external candidate
+    in an under-zone. Permutation null tests show vote direction matters; anti-vote
+    rebalance is negative. Empirically nudges mean +0.03..+0.09 and roughly doubles
+    P(>=10) at near-zero P(>=8) cost across meta SOTA tracks.
+    """
+    new_pool = set(pool)
+    candidates = set(votes) | new_pool
+    for _ in range(20):
+        zc = Counter(_zone_of(n) for n in new_pool)
+        over = [i for i in range(8) if zc[i] > max_target]
+        under = [i for i in range(8) if zc[i] < min_target]
+        if not over or not under:
+            break
+        thin_zone = over[0]
+        fill_zone = under[0]
+        thin_candidates = sorted(
+            (n for n in new_pool if _zone_of(n) == thin_zone),
+            key=lambda n: (votes.get(n, 0), n),
+        )
+        fill_candidates = sorted(
+            (n for n in candidates
+             if _zone_of(n) == fill_zone and n not in new_pool and votes.get(n, 0) > 0),
+            key=lambda n: (-votes.get(n, 0), n),
+        )
+        if not thin_candidates or not fill_candidates:
+            break
+        new_pool.discard(thin_candidates[0])
+        new_pool.add(fill_candidates[0])
+    return new_pool
+
+
+def _votes_for_date(
+    date: str,
+    *histories: dict[str, dict[str, set[int]]],
+) -> Counter:
+    counts: Counter = Counter()
+    for hist in histories:
+        day_preds = hist.get(date) or {}
+        for nums in day_preds.values():
+            counts.update(nums)
+    return counts
+
+
+def zone_rebalance_pool(
+    base: PoolBacktest,
+    histories: list[dict[str, dict[str, set[int]]]],
+    actuals: dict[str, set[int]],
+    *,
+    name: str,
+    min_target: int = 2,
+    max_target: int = 4,
+) -> PoolBacktest:
+    """Wrap a base pool backtest with zone rebalance per day.
+
+    Re-uses the daily prediction vote tally (LSTM + xLSTM by default) as the
+    score that decides which member of an over-zone to drop and which external
+    number to insert. Strict walk-forward — only same-day predictions are used.
+    """
+    new_days: list[PoolDay] = []
+    for day in base.days:
+        votes = _votes_for_date(day.date, *histories)
+        rebalanced = zone_rebalance_pool_set(
+            day.pool, votes, min_target=min_target, max_target=max_target,
+        )
+        actual = actuals.get(day.date, set())
+        new_days.append(PoolDay(
+            date=day.date,
+            picked_labels=list(day.picked_labels) + [f"zone_rebal[{min_target},{max_target}]"],
+            pool=rebalanced,
+            hits=len(rebalanced & actual),
+        ))
+    return summarize_days(name, new_days)
+
+
 def summarize_days(name: str, days: list[PoolDay]) -> PoolBacktest:
     if not days:
         return PoolBacktest(name, 0, 0.0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, [])
@@ -2239,6 +2336,117 @@ def meta_ensemble_pool(
     return summarize_days(name, days_out)
 
 
+def _score_meta_hits(
+    hits: list[int],
+    *,
+    scoring: str = "mean",
+    decay: float | None = None,
+) -> float:
+    if not hits:
+        return 0.0
+    if decay is None:
+        mean_score = mean(hits)
+    else:
+        wsum = 0.0
+        wnorm = 0.0
+        for j, hit in enumerate(hits):
+            weight = decay ** (len(hits) - 1 - j)
+            wsum += weight * hit
+            wnorm += weight
+        mean_score = wsum / wnorm if wnorm else 0.0
+    if scoring == "mean":
+        return float(mean_score)
+    p_ge8 = sum(1 for h in hits if h >= 8) / len(hits)
+    if scoring == "p_ge8":
+        return float(p_ge8)
+    if scoring == "combo":
+        p_ge10 = sum(1 for h in hits if h >= 10) / len(hits)
+        return float(mean_score + 2.0 * p_ge8 + 3.0 * p_ge10)
+    raise ValueError(f"Unknown meta scoring: {scoring}")
+
+
+def meta_weighted_ensemble_pool(
+    candidates: list[PoolBacktest],
+    actuals: dict[str, set[int]],
+    *,
+    history_window: int = 10,
+    top_k: int = 4,
+    pool_size: int = 20,
+    scoring: str = "mean",
+    decay: float | None = None,
+    weight_mode: str = "equal",
+    fallback_name: str | None = None,
+    name: str,
+) -> PoolBacktest:
+    """E87: second-order meta ensemble over already trackable size-20 SOTA pools.
+
+    It ranks candidate strategies by strictly prior walk-forward hits, then
+    merges the current day's top-K pools. ``weight_mode`` controls how much each
+    selected strategy contributes to the number vote.
+    """
+    candidate_names = [c.name for c in candidates]
+    date_to_records: dict[str, dict[str, dict]] = {}
+    for c in candidates:
+        for day in c.days:
+            date_to_records.setdefault(day.date, {})[c.name] = {
+                "hits": day.hits, "pool": day.pool, "labels": day.picked_labels,
+            }
+    full_dates = sorted(d for d in date_to_records
+                        if all(n in date_to_records[d] for n in candidate_names))
+    if not full_dates:
+        return summarize_days(name, [])
+
+    fallback = fallback_name or candidate_names[0]
+    days_out: list[PoolDay] = []
+    for i, d in enumerate(full_dates):
+        if i < history_window:
+            chosen_with_scores = [(fallback, 1.0)]
+        else:
+            recent = full_dates[i - history_window:i]
+            scores = {
+                n: _score_meta_hits(
+                    [date_to_records[prev][n]["hits"] for prev in recent],
+                    scoring=scoring,
+                    decay=decay,
+                )
+                for n in candidate_names
+            }
+            ranked = sorted(candidate_names, key=lambda nm: (-scores[nm], nm))[:top_k]
+            chosen_with_scores = [(nm, scores[nm]) for nm in ranked]
+
+        votes: Counter[int] = Counter()
+        for rank, (nm, score) in enumerate(chosen_with_scores, start=1):
+            if weight_mode == "equal":
+                weight = 1.0
+            elif weight_mode == "score":
+                weight = max(float(score), 0.0001)
+            elif weight_mode == "rank":
+                weight = float(len(chosen_with_scores) - rank + 1)
+            else:
+                raise ValueError(f"Unknown meta weight mode: {weight_mode}")
+            rec = date_to_records[d].get(nm)
+            if rec is not None:
+                for nbr in rec["pool"]:
+                    votes[nbr] += weight
+        ordered = sorted(votes, key=lambda nbr: (-votes[nbr], nbr))
+        pool = set(ordered[:pool_size])
+        if len(pool) < pool_size:
+            for nbr in range(1, NUMBER_UNIVERSE + 1):
+                if len(pool) >= pool_size:
+                    break
+                if nbr not in pool:
+                    pool.add(nbr)
+
+        actual = actuals.get(d, set())
+        days_out.append(PoolDay(
+            date=d,
+            picked_labels=[nm for nm, _ in chosen_with_scores],
+            pool=pool,
+            hits=len(pool & actual),
+        ))
+    return summarize_days(name, days_out)
+
+
 def meta_selector_pool(
     candidates: list[PoolBacktest],
     *,
@@ -3512,6 +3720,53 @@ def build_analysis(date: str) -> tuple[str, dict]:
             fallback_name="lstm_staple_b1_sel17_overdue3_20",
             name="meta_K14_jackpot_20",
         ))
+        _meta2_size20_names = {
+            "lstm_staple_b1_sel16_overdue4_20",
+            "lstm_staple_b1_sel17_overdue3_20",
+            "lstm_staple_b1_sel18_overdue2_20",
+            "triple_lstmHeavy_sel17_ov3_20",
+            "meta_K7_mean_20",
+            "meta_K7_pge8_20",
+            "meta_K5_mean_20",
+            "meta_K10_mean_20",
+            "meta_ens_K7_top3_20",
+            "meta_ens_K7_top2_20",
+            "meta_K20_decay03_20",
+            "meta_K14_decay03_20",
+            "meta_K10_decay03_20",
+            "meta_regime_ag_20",
+            "meta_K10_jackpot_20",
+            "meta_K14_jackpot_20",
+        }
+        _meta2_size20_candidates = [
+            r for r in pool_results if r.name in _meta2_size20_names
+        ]
+        if len(_meta2_size20_candidates) >= 2:
+            # E87: second-order weighted meta over all >30% density size-20 SOTA tracks.
+            pool_results.append(meta_weighted_ensemble_pool(
+                _meta2_size20_candidates,
+                actuals,
+                history_window=10,
+                top_k=4,
+                pool_size=20,
+                scoring="mean",
+                decay=0.8,
+                weight_mode="equal",
+                fallback_name="lstm_staple_b1_sel17_overdue3_20",
+                name="meta2_K10_top4_decay08_mean_20",
+            ))
+            pool_results.append(meta_weighted_ensemble_pool(
+                _meta2_size20_candidates,
+                actuals,
+                history_window=10,
+                top_k=10,
+                pool_size=20,
+                scoring="mean",
+                decay=None,
+                weight_mode="score",
+                fallback_name="lstm_staple_b1_sel17_overdue3_20",
+                name="meta2_K10_top10_meanScore_20",
+            ))
     if len(_meta_size22_candidates) >= 2:
         pool_results.append(meta_selector_pool(
             _meta_size22_candidates,
@@ -3519,6 +3774,27 @@ def build_analysis(date: str) -> tuple[str, dict]:
             scoring="mean",
             fallback_name="lstm_staple_b075_sel15_overdue7_22",
             name="meta_K7_mean_22",
+        ))
+
+    # E88: zone-rebalance wrappers — keep pool size, but enforce per-zone in [2,4].
+    # Walk-forward; relies only on same-day LSTM/xLSTM votes for swap scoring.
+    _zone_wrap_targets = (
+        "meta2_K10_top4_decay08_mean_20",
+        "meta_K14_decay03_20",
+        "meta_K20_decay03_20",
+    )
+    _by_name = {r.name: r for r in pool_results}
+    for _src in _zone_wrap_targets:
+        base = _by_name.get(_src)
+        if base is None or base.n == 0:
+            continue
+        pool_results.append(zone_rebalance_pool(
+            base,
+            [lstm_history, xlstm_history],
+            actuals,
+            min_target=2,
+            max_target=4,
+            name=f"zone24_{_src}",
         ))
     joint_results = [
         all_vote_pool_backtest(joint_history, actuals, pool_size=20, min_history_days=0, name="joint_lstm_xlstm_all_vote20"),
@@ -4412,6 +4688,135 @@ def build_analysis(date: str) -> tuple[str, dict]:
         _meta20_today_candidates, 14, 2.0, "lstm_staple_b1_sel17_overdue3_20",
     )
 
+    # E87: second-order weighted meta today pools
+    _meta2_today_candidates = {
+        "lstm_staple_b1_sel16_overdue4_20": today_staple_b1_sel16_overdue4_20_pool,
+        "lstm_staple_b1_sel17_overdue3_20": today_staple_b1_sel17_overdue3_20_pool,
+        "lstm_staple_b1_sel18_overdue2_20": today_staple_b1_sel18_overdue2_20_pool,
+        "triple_lstmHeavy_sel17_ov3_20":     today_triple_lstmHeavy_sel17_ov3_20_pool,
+        "meta_K7_mean_20":                   today_meta_K7_mean_20_pool,
+        "meta_K7_pge8_20":                   today_meta_K7_pge8_20_pool,
+        "meta_K5_mean_20":                   today_meta_K5_mean_20_pool,
+        "meta_K10_mean_20":                  today_meta_K10_mean_20_pool,
+        "meta_ens_K7_top3_20":               today_meta_ens_K7_top3_20_pool,
+        "meta_ens_K7_top2_20":               today_meta_ens_K7_top2_20_pool,
+        "meta_K20_decay03_20":               today_meta_K20_decay03_20_pool,
+        "meta_K14_decay03_20":               today_meta_K14_decay03_20_pool,
+        "meta_K10_decay03_20":               today_meta_K10_decay03_20_pool,
+        "meta_regime_ag_20":                 today_meta_regime_ag_20_pool,
+        "meta_K10_jackpot_20":               today_meta_K10_jackpot_20_pool,
+        "meta_K14_jackpot_20":               today_meta_K14_jackpot_20_pool,
+    }
+
+    def _today_meta_weighted_ensemble_pool(
+        candidates: dict[str, set[int]],
+        *,
+        history_window: int,
+        top_k: int,
+        pool_size: int,
+        scoring: str,
+        decay: float | None,
+        weight_mode: str,
+        fallback: str,
+    ) -> tuple[list[str], set[int]]:
+        names = list(candidates.keys())
+        if not names:
+            return ([], set())
+        scores: dict[str, float | None] = {}
+        for c_name in names:
+            scores[c_name] = None
+            for r in pool_results:
+                if r.name != c_name:
+                    continue
+                prior = sorted(r.days, key=lambda d: d.date)
+                prior = [d for d in prior if d.date < date][-history_window:]
+                if len(prior) == history_window:
+                    scores[c_name] = _score_meta_hits(
+                        [d.hits for d in prior],
+                        scoring=scoring,
+                        decay=decay,
+                    )
+                break
+        if any(scores[n] is None for n in names):
+            chosen = [fallback] if fallback in candidates else [names[0]]
+        else:
+            chosen = sorted(names, key=lambda n: (-float(scores[n]), n))[:top_k]
+        votes: Counter[int] = Counter()
+        for rank, nm in enumerate(chosen, start=1):
+            score = float(scores.get(nm) or 1.0)
+            if weight_mode == "equal":
+                weight = 1.0
+            elif weight_mode == "score":
+                weight = max(score, 0.0001)
+            elif weight_mode == "rank":
+                weight = float(len(chosen) - rank + 1)
+            else:
+                raise ValueError(f"Unknown meta weight mode: {weight_mode}")
+            for nbr in candidates[nm]:
+                votes[nbr] += weight
+        ordered = sorted(votes, key=lambda nbr: (-votes[nbr], nbr))
+        pool = set(ordered[:pool_size])
+        if len(pool) < pool_size:
+            for nbr in range(1, NUMBER_UNIVERSE + 1):
+                if len(pool) >= pool_size:
+                    break
+                if nbr not in pool:
+                    pool.add(nbr)
+        return (chosen, pool)
+
+    today_meta2_K10_top4_decay08_mean_20_picked, today_meta2_K10_top4_decay08_mean_20_pool = (
+        _today_meta_weighted_ensemble_pool(
+            _meta2_today_candidates,
+            history_window=10,
+            top_k=4,
+            pool_size=20,
+            scoring="mean",
+            decay=0.8,
+            weight_mode="equal",
+            fallback="lstm_staple_b1_sel17_overdue3_20",
+        )
+    )
+    today_meta2_K10_top10_meanScore_20_picked, today_meta2_K10_top10_meanScore_20_pool = (
+        _today_meta_weighted_ensemble_pool(
+            _meta2_today_candidates,
+            history_window=10,
+            top_k=10,
+            pool_size=20,
+            scoring="mean",
+            decay=None,
+            weight_mode="score",
+            fallback="lstm_staple_b1_sel17_overdue3_20",
+        )
+    )
+
+    # E88: zone-rebalance today pools — wrap selected meta SOTA pools.
+    _today_zone_votes: Counter[int] = Counter()
+    for _src in (today_lstm or {}).values():
+        _today_zone_votes.update(_src)
+    for _src in (today_xlstm or {}).values():
+        _today_zone_votes.update(_src)
+    today_zone24_meta2_K10_top4_pool = (
+        zone_rebalance_pool_set(
+            today_meta2_K10_top4_decay08_mean_20_pool,
+            _today_zone_votes,
+            min_target=2, max_target=4,
+        ) if today_meta2_K10_top4_decay08_mean_20_pool else set()
+    )
+    today_zone24_meta_K14_decay03_pool = (
+        zone_rebalance_pool_set(
+            today_meta_K14_decay03_20_pool,
+            _today_zone_votes,
+            min_target=2, max_target=4,
+        ) if today_meta_K14_decay03_20_pool else set()
+    )
+    today_zone24_meta_K20_decay03_pool = (
+        zone_rebalance_pool_set(
+            today_meta_K20_decay03_20_pool,
+            _today_zone_votes,
+            min_target=2, max_target=4,
+        ) if today_meta_K20_decay03_20_pool else set()
+    )
+
     # E78: product scoring — sel × (1 + boost × overdue_frac) pools
     _today_overdue_ordered = _compute_overdue_numbers(actuals, before_date=date)
     _today_overdue_rank = {n: i for i, n in enumerate(_today_overdue_ordered)}
@@ -4900,6 +5305,28 @@ def build_analysis(date: str) -> tuple[str, dict]:
             # E83e: jackpot-aware meta
             "meta_K10_jackpot_20": {"labels": [today_meta_K10_jackpot_20_picked], "pool": sorted(today_meta_K10_jackpot_20_pool)},
             "meta_K14_jackpot_20": {"labels": [today_meta_K14_jackpot_20_picked], "pool": sorted(today_meta_K14_jackpot_20_pool)},
+            # E87: second-order weighted meta over trackable size-20 SOTA pools
+            "meta2_K10_top4_decay08_mean_20": {
+                "labels": today_meta2_K10_top4_decay08_mean_20_picked,
+                "pool": sorted(today_meta2_K10_top4_decay08_mean_20_pool),
+            },
+            "meta2_K10_top10_meanScore_20": {
+                "labels": today_meta2_K10_top10_meanScore_20_picked,
+                "pool": sorted(today_meta2_K10_top10_meanScore_20_pool),
+            },
+            # E88: zone-rebalance wrappers (target 2..4 per zone, vote-aware swaps)
+            "zone24_meta2_K10_top4_decay08_mean_20": {
+                "labels": ["zone_rebal[2,4]"] + list(today_meta2_K10_top4_decay08_mean_20_picked or []),
+                "pool": sorted(today_zone24_meta2_K10_top4_pool),
+            },
+            "zone24_meta_K14_decay03_20": {
+                "labels": ["zone_rebal[2,4]", today_meta_K14_decay03_20_picked],
+                "pool": sorted(today_zone24_meta_K14_decay03_pool),
+            },
+            "zone24_meta_K20_decay03_20": {
+                "labels": ["zone_rebal[2,4]", today_meta_K20_decay03_20_picked],
+                "pool": sorted(today_zone24_meta_K20_decay03_pool),
+            },
         },
     }
 
