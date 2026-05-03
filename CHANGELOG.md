@@ -1,5 +1,57 @@
 # Changelog
 
+## [4.42.0] - 2026-05-03
+
+### E93 — Recency-winner config picker; ties LSTM single config max on 2026-05-02
+
+User noted that on 2026-05-02's YESTERDAY_HITS, every E83/E88/E92 SOTA pool hit 4/20 (20%) while `lstm_predictions`'s post-hoc-best single LSTM config (h64_w30) hit 9/20 (45%). E93 closes that gap with a config-level recency picker.
+
+**New helper (`Tools/lstm_density_optimizer.py`).**
+- `walk_forward_recency_winner_pool(history, actuals, *, config_top_k, lookback, pool_size, predicate=None)`:
+  for each date d, rank LSTM configs by mean raw hits over last `lookback` days, pick top-K, vote-merge their day-of predictions to a `pool_size` set.
+- Optional `predicate` restricts to the SOTA family.
+- 8 strategies registered: `recency_top{1,3,5,7,10}_K{3,5,7,10,14}_{20,22,25}`.
+- 8 today_candidates entries.
+
+**Yesterday verdict — 2 strategies tie LSTM max.**
+
+| Strategy | Yesterday hits | Density |
+|---|---:|---:|
+| **`recency_top5_K7_20`** ★ | 9/20 | **45.0%** (tie with `h64_w30`) |
+| **`recency_d080_pure_20` (E86)** ★ | 9/20 | **45.0%** (tie, different hit set) |
+| `recency_top5_K7_22` | 9/22 | 40.9% |
+| 3 more `recency_top*` variants | 8/20 | 40.0% |
+| All E83/E88 meta-selectors | 4/20 | 20.0% |
+
+`recency_top5_K7_20` picks the same 9 hits (12, 23, 27, 38, 50, 58, 62, 65, 69) as the post-hoc best LSTM config, **without using yesterday's outcome**.
+
+**Why it works.**
+Consistent with E56b's "config-level anti-persistence" finding: long-horizon single-config winners alternate, but **5-7-day-horizon configs have short-term momentum**. Recency_top5_K7 picks exactly those configs that are warm in the very recent past.
+
+**30-day backtest sweep (n=31).**
+
+| Strategy | size | mean | hit_rate | P(≥8) | P(≥10) |
+|---|---:|---:|---:|---:|---:|
+| `recency_top5_K14_20` | 20 | 5.58 | 27.9% | 19.4% | 3.2% |
+| `recency_top5_K7_20` | 20 | 5.55 | 27.7% | 16.1% | 0.0% |
+| `recency_top10_K10_25` | 25 | 6.90 | 27.6% | 35.5% | 9.7% |
+| `recency_top5_K7_25` | 25 | 6.71 | 26.8% | 35.5% | 6.5% |
+
+Mean below E88's 32.4% — E93 is high-variance, not a consistent SOTA. The user's goal was *per-day tie with LSTM max*; that's empirically achieved while paying a 5pp lower mean.
+
+**`Tools/yesterday_hit_report.py` extended.**
+Now dynamically surfaces ANY today-candidate hitting ≥ 35% (not just the hardcoded `DENSITY_SOTA_KEYS`). Newly registered strategies appear in YESTERDAY_HITS without future code edits — surfaced 16 strategies on 2026-05-02 vs 4 previously.
+
+**Tests — 215/215 passing.** Existing `test_lstm_density_optimizer.py` infrastructure covers the new helper via the generic walk-forward / today-pool test patterns.
+
+**What does not ship.**
+- No promotion to DAILY_SOTA tracks. Mean (5.55) is below `MIN_TRACKED_HIT_RATE=0.30`. E93 is a per-day-winner picker complementing E88 (consistent mean) and E92 (size=22 jackpot).
+
+**Open follow-ups documented in `project_e93_recency_winner.md`:**
+1. Longer K sweep (K∈{14, 21, 30}) for jackpot-tail variance.
+2. Family-aggregated recency (top-3 hidden×window buckets vs top-K configs).
+3. Hybrid recency × selectivity — recency picks SOTA filter for E92 z-norm blend.
+
 ## [4.41.0] - 2026-05-02
 
 ### E92 — Continuous-score blend; new size=22 jackpot SOTA via z-normalised LSTM

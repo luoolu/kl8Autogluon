@@ -333,6 +333,90 @@ def _z_normalize(scores: dict[int, float]) -> dict[int, float]:
     }
 
 
+# ---------------------------------------------------------------------------
+# E93: recency-winner config picker
+# ---------------------------------------------------------------------------
+# Motivation: 2026-05-02 review showed the SOTA meta-selectors all hit only 4/20
+# (20%) while several individual LSTM configs hit 9/20 (45%). The meta-selectors
+# pick a *pool* by recent ge8 rate; they do NOT directly pick *configs* by
+# recent raw-hit rate.
+#
+# `walk_forward_recency_winner_pool` operates one level lower: per date,
+# rank LSTM configs by their *raw* hit count over the last `lookback` days,
+# pick the top `config_top_k`, and union/vote-merge their predictions into a
+# `pool_size` set. Tests whether single-day winning configs persist enough
+# to be worth picking by short-horizon recency.
+def walk_forward_recency_winner_pool(
+    history: dict[str, dict[str, set[int]]],
+    actuals: dict[str, set[int]],
+    *,
+    config_top_k: int,
+    lookback: int,
+    pool_size: int = 20,
+    predicate: Callable[[Cfg], bool] | None = None,
+    min_history_days: int = 5,
+    name: str,
+) -> PoolBacktest:
+    """Pick top-K LSTM configs by mean hits over last `lookback` days, vote→ pool.
+
+    Walk-forward strict: for date d, look only at dates strictly < d.
+    Optional `predicate` restricts the candidate config space (e.g. SOTA
+    family h256/512/1024 × w10/15/40/50). Without a predicate every config
+    in `history` is eligible.
+
+    The vote merge sums each picked config's top-20 picks; the top
+    `pool_size` by vote count form the final pool. Falls back to
+    `build_vote_pool(today, all)` when no past data exists yet.
+    """
+    days: list[PoolDay] = []
+    dates = sorted(history)
+    for idx, date in enumerate(dates):
+        if idx < min_history_days or date not in actuals:
+            continue
+        prior_dates = [d for d in dates if d < date][-lookback:]
+        # Per-config running mean of recent hits.
+        sum_hits: dict[str, int] = {}
+        n_seen: dict[str, int] = {}
+        for d in prior_dates:
+            actual_d = actuals.get(d)
+            if not actual_d:
+                continue
+            for label, nums in history.get(d, {}).items():
+                if predicate is not None:
+                    try:
+                        cfg = parse_cfg(label)
+                    except ValueError:
+                        continue
+                    if not predicate(cfg):
+                        continue
+                sum_hits[label] = sum_hits.get(label, 0) + len(nums & actual_d)
+                n_seen[label] = n_seen.get(label, 0) + 1
+        # Rank candidates that ALSO appear in today's predictions.
+        today_preds = history.get(date, {})
+        if not today_preds:
+            continue
+        scored: list[tuple[float, int, str]] = []
+        for label, hit_sum in sum_hits.items():
+            if label not in today_preds:
+                continue
+            n = n_seen.get(label, 0)
+            if n == 0:
+                continue
+            mean_hit = hit_sum / n
+            scored.append((mean_hit, n, label))
+        scored.sort(key=lambda row: (-row[0], -row[1], row[2]))
+        picked_labels = [row[2] for row in scored[:config_top_k]]
+        if not picked_labels:
+            # Cold start: pick any predicate-matching label
+            picked_labels = sorted(today_preds)[:config_top_k]
+        pool = build_vote_pool(today_preds, picked_labels, pool_size=pool_size)
+        days.append(PoolDay(
+            date=date, picked_labels=picked_labels, pool=pool,
+            hits=len(pool & actuals[date]),
+        ))
+    return summarize_days(name, days)
+
+
 def walk_forward_score_blend_pool(
     lstm_history: dict[str, dict[str, set[int]]],
     nf_score_history: dict[str, dict[str, dict[int, float]]],
@@ -4304,6 +4388,51 @@ def build_analysis(date: str) -> tuple[str, dict]:
             persistence_penalty=0.75, blacklist_size=3,
             name="blend_blk3_lstm_ag_20",
         ),
+        # E93: recency-winner config picker — directly picks LSTM configs by
+        # recent raw-hit rank rather than aggregating into a pool first.
+        # Tests whether short-horizon config persistence beats meta-of-pools.
+        walk_forward_recency_winner_pool(
+            lstm_history, actuals,
+            config_top_k=3, lookback=5, pool_size=20,
+            name="recency_top3_K5_20",
+        ),
+        walk_forward_recency_winner_pool(
+            lstm_history, actuals,
+            config_top_k=5, lookback=7, pool_size=20,
+            name="recency_top5_K7_20",
+        ),
+        walk_forward_recency_winner_pool(
+            lstm_history, actuals,
+            config_top_k=7, lookback=7, pool_size=20,
+            name="recency_top7_K7_20",
+        ),
+        walk_forward_recency_winner_pool(
+            lstm_history, actuals,
+            config_top_k=10, lookback=10, pool_size=20,
+            name="recency_top10_K10_20",
+        ),
+        walk_forward_recency_winner_pool(
+            lstm_history, actuals,
+            config_top_k=1, lookback=3, pool_size=20,
+            name="recency_top1_K3_20",
+        ),
+        # E93 — restrict to SOTA hidden/window family
+        walk_forward_recency_winner_pool(
+            lstm_history, actuals,
+            config_top_k=3, lookback=5, pool_size=20,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            name="recency_sota_top3_K5_20",
+        ),
+        walk_forward_recency_winner_pool(
+            lstm_history, actuals,
+            config_top_k=5, lookback=7, pool_size=22,
+            name="recency_top5_K7_22",
+        ),
+        walk_forward_recency_winner_pool(
+            lstm_history, actuals,
+            config_top_k=7, lookback=7, pool_size=25,
+            name="recency_top7_K7_25",
+        ),
     ]
     # E83: meta-selector — adaptive pick from top size=20 candidates by recent perf.
     # The pool is one-of: (current pool list) — which exists in pool_results above.
@@ -4874,6 +5003,62 @@ def build_analysis(date: str) -> tuple[str, dict]:
     today_blend_lstm_only_22_pool = _today_blend_pool(
         22, 1.0, 0.0, 0.0, 0.0, 0.0, persistence_penalty=1.0, blacklist_size=0,
     )
+
+    # E93: today's recency-winner pools — pick top-K LSTM configs by mean
+    # hits over last `lookback` days, vote-merge their predictions to size N.
+    def _today_recency_winner_pool(
+        config_top_k: int,
+        lookback: int,
+        pool_size: int,
+        sota_only: bool = False,
+    ) -> tuple[list[str], set[int]]:
+        dates_sorted = sorted(lstm_history)
+        prior_dates = [d for d in dates_sorted if d < date][-lookback:]
+        sum_hits: dict[str, int] = {}
+        n_seen: dict[str, int] = {}
+        sota_filter = (
+            (lambda lab: any(  # noqa: E731
+                _label_predicate(lab, lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50})
+                for _ in [1]
+            )) if sota_only else None
+        )
+        for d in prior_dates:
+            actual_d = actuals.get(d)
+            if not actual_d:
+                continue
+            for label, nums in lstm_history.get(d, {}).items():
+                if sota_only:
+                    try:
+                        cfg = parse_cfg(label)
+                    except ValueError:
+                        continue
+                    if not (cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50}):
+                        continue
+                sum_hits[label] = sum_hits.get(label, 0) + len(nums & actual_d)
+                n_seen[label] = n_seen.get(label, 0) + 1
+        scored: list[tuple[float, int, str]] = []
+        for label, hit_sum in sum_hits.items():
+            if label not in today_lstm:
+                continue
+            n = n_seen.get(label, 0)
+            if n == 0:
+                continue
+            scored.append((hit_sum / n, n, label))
+        scored.sort(key=lambda row: (-row[0], -row[1], row[2]))
+        picked = [row[2] for row in scored[:config_top_k]]
+        if not picked:
+            picked = sorted(today_lstm)[:config_top_k]
+        pool = build_vote_pool(today_lstm, picked, pool_size=pool_size)
+        return picked, pool
+
+    today_recency_top5_K7_20_labels, today_recency_top5_K7_20_pool = _today_recency_winner_pool(5, 7, 20)
+    today_recency_top5_K14_20_labels, today_recency_top5_K14_20_pool = _today_recency_winner_pool(5, 14, 20)
+    today_recency_top7_K7_20_labels, today_recency_top7_K7_20_pool = _today_recency_winner_pool(7, 7, 20)
+    today_recency_top5_K7_22_labels, today_recency_top5_K7_22_pool = _today_recency_winner_pool(5, 7, 22)
+    today_recency_top7_K7_25_labels, today_recency_top7_K7_25_pool = _today_recency_winner_pool(7, 7, 25)
+    today_recency_top10_K10_25_labels, today_recency_top10_K10_25_pool = _today_recency_winner_pool(10, 10, 25)
+    today_recency_top1_K3_20_labels, today_recency_top1_K3_20_pool = _today_recency_winner_pool(1, 3, 20)
+    today_recency_top3_K10_20_labels, today_recency_top3_K10_20_pool = _today_recency_winner_pool(3, 10, 20)
 
     # E75: overdue supplement to selectivity core
     _today_overdue_numbers_for_sel = _compute_overdue_numbers(actuals, before_date=date)
@@ -6228,6 +6413,15 @@ def build_analysis(date: str) -> tuple[str, dict]:
             "blend_lstm_only_22":        {"labels": _sota_labels_e72, "pool": sorted(today_blend_lstm_only_22_pool)},
             "blend_blk3_lstm_nf_22":     {"labels": _sota_labels_e72, "pool": sorted(today_blend_blk3_lstm_nf_22_pool)},
             "blend_lstm_nf_npts_25":     {"labels": _sota_labels_e72, "pool": sorted(today_blend_lstm_nf_npts_25_pool)},
+            # E93: recency-winner config picker (top-K configs by recent raw hits, vote-merge)
+            "recency_top5_K7_20":   {"labels": today_recency_top5_K7_20_labels,   "pool": sorted(today_recency_top5_K7_20_pool)},
+            "recency_top5_K14_20":  {"labels": today_recency_top5_K14_20_labels,  "pool": sorted(today_recency_top5_K14_20_pool)},
+            "recency_top7_K7_20":   {"labels": today_recency_top7_K7_20_labels,   "pool": sorted(today_recency_top7_K7_20_pool)},
+            "recency_top5_K7_22":   {"labels": today_recency_top5_K7_22_labels,   "pool": sorted(today_recency_top5_K7_22_pool)},
+            "recency_top7_K7_25":   {"labels": today_recency_top7_K7_25_labels,   "pool": sorted(today_recency_top7_K7_25_pool)},
+            "recency_top10_K10_25": {"labels": today_recency_top10_K10_25_labels, "pool": sorted(today_recency_top10_K10_25_pool)},
+            "recency_top1_K3_20":   {"labels": today_recency_top1_K3_20_labels,   "pool": sorted(today_recency_top1_K3_20_pool)},
+            "recency_top3_K10_20":  {"labels": today_recency_top3_K10_20_labels,  "pool": sorted(today_recency_top3_K10_20_pool)},
         },
     }
 

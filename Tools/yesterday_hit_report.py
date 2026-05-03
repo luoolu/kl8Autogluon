@@ -183,6 +183,7 @@ def collect_density_sota_stats(yesterday_dir: Path, actual: set[int]) -> list[Me
         return []
     candidates = data.get("today_candidates", {})
     stats: list[MethodStats] = []
+    listed_keys: set[str] = set()
     for display_name, key in DENSITY_SOTA_KEYS:
         entry = candidates.get(key)
         if entry is None:
@@ -201,6 +202,36 @@ def collect_density_sota_stats(yesterday_dir: Path, actual: set[int]) -> list[Me
             max_hit=h,
             mean_hit=float(h),
             hit_rate=h / n if n else 0.0,
+            dist=dist,
+            best_group_id="g1",
+            best_group_hits=sorted(hits),
+        ))
+        listed_keys.add(key)
+
+    # E93: dynamically include any *high-density* strategy that the hardcoded
+    # list misses (≥35% hit rate). This surfaces newly-registered strategies
+    # like ``recency_top*``, ``blend_*`` and ``nf_*`` without requiring an
+    # update to ``DENSITY_SOTA_KEYS`` for every experiment.
+    for key, entry in sorted(candidates.items()):
+        if key in listed_keys:
+            continue
+        pool = [int(n) for n in entry.get("pool", [])]
+        if not pool:
+            continue
+        hits = [n for n in pool if n in actual]
+        h = len(hits)
+        n = len(pool)
+        rate = h / n if n else 0.0
+        if rate < 0.35:  # only surface "≥9/20-equivalent" candidates
+            continue
+        dist = {k: (1 if h >= k else 0) for k in DIST_THRESHOLDS}
+        stats.append(MethodStats(
+            name=f"{key} (auto, ≥35%)",
+            n_groups=1,
+            pool_per_group=n,
+            max_hit=h,
+            mean_hit=float(h),
+            hit_rate=rate,
             dist=dist,
             best_group_id="g1",
             best_group_hits=sorted(hits),
