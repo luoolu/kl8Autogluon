@@ -481,6 +481,46 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
 
     lines.extend(render_autogluon_audit(date, items))
 
+    # E94 multi-pool subtrack — surface cross-strategy aggregation winners.
+    # `multi_majority_K3_of_M7` is a new size=30-class SOTA; `meta3_K*` is
+    # a daily picker that competes with size=35 E79 for jackpot tail.
+    multi_items = [
+        it for it in items
+        if it["name"].startswith(("multi_majority_", "meta3_"))
+        and it["n_days"] >= 10
+        and it.get("today_pool")
+    ]
+    if multi_items:
+        lines.append("## E94 跨策略多池聚合子轨 (Majority vote / Meta-of-strategies)")
+        lines.append("")
+        lines.append("> 7 个 SOTA 单池 (E72/E77/E78/E79/E88/E92/E93) 跨策略聚合: ")
+        lines.append("> (1) `multi_majority_K_of_M7` — 至少 K 个池都包含的号码; ")
+        lines.append("> (2) `meta3_*` — 每日按近 K 天表现 pick 最佳单池. ")
+        lines.append("> **关键发现**: E79 alone (size=35) P(≥10)=59.5% 已是长期≥10 ceiling, picker 反 hurt; "
+                     "**`multi_majority_K3_of_M7` 在 size~31 P(≥10)=31.2% 是 size=30 类新 SOTA** (vs E76 25.0%).")
+        lines.append("")
+        by_size: dict[int, list[dict]] = {}
+        for it in multi_items:
+            by_size.setdefault(it["size"], []).append(it)
+        lines.append("| 池大小 | 策略 | n | mean | 命中率 | P(≥8) | P(≥10) |")
+        lines.append("|---:|---|---:|---:|---:|---:|---:|")
+        for sz in sorted(by_size):
+            ranked = sorted(by_size[sz], key=lambda x: (-x["p_ge10"], -x["mean"]))
+            for it in ranked:
+                density = it["mean"] / it["size"] if it["size"] else 0
+                lines.append(
+                    f"| {sz} | `{it['name']}` | {it['n_days']} | {it['mean']:.2f} | "
+                    f"{density:.1%} | {it['p_ge8']:.1%} | {it['p_ge10']:.1%} |"
+                )
+        lines.append("")
+        for sz in sorted(by_size):
+            best = max(by_size[sz], key=lambda x: (x["p_ge10"], x["mean"]))
+            if best["name"] not in shown:
+                lines.append(f"**[size={sz} 多池聚合 P(≥10) jackpot]** `{best['name']}` ({best['size']}号):")
+                lines.append(f"> {fmt_pool(best['today_pool'])}")
+                shown.add(best["name"])
+                lines.append("")
+
     # E92 score-blend subtrack — surface the new size=22 jackpot-tail winner even
     # though its hit-rate (≈29%) is just under the global tracking threshold.
     # The breakthrough is the **z-normalised LSTM-sel-staple ranking** (no cold/

@@ -417,6 +417,130 @@ def walk_forward_recency_winner_pool(
     return summarize_days(name, days)
 
 
+# ---------------------------------------------------------------------------
+# E94: cross-strategy multi-pool aggregation (majority / union / threshold-K)
+# ---------------------------------------------------------------------------
+# Motivation: 2026-05-02 review showed every individual SOTA pool hit at most
+# 9/20 yesterday. Their UNION across 7 distinct strategies (E72/E77/E78/E79/
+# E88/E92/E93) had 16/50 hits — but at random size=50 that yields P(>=10)
+# ~91% naturally so it's not a real lift. The MAJORITY rule (numbers in
+# >= K of M pools) gives a stronger signal-to-noise pool size 25-30.
+#
+# `walk_forward_multi_pool_majority` aggregates several `PoolBacktest`
+# day-records by majority vote at threshold `min_pools`. Returns its own
+# `PoolBacktest`. Walk-forward strict.
+def walk_forward_multi_pool_majority(
+    pool_results: list,  # list[PoolBacktest], typed loosely to avoid forward ref
+    actuals: dict[str, set[int]],
+    *,
+    min_pools: int,
+    pool_size_cap: int | None = None,
+    name: str,
+) -> PoolBacktest:
+    """Aggregate ``len(pool_results)`` strategies via majority vote.
+
+    For each common date d, collect each constituent's day pool. A number
+    enters the new pool iff it appears in ``>= min_pools`` constituents.
+    Optional ``pool_size_cap`` truncates by vote rank if too many qualify.
+    """
+    days: list[PoolDay] = []
+    # Build {date: [pool_set]} across constituents.
+    by_date: dict[str, list[set[int]]] = {}
+    pool_labels: list[str] = []
+    for res in pool_results:
+        pool_labels.append(res.name)
+        for day in res.days:
+            by_date.setdefault(day.date, []).append(set(day.pool))
+    n_constituents = len(pool_results)
+    for date in sorted(by_date):
+        pools = by_date[date]
+        if len(pools) < n_constituents:
+            # only count days where every constituent has a record
+            continue
+        if date not in actuals:
+            continue
+        votes: Counter = Counter()
+        for p in pools:
+            votes.update(p)
+        qualifying = [n for n, c in votes.items() if c >= min_pools]
+        if pool_size_cap is not None and len(qualifying) > pool_size_cap:
+            qualifying = sorted(
+                qualifying, key=lambda n: (-votes[n], n)
+            )[:pool_size_cap]
+        elif pool_size_cap is None:
+            qualifying.sort()
+        new_pool = set(qualifying)
+        days.append(PoolDay(
+            date=date, picked_labels=pool_labels, pool=new_pool,
+            hits=len(new_pool & actuals[date]),
+        ))
+    return summarize_days(name, days)
+
+
+def walk_forward_meta_of_strategies_pool(
+    pool_results: list,
+    actuals: dict[str, set[int]],
+    *,
+    history_window: int = 7,
+    scoring: str = "mean",  # 'mean' | 'p_ge8' | 'p_ge10'
+    fallback_idx: int = 0,
+    name: str,
+) -> PoolBacktest:
+    """E94: meta-of-strategies — for each date, pick the constituent that has
+    the highest recent ``scoring`` over its last ``history_window`` days,
+    and emit its day-of pool as the meta pool.
+
+    Picks at the constituent-strategy level (not config level like E93,
+    not pool level like E83). Walk-forward strict.
+    """
+    if not pool_results:
+        return summarize_days(name, [])
+    # Build {strategy_idx: {date: PoolDay}}
+    by_strategy: list[dict[str, PoolDay]] = []
+    for res in pool_results:
+        by_strategy.append({day.date: day for day in res.days})
+    # Common dates ordered.
+    common_dates = sorted(set.intersection(*[set(s.keys()) for s in by_strategy])) if by_strategy else []
+    days: list[PoolDay] = []
+    for idx, date in enumerate(common_dates):
+        if date not in actuals:
+            continue
+        # Score each constituent over its last `history_window` days strictly < date.
+        prior_dates = common_dates[max(0, idx - history_window): idx]
+        if not prior_dates:
+            picked_idx = fallback_idx
+        else:
+            scores: list[tuple[float, int]] = []
+            for s_idx, s_days in enumerate(by_strategy):
+                hits_seq = [s_days[d].hits for d in prior_dates if d in s_days]
+                if not hits_seq:
+                    continue
+                if scoring == "mean":
+                    score = sum(hits_seq) / len(hits_seq)
+                elif scoring == "p_ge8":
+                    score = sum(1 for h in hits_seq if h >= 8) / len(hits_seq)
+                elif scoring == "p_ge10":
+                    score = sum(1 for h in hits_seq if h >= 10) / len(hits_seq)
+                else:
+                    raise ValueError(f"Unknown scoring: {scoring}")
+                scores.append((score, s_idx))
+            if not scores:
+                picked_idx = fallback_idx
+            else:
+                scores.sort(key=lambda row: (-row[0], row[1]))
+                picked_idx = scores[0][1]
+        chosen_day = by_strategy[picked_idx].get(date)
+        if not chosen_day:
+            continue
+        days.append(PoolDay(
+            date=date,
+            picked_labels=[pool_results[picked_idx].name],
+            pool=set(chosen_day.pool),
+            hits=len(set(chosen_day.pool) & actuals[date]),
+        ))
+    return summarize_days(name, days)
+
+
 def walk_forward_score_blend_pool(
     lstm_history: dict[str, dict[str, set[int]]],
     nf_score_history: dict[str, dict[str, dict[int, float]]],
@@ -4633,6 +4757,56 @@ def build_analysis(date: str) -> tuple[str, dict]:
         all_vote_pool_backtest(joint_history, actuals, pool_size=25, min_history_days=0, name="joint_lstm_xlstm_all_vote25_reference"),
     ]
 
+    # E94: cross-strategy multi-pool aggregation (majority / meta-of-strategies).
+    # Pull the strongest single-pool SOTA candidates across multiple eras
+    # (E72 / E77 / E78 / E79 / E88 / E92 / E93) and combine them.
+    _multi_pool_names = [
+        "zone24_meta2_K10_top4_decay08_mean_20",  # E88 size=20 mean SOTA
+        "blend_blk3_lstm_only_22",                 # E92 size=22 jackpot SOTA
+        "recency_top5_K7_20",                      # E93 daily-winner picker
+        "lstm_sel25_25",                           # E72 size=25 jackpot
+        "lstm_sel_prod_b3_25",                     # E78 prod-score size=25
+        "lstm_staple_b1_sel28_overdue7_35",        # E79 size=35 jackpot
+        "lstm_sel30_overdue5_35",                  # E77 size=35 mean
+    ]
+    _multi_pool_constituents = [
+        r for r in pool_results if r.name in _multi_pool_names
+    ]
+    if len(_multi_pool_constituents) >= 3:
+        # Majority threshold sweep: K out of M=7 pools must contain a number.
+        # K=4/7 gives ~25 numbers (medium-confidence jackpot candidate).
+        # K=5/7 gives ~17 numbers (high-confidence smaller pool).
+        # K=3/7 gives ~32 numbers (broader jackpot bet).
+        for thresh, label_suffix in [(3, "K3"), (4, "K4"), (5, "K5"), (6, "K6")]:
+            pool_results.append(walk_forward_multi_pool_majority(
+                _multi_pool_constituents, actuals,
+                min_pools=thresh,
+                pool_size_cap=None,
+                name=f"multi_majority_{label_suffix}_of_M7",
+            ))
+        # Capped variants — ensure exactly N numbers (truncate by vote).
+        for thresh, cap, suffix in [(3, 30, "K3_cap30"), (4, 25, "K4_cap25"),
+                                      (5, 22, "K5_cap22"), (5, 20, "K5_cap20")]:
+            pool_results.append(walk_forward_multi_pool_majority(
+                _multi_pool_constituents, actuals,
+                min_pools=thresh,
+                pool_size_cap=cap,
+                name=f"multi_majority_{suffix}",
+            ))
+        # Meta-of-strategies — dynamically pick the recently-best constituent.
+        for hw, sc, suffix in [
+            (7, "mean", "K7_mean"),
+            (10, "mean", "K10_mean"),
+            (5, "mean", "K5_mean"),
+            (10, "p_ge10", "K10_pge10"),
+            (14, "p_ge8", "K14_pge8"),
+        ]:
+            pool_results.append(walk_forward_meta_of_strategies_pool(
+                _multi_pool_constituents, actuals,
+                history_window=hw, scoring=sc, fallback_idx=0,
+                name=f"meta3_{suffix}",
+            ))
+
     today_labels_top3, today_pool_top3 = todays_topk_pool(
         lstm_history, today_lstm, actuals, date=date, top_k=3, pool_size=20, min_label_history=5
     )
@@ -5900,6 +6074,79 @@ def build_analysis(date: str) -> tuple[str, dict]:
     today_sel17_overdue3_20_pool = _today_sel_overdue_pool(17, 3, 0)
     today_sel17_overdue5_22_pool = _today_sel_overdue_pool(17, 5, 0)
 
+    # E94: today's multi-pool aggregation — depends on all constituent today-pools
+    # being already computed above. Constituents:
+    #   E88 (size=20) → today_zone24_meta2_K10_top4_pool
+    #   E92 (size=22) → today_blend_blk3_lstm_only_22_pool
+    #   E93 (size=20) → today_recency_top5_K7_20_pool
+    #   E72 (size=25) → today_sel25_25_pool
+    #   E78 (size=25) → today_sel_prod_b3_25_pool
+    #   E79 (size=35) → today_staple_b1_sel28_overdue7_35_pool
+    #   E77 (size=35) → today_sel30_overdue5_35_pool
+    _today_multi_constituents: list[set[int]] = [
+        today_zone24_meta2_K10_top4_pool,
+        today_blend_blk3_lstm_only_22_pool,
+        today_recency_top5_K7_20_pool,
+        today_sel25_25_pool,
+        today_sel_prod_b3_25_pool,
+        today_staple_b1_sel28_overdue7_35_pool,
+        today_sel30_overdue5_35_pool,
+    ]
+    _today_multi_strategy_names = [
+        "zone24_meta2_K10_top4_decay08_mean_20",
+        "blend_blk3_lstm_only_22",
+        "recency_top5_K7_20",
+        "lstm_sel25_25",
+        "lstm_sel_prod_b3_25",
+        "lstm_staple_b1_sel28_overdue7_35",
+        "lstm_sel30_overdue5_35",
+    ]
+
+    def _today_multi_majority_pool(min_pools: int, cap: int | None = None) -> set[int]:
+        votes: Counter = Counter()
+        for p in _today_multi_constituents:
+            votes.update(p)
+        qualifying = [n for n, c in votes.items() if c >= min_pools]
+        if cap is not None and len(qualifying) > cap:
+            qualifying = sorted(qualifying, key=lambda n: (-votes[n], n))[:cap]
+        return set(qualifying)
+
+    today_multi_majority_K3_of_M7_pool = _today_multi_majority_pool(3)
+    today_multi_majority_K4_of_M7_pool = _today_multi_majority_pool(4)
+    today_multi_majority_K5_of_M7_pool = _today_multi_majority_pool(5)
+    today_multi_majority_K3_cap30_pool = _today_multi_majority_pool(3, 30)
+    today_multi_majority_K4_cap25_pool = _today_multi_majority_pool(4, 25)
+    today_multi_majority_K5_cap22_pool = _today_multi_majority_pool(5, 22)
+    today_multi_majority_K5_cap20_pool = _today_multi_majority_pool(5, 20)
+
+    def _today_meta3_pool(history_window: int, scoring: str) -> tuple[str, set[int]]:
+        results_by_name = {r.name: r for r in pool_results}
+        scores: list[tuple[float, int]] = []
+        for s_idx, name in enumerate(_today_multi_strategy_names):
+            r = results_by_name.get(name)
+            if not r:
+                continue
+            past_hits = [d.hits for d in r.days if d.date < date][-history_window:]
+            if not past_hits:
+                continue
+            if scoring == "p_ge10":
+                score = sum(1 for h in past_hits if h >= 10) / len(past_hits)
+            elif scoring == "p_ge8":
+                score = sum(1 for h in past_hits if h >= 8) / len(past_hits)
+            else:  # mean
+                score = sum(past_hits) / len(past_hits)
+            scores.append((score, s_idx))
+        if not scores:
+            return _today_multi_strategy_names[0], _today_multi_constituents[0]
+        scores.sort(key=lambda row: (-row[0], row[1]))
+        picked_idx = scores[0][1]
+        return _today_multi_strategy_names[picked_idx], _today_multi_constituents[picked_idx]
+
+    today_meta3_K7_mean_picked, today_meta3_K7_mean_pool   = _today_meta3_pool(7, "mean")
+    today_meta3_K10_mean_picked, today_meta3_K10_mean_pool = _today_meta3_pool(10, "mean")
+    today_meta3_K10_pge10_picked, today_meta3_K10_pge10_pool = _today_meta3_pool(10, "p_ge10")
+    today_meta3_K14_pge8_picked, today_meta3_K14_pge8_pool = _today_meta3_pool(14, "p_ge8")
+
     # E73: h256-focused selectivity
     _h256_pred = lambda cfg: cfg.hidden == 256 and cfg.window in {10, 15, 40, 50}
     _h256_sota_labels = sorted(l for l in today_lstm if _label_predicate(l, _h256_pred))
@@ -6422,6 +6669,18 @@ def build_analysis(date: str) -> tuple[str, dict]:
             "recency_top10_K10_25": {"labels": today_recency_top10_K10_25_labels, "pool": sorted(today_recency_top10_K10_25_pool)},
             "recency_top1_K3_20":   {"labels": today_recency_top1_K3_20_labels,   "pool": sorted(today_recency_top1_K3_20_pool)},
             "recency_top3_K10_20":  {"labels": today_recency_top3_K10_20_labels,  "pool": sorted(today_recency_top3_K10_20_pool)},
+            # E94: cross-strategy multi-pool aggregation (majority vote / meta-of-strategies)
+            "multi_majority_K3_of_M7": {"labels": _today_multi_strategy_names, "pool": sorted(today_multi_majority_K3_of_M7_pool)},
+            "multi_majority_K4_of_M7": {"labels": _today_multi_strategy_names, "pool": sorted(today_multi_majority_K4_of_M7_pool)},
+            "multi_majority_K5_of_M7": {"labels": _today_multi_strategy_names, "pool": sorted(today_multi_majority_K5_of_M7_pool)},
+            "multi_majority_K3_cap30": {"labels": _today_multi_strategy_names, "pool": sorted(today_multi_majority_K3_cap30_pool)},
+            "multi_majority_K4_cap25": {"labels": _today_multi_strategy_names, "pool": sorted(today_multi_majority_K4_cap25_pool)},
+            "multi_majority_K5_cap22": {"labels": _today_multi_strategy_names, "pool": sorted(today_multi_majority_K5_cap22_pool)},
+            "multi_majority_K5_cap20": {"labels": _today_multi_strategy_names, "pool": sorted(today_multi_majority_K5_cap20_pool)},
+            "meta3_K7_mean":   {"labels": [today_meta3_K7_mean_picked],   "pool": sorted(today_meta3_K7_mean_pool)},
+            "meta3_K10_mean":  {"labels": [today_meta3_K10_mean_picked],  "pool": sorted(today_meta3_K10_mean_pool)},
+            "meta3_K10_pge10": {"labels": [today_meta3_K10_pge10_picked], "pool": sorted(today_meta3_K10_pge10_pool)},
+            "meta3_K14_pge8":  {"labels": [today_meta3_K14_pge8_picked],  "pool": sorted(today_meta3_K14_pge8_pool)},
         },
     }
 

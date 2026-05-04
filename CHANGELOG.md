@@ -1,5 +1,60 @@
 # Changelog
 
+## [4.43.0] - 2026-05-04
+
+### E94 — Cross-strategy multi-pool aggregation; new size=30 SOTA
+
+User goal: long-term stably exceed single scheme + pursue ≥10 hits long-term. E94 systematically tests cross-strategy aggregation of the 7-era SOTA single-pools (E72/E77/E78/E79/E88/E92/E93).
+
+**New helpers (`Tools/lstm_density_optimizer.py`).**
+- `walk_forward_multi_pool_majority(constituents, min_pools, pool_size_cap=None)`: each day, a number enters the new pool iff it appears in ≥ `min_pools` of M=7 constituents. Optional cap by vote rank.
+- `walk_forward_meta_of_strategies_pool(constituents, history_window, scoring)`: per-day picker using recent K-day mean / P(≥8) / P(≥10).
+- 13 new strategies in `pool_results` + 11 today_candidates entries.
+
+**Z-norm size sweep (E94-1, negative).**
+Extended E92's z-norm pattern to sizes 16-50. At size ≥ 30 existing E79 staple+overdue pattern Pareto-dominates; large-pool gains (size=50 P(≥10)=93.8%) are random size effects (random size=50 P(≥10)≈91%). No new z-norm sizes shipped.
+
+**Meta-of-strategies picker (E94-2, slight tail edge).**
+
+| Strategy | size | mean | P(≥8) | P(≥10) | P(≥12) |
+|---|---:|---:|---:|---:|---:|
+| meta3_K7_mean | 34.7 | 9.44 | 84.4% | 50.0% | **15.6%** |
+| **E79 alone** (control) | 35 | **9.62** | **86.5%** | **59.5%** | 13.5% |
+
+Picker routes ~62% of days to E79 and ~34% to E77, missing some E77 wins; underperforms E79 alone on mean/P(≥10). Slight P(≥12) edge +2.1pp. **For long-term ≥10, use E79 size=35 directly.**
+
+**🎯 NEW SOTA: `multi_majority_K3_of_M7` at size~31 (E94-3 win).**
+
+Numbers enter the pool when ≥3 of 7 era SOTA pools agree:
+
+| Pool | E76 `lstm_sel27_overdue3_30` (old) | E94 `multi_majority_K3_of_M7` (new) | Δ |
+|---|---:|---:|---|
+| size | 30 | 31 | +1 |
+| mean | 8.33 | **8.72** | +0.39 |
+| P(≥8) | 63.9% | **71.9%** | +8.0pp |
+| P(≥10) | 25.0% | **31.2%** | **+6.2pp** |
+| P(≥12) | — | 12.5% | — |
+
+Tightens to consensus across distinct strategy families without picking one — captures the most-confident union without full-union noise.
+
+**Long-term ≥10 hits — current ceiling per pool size:**
+
+| size | Strategy | P(≥10) | Frequency |
+|---:|---|---:|---|
+| 20 | E88 zone24_meta2 | 8.6% | every 12 days |
+| 22 | E92 blend_blk3_lstm_only | 16.7% | every 6 days |
+| 25 | E72 lstm_sel25_25 | 22.6% | every 4-5 days |
+| **30** | **E94 multi_majority_K3** ★ | **31.2%** | every 3 days |
+| 35 | E79 lstm_staple_b1_sel28_overdue7 | 59.5% | every 1.7 days |
+
+For "long-term stably ≥10 hits": **E79 size=35 every day** is the closest to the user's goal.
+
+**20/20 ultimate is mathematically out of reach**: max=15 in 32-day backtest at size=35. Hypergeometric ceiling P(20/20 | size=35) ≈ 0.001%.
+
+**`daily_sota_recommender.py`** — new "E94 跨策略多池聚合子轨" section with today's pool per size.
+
+**Tests — 215/215 passing.**
+
 ## [4.42.0] - 2026-05-03
 
 ### E93 — Recency-winner config picker; ties LSTM single config max on 2026-05-02
