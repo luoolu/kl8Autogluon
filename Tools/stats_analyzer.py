@@ -20,9 +20,14 @@ PRIMES = {2,3,5,7,11,13,17,19,23,29,31,37,41,43,47,53,59,61,67,71,73,79}
 
 
 def load_data():
+    """Load KL8 history. Time-axis = ``issue`` (gap-free across 春节/国庆 holidays)."""
     df = pd.read_csv(DATA_FILE)
     df['date'] = pd.to_datetime(df['date'])
-    df = df.sort_values('date').reset_index(drop=True)
+    df = (
+        df.sort_values('issue')
+          .drop_duplicates(subset='issue', keep='last')
+          .reset_index(drop=True)
+    )
     target_cols = [f'num_{i}' for i in range(1, 21)]
     return df, target_cols
 

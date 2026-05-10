@@ -47,8 +47,10 @@ CONFIG_RE = re.compile(r"h(\d+)_w(\d+)")
 # IO
 # ----------------------------------------------------------------------
 def load_draws_ordered() -> list[tuple[str, set[int]]]:
-    """Return [(date, draw)] in chronological order."""
-    out: list[tuple[str, set[int]]] = []
+    """Return [(date, draw)] sorted by ``issue`` (canonical KL8 time-axis,
+    gap-free across 春节/国庆 holidays). Falls back to file order if ``issue``
+    column is absent."""
+    rows: list[tuple[int, str, set[int]]] = []
     with DRAWS_PATH.open() as f:
         for row in csv.DictReader(f):
             nums: set[int] = set()
@@ -58,8 +60,16 @@ def load_draws_ordered() -> list[tuple[str, set[int]]]:
                 except (KeyError, ValueError, TypeError):
                     pass
             if row.get("date") and len(nums) == 20:
-                out.append((row["date"], nums))
-    return out
+                try:
+                    issue = int(row.get("issue", "0") or 0)
+                except ValueError:
+                    issue = 0
+                rows.append((issue, row["date"], nums))
+    if all(r[0] == 0 for r in rows):
+        # No issue column — preserve file order
+        return [(d, n) for _i, d, n in rows]
+    rows.sort(key=lambda r: r[0])
+    return [(d, n) for _i, d, n in rows]
 
 
 def load_predictions(path: Path) -> dict[str, set[int]]:

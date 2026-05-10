@@ -86,10 +86,18 @@ class BiLSTMPredictor(nn.Module):
 
 def load_kl8_numbers(cutoff_date=None):
     """Load draws; if cutoff_date given (YYYY-MM-DD), keep only draws strictly before it
-    (safe historical backfill — no future leakage)."""
+    (safe historical backfill — no future leakage).
+
+    Time-axis = ``issue`` (canonical KL8 sequential identifier). Sorting by
+    ``issue`` is gap-free and immune to multi-day calendar gaps (春节/国庆),
+    whereas sorting by ``date`` would skip 11/5-day holiday gaps."""
     df = pd.read_csv(DATA_FILE)
     df['date'] = pd.to_datetime(df['date'])
-    df = df.sort_values('date').reset_index(drop=True)
+    df = (
+        df.sort_values('issue')
+          .drop_duplicates(subset='issue', keep='last')
+          .reset_index(drop=True)
+    )
     if cutoff_date is not None:
         cutoff = pd.to_datetime(cutoff_date)
         df = df[df['date'] < cutoff].reset_index(drop=True)

@@ -40,7 +40,10 @@ DRAW_SIZE = 20
 # ---------------------------------------------------------------------------
 
 def load_draws() -> list[tuple[str, set[int]]]:
-    out: list[tuple[str, set[int]]] = []
+    """Return [(date, draw)] sorted by ``issue`` (canonical KL8 time-axis;
+    gap-free across 春节/国庆 holidays). Falls back to date sort if ``issue``
+    column is missing."""
+    rows: list[tuple[int, str, set[int]]] = []
     with DRAWS_PATH.open(newline="") as fh:
         for row in csv.DictReader(fh):
             if not row.get("date"):
@@ -52,8 +55,16 @@ def load_draws() -> list[tuple[str, set[int]]]:
                 except (KeyError, TypeError, ValueError):
                     continue
             if len(nums) == DRAW_SIZE:
-                out.append((row["date"], nums))
-    return sorted(out)
+                try:
+                    issue = int(row.get("issue", "0") or 0)
+                except ValueError:
+                    issue = 0
+                rows.append((issue, row["date"], nums))
+    if all(r[0] == 0 for r in rows):  # no issue column → fall back to date sort
+        rows.sort(key=lambda r: r[1])
+    else:
+        rows.sort(key=lambda r: r[0])
+    return [(d, n) for _i, d, n in rows]
 
 
 def load_predictions_for_date(date: str, filename: str) -> dict[str, set[int]]:

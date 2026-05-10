@@ -57,6 +57,29 @@ def load_actual_draw(date_str: str) -> set[int] | None:
     return None
 
 
+def find_previous_draw_date(today_str: str) -> str | None:
+    """Return the latest draw date strictly before ``today_str`` using ``issue``
+    as the canonical time-axis (so 春节/国庆 multi-day gaps are handled
+    correctly — "yesterday" means previous *issue*, not previous calendar day)."""
+    if not DATA_FILE.exists():
+        return None
+    candidates: list[tuple[int, str]] = []
+    with DATA_FILE.open(newline="") as f:
+        for row in csv.DictReader(f):
+            d = (row.get("date") or "").strip()
+            if not d or d >= today_str:
+                continue
+            try:
+                issue = int(row.get("issue", "0") or 0)
+            except ValueError:
+                issue = 0
+            candidates.append((issue, d))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda r: (r[0], r[1]))
+    return candidates[-1][1]
+
+
 def parse_groups(path: Path) -> list[tuple[str, list[int]]]:
     """Return [(group_id, [numbers])].
 
@@ -347,7 +370,10 @@ def write_stub(out_path: Path, yesterday: str, reason: str) -> None:
 
 def run(today: str) -> int:
     today_dt = datetime.strptime(today, "%Y-%m-%d")
-    yesterday = (today_dt - timedelta(days=1)).strftime("%Y-%m-%d")
+    # Time-axis = ``issue``. "Yesterday" = previous *draw*, not previous calendar
+    # day — handles 春节/国庆 11-day / 5-day holiday gaps.
+    issue_yesterday = find_previous_draw_date(today)
+    yesterday = issue_yesterday or (today_dt - timedelta(days=1)).strftime("%Y-%m-%d")
     yesterday_dir = PRED_BASE / yesterday
     today_dir = PRED_BASE / today
     today_dir.mkdir(parents=True, exist_ok=True)

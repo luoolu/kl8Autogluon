@@ -66,13 +66,14 @@ def load_and_preprocess_for_date(data_path, forecast_date_str):
     df['date'] = pd.to_datetime(df['date'])
 
     target_cols = [f'num_{i}' for i in range(1, 21)]
-    df = df[['date'] + target_cols].copy()
+    df = df[['issue', 'date'] + target_cols].copy()
+    df['issue'] = pd.to_numeric(df['issue'], errors='coerce').astype('Int64')
 
     for col in target_cols:
         df[col] = pd.to_numeric(df[col], errors='coerce')
 
     df = df.dropna(subset=target_cols, how='all').reset_index(drop=True)
-    df = df.sort_values('date').drop_duplicates(subset='date', keep='last').reset_index(drop=True)
+    df = df.sort_values('issue').drop_duplicates(subset='issue', keep='last').reset_index(drop=True)
 
     forecast_date = pd.Timestamp(forecast_date_str)
     df = df[df['date'] < forecast_date].reset_index(drop=True)
@@ -82,10 +83,18 @@ def load_and_preprocess_for_date(data_path, forecast_date_str):
 
     df = compute_features(df, target_cols)
 
-    base_date = pd.Timestamp('2000-01-01')
-    df['_ts_index'] = [base_date + pd.Timedelta(days=i) for i in range(len(df))]
+    df['_ts_index'] = df['issue'].astype('int64')
 
     return df, target_cols
+
+
+def _advance_issue(current_issue, future_date):
+    current_issue = int(current_issue)
+    issue_year = current_issue // 1000
+    future_year = int(future_date.year)
+    if future_year > issue_year:
+        return future_year * 1000 + 1
+    return current_issue + 1
 
 
 def prepare_ts_data_v2(df, target_cols):
@@ -122,14 +131,14 @@ def prepare_future_cov(df, target_cols, forecast_date_str):
     from autogluon.timeseries import TimeSeriesDataFrame
 
     last_row = df.iloc[-1]
-    last_ts = last_row['_ts_index']
+    current_issue = int(last_row['_ts_index'])
     forecast_date = pd.Timestamp(forecast_date_str)
 
     cov_cols = ['_sum', '_odd_count', '_zone_1', '_zone_2', '_zone_3', '_zone_4',
                 '_consec', '_tail_entropy', '_day_of_week', '_day_gap', '_sum_diff']
 
     records = []
-    future_ts = last_ts + pd.Timedelta(days=1)
+    future_ts = _advance_issue(current_issue, forecast_date)
 
     for col in target_cols:
         rec = {
@@ -199,6 +208,7 @@ def run_single_forecast(forecast_date_str, gpu_id=0, preset='medium_quality', ti
             eval_metric='WQL',
             quantile_levels=[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9],
             known_covariates_names=known_covariates_names,
+            freq='ns',
             verbosity=0,
         )
         predictor.fit(
@@ -206,7 +216,7 @@ def run_single_forecast(forecast_date_str, gpu_id=0, preset='medium_quality', ti
             presets=preset,
             time_limit=time_limit,
             num_val_windows=1,  # P1 FIX: nvw=1 (WQL最优, 与生产一致)
-            excluded_model_types=['AutoETS', 'DynamicOptimizedTheta'],
+            # E96: 启用 high_quality 全部默认模型 (含 AutoETS / DynamicOptimizedTheta), 与生产 kl8_forecasting.py 对齐
         )
 
         leaderboard = predictor.leaderboard()

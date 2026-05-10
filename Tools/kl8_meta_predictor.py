@@ -196,10 +196,15 @@ def _filter_history_before(history_df: pd.DataFrame, target_date: str) -> pd.Dat
 def _draw_matrix(history_df: pd.DataFrame) -> tuple[pd.Series, np.ndarray]:
     """Return (dates_sorted, draws_matrix) for downstream features.
 
+    Time-axis = ``issue`` (gap-free across 春节/国庆 holidays). When ``issue``
+    is absent (legacy callers), fall back to ``date``.
     draws_matrix is boolean (len(history), 80); [i, n-1] = True iff number n was
     drawn on history row i.
     """
-    history_df = history_df.sort_values("date").reset_index(drop=True)
+    sort_keys = ["issue"] if "issue" in history_df.columns else ["date"]
+    history_df = history_df.sort_values(sort_keys).reset_index(drop=True)
+    if "issue" in history_df.columns:
+        history_df = history_df.drop_duplicates(subset="issue", keep="last").reset_index(drop=True)
     target_cols = [f"num_{i}" for i in range(1, 21)]
     n_rows = len(history_df)
     mat = np.zeros((n_rows, 80), dtype=bool)

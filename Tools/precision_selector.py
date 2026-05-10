@@ -40,9 +40,14 @@ BACKTEST_WINDOW_PERIODS = DEFAULT_BACKTEST_PERIODS
 
 
 def load_data():
+    """Load KL8 history. Time-axis = ``issue`` (gap-free across 春节/国庆 holidays)."""
     df = pd.read_csv(DATA_FILE)
     df['date'] = pd.to_datetime(df['date'])
-    df = df.sort_values('date').reset_index(drop=True)
+    df = (
+        df.sort_values('issue')
+          .drop_duplicates(subset='issue', keep='last')
+          .reset_index(drop=True)
+    )
     target_cols = [f'num_{i}' for i in range(1, 21)]
     return df, target_cols
 

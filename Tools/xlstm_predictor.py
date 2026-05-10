@@ -131,9 +131,15 @@ class xLSTMForNums(nn.Module):
 
 
 def load_kl8_numbers(cutoff_date: str | None = None):
+    """Time-axis = ``issue`` (KL8 canonical sequential identifier). ``date`` has
+    multi-day gaps at 春节/国庆; ``issue`` is gap-free."""
     df = pd.read_csv(DATA_FILE)
     df["date"] = pd.to_datetime(df["date"])
-    df = df.sort_values("date").reset_index(drop=True)
+    df = (
+        df.sort_values("issue")
+          .drop_duplicates(subset="issue", keep="last")
+          .reset_index(drop=True)
+    )
     if cutoff_date is not None:
         cutoff = pd.to_datetime(cutoff_date)
         df = df[df["date"] < cutoff].reset_index(drop=True)

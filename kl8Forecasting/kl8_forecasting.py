@@ -33,9 +33,10 @@ def load_and_preprocess_data(data_path):
     df = pd.read_csv(data_path)
     df['date'] = pd.to_datetime(df['date'])
 
-    # 只保留需要的列：date 和 num_1 到 num_20
+    # 只保留需要的列：issue/date 和 num_1 到 num_20
     target_cols = [f'num_{i}' for i in range(1, 21)]
-    df = df[['date'] + target_cols].copy()
+    df = df[['issue', 'date'] + target_cols].copy()
+    df['issue'] = pd.to_numeric(df['issue'], errors='coerce').astype('Int64')
 
     # 将 num 列转换为数值类型
     for col in target_cols:
@@ -44,8 +45,8 @@ def load_and_preprocess_data(data_path):
     # 丢弃全为 NaN 的行（如有）
     df = df.dropna(subset=target_cols, how='all').reset_index(drop=True)
 
-    # 按日期排序并去重（同一天只保留最后一条）
-    df = df.sort_values('date').drop_duplicates(subset='date', keep='last').reset_index(drop=True)
+    # 按期号排序并去重（同一期只保留最后一条）
+    df = df.sort_values('issue').drop_duplicates(subset='issue', keep='last').reset_index(drop=True)
 
     # === v2.0: 计算聚合特征 ===
     nums_array = df[target_cols].values.astype(int)
@@ -86,22 +87,32 @@ def load_and_preprocess_data(data_path):
     # 和值的lag-1差分
     df['_sum_diff'] = df['_sum'].diff().fillna(0)
 
-    # 不填充休市日期——直接用实际开奖日作为时间索引
-    base_date = pd.Timestamp('2000-01-01')
-    df['_ts_index'] = [base_date + pd.Timedelta(days=i) for i in range(len(df))]
+    # 不填充休市日期——直接用原始期号作为时间索引。
+    # AutoGluon 会把整数 timestamp 转成 datetime64[ns]，因此 predictor 显式使用 freq='ns'。
+    df['_ts_index'] = df['issue'].astype('int64')
 
     # 诊断信息
     date_gaps = df['date'].diff().dt.days
     big_gaps = date_gaps[date_gaps > 2]
     if len(big_gaps) > 0:
         print(f"  检测到 {len(big_gaps)} 个休市间隔（>2天），最大间隔 {int(big_gaps.max())} 天")
-        print(f"  使用期号索引（不填充假数据），共 {len(df)} 期实际数据")
+        print(f"  使用原始期号索引（不填充假数据），共 {len(df)} 期实际数据")
 
     # v2.0 特征统计
     feat_cols = [c for c in df.columns if c.startswith('_') and c not in ('_ts_index',)]
     print(f"  聚合特征: {len(feat_cols)} 个 → {feat_cols}")
 
     return df, target_cols
+
+
+def _advance_issue(current_issue, future_date):
+    """Advance KL8 issue by one draw, resetting the in-year counter at new year."""
+    current_issue = int(current_issue)
+    issue_year = current_issue // 1000
+    future_year = int(future_date.year)
+    if future_year > issue_year:
+        return future_year * 1000 + 1
+    return current_issue + 1
 
 
 def prepare_timeseries_data(df, target_cols):
@@ -150,7 +161,7 @@ def prepare_known_covariates_future(df, target_cols, prediction_length=1):
     past_covariates 不需要提供未来值, AutoGluon 自动从训练数据中处理。
     """
     last_row = df.iloc[-1]
-    last_ts = last_row['_ts_index']
+    current_issue = int(last_row['_ts_index'])
     last_date = last_row['date']
 
     # v3.0: 只有这2个特征是真正的 known_covariates
@@ -158,8 +169,9 @@ def prepare_known_covariates_future(df, target_cols, prediction_length=1):
 
     records = []
     for step in range(1, prediction_length + 1):
-        future_ts = last_ts + pd.Timedelta(days=step)
         future_date = last_date + timedelta(days=step)
+        current_issue = _advance_issue(current_issue, future_date)
+        future_ts = current_issue
 
         for col in target_cols:
             rec = {
@@ -242,6 +254,7 @@ def run_forecasting(data_path, output_base_dir, preset='high_quality', predictio
         eval_metric='WQL',
         quantile_levels=[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9],
         known_covariates_names=known_covariates_names,
+        freq='ns',
     )
 
     predictor.fit(
@@ -249,7 +262,9 @@ def run_forecasting(data_path, output_base_dir, preset='high_quality', predictio
         presets=preset,
         time_limit=1800,
         num_val_windows=2,  # nvw=2: 对照实验证明nvw效应仅-3.3pp, known_cov修复是关键
-        excluded_model_types=['AutoETS', 'DynamicOptimizedTheta'],
+        # E96 (2026-05-04): 启用 high_quality 预设的全部默认模型 — 不再 exclude AutoETS / DynamicOptimizedTheta.
+        # 之前的排除是历史遗留性能调优, 在当前数据规模下两者训练时间已可接受;
+        # 启用全部模型让 WeightedEnsemble 有最大的候选集, 不损失任何潜在 SOTA 信号源.
     )
 
     # 获取预测结果
