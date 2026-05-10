@@ -18,6 +18,7 @@ import argparse
 import csv
 import json
 import random
+import re
 from collections import Counter
 from pathlib import Path
 from statistics import mean
@@ -28,6 +29,7 @@ SOTA_HISTORY_PATH = FORECAST_ROOT / "_sota_history.json"
 
 SIZE_GROUPS = (35, 32, 30, 28, 25, 22, 20)  # pool sizes to show, in order
 MIN_TRACKED_HIT_RATE = 0.30
+ACTION_POOL_SIZE = 20
 
 
 def _load_json(path: Path) -> dict:
@@ -226,6 +228,189 @@ def load_autogluon_counts(date: str) -> Counter[int]:
     return counts
 
 
+def _parse_int(raw: object) -> int | None:
+    try:
+        num = int(float(str(raw).strip()))
+    except (TypeError, ValueError):
+        return None
+    if 1 <= num <= 80:
+        return num
+    return None
+
+
+def _top_numbers(counts: Counter[int], *, limit: int = 20) -> list[int]:
+    return [
+        num for num, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:limit]
+    ]
+
+
+def _fmt_count_leaders(counts: Counter[int], total: int, *, limit: int = 8) -> str:
+    if not counts or total <= 0:
+        return "—"
+    leaders = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:limit]
+    return ", ".join(f"{num:02d}({cnt}/{total})" for num, cnt in leaders)
+
+
+def _load_ranked_rows(
+    date: str,
+    filename: str,
+    *,
+    prefix: str,
+    label_fields: tuple[str, ...],
+) -> tuple[Counter[int], list[tuple[str, set[int]]]]:
+    path = FORECAST_ROOT / date / filename
+    counts: Counter[int] = Counter()
+    rows: list[tuple[str, set[int]]] = []
+    if not path.exists():
+        return counts, rows
+    with path.open(newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        for row_idx, row in enumerate(reader, 1):
+            nums: list[int] = []
+            for i in range(1, 21):
+                num = _parse_int(row.get(f"{prefix}_{i}"))
+                if num is not None:
+                    nums.append(num)
+            if not nums:
+                continue
+            label = next((str(row.get(k, "")).strip() for k in label_fields if row.get(k)), "")
+            rows.append((label or f"row{row_idx}", set(nums)))
+            counts.update(nums)
+    return counts, rows
+
+
+def _load_sparse_top_rows(date: str) -> tuple[Counter[int], list[tuple[str, set[int]]]]:
+    path = FORECAST_ROOT / date / "sparse_scores.csv"
+    counts: Counter[int] = Counter()
+    rows: list[tuple[str, set[int]]] = []
+    if not path.exists():
+        return counts, rows
+    with path.open(newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        for row_idx, row in enumerate(reader, 1):
+            scored: list[tuple[float, int]] = []
+            for key, raw in row.items():
+                if not key.startswith("num_"):
+                    continue
+                try:
+                    num = int(key.removeprefix("num_"))
+                    score = float(str(raw).strip())
+                except ValueError:
+                    continue
+                if 1 <= num <= 80:
+                    scored.append((score, num))
+            top = [num for _, num in sorted(scored, key=lambda x: (-x[0], x[1]))[:20]]
+            if not top:
+                continue
+            label = str(row.get("model", "")).strip() or f"row{row_idx}"
+            rows.append((label, set(top)))
+            counts.update(top)
+    return counts, rows
+
+
+def _load_yesterday_actual(date: str) -> set[int]:
+    path = FORECAST_ROOT / date / "YESTERDAY_HITS.md"
+    if not path.exists():
+        return set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if "实际开奖" not in line:
+            continue
+        payload = line.split(":", 1)[-1]
+        nums = [_parse_int(raw) for raw in re.findall(r"\d+", payload)]
+        return {n for n in nums if n is not None}
+    return set()
+
+
+def render_cross_model_synthesis(
+    date: str,
+    items: list[dict],
+    sota_20: dict[str, dict | None],
+) -> list[str]:
+    primary = sota_20.get("mean") or sota_20.get("p_ge8") or {}
+    primary_pool = set(primary.get("today_pool") or [])
+    yesterday = _load_yesterday_actual(date)
+
+    sources: list[dict] = []
+    ag_counts, ag_rows = _load_ranked_rows(
+        date, "predictions.csv", prefix="number", label_fields=("model", "quantile")
+    )
+    if ag_counts:
+        sources.append({"file": "predictions.csv", "label": f"AG rows={len(ag_rows)}", "counts": ag_counts, "rows": ag_rows})
+    sparse_counts, sparse_rows = _load_sparse_top_rows(date)
+    if sparse_counts:
+        sources.append({"file": "sparse_scores.csv", "label": f"sparse models={len(sparse_rows)}", "counts": sparse_counts, "rows": sparse_rows})
+    nf_counts, nf_rows = _load_ranked_rows(
+        date, "nf_predictions.csv", prefix="num", label_fields=("window", "model")
+    )
+    if nf_counts:
+        sources.append({"file": "nf_predictions.csv", "label": f"NF models={len(nf_rows)}", "counts": nf_counts, "rows": nf_rows})
+    lstm_counts, lstm_rows = _load_ranked_rows(
+        date, "lstm_predictions.csv", prefix="num", label_fields=("window", "config")
+    )
+    if lstm_counts:
+        sources.append({"file": "lstm_predictions.csv", "label": f"LSTM configs={len(lstm_rows)}", "counts": lstm_counts, "rows": lstm_rows})
+    if not sources:
+        return []
+
+    top_sets: list[set[int]] = []
+    table_rows: list[str] = []
+    for src in sources:
+        total = max(1, len(src["rows"]))
+        top20 = set(_top_numbers(src["counts"], limit=20))
+        top_sets.append(top20)
+        overlap_primary = len(top20 & primary_pool) if primary_pool else 0
+        overlap_yesterday = len(top20 & yesterday) if yesterday else 0
+        table_rows.append(
+            f"| `{src['file']}` | {src['label']} | {overlap_primary}/20 | "
+            f"{overlap_yesterday}/20 | {_fmt_count_leaders(src['counts'], total)} |"
+        )
+
+    source_votes: Counter[int] = Counter()
+    for top in top_sets:
+        source_votes.update(top)
+    agreed3 = [num for num, cnt in sorted(source_votes.items(), key=lambda kv: (-kv[1], kv[0])) if cnt >= 3]
+    agreed2_in_primary = sorted(num for num in primary_pool if source_votes.get(num, 0) >= 2)
+    copied_nf = [
+        label for label, nums in nf_rows
+        if yesterday and nums == yesterday
+    ]
+    p10 = primary.get("p_ge10")
+
+    lines = [
+        "## 多模型合议与反直觉洞见",
+        "",
+        "> 汇总当天 `predictions.csv` / `sparse_scores.csv` / `nf_predictions.csv` / `lstm_predictions.csv`, 并用 `YESTERDAY_HITS.md` 检查是否只是复读昨日开奖。",
+        "",
+        "| 信号文件 | 票源 | Top20∩主推SOTA | Top20∩昨日开奖 | 今日票数前列 |",
+        "|---|---:|---:|---:|---|",
+    ]
+    lines.extend(table_rows)
+    lines.append("")
+    if agreed3:
+        lines.append(f"- **≥3 源同意号码**: {fmt_pool(agreed3)}")
+    else:
+        lines.append("- **≥3 源同意号码**: —")
+    if agreed2_in_primary:
+        lines.append(f"- **主推池内且≥2源确认**: {fmt_pool(agreed2_in_primary)}")
+    if copied_nf:
+        lines.append(
+            f"- **反直觉**: NF `{', '.join(copied_nf)}` 与昨日实际 20 号完全相同；这更像 persistence echo, 不应按 20/20 独立新信号加权。"
+        )
+    lines.append(
+        "- **反直觉**: 多模型交集少不是坏事；历史 walk-forward 已显示 AG/NF/sparse 直接补号会伤害部分 tail 指标，所以它们在这里用于复核和风险提示，而不是推翻主推池。"
+    )
+    if p10 is not None:
+        lines.append(
+            f"- **≥10 目标**: 当前 size=20 主推历史 P(≥10)={p10:.1%}; 执行上仍保持 20 号池，扩池只保留为诊断，不把 20 号单池过拟合到 20中20。"
+        )
+    else:
+        lines.append(
+            "- **≥10 目标**: 20中20 只能作为优化方向，不能从这些回测中声明可保证；执行上仍保持 20 号池，扩池只保留为诊断。"
+        )
+    lines.append("")
+    return lines
+
+
 def _summarize_hits(hits: list[int]) -> dict[str, float]:
     if not hits:
         return {"mean": 0.0, "p_ge8": 0.0}
@@ -382,6 +567,7 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
     lines.append(f"# 今日 SOTA 推荐 — {date}")
     lines.append("")
     lines.append("> 来源: `lstm_density_optimizer.json` (E67-E87 walk-forward 回测, 仅跟踪历史命中率 >30% 的策略)")
+    lines.append("> 执行约束: 保持 20 号池；扩池只保留为诊断，不作为今日执行号码池。")
     lines.append("")
 
     sota_35 = pick_sota(items, size=35)
@@ -391,6 +577,7 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
     sota_25 = pick_sota(items, size=25)
     sota_22 = pick_sota(items, size=22)
     sota_20 = pick_sota(items, size=20)
+    lines.extend(render_cross_model_synthesis(date, items, sota_20))
 
     TRACK_LABELS = {
         "p_ge8":  "密度 P(≥8)",
@@ -514,6 +701,8 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
                 )
         lines.append("")
         for sz in sorted(by_size):
+            if sz != ACTION_POOL_SIZE:
+                continue
             best = max(by_size[sz], key=lambda x: (x["p_ge10"], x["mean"]))
             if best["name"] not in shown:
                 lines.append(f"**[size={sz} 多池聚合 P(≥10) jackpot]** `{best['name']}` ({best['size']}号):")
@@ -537,6 +726,7 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
         lines.append("## E92 连续分数融合子轨 (z-normalised score-rank, 新 size=22 jackpot)")
         lines.append("")
         lines.append("> LSTM selectivity-staple 经 z-normalize 后与可选的 NHITS / PatchTST / NPTS / AG 加权求和, top-K 取池. ")
+        lines.append("> 执行层仍以 size=20 为上限；size>20 的 jackpot tail 仅作诊断参考。")
         lines.append("> 反直觉: 加 NF/sparse 信号普遍 hurt; **`blend_blk3_lstm_only_22` (纯 LSTM-sel-staple + blacklist=3) P(≥10)=16.7% 是 size=22 jackpot tail 最高**, 接近 size=20 SOTA mean (6.40 vs 6.49) 但 jackpot 几乎翻倍 (16.7% vs 8.6%).")
         lines.append("> 结论: continuous-score 融合的真正胜点是 **干净 z-norm + blacklist + 不加 supplement**, 不是 NF/sparse.")
         lines.append("")
@@ -556,6 +746,8 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
         lines.append("")
         # Today's pool for the strict Pareto-dominator at each size
         for sz in sorted(by_size):
+            if sz != ACTION_POOL_SIZE:
+                continue
             best = max(by_size[sz], key=lambda x: (x["p_ge10"], x["p_ge8"], x["mean"]))
             if best["name"] not in shown:
                 lines.append(f"**[size={sz} 分数融合 P(≥10) jackpot]** `{best['name']}` ({best['size']}号):")
@@ -597,6 +789,8 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
         lines.append("")
         # Best AG fusion per size: show today's pool
         for sz in sorted(by_size):
+            if sz != ACTION_POOL_SIZE:
+                continue
             best = max(by_size[sz], key=lambda x: (x["p_ge8"], x["mean"]))
             if best["name"] not in shown:
                 lines.append(f"**[size={sz} AG融合 P(≥8)]** `{best['name']}` ({best['size']}号):")
@@ -622,15 +816,6 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
         lines.append("|---:|---|---|---:|---:|---:|---:|---:|")
         lines.extend(ref_rows)
         lines.append("")
-    # Pools for size=32/35
-    for sz, sota in ((32, sota_32), (35, sota_35)):
-        s = sota.get("mean") or sota.get("p_ge8")
-        if s and s["name"] not in shown:
-            lines.append(f"**[size={sz} 参考]** `{s['name']}` ({s['size']}号):")
-            lines.append(f"> {fmt_pool(s['today_pool'])}")
-            shown.add(s["name"])
-            lines.append("")
-
     # size=28/30 reference
     ref_rows = []
     for sz, sota in ((28, sota_28), (30, sota_30)):
@@ -694,7 +879,12 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
                      (30, sota_30), (32, sota_32), (35, sota_35)):
         for metric in ("p_ge10", "p_ge8", "mean"):
             s = sota.get(metric)
-            if s and s["name"].startswith("lstm_blk") and s["name"] not in seen_names:
+            if (
+                sz == ACTION_POOL_SIZE
+                and s
+                and s["name"].startswith("lstm_blk")
+                and s["name"] not in seen_names
+            ):
                 blk_winners.append((sz, metric, s))
                 seen_names.add(s["name"])
     if blk_winners:

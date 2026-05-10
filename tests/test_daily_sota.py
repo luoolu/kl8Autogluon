@@ -166,6 +166,77 @@ def test_render_includes_autogluon_non_expanding_audit(tmp_path) -> None:
     assert "`B` | 30.5% | 30.0% | 0 | 0 |" in md
 
 
+def test_render_includes_named_file_cross_model_synthesis(tmp_path) -> None:
+    mod = _load()
+    old_root = mod.FORECAST_ROOT
+    mod.FORECAST_ROOT = tmp_path
+    date_dir = tmp_path / "2026-05-04"
+    date_dir.mkdir()
+    header_ag = ["model", "preset", "timestamp", "quantile"] + [f"number_{i}" for i in range(1, 21)]
+    row_ag = ["WeightedEnsemble", "test", "2026-05-04 00:00:00", "mean"] + [str(i) for i in range(1, 21)]
+    (date_dir / "predictions.csv").write_text(
+        ",".join(header_ag) + "\n" + ",".join(row_ag) + "\n",
+        encoding="utf-8",
+    )
+    sparse_header = ["model"] + [f"num_{i:03d}" for i in range(1, 81)]
+    sparse_row = ["NPTS"] + ["1" if i <= 20 else "0" for i in range(1, 81)]
+    (date_dir / "sparse_scores.csv").write_text(
+        ",".join(sparse_header) + "\n" + ",".join(sparse_row) + "\n",
+        encoding="utf-8",
+    )
+    header_model = ["window"] + [f"num_{i}" for i in range(1, 21)]
+    model_row = ["m1"] + [str(i) for i in range(1, 21)]
+    (date_dir / "nf_predictions.csv").write_text(
+        ",".join(header_model) + "\n" + ",".join(model_row) + "\n",
+        encoding="utf-8",
+    )
+    (date_dir / "lstm_predictions.csv").write_text(
+        ",".join(header_model) + "\n" + ",".join(model_row) + "\n",
+        encoding="utf-8",
+    )
+    (date_dir / "YESTERDAY_HITS.md").write_text(
+        "**昨日实际开奖** (20号): " + ", ".join(f"{i:02d}" for i in range(1, 21)) + "\n",
+        encoding="utf-8",
+    )
+    try:
+        items = [
+            _item(name="winner", size=20, mean=6.4, p_ge8=0.3, today_pool=list(range(1, 21))),
+        ]
+        md = mod.render("2026-05-04", items, {"days": {}})
+    finally:
+        mod.FORECAST_ROOT = old_root
+    assert "## 多模型合议与反直觉洞见" in md
+    assert "`predictions.csv`" in md
+    assert "`sparse_scores.csv`" in md
+    assert "`nf_predictions.csv`" in md
+    assert "`lstm_predictions.csv`" in md
+    assert "`YESTERDAY_HITS.md`" in md
+    assert "20中20" in md
+
+
+def test_render_keeps_expanded_pools_diagnostic_under_20_number_cap() -> None:
+    mod = _load()
+    items = [
+        _item(name="zone20", size=20, mean=6.4, p_ge8=0.30, p_ge10=0.08,
+              today_pool=list(range(1, 21)), n_days=20),
+        _item(name="multi_majority_K5_cap20", size=20, mean=6.2, p_ge8=0.25,
+              p_ge10=0.10, today_pool=list(range(1, 21)), n_days=20),
+        _item(name="multi_majority_K5_of_M7", size=22, mean=6.6, p_ge8=0.32,
+              p_ge10=0.16, today_pool=list(range(1, 23)), n_days=20),
+        _item(name="blend_blk3_lstm_only_20", size=20, mean=6.1, p_ge8=0.25,
+              p_ge10=0.04, today_pool=list(range(1, 21)), n_days=20),
+        _item(name="blend_blk3_lstm_only_22", size=22, mean=6.5, p_ge8=0.32,
+              p_ge10=0.16, today_pool=list(range(1, 23)), n_days=20),
+        _item(name="size35_reference", size=35, mean=10.6, p_ge8=0.8,
+              p_ge10=0.5, today_pool=list(range(1, 36)), n_days=20),
+    ]
+    md = mod.render("2026-05-04", items, {"days": {}})
+    assert "扩池只保留为诊断" in md
+    assert "**[size=22 多池聚合" not in md
+    assert "**[size=22 分数融合" not in md
+    assert "**[size=35 参考]" not in md
+
+
 # ----------------------------------------------------------------------
 # E63: bootstrap CI
 # ----------------------------------------------------------------------
