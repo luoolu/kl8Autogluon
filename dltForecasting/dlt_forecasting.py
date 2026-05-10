@@ -179,7 +179,7 @@ def train_and_predict(ts_data, future_cov, output_dir, zone_name,
         presets=preset,
         time_limit=time_limit,
         num_val_windows=2,
-        excluded_model_types=['AutoETS', 'DynamicOptimizedTheta'],
+        # E96 (2026-05-04): 与 kl8 同步, 启用 high_quality 全部默认模型 (含 AutoETS / DynamicOptimizedTheta).
     )
 
     predictions = predictor.predict(ts_data, known_covariates=future_cov)
