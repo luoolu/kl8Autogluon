@@ -49,6 +49,26 @@ def test_long_dataframe_schema_is_unique_id_ds_y(nf_module):
     assert df["y"].isin([0.0, 1.0]).all()
 
 
+def test_long_dataframe_uses_issue_numbers_as_time(nf_module):
+    binary = np.zeros((3, 80), dtype=np.int32)
+    issues = [2026111, 2026112, 2026113]
+    df = nf_module._build_long_dataframe(binary, time_index=issues)
+    assert df["ds"].dtype.kind in {"i", "u"}
+    assert df[df["unique_id"] == "num_001"]["ds"].tolist() == issues
+
+
+def test_filter_persistence_echo_models_drops_last_draw_copy(nf_module):
+    last_draw = set(range(1, 21))
+    scores = {
+        "NHITS_MAE": {n: float(n <= 20) for n in range(1, 81)},
+        "PatchTST_MAE": {n: float(n >= 61) for n in range(1, 81)},
+    }
+    filtered, echoes = nf_module.filter_persistence_echo_models(scores, last_draw)
+    assert echoes == ["NHITS_MAE"]
+    assert "NHITS_MAE" not in filtered
+    assert "PatchTST_MAE" in filtered
+
+
 def test_extract_scores_uses_alias_column_directly(nf_module):
     """``_extract_scores`` should pick the alias column when present."""
     preds = pd.DataFrame(
@@ -132,6 +152,16 @@ def test_markdown_includes_consensus_and_preview_warning(tmp_path, nf_module):
     assert "DeepAR_Bernoulli" in text
 
 
+def test_markdown_deduplicates_consensus_thresholds_for_two_models(tmp_path, nf_module):
+    scores = {
+        "DeepAR_Bernoulli": {n: float(n in {1, 2, 3}) for n in range(1, 81)},
+        "PatchTST_MAE": {n: float(n in {2, 3, 4}) for n in range(1, 81)},
+    }
+    md = nf_module.write_nf_markdown(tmp_path, "2026-05-04", scores, n_draws_used=1500)
+    text = md.read_text(encoding="utf-8")
+    assert text.count("≥1/2 models") == 1
+
+
 @pytest.mark.skipif(
     os.environ.get("KL8_RUN_SLOW") != "1",
     reason="NF model fit is slow; gated by KL8_RUN_SLOW=1",
@@ -144,10 +174,15 @@ def test_end_to_end_smoke(tmp_path, monkeypatch, nf_module):
         chosen = rng.choice(80, size=20, replace=False)
         binary[t, chosen] = 1
     monkeypatch.setattr(nf_module, "PRED_BASE", tmp_path)
-    # Mock load_kl8_binary_matrix to avoid touching the real csv.
+    # Mock the issue-aware loader to avoid touching the real csv.
     monkeypatch.setattr(
-        nf_module, "load_kl8_binary_matrix",
-        lambda *a, **kw: (binary, [f"2025-01-{(d % 28) + 1:02d}" for d in range(150)]),
+        nf_module,
+        "load_kl8_binary_matrix_with_issues",
+        lambda *a, **kw: (
+            binary,
+            [f"2025-01-{(d % 28) + 1:02d}" for d in range(150)],
+            list(range(2025001, 2025151)),
+        ),
     )
     out = nf_module.run_predictions(target_date="2025-12-31", max_steps=5)
     assert out is not None

@@ -45,7 +45,7 @@ def _write_synthetic_kl8(path: Path, *, n_draws: int, seed: int = 0) -> None:
     for d in range(n_draws):
         chosen = sorted(rng.choice(np.arange(1, 81), size=20, replace=False).tolist())
         date = f"2025-{((d // 28) % 12) + 1:02d}-{(d % 28) + 1:02d}"
-        row = {"date": date}
+        row = {"issue": 2025001 + d, "date": date}
         for i, n in enumerate(chosen, start=1):
             row[f"num_{i}"] = n
         rows.append(row)
@@ -101,6 +101,18 @@ def test_build_timeseries_dataframe_structure(tmp_path, sparse_module):
     # Targets are 0/1 floats.
     targets = ts_df["target"].to_numpy()
     assert ((targets == 0.0) | (targets == 1.0)).all()
+
+
+def test_sparse_timeseries_dataframe_uses_issue_numbers(tmp_path, sparse_module):
+    csv_path = tmp_path / "synthetic_kl8.csv"
+    _write_synthetic_kl8(csv_path, n_draws=80, seed=123)
+    binary, _, issues = sparse_module.load_kl8_binary_matrix_with_issues(data_path=csv_path)
+
+    ts_df, _ = sparse_module.build_timeseries_dataframe(binary, time_index=issues)
+    timestamps = ts_df.index.get_level_values("timestamp")
+
+    assert timestamps.min().value == issues[0]
+    assert timestamps.max().value == issues[-1]
 
 
 def test_top_k_from_scores_orders_and_breaks_ties(sparse_module):

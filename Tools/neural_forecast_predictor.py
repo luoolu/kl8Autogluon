@@ -51,6 +51,7 @@ import sys
 import warnings
 from collections import Counter
 from pathlib import Path
+from typing import Sequence
 
 warnings.filterwarnings("ignore")
 os.environ.setdefault("PYTORCH_LIGHTNING_DISABLE_PRINT_LOGS", "1")
@@ -65,6 +66,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from Tools.sparse_stat_predictor import (  # reuse vetted loaders / writers
+    DATA_FILE,
     load_kl8_binary_matrix,
     top_k_from_scores,
 )
@@ -119,11 +121,19 @@ def _build_neural_forecast_models(*, max_steps: int):
     ]
 
 
-def _build_long_dataframe(binary: np.ndarray) -> pd.DataFrame:
+def _build_long_dataframe(
+    binary: np.ndarray,
+    *,
+    time_index: Sequence[int] | None = None,
+) -> pd.DataFrame:
     """NeuralForecast Y_df schema: unique_id / ds / y."""
     T, N = binary.shape
-    base_ts = pd.Timestamp("2000-01-01")
-    ds = pd.date_range(start=base_ts, periods=T, freq="D")
+    if time_index is None:
+        ds = np.arange(1, T + 1, dtype=np.int64)
+    else:
+        if len(time_index) != T:
+            raise ValueError(f"time_index length {len(time_index)} != binary rows {T}")
+        ds = np.asarray(time_index, dtype=np.int64)
     parts: list[pd.DataFrame] = []
     for n_idx in range(N):
         parts.append(
@@ -136,6 +146,31 @@ def _build_long_dataframe(binary: np.ndarray) -> pd.DataFrame:
             )
         )
     return pd.concat(parts, ignore_index=True)
+
+
+def load_kl8_binary_matrix_with_issues(
+    *,
+    data_path: Path = DATA_FILE,
+    cutoff_date: str | None = None,
+) -> tuple[np.ndarray, list[str], list[int]]:
+    """Load binary matrix plus the original KL8 issue numbers.
+
+    NeuralForecast accepts integer ``ds`` values and ``freq=1``.  For KL8 the
+    issue number is the real period clock, so NF should forecast issue+1 rather
+    than a synthetic calendar date.
+    """
+    binary, dates = load_kl8_binary_matrix(data_path=data_path, cutoff_date=cutoff_date)
+    df = pd.read_csv(data_path)
+    df["date"] = pd.to_datetime(df["date"])
+    # Time-axis = issue (canonical KL8 sequential identifier; gap-free across 春节/国庆 holidays).
+    df = df.sort_values("issue").drop_duplicates(subset="issue", keep="last")
+    if cutoff_date is not None:
+        cutoff = pd.to_datetime(cutoff_date)
+        df = df[df["date"] < cutoff]
+    issues = df["issue"].astype(np.int64).tolist()
+    if len(issues) != len(dates):
+        raise ValueError(f"issue count {len(issues)} != date count {len(dates)}")
+    return binary, dates, issues
 
 
 def _extract_scores(preds_df: pd.DataFrame, model_alias: str) -> dict[int, float]:
@@ -171,14 +206,15 @@ def _extract_scores(preds_df: pd.DataFrame, model_alias: str) -> dict[int, float
 def fit_predict_neural_forecast(
     binary: np.ndarray,
     *,
+    time_index: Sequence[int] | None = None,
     max_steps: int = 100,
 ) -> dict[str, dict[int, float]]:
     """Train NF ensemble + return per-model per-number probability dictionaries."""
     from neuralforecast import NeuralForecast
 
-    Y_df = _build_long_dataframe(binary)
+    Y_df = _build_long_dataframe(binary, time_index=time_index)
     models = _build_neural_forecast_models(max_steps=max_steps)
-    nf = NeuralForecast(models=models, freq="D")
+    nf = NeuralForecast(models=models, freq=1)
     nf.fit(df=Y_df, verbose=False)
     preds = nf.predict()
     if "unique_id" not in preds.columns:
@@ -190,6 +226,30 @@ def fit_predict_neural_forecast(
         if scores:
             out[alias] = scores
     return out
+
+
+def last_draw_numbers(binary: np.ndarray) -> set[int]:
+    if binary.shape[0] == 0:
+        return set()
+    return {i + 1 for i, flag in enumerate(binary[-1]) if int(flag) == 1}
+
+
+def filter_persistence_echo_models(
+    scores_by_model: dict[str, dict[int, float]],
+    last_draw: set[int],
+) -> tuple[dict[str, dict[int, float]], list[str]]:
+    """Drop NF rows whose top-20 exactly copy the latest known draw."""
+    if not last_draw:
+        return dict(scores_by_model), []
+    filtered: dict[str, dict[int, float]] = {}
+    echoes: list[str] = []
+    for label, scores in scores_by_model.items():
+        top = set(top_k_from_scores(scores, k=TOP_K_OUT))
+        if top == last_draw:
+            echoes.append(label)
+            continue
+        filtered[label] = scores
+    return filtered, echoes
 
 
 # ---------------------------------------------------------------------------
@@ -228,13 +288,22 @@ def write_nf_markdown(
     target_date: str,
     scores_by_model: dict[str, dict[int, float]],
     n_draws_used: int,
+    skipped_echo_models: Sequence[str] | None = None,
 ) -> Path:
     lines: list[str] = [
         f"# KL8 NeuralForecast Predictions — {target_date}\n",
         "Models: NeuralForecast — DeepAR (Bernoulli) + NHITS + PatchTST\n",
         f"Training rows used: {n_draws_used} draws\n\n",
+        "Time index: original KL8 issue number (`issue`) with integer `freq=1`\n\n",
         "## Top-20 by model\n",
     ]
+    if skipped_echo_models:
+        lines.extend([
+            "> **Persistence echo guard**: skipped model(s) whose top-20 exactly copied the latest known draw: "
+            + ", ".join(f"`{m}`" for m in skipped_echo_models)
+            + ".\n",
+            "",
+        ])
     header_cells = ["Model"] + [f"#{i}" for i in range(1, TOP_K_OUT + 1)]
     lines.append("| " + " | ".join(header_cells) + " |")
     lines.append("|" + "-----|" * len(header_cells))
@@ -248,7 +317,11 @@ def write_nf_markdown(
         counts.update(top_k_from_scores(scores, k=TOP_K_OUT))
     n_models = len(scores_by_model) or 1
     lines.append("\n## Cross-model consensus\n")
+    thresholds = []
     for thresh in (n_models, max(1, n_models - 1), max(1, n_models // 2)):
+        if thresh not in thresholds:
+            thresholds.append(thresh)
+    for thresh in thresholds:
         consensus = sorted(n for n, c in counts.items() if c >= thresh)
         if consensus:
             lines.append(
@@ -281,11 +354,12 @@ def run_predictions(
     print("=" * 60)
     if cutoff_date is None and target_date is not None:
         cutoff_date = target_date
-    binary, dates = load_kl8_binary_matrix(cutoff_date=cutoff_date)
+    binary, dates, issues = load_kl8_binary_matrix_with_issues(cutoff_date=cutoff_date)
     if binary.shape[0] < 100:
         print(f"  [ERROR] Only {binary.shape[0]} draws — need ≥100.")
         return None
     print(f"  Draws used: {len(dates)} ({dates[0]} ~ {dates[-1]})")
+    print(f"  Issues used: {issues[0]} ~ {issues[-1]} | next={issues[-1] + 1}")
     if cutoff_date:
         print(f"  Cutoff: < {cutoff_date} (no leakage)")
 
@@ -299,16 +373,35 @@ def run_predictions(
     print(f"  Target: {target_date} | max_steps={max_steps}")
 
     print("\n  Training NeuralForecast ensemble (this can take 5-10 min on CPU)...")
-    scores_by_model = fit_predict_neural_forecast(binary, max_steps=max_steps)
+    scores_by_model = fit_predict_neural_forecast(
+        binary,
+        time_index=issues,
+        max_steps=max_steps,
+    )
     if not scores_by_model:
         print("  [ERROR] All models failed.")
+        return None
+    scores_by_model, echo_models = filter_persistence_echo_models(
+        scores_by_model,
+        last_draw_numbers(binary),
+    )
+    if echo_models:
+        print(f"  [WARN] Persistence echo skipped: {', '.join(echo_models)}")
+    if not scores_by_model:
+        print("  [ERROR] All models were persistence echoes.")
         return None
 
     out_dir = PRED_BASE / target_date
     out_dir.mkdir(parents=True, exist_ok=True)
     pred_csv = write_nf_predictions_csv(out_dir, scores_by_model)
     score_csv = write_nf_scores_csv(out_dir, scores_by_model)
-    md = write_nf_markdown(out_dir, target_date, scores_by_model, len(dates))
+    md = write_nf_markdown(
+        out_dir,
+        target_date,
+        scores_by_model,
+        len(dates),
+        skipped_echo_models=echo_models,
+    )
     print(f"\n  Saved: {pred_csv}")
     print(f"  Saved: {score_csv}")
     print(f"  Saved: {md}")

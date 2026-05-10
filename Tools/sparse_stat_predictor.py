@@ -27,9 +27,9 @@ Outputs (per target date):
     - ``SPARSE_PREDICTIONS.md``   — human-readable diagnostic.
 
 Design notes:
-    * We rebuild a synthetic daily index (1 row per real draw) instead of the
-      true calendar so AutoGluon's daily-frequency models accept the data; the
-      time-axis ordering is preserved.
+    * We use the original KL8 ``issue`` number as the model clock. AutoGluon
+      stores integer timestamps as datetime64[ns], so predictors are created
+      with ``freq="ns"`` to make the next step correspond to ``issue + 1``.
     * ``--cutoff YYYY-MM-DD`` keeps only draws strictly *before* the cutoff,
       which is essential for walk-forward backfills (no leakage).
     * Single-CPU training stays under 90s end-to-end on a ~3.4k-row dataset.
@@ -86,7 +86,7 @@ def load_kl8_binary_matrix(
     """
     df = pd.read_csv(data_path)
     df["date"] = pd.to_datetime(df["date"])
-    df = df.sort_values("date").drop_duplicates(subset="date", keep="last")
+    df = df.sort_values("issue").drop_duplicates(subset="issue", keep="last")
     if cutoff_date is not None:
         cutoff = pd.to_datetime(cutoff_date)
         df = df[df["date"] < cutoff]
@@ -106,7 +106,25 @@ def load_kl8_binary_matrix(
     return binary, dates
 
 
-def build_timeseries_dataframe(binary: np.ndarray):
+def load_kl8_binary_matrix_with_issues(
+    *,
+    data_path: Path = DATA_FILE,
+    cutoff_date: str | None = None,
+) -> tuple[np.ndarray, list[str], list[int]]:
+    binary, dates = load_kl8_binary_matrix(data_path=data_path, cutoff_date=cutoff_date)
+    df = pd.read_csv(data_path)
+    df["date"] = pd.to_datetime(df["date"])
+    df = df.sort_values("issue").drop_duplicates(subset="issue", keep="last")
+    if cutoff_date is not None:
+        cutoff = pd.to_datetime(cutoff_date)
+        df = df[df["date"] < cutoff]
+    issues = df["issue"].astype(np.int64).tolist()
+    if len(issues) != len(dates):
+        raise ValueError(f"issue count {len(issues)} != date count {len(dates)}")
+    return binary, dates, issues
+
+
+def build_timeseries_dataframe(binary: np.ndarray, *, time_index: list[int] | None = None):
     """Long-format frame compatible with AutoGluon.timeseries.TimeSeriesDataFrame.
 
     Returns a tuple ``(TimeSeriesDataFrame, item_ids_list)``.
@@ -117,8 +135,12 @@ def build_timeseries_dataframe(binary: np.ndarray):
     if N != NUMBER_UNIVERSE:
         raise ValueError(f"Expected {NUMBER_UNIVERSE} number columns, got {N}")
 
-    base_ts = pd.Timestamp("2000-01-01")
-    timestamps = pd.date_range(start=base_ts, periods=T, freq="D")
+    if time_index is None:
+        timestamps = np.arange(1, T + 1, dtype=np.int64)
+    else:
+        if len(time_index) != T:
+            raise ValueError(f"time_index length {len(time_index)} != binary rows {T}")
+        timestamps = np.asarray(time_index, dtype=np.int64)
 
     # Build long format — one row per (item_id, timestamp) pair.
     item_ids = [f"num_{n:03d}" for n in range(1, N + 1)]
@@ -175,6 +197,7 @@ def fit_predict_sparse(
                 target="target",
                 eval_metric="WQL",
                 quantile_levels=[0.5],
+                freq="ns",
                 verbosity=0,
             )
             hyperparameters = {model_key: [hp_kwargs] if hp_kwargs else [{}]}
@@ -289,6 +312,7 @@ def write_sparse_markdown(
         f"Models: AutoGluon TimeSeries — Croston (3 variants) + ADIDA + IMAPA + NPTS\n"
     )
     lines.append(f"Training rows used: {n_draws_used} draws\n\n")
+    lines.append("Time index: original KL8 issue number (`issue`) with AutoGluon `freq=ns`\n\n")
 
     # Top-20 table.
     lines.append("## Top-20 by model\n")
@@ -355,12 +379,13 @@ def run_predictions(
     if cutoff_date is None and target_date is not None:
         cutoff_date = target_date
 
-    binary, dates = load_kl8_binary_matrix(cutoff_date=cutoff_date)
+    binary, dates, issues = load_kl8_binary_matrix_with_issues(cutoff_date=cutoff_date)
     if binary.shape[0] < 60:
         print(f"  [ERROR] Only {binary.shape[0]} draws available — need ≥60 to fit.")
         return None
 
     print(f"  Draws used: {len(dates)} ({dates[0]} ~ {dates[-1]})")
+    print(f"  Issues used: {issues[0]} ~ {issues[-1]} | next={issues[-1] + 1}")
     if cutoff_date:
         print(f"  Cutoff: < {cutoff_date} (no leakage)")
 
@@ -376,7 +401,7 @@ def run_predictions(
     print(f"  Models: {[label for label, *_ in SPARSE_MODELS]}")
 
     # Build TS frame + train.
-    ts_df, _items = build_timeseries_dataframe(binary)
+    ts_df, _items = build_timeseries_dataframe(binary, time_index=issues)
     work_dir = PRED_BASE / target_date / "_sparse_models_tmp"
     work_dir.mkdir(parents=True, exist_ok=True)
 
