@@ -299,6 +299,11 @@ def run_pipeline(lottery_type, args):
         sota_cmd = [sys.executable, str(TOOLS_DIR / "daily_sota_recommender.py"),
                     "--date", target_date, "--write"]
         run_step("Daily SOTA 推荐", sota_cmd)
+        # 头版 Elite 策略推荐 (基于历史 ≥50% 命中策略加权投票 → ELITE_HEADLINE.md + prepend PRECISION_REPORT.md)
+        # 必须在 engine 和 yesterday_hit_report 之后执行, 以确保扫描到最新的 YESTERDAY_HITS.md
+        elite_cmd = [sys.executable, str(TOOLS_DIR / "elite_strategy_headline.py"),
+                     "--date", target_date]
+        run_step("头版 Elite 策略推荐", elite_cmd)
 
     # ── 汇总 ──
     report_file = pred_dir / "PRECISION_REPORT.md"
@@ -318,6 +323,7 @@ def run_pipeline(lottery_type, args):
         ("HIGH_HIT_CANDIDATES.md",    "高命中候选:    "),
         ("YESTERDAY_HITS.md",         "昨日命中回顾:  "),
         ("DAILY_SOTA.md",             "★ 今日 SOTA:   "),
+        ("ELITE_HEADLINE.md",         "🏆 头版推荐:   "),
     ):
         p = pred_dir / name
         if p.exists():
