@@ -1,5 +1,112 @@
 # Changelog
 
+## [4.45.1] - 2026-05-05
+
+### E96 follow-up — first live run results
+
+First full daily run (2026-05-05) with E96 11-model `high_quality` preset complete. Empirical findings (see `Forecasted/kl8/2026-05-05/DAILY_SOTA.md` § E96 section):
+
+| Rank | Model | Validation -WQL | Notes |
+|---:|---|---:|---|
+| 1 | **WeightedEnsemble** | **−0.1012** | = 100% TFT (single-model ensemble) |
+| 2 | TemporalFusionTransformer | −0.1012 | best base model |
+| 3 | Chronos2SmallFineTuned | −0.1075 | |
+| 4 | Chronos2 | −0.1132 | |
+| 5 | DirectTabular | −0.1192 | |
+| 6 | DeepAR | −0.1206 | |
+| 7 | ChronosWithRegressor[bolt_small] | −0.1280 | |
+| 8 | RecursiveTabular | −0.1454 | |
+| 9 | SeasonalNaive | −0.2370 | |
+| 10 | **DynamicOptimizedTheta** | **−0.2566** | E96 newly enabled — 100% series fallback to SeasonalNaive |
+| 11 | **AutoETS** | **−0.2566** | E96 newly enabled — 100% series fallback to SeasonalNaive |
+
+**WeightedEnsemble component weights**:
+- TemporalFusionTransformer: 1.0000
+- All 10 other base models: 0.0000
+
+**Why AutoETS / DynamicOptimizedTheta fall back**: 100% of the 80 series-per-window failed during fit (`Warning: AutoETS/W0 failed for 20 time series (100.0%). Fallback model SeasonalNaive was used`). Same root cause as E90's Croston/ADIDA/IMAPA collapse on KL8 sparse 0/1 Bernoulli — α → 0 / classical statistical decomposition can't extract edge from ~0.25 Bernoulli noise.
+
+**Net production impact**:
+- AG models trained: 9 → 11 (+2 no-signal additions)
+- `predictions.csv` rows: 90 → 110 (+2 models × 10 quantiles, but those 20 rows are SeasonalNaive copies)
+- WeightedEnsemble output: TFT-dominant → **= 100% TFT** (identical)
+- Daily training time: ~25 min → ~28 min (~3% slower)
+- DAILY_SOTA pool today: unchanged from yesterday's strategy ranking
+
+**Conclusion**: E96 is **harmless but no-improvement**. Aligns with E89 / E90 thesis that KL8 per-number is too close to i.i.d. Bernoulli for classical sequence-modelling decomposition. Future improvement must come from richer covariates, different `eval_metric`, or replacing TFT with a stronger sequence backbone — not from adding more default AG models.
+
+## [4.45.0] - 2026-05-04
+
+### E96 — Enable AutoGluon `high_quality` with all default models
+
+User request (literal): "autogluon, high quality, 使用默认的所有模型. 注意对应相关的实验方案得更新".
+
+**Removed `excluded_model_types=['AutoETS', 'DynamicOptimizedTheta']`** from every active production / backtest / sister-lottery script:
+- `kl8Forecasting/kl8_forecasting.py` (kl8 main pipeline)
+- `Tools/batch_backtest_expanded.py` (kl8 batch backtest)
+- `dltForecasting/dlt_forecasting.py` (DLT lottery sibling)
+- `ssqForecasting/ssq_forecasting.py` (SSQ lottery sibling)
+
+**Result.** `presets='high_quality'` now resolves to AG TimeSeries 1.5.0's full `default` hyperparameter preset:
+
+| # | Model | Type |
+|---:|---|---|
+| 1 | `SeasonalNaive` | baseline |
+| 2 | `AutoETS` ★ newly enabled | local statistical (auto-tuned) |
+| 3 | `DynamicOptimizedTheta` ★ newly enabled | local statistical |
+| 4 | `RecursiveTabular` | tabular ML |
+| 5 | `DirectTabular` | tabular ML |
+| 6 | `TemporalFusionTransformer` | DL |
+| 7 | `DeepAR` | DL probabilistic |
+| 8 | `Chronos2` (zero-shot) | foundation |
+| 9 | `Chronos2SmallFineTuned` | foundation fine-tuned |
+| 10 | `ChronosWithRegressor[bolt_small]` | foundation + CAT regressor |
+| ★ | `WeightedEnsemble` | stacked over all base learners |
+
+KL8 daily training goes from **8 base + WE = 9** to **10 base + WE = 11** models.
+
+**Historical justification.** E12 (2026-03-27, 5-day ablation) showed variant `D_all_models` Top-20 = 29% vs baseline (with exclusions) 27%, +2pp. The user's directive aligns with E12-D and gives WeightedEnsemble its widest candidate set.
+
+**Untouched.** Frozen historical experiment scripts in `experiments/` (E12, E29, nvw_rebuild, etc.) keep the original exclusion as their experimental control — modifying them would invalidate the artifact records they reference.
+
+**Pipeline state.** Today (2026-05-04) `predictions.csv` was trained earlier today before E96 went in (9 models). Daily run on 2026-05-05 onwards uses the 11-model leaderboard. Optional immediate retrain: delete `Forecasted/kl8/2026-05-04/ag_models/` + `predictions.csv` and rerun `kl8Forecasting/kl8_forecasting.py` (~30 min).
+
+## [4.44.0] - 2026-05-04
+
+### E95 — Time-axis alignment audit (issue is the canonical time-axis)
+
+User request: audit every consumer of `Data/kl8_data.csv` so that **`issue`** (the gap-free KL8 sequential identifier 2020001..2026113) is the time-axis signal, not `date`.
+
+**Why this matters.** `date` has 11 multi-day gaps in the historical CSV — Spring Festival (春节) is 11 days × 6 occurrences and National Day (国庆) is 5 days × 5 occurrences. Sorting/sequencing by `date` is brittle around these gaps:
+- "Yesterday" computed as `today - 1 day` lands on a non-draw date and YESTERDAY_HITS reports a stub instead of the prior draw.
+- LSTM/xLSTM windowing by `date` order has the same step-count behaviour but the conceptual unit is "calendar day," not "draw" — inconsistent with the AG/NF training pipeline that already uses `issue` as `_ts_index`.
+- Future re-fetches that produce duplicate dates (theoretically possible if the same date is scraped twice) would dedup the wrong row.
+
+**Fixes (one-line each, behaviour-preserving on current data).**
+- `Tools/lstm_predictor.py::load_kl8_numbers` → `sort_values('issue').drop_duplicates(subset='issue', keep='last')`.
+- `Tools/xlstm_predictor.py::load_kl8_numbers` → same.
+- `Tools/precision_selector.py::load_data` → same.
+- `Tools/accuracy_first_engine.py::load_data` (v6.13.0 main engine) → same.
+- `Tools/stats_analyzer.py::load_data` → same.
+- `Tools/kl8_meta_predictor.py::_draw_matrix` → prefer `issue`, fall back to `date` when column missing.
+- `Tools/neural_forecast_predictor.py` (E91) → switched from date-sort/date-dedup to issue-sort/issue-dedup.
+- `Tools/binary_space_analyzer.py::load_draws` → parse `issue` from each row, sort by issue.
+- `Tools/hot_cold_overdue.py::load_draws_ordered` → same.
+- `Tools/yesterday_hit_report.py` → new `find_previous_draw_date()` that walks the CSV by `issue` to find the most recent draw strictly before today; `run()` now uses that instead of `today - 1 day`.
+
+**Tested gap behaviour.** All 5 known holiday-edge dates resolve correctly:
+- 2026-02-24 → prev = 2026-02-13 (春节 11d gap)
+- 2025-02-06 → prev = 2025-01-26 (春节 11d gap)
+- 2024-02-18 → prev = 2024-02-07 (春节 11d gap)
+- 2023-10-05 → prev = 2023-09-30 (国庆 5d gap)
+- 2026-05-04 → prev = 2026-05-03 (normal day)
+
+**Untouched (already correct).** `kl8Forecasting/kl8_forecasting.py`, `Tools/sparse_stat_predictor.py`, `Tools/batch_backtest_expanded.py` already use `issue` as both sort key and `ts_index`. Tracker / lookup files (`lstm_density_optimizer.py`, `lstm_family_tracker.py`, `lstm_xlstm_pool_advanced.py`, `lstm_xlstm_deep_analysis.py`, `jackpot_combo_tracker.py`) build `dict[date → set]` lookup maps and don't rely on time-axis ordering.
+
+**Test/audit results.** 223/223 pytest tests still green; all loaders parse the same 1934 rows ending at issue=2026113 / date=2026-05-03. `multi_majority_K5_cap20` and other size=20 pools today are unchanged (issue-sort and date-sort produce identical orderings on the current CSV — the value of the audit is forward robustness for future holiday gaps and dataset edge cases).
+
+**Reports updated.** `Forecasted/kl8/2026-05-04/DAILY_SOTA.md` adds "E95 — 时间轴对齐审计" section documenting the audit table, the 11-row date-gap list, the fix list, and the structural-ceiling reaffirmation (E88 size=20 ceiling P(≥10)=8.6% needs new prediction signals, not aggregation tricks; time-axis alignment is the prerequisite for those new signals). `YESTERDAY_HITS.md` adds an E91 NF DeepAR positive-day note (7/20=35% on 2026-05-03 vs LSTM/xLSTM family max 5/20=25%).
+
 ## [4.43.0] - 2026-05-04
 
 ### E94 — Cross-strategy multi-pool aggregation; new size=30 SOTA
