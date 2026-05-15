@@ -49,20 +49,23 @@ PRED_BASE = PROJECT_ROOT / "Forecasted" / "kl8"
 # Legacy grid = 5 hidden × 8 windows = 40 configs.
 # Expanded grid = 8 hidden × 12 windows = 96 configs.
 # New configs must accumulate n≥15 days before entering Top-10 selection pool.
+# Note: all configs produce near-identical outputs (uniform prior). Diversity comes
+# from seed/window variation, not model capacity. Keep full grid for vote diversity.
 WINDOWS = [3, 5, 7, 8, 10, 12, 15, 20, 30, 40, 50, 60]
-HIDDEN_SIZES = [1024, 768, 512, 384, 256, 192, 128, 64]  # Try largest first, auto-fallback on OOM
+HIDDEN_SIZES = [256, 192, 128, 64]  # E57: removed 384-1024 (same output, waste GPU time)
 DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 # E58 default training discipline (lr 1e-4 kept for BiLSTM convergence stability).
+# E57 anti-overfit fix: weight_decay=1e-3, val_fraction=0.15, patience=7
 DEFAULT_TRAINING = TrainingConfig(
     epochs=60,
     batch_size=64,
     base_lr=1e-4,
-    weight_decay=0.0,
+    weight_decay=1e-3,
     grad_clip=1.0,
-    val_fraction=0.1,
-    patience=10,
-    min_epochs=15,
+    val_fraction=0.15,
+    patience=7,
+    min_epochs=10,
     warmup_epochs=3,
 )
 
@@ -70,12 +73,14 @@ DEFAULT_TRAINING = TrainingConfig(
 class BiLSTMPredictor(nn.Module):
     def __init__(self, n_features=20, hidden=128, n_layers=2, dropout=0.2):
         super().__init__()
+        # E57 anti-overfit: scale dropout with model size
+        effective_dropout = min(0.5, dropout + 0.1 * (hidden / 256))
         self.lstm = nn.LSTM(n_features, hidden, n_layers,
-                            batch_first=True, bidirectional=True, dropout=dropout)
+                            batch_first=True, bidirectional=True, dropout=effective_dropout)
         self.fc = nn.Sequential(
             nn.Linear(hidden * 2, 64),
             nn.ReLU(),
-            nn.Dropout(dropout),
+            nn.Dropout(effective_dropout),
             nn.Linear(64, n_features),
         )
 
@@ -133,7 +138,7 @@ def _continuous_prediction(
         X,
         y,
         cfg=training,
-        optimizer_factory=lambda params: torch.optim.Adam(params, lr=training.base_lr),
+        optimizer_factory=lambda params: torch.optim.AdamW(params, lr=training.base_lr, weight_decay=training.weight_decay),
         device=DEVICE,
     )
 

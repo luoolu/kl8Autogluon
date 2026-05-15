@@ -65,11 +65,11 @@ PRED_BASE = PROJECT_ROOT / "Forecasted" / "kl8"
 # w={5,15} added since LSTM's 13-hit tail (04-17 h1024_w5) came from that regime.
 # E57 expansion (2026-04-24): emb {64, 96} mirror LSTM h=64 (only config with 2× ≥10);
 # windows {7, 12, 40, 50} align with LSTM short-window expansion (tail carrier).
-EMBEDDING_DIMS = [64, 96, 128, 256, 512, 1024]
+EMBEDDING_DIMS = [64, 96, 128, 256]  # E57: removed 512/1024 (same output, waste GPU)
 WINDOWS = [5, 7, 10, 12, 15, 20, 30, 40, 50, 60]
 NUM_BLOCKS = 2
 NUM_HEADS = 4
-DROPOUT = 0.1
+DROPOUT = 0.25  # E57: increased from 0.1 to combat overfit
 EPOCHS = 40
 
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -77,15 +77,16 @@ DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 # E58 training discipline — matches lstm_predictor defaults so the two families
 # can be compared apples-to-apples. xLSTM keeps its higher AdamW lr (3e-4) since
 # earlier experiments showed faster convergence there.
+# E57 anti-overfit: weight_decay=1e-3, val_fraction=0.15, patience=7
 DEFAULT_TRAINING = TrainingConfig(
     epochs=60,
     batch_size=64,
     base_lr=3e-4,
-    weight_decay=1e-4,
+    weight_decay=1e-3,
     grad_clip=1.0,
-    val_fraction=0.1,
-    patience=10,
-    min_epochs=15,
+    val_fraction=0.15,
+    patience=7,
+    min_epochs=10,
     warmup_epochs=3,
 )
 

@@ -22,16 +22,17 @@ import torch
 
 @dataclass(frozen=True)
 class TrainingConfig:
-    """All knobs that control training rigor. Defaults favour reliability."""
+    """All knobs that control training rigor. Defaults favour reliability.
+    E57 anti-overfit: weight_decay 1e-4→1e-3, val_fraction 0.1→0.15, patience 10→7."""
 
     epochs: int = 60
     batch_size: int = 64
     base_lr: float = 3e-4
-    weight_decay: float = 1e-4
+    weight_decay: float = 1e-3
     grad_clip: float = 1.0
-    val_fraction: float = 0.1
-    patience: int = 10
-    min_epochs: int = 15
+    val_fraction: float = 0.15
+    patience: int = 7
+    min_epochs: int = 10
     warmup_epochs: int = 3
 
 

@@ -304,6 +304,10 @@ def run_pipeline(lottery_type, args):
         elite_cmd = [sys.executable, str(TOOLS_DIR / "elite_strategy_headline.py"),
                      "--date", target_date]
         run_step("头版 Elite 策略推荐", elite_cmd)
+        # E57: 多池 vote 每日推荐 (稳态/增益/大注 三套号码)
+        e57_cmd = [sys.executable, str(TOOLS_DIR / "e57_multipool_daily.py"),
+                   "--date", target_date, "--write"]
+        run_step("E57 多池 vote 推荐", e57_cmd)
 
     # ── 汇总 ──
     report_file = pred_dir / "PRECISION_REPORT.md"
