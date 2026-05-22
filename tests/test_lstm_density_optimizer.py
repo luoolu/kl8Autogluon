@@ -741,16 +741,16 @@ def test_read_sparse_predictions_parses_csv_and_prefixes_labels(tmp_path) -> Non
     header = "window," + ",".join(f"num_{i}" for i in range(1, 21))
     rows = [
         header,
-        "Croston_classic," + ",".join(str(n) for n in range(1, 21)),
-        "NPTS," + ",".join(str(n) for n in range(61, 81)),
+        "Theta_s10," + ",".join(str(n) for n in range(1, 21)),
+        "NPTS_s20," + ",".join(str(n) for n in range(61, 81)),
     ]
     csv_path.write_text("\n".join(rows), encoding="utf-8")
 
     out = mod.read_sparse_predictions(csv_path, prefix="S")
-    assert "S::Croston_classic" in out
-    assert "S::NPTS" in out
-    assert out["S::Croston_classic"] == set(range(1, 21))
-    assert out["S::NPTS"] == set(range(61, 81))
+    assert "S::Theta_s10" in out
+    assert "S::NPTS_s20" in out
+    assert out["S::Theta_s10"] == set(range(1, 21))
+    assert out["S::NPTS_s20"] == set(range(61, 81))
 
 
 def test_read_sparse_predictions_returns_empty_when_missing(tmp_path) -> None:
@@ -782,12 +782,12 @@ def test_walk_forward_sparse_only_pool_runs_and_filters(tmp_path) -> None:
     mod = _load_module()
     sparse_history = {
         "2025-01-01": {
-            "S::Croston_classic": {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20},
-            "S::NPTS":             {31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50},
+            "S::Theta_s10": {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20},
+            "S::NPTS_s20":  {31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50},
         },
         "2025-01-02": {
-            "S::Croston_classic": {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20},
-            "S::NPTS":             {41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60},
+            "S::Theta_s10": {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20},
+            "S::NPTS_s20":  {41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60},
         },
     }
     actuals = {

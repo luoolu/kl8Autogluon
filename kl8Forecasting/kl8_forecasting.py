@@ -371,6 +371,35 @@ def save_predictions(predictions, predictor, forecast_date, output_dir,
     column_order = ['model', 'preset', 'timestamp', 'quantile'] + number_cols
     result_df = result_df[column_order]
 
+    # --- 过滤复读行 ---
+    # 统计模型 (SeasonalNaive, DynamicOptimizedTheta, AutoETS) 对排序整数序列
+    # 的 mean/q0.5 预测会退化为"复制最后一个观测值"，即完全复读上期开奖。
+    # 检测: 如果某行预测与训练数据最后一期完全一致 (20/20)，则为退化行，移除。
+    last_target_values = []
+    for tc in target_cols:
+        try:
+            last_val = round(float(ts_data.loc[tc]['target'].iloc[-1]))
+            last_target_values.append(last_val)
+        except Exception:
+            last_target_values.append(None)
+
+    if all(v is not None for v in last_target_values):
+        last_set = set(last_target_values)
+        mask_keep = []
+        n_dropped = 0
+        for _, row in result_df.iterrows():
+            pred_set = set(int(row[f'number_{i}']) for i in range(1, 21)
+                          if pd.notna(row.get(f'number_{i}')))
+            if pred_set == last_set:
+                mask_keep.append(False)
+                n_dropped += 1
+            else:
+                mask_keep.append(True)
+        if n_dropped > 0:
+            result_df = result_df[mask_keep].reset_index(drop=True)
+            print(f"  ⚠️ 过滤 {n_dropped} 行退化预测 (完全复读上期开奖)")
+    # --- 过滤结束 ---
+
     # 保存结果
     output_file = os.path.join(output_dir, 'predictions.csv')
     result_df.to_csv(output_file, index=False)

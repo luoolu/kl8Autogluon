@@ -130,24 +130,24 @@ def test_top_k_handles_empty_scores(sparse_module):
 
 def test_write_sparse_predictions_csv_matches_lstm_schema(tmp_path, sparse_module):
     scores_by_model = {
-        "Croston_classic": {n: float(81 - n) for n in range(1, 81)},  # top = 1,2,3,...
-        "NPTS":            {n: float(n) for n in range(1, 81)},        # top = 80,79,...
+        "Theta_s10": {n: float(81 - n) for n in range(1, 81)},  # top = 1,2,3,...
+        "NPTS_s20":  {n: float(n) for n in range(1, 81)},        # top = 80,79,...
     }
     out_path = sparse_module.write_sparse_predictions_csv(tmp_path, scores_by_model)
 
     assert out_path.exists()
     with out_path.open(newline="", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
-    assert {r["window"] for r in rows} == {"Croston_classic", "NPTS"}
+    assert {r["window"] for r in rows} == {"Theta_s10", "NPTS_s20"}
     # Header must match LSTM convention exactly: window, num_1..num_20.
     expected_cols = ["window"] + [f"num_{i}" for i in range(1, 21)]
     assert list(rows[0].keys()) == expected_cols
 
-    # Croston_classic row: top-20 should be 1..20 sorted ascending.
-    croston_row = next(r for r in rows if r["window"] == "Croston_classic")
-    nums = [int(croston_row[f"num_{i}"]) for i in range(1, 21)]
+    # Theta_s10 row: top-20 should be 1..20 sorted ascending.
+    theta_row = next(r for r in rows if r["window"] == "Theta_s10")
+    nums = [int(theta_row[f"num_{i}"]) for i in range(1, 21)]
     assert nums == list(range(1, 21))
-    npts_row = next(r for r in rows if r["window"] == "NPTS")
+    npts_row = next(r for r in rows if r["window"] == "NPTS_s20")
     npts_nums = [int(npts_row[f"num_{i}"]) for i in range(1, 21)]
     assert npts_nums == list(range(61, 81))
 
@@ -169,18 +169,18 @@ def test_write_sparse_scores_csv_has_80_number_cols(tmp_path, sparse_module):
 
 
 def test_sparse_models_constant_lists_six_distinct_labels(sparse_module):
-    """The model registry should expose exactly 6 distinct labels (Croston×3, ADIDA, IMAPA, NPTS)."""
+    """The model registry should expose exactly 6 distinct labels (Theta×3, ETS, NPTS×2)."""
     labels = [label for label, *_ in sparse_module.SPARSE_MODELS]
     assert len(labels) == 6
     assert len(set(labels)) == 6
-    assert {"NPTS", "ADIDA", "IMAPA"}.issubset(labels)
-    assert sum(1 for label in labels if label.startswith("Croston_")) == 3
+    assert {"NPTS_s20", "NPTS_s40", "ETS_s20"}.issubset(labels)
+    assert sum(1 for label in labels if label.startswith("Theta_")) == 3
 
 
 def test_write_sparse_markdown_includes_consensus_section(tmp_path, sparse_module):
     scores_by_model = {
-        "Croston_classic": {n: float(n in {2, 6, 12, 13}) for n in range(1, 81)},
-        "NPTS":            {n: float(n in {2, 5, 24, 27}) for n in range(1, 81)},
+        "Theta_s10": {n: float(n in {2, 6, 12, 13}) for n in range(1, 81)},
+        "NPTS_s20":  {n: float(n in {2, 5, 24, 27}) for n in range(1, 81)},
     }
     md_path = sparse_module.write_sparse_markdown(
         tmp_path, "2026-05-02", scores_by_model, n_draws_used=1500
@@ -198,7 +198,7 @@ def test_write_sparse_markdown_includes_consensus_section(tmp_path, sparse_modul
     reason="end-to-end AG fit is slow; gated by KL8_RUN_SLOW=1",
 )
 def test_end_to_end_fit_predict_produces_real_outputs(tmp_path, monkeypatch, sparse_module):
-    """Slow integration: fit a single Croston variant on 200 synthetic draws."""
+    """Slow integration: fit a single Theta on 200 synthetic draws with EWM target."""
     csv_path = tmp_path / "synthetic_kl8.csv"
     _write_synthetic_kl8(csv_path, n_draws=200, seed=11)
 
@@ -206,8 +206,9 @@ def test_end_to_end_fit_predict_produces_real_outputs(tmp_path, monkeypatch, spa
     monkeypatch.setattr(
         sparse_module,
         "SPARSE_MODELS",
-        (("Croston_classic", "Croston", {"variant": "classic"}),),
+        (("Theta_s20", "Theta", {"seasonal_period": 1}),),
     )
+    monkeypatch.setattr(sparse_module, "_MODEL_SPAN", {"Theta_s20": 20})
     monkeypatch.setattr(sparse_module, "PRED_BASE", tmp_path)
 
     out = sparse_module.run_predictions(
@@ -216,5 +217,27 @@ def test_end_to_end_fit_predict_produces_real_outputs(tmp_path, monkeypatch, spa
         time_limit_per_model=30,
     )
     assert out is not None
-    assert "Croston_classic" in out
+    assert "Theta_s20" in out
     assert (tmp_path / "2025-12-31" / "sparse_predictions.csv").exists()
+
+
+def test_compute_ewm_targets_produces_continuous_values(sparse_module):
+    """EWM smoothing should produce values in (0, 1) that are NOT just 0/1."""
+    binary = np.zeros((100, 80), dtype=np.int32)
+    rng = np.random.default_rng(42)
+    for t in range(100):
+        chosen = rng.choice(80, size=20, replace=False)
+        binary[t, chosen] = 1
+
+    ewm = sparse_module.compute_ewm_targets(binary, span=20)
+    assert ewm.shape == (100, 80)
+    # After enough steps, values should be continuous (not just 0/1)
+    last_row = ewm[-1]
+    unique_vals = np.unique(np.round(last_row, 4))
+    # With span=20 and 100 steps, we should have many distinct values
+    assert len(unique_vals) > 5
+    # All values should be in [0, 1]
+    assert last_row.min() >= 0.0
+    assert last_row.max() <= 1.0
+    # Mean should be near 0.25 (20/80 draw rate)
+    assert 0.15 < last_row.mean() < 0.35

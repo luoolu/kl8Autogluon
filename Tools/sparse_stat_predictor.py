@@ -1,38 +1,35 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-KL8 Sparse Statistical Predictor (E90)
-========================================
+KL8 Sparse Statistical Predictor (E90 v2)
+==========================================
 
-Uses AutoGluon TimeSeries statistical models designed for sparse / intermittent
-demand on the 80 binary 0/1 occurrence series of KL8 numbers.
+Uses AutoGluon TimeSeries statistical models on EWM-smoothed occurrence
+probability series for KL8 numbers 1..80.
 
-Each KL8 number 1..80 gets a binary series ``y_n(t) = 1 if n was drawn at draw t
-else 0``. With a per-draw drawing rate of 25% (20/80), every series is highly
-sparse — exactly the setting Croston's family of models was designed for.
+Each KL8 number gets a binary series ``y_n(t) = 1 if n was drawn at draw t
+else 0``. Raw 0/1 targets cause Croston/ADIDA/IMAPA/Theta to degenerate into
+"repeat last observation" — predicting exactly the previous draw's numbers.
+
+**Fix (v2)**: We smooth the binary series with Exponential Weighted Moving
+Average (EWM) at multiple spans (10, 20, 40) to produce continuous probability
+targets. Theta/ETS/NPTS then forecast the smoothed trend, producing meaningful
+predictions that don't simply copy the last draw.
 
 Models trained (AG 1.5.0):
-    - CrostonModel (variants: classic / SBA / optimized)
-    - ADIDAModel
-    - IMAPAModel
-    - NPTSModel
-    - ZeroModel (sanity baseline)
+    - Theta (spans 10/20/40) — trend extrapolation on smoothed probability
+    - ETS (span 20) — exponential smoothing state-space model
+    - NPTS (spans 20/40) — non-parametric time series sampling
 
 Outputs (per target date):
-    - ``sparse_predictions.csv``  — top-20 numbers per model row, mirrors
-      ``lstm_predictions.csv`` format (column ``window`` holds the model name).
-    - ``sparse_scores.csv``       — per-number predicted intensity (raw
-      probability proxy) for every model. Allows downstream score-blended
-      strategies to weight by continuous signal.
-    - ``SPARSE_PREDICTIONS.md``   — human-readable diagnostic.
+    - ``sparse_predictions.csv``  — top-20 numbers per model row
+    - ``sparse_scores.csv``       — per-number predicted intensity for all models
+    - ``SPARSE_PREDICTIONS.md``   — human-readable diagnostic
 
 Design notes:
-    * We use the original KL8 ``issue`` number as the model clock. AutoGluon
-      stores integer timestamps as datetime64[ns], so predictors are created
-      with ``freq="ns"`` to make the next step correspond to ``issue + 1``.
-    * ``--cutoff YYYY-MM-DD`` keeps only draws strictly *before* the cutoff,
-      which is essential for walk-forward backfills (no leakage).
-    * Single-CPU training stays under 90s end-to-end on a ~3.4k-row dataset.
+    * We use the original KL8 ``issue`` number as the model clock with ``freq="ns"``.
+    * ``--cutoff YYYY-MM-DD`` keeps only draws strictly *before* the cutoff.
+    * Single-CPU training stays under 90s per model.
 """
 from __future__ import annotations
 
@@ -60,15 +57,32 @@ NUMBER_UNIVERSE = 80
 DRAWN_PER_DRAW = 20
 TOP_K_OUT = 20  # top-K numbers exported per model (matches LSTM csv schema)
 
-# Models trained. Each entry maps a stable display label to AG-hyperparameter.
+# EWM spans for smoothing binary 0/1 into continuous probability targets.
+# Different spans capture different time horizons of "hotness".
+EWM_SPANS: tuple[int, ...] = (10, 20, 40)
+
+# Models trained per EWM span. Croston/ADIDA/IMAPA are removed because they
+# degenerate to "repeat last observation" on 0/1 binary series (the root cause
+# of the "always copies last draw" bug). Theta/ETS produce meaningful forecasts
+# on the smoothed EWM target; NPTS provides an independent non-parametric signal.
 SPARSE_MODELS: tuple[tuple[str, str, dict], ...] = (
-    ("Croston_classic",  "Croston",  {"variant": "classic"}),
-    ("Croston_SBA",      "Croston",  {"variant": "SBA"}),
-    ("Croston_optimized","Croston",  {"variant": "optimized"}),
-    ("ADIDA",            "ADIDA",    {}),
-    ("IMAPA",            "IMAPA",    {}),
-    ("NPTS",             "NPTS",     {}),
+    ("Theta_s10",  "Theta",  {"seasonal_period": 1}),
+    ("Theta_s20",  "Theta",  {"seasonal_period": 1}),
+    ("Theta_s40",  "Theta",  {"seasonal_period": 1}),
+    ("ETS_s20",    "ETS",    {}),
+    ("NPTS_s20",   "NPTS",   {}),
+    ("NPTS_s40",   "NPTS",   {}),
 )
+
+# Map model label → EWM span index (into EWM_SPANS)
+_MODEL_SPAN: dict[str, int] = {
+    "Theta_s10": 10,
+    "Theta_s20": 20,
+    "Theta_s40": 40,
+    "ETS_s20": 20,
+    "NPTS_s20": 20,
+    "NPTS_s40": 40,
+}
 
 
 # ---------------------------------------------------------------------------
@@ -124,6 +138,21 @@ def load_kl8_binary_matrix_with_issues(
     return binary, dates, issues
 
 
+def compute_ewm_targets(binary: np.ndarray, span: int) -> np.ndarray:
+    """Compute exponentially weighted moving average of binary occurrence matrix.
+
+    Converts 0/1 binary series into a smooth continuous probability estimate,
+    preventing Theta/ETS from degenerating into "repeat last observation".
+    """
+    T, N = binary.shape
+    alpha = 2.0 / (span + 1)
+    ewm = np.zeros((T, N), dtype=np.float64)
+    ewm[0] = binary[0]
+    for t in range(1, T):
+        ewm[t] = alpha * binary[t] + (1 - alpha) * ewm[t - 1]
+    return ewm
+
+
 def build_timeseries_dataframe(binary: np.ndarray, *, time_index: list[int] | None = None):
     """Long-format frame compatible with AutoGluon.timeseries.TimeSeriesDataFrame.
 
@@ -169,24 +198,34 @@ def build_timeseries_dataframe(binary: np.ndarray, *, time_index: list[int] | No
 # Training & prediction
 # ---------------------------------------------------------------------------
 def fit_predict_sparse(
-    ts_df,
+    binary: np.ndarray,
+    issues: list[int],
     *,
     work_dir: Path,
     time_limit_per_model: int = 90,
 ) -> dict[str, dict[int, float]]:
-    """Train each sparse model individually and return per-model number scores.
+    """Train each sparse model on EWM-smoothed targets and return per-model scores.
 
-    We train each model in isolation (fresh predictor per model) so:
-        - any single failure is isolated;
-        - we keep exact per-model rankings without ensemble blending;
-        - small total cost stays well below the LSTM/xLSTM grids' wall time.
-
-    Returns ``{display_label: {number(int 1..80): probability(float)}}``.
+    Each model uses its designated EWM span (via _MODEL_SPAN) to convert the
+    raw 0/1 binary matrix into a continuous probability target before fitting.
+    This prevents the "repeat last draw" degeneration that Croston-family models
+    exhibit on pure 0/1 series.
     """
     from autogluon.timeseries import TimeSeriesPredictor
 
+    # Pre-compute EWM targets for all needed spans
+    ewm_cache: dict[int, np.ndarray] = {}
+    for span in set(_MODEL_SPAN.values()):
+        ewm_cache[span] = compute_ewm_targets(binary, span)
+
     results: dict[str, dict[int, float]] = {}
     for display_label, model_key, hp_kwargs in SPARSE_MODELS:
+        span = _MODEL_SPAN[display_label]
+        ewm_data = ewm_cache[span]
+
+        # Build TS dataframe with EWM target
+        ts_df, _ = build_timeseries_dataframe(ewm_data, time_index=issues)
+
         model_dir = work_dir / display_label
         if model_dir.exists():
             shutil.rmtree(model_dir, ignore_errors=True)
@@ -210,8 +249,6 @@ def fit_predict_sparse(
                 verbosity=0,
             )
             preds = predictor.predict(ts_df)
-            # preds: TimeSeriesDataFrame indexed by (item_id, timestamp)
-            # value column "mean" = expected demand for next step.
             score_col = "mean" if "mean" in preds.columns else preds.columns[0]
             scores: dict[int, float] = {}
             for item_id, _ts in preds.index:
@@ -309,10 +346,11 @@ def write_sparse_markdown(
     lines: list[str] = []
     lines.append(f"# KL8 Sparse Statistical Predictions — {target_date}\n")
     lines.append(
-        f"Models: AutoGluon TimeSeries — Croston (3 variants) + ADIDA + IMAPA + NPTS\n"
+        f"Models: AutoGluon TimeSeries — Theta + ETS + NPTS on EWM-smoothed targets\n"
     )
     lines.append(f"Training rows used: {n_draws_used} draws\n\n")
-    lines.append("Time index: original KL8 issue number (`issue`) with AutoGluon `freq=ns`\n\n")
+    lines.append("Time index: original KL8 issue number (`issue`) with AutoGluon `freq=ns`\n")
+    lines.append(f"EWM spans: {EWM_SPANS} (exponential smoothing of 0/1 binary occurrence)\n\n")
 
     # Top-20 table.
     lines.append("## Top-20 by model\n")
@@ -351,9 +389,10 @@ def write_sparse_markdown(
         bar = "█" * c
         lines.append(f"| {n:02d} | {c}/{n_models} {bar} |")
     lines.append("")
-    lines.append("\n> Sparse statistical models are designed for intermittent demand "
-                 "(Croston's method, ADIDA, IMAPA, NPTS).\n> They produce a continuous "
-                 "intensity per number; we rank the top-20 per model.\n> "
+    lines.append("\n> Sparse statistical models use EWM-smoothed targets (not raw 0/1) to avoid\n"
+                 "> the Croston-family degeneration of repeating the last draw.\n> "
+                 "Theta/ETS forecast the smoothed probability trend; NPTS provides\n> "
+                 "a non-parametric independent signal.\n> "
                  "These signals are **uncorrelated by construction with LSTM/xLSTM** — "
                  "useful for fusion & diversity testing.\n")
 
@@ -400,14 +439,13 @@ def run_predictions(
     print(f"  Target: {target_date}")
     print(f"  Models: {[label for label, *_ in SPARSE_MODELS]}")
 
-    # Build TS frame + train.
-    ts_df, _items = build_timeseries_dataframe(binary, time_index=issues)
+    # Train with EWM-smoothed targets (no longer builds a single ts_df upfront).
     work_dir = PRED_BASE / target_date / "_sparse_models_tmp"
     work_dir.mkdir(parents=True, exist_ok=True)
 
-    print("\n  Training sparse models...")
+    print("\n  Training sparse models (EWM-smoothed targets)...")
     scores_by_model = fit_predict_sparse(
-        ts_df, work_dir=work_dir, time_limit_per_model=time_limit_per_model
+        binary, issues, work_dir=work_dir, time_limit_per_model=time_limit_per_model
     )
 
     # Cleanup temp dir.
