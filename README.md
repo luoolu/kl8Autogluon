@@ -4,7 +4,7 @@
 
 ## 项目概述
 
-- **预测引擎**: **v6.20.0** — Accuracy-First + 变长高概率选号 (E54) + xLSTM (E55) + 多池 Vote Anti-overfit (E57)
+- **预测引擎**: **v6.21.0** — Sparse Predictor v2 + AG echo filter + Elite v2.4 + OPT_55+
 - **训练框架**:
   - AutoGluon TimeSeries v3.0 (9 model × 10 quantile = 90 predictors)
   - BiLSTM 多窗口 (5 hidden × 8 window = 40 predictors)
