@@ -367,6 +367,56 @@ def complement_pool(
     return sorted(pool)
 
 
+def zone_balanced_pool(
+    score: Dict[int, float],
+    agree: Dict[int, int],
+    size: int = 20,
+    min_per_zone: int = 1,
+    soft_cap_extra: int = 1,
+) -> List[int]:
+    """Pick `size` numbers with strict zone-balance constraints.
+
+    KL8 zones: 8 zones of 10 consecutive numbers (1-10, 11-20, ..., 71-80).
+    Each zone gets at least `min_per_zone` slots, then global score fills
+    the rest, capped at floor(size/8) + soft_cap_extra per zone.
+
+    Lesson from 2026-05-22 bipolar draw: model pools with χ² > 10 (heavy
+    middle-zone concentration) collapsed to 4/20 = 20% — below the 25%
+    baseline. Zone-balanced pools preserve a structural floor by ensuring
+    every zone has coverage, even if the bipolar tails cluster heavily.
+    """
+    target = size / 8.0
+    soft_cap = int(target) + soft_cap_extra
+    zones: Dict[int, List[int]] = {z: [] for z in range(8)}
+    for n in range(1, 81):
+        zones[(n - 1) // 10].append(n)
+    for z in zones:
+        zones[z].sort(key=lambda x: (-score[x], -agree[x]))
+    pool: List[int] = []
+    for z in range(8):
+        for _ in range(min_per_zone):
+            if zones[z]:
+                pool.append(zones[z].pop(0))
+    remaining = sorted(
+        (n for z in range(8) for n in zones[z]),
+        key=lambda x: (-score[x], -agree[x]),
+    )
+    zone_count = [sum(1 for n in pool if (n - 1) // 10 == z) for z in range(8)]
+    for n in remaining:
+        if len(pool) >= size:
+            break
+        z = (n - 1) // 10
+        if zone_count[z] < soft_cap:
+            pool.append(n)
+            zone_count[z] += 1
+    for n in remaining:
+        if len(pool) >= size:
+            break
+        if n not in pool:
+            pool.append(n)
+    return sorted(pool[:size])
+
+
 # -----------------------------------------------------------------------------
 # Backtest
 # -----------------------------------------------------------------------------
@@ -392,6 +442,9 @@ def run_for_date(date: str) -> Dict:
     ins22, additions22 = insurance_extend(seed, score, agree, extra=2, min_agree=4)
     jack25, additions25 = jackpot_extend(seed, score, agree, extra=5, min_agree=3)
     comp20 = complement_pool(seed, score, agree, size=20)
+    zb20 = zone_balanced_pool(score, agree, size=20)
+    zb22 = zone_balanced_pool(score, agree, size=22)
+    zb25 = zone_balanced_pool(score, agree, size=25)
 
     return {
         "date": date,
@@ -405,6 +458,9 @@ def run_for_date(date: str) -> Dict:
             "jackpot_25": jack25,
             "complement_20": comp20,
             "twin_union_30plus": sorted(set(seed) | set(comp20)),
+            "zb_balanced_20": zb20,
+            "zb_insurance_22": zb22,
+            "zb_jackpot_25": zb25,
         },
         "swaps": [{"out": o, "in": i} for o, i in swaps],
         "additions_22": additions22,
@@ -488,12 +544,15 @@ def main() -> None:
     print("  additions:       ", rpt["additions_25"])
     print("complement_20:    ", rpt["pools"]["complement_20"])
     print("twin_union (A+B): ", rpt["pools"]["twin_union_30plus"])
+    print("zb_balanced_20:   ", rpt["pools"]["zb_balanced_20"])
+    print("zb_insurance_22:  ", rpt["pools"]["zb_insurance_22"])
+    print("zb_jackpot_25:    ", rpt["pools"]["zb_jackpot_25"])
 
     if args.backtest_draw:
         bt = backtest_against(args.date, args.backtest_draw)
         print()
         print("BACKTEST against draw:", bt["draw"])
-        for k in ("seed", "anchor_20", "conservative_20", "insurance_22", "jackpot_25", "complement_20", "twin_union_30plus"):
+        for k in ("seed", "anchor_20", "conservative_20", "insurance_22", "jackpot_25", "complement_20", "twin_union_30plus", "zb_balanced_20", "zb_insurance_22", "zb_jackpot_25"):
             v = bt.get(k)
             if v is None:
                 continue

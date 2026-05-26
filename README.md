@@ -4,7 +4,7 @@
 
 ## 项目概述
 
-- **预测引擎**: **v6.21.0** — Sparse Predictor v2 + AG echo filter + Elite v2.4 + OPT_55+
+- **预测引擎**: **v6.22.0** — WE Quantile Reversal + Zone Balance + Perpetual Penalty
 - **训练框架**:
   - AutoGluon TimeSeries v3.0 (9 model × 10 quantile = 90 predictors)
   - BiLSTM 多窗口 (5 hidden × 8 window = 40 predictors)
