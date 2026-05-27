@@ -14,7 +14,6 @@
     python Tools/run_daily.py --lottery kl8 --date 2026-03-05
 """
 
-import os
 import sys
 import csv
 import time
@@ -29,32 +28,32 @@ TOOLS_DIR = PROJECT_ROOT / "Tools"
 # ── 彩种配置 ──────────────────────────────────────────────
 
 LOTTERY_CONFIGS = {
-    'kl8': {
-        'name': '快乐8',
-        'data_file': PROJECT_ROOT / "Data" / "kl8_data.csv",
-        'pred_base': PROJECT_ROOT / "Forecasted" / "kl8",
-        'forecast_script': PROJECT_ROOT / "kl8Forecasting" / "kl8_forecasting.py",
-        'engine_script': TOOLS_DIR / "accuracy_first_engine.py",
-        'comparison_script': TOOLS_DIR / "quantile_day_comparison.py",
-        'draw_days': None,  # 每日开奖
+    "kl8": {
+        "name": "快乐8",
+        "data_file": PROJECT_ROOT / "Data" / "kl8_data.csv",
+        "pred_base": PROJECT_ROOT / "Forecasted" / "kl8",
+        "forecast_script": PROJECT_ROOT / "kl8Forecasting" / "kl8_forecasting.py",
+        "engine_script": TOOLS_DIR / "accuracy_first_engine.py",
+        "comparison_script": TOOLS_DIR / "quantile_day_comparison.py",
+        "draw_days": None,  # 每日开奖
     },
-    'dlt': {
-        'name': '大乐透',
-        'data_file': PROJECT_ROOT / "Data" / "dlt_data.csv",
-        'pred_base': PROJECT_ROOT / "Forecasted" / "dlt",
-        'forecast_script': PROJECT_ROOT / "dltForecasting" / "dlt_forecasting.py",
-        'engine_script': TOOLS_DIR / "dlt_engine.py",
-        'comparison_script': None,  # 暂无
-        'draw_days': {0, 2, 5},  # 周一/三/六
+    "dlt": {
+        "name": "大乐透",
+        "data_file": PROJECT_ROOT / "Data" / "dlt_data.csv",
+        "pred_base": PROJECT_ROOT / "Forecasted" / "dlt",
+        "forecast_script": PROJECT_ROOT / "dltForecasting" / "dlt_forecasting.py",
+        "engine_script": TOOLS_DIR / "dlt_engine.py",
+        "comparison_script": None,  # 暂无
+        "draw_days": {0, 2, 5},  # 周一/三/六
     },
-    'ssq': {
-        'name': '双色球',
-        'data_file': PROJECT_ROOT / "Data" / "ssq_data.csv",
-        'pred_base': PROJECT_ROOT / "Forecasted" / "ssq",
-        'forecast_script': PROJECT_ROOT / "ssqForecasting" / "ssq_forecasting.py",
-        'engine_script': TOOLS_DIR / "ssq_engine.py",
-        'comparison_script': None,  # 暂无
-        'draw_days': {1, 3, 6},  # 周二/四/日
+    "ssq": {
+        "name": "双色球",
+        "data_file": PROJECT_ROOT / "Data" / "ssq_data.csv",
+        "pred_base": PROJECT_ROOT / "Forecasted" / "ssq",
+        "forecast_script": PROJECT_ROOT / "ssqForecasting" / "ssq_forecasting.py",
+        "engine_script": TOOLS_DIR / "ssq_engine.py",
+        "comparison_script": None,  # 暂无
+        "draw_days": {1, 3, 6},  # 周二/四/日
     },
 }
 
@@ -76,7 +75,10 @@ def run_step(description, cmd, cwd=None):
     )
     elapsed = time.time() - t0
     if result.returncode != 0:
-        log(f"失败: {description} (耗时 {elapsed:.0f}s, 退出码 {result.returncode})", "ERROR")
+        log(
+            f"失败: {description} (耗时 {elapsed:.0f}s, 退出码 {result.returncode})",
+            "ERROR",
+        )
         return False
     log(f"完成: {description} (耗时 {elapsed:.0f}s)")
     return True
@@ -85,15 +87,15 @@ def run_step(description, cmd, cwd=None):
 def get_latest_data_date(data_file):
     """从数据文件获取最新开奖日期"""
     import subprocess
+
     result = subprocess.run(
-        ['tail', '-1', str(data_file)],
-        capture_output=True, text=True
+        ["tail", "-1", str(data_file)], capture_output=True, text=True
     )
     if result.returncode == 0 and result.stdout.strip():
-        return result.stdout.strip().split(',')[1]
+        return result.stdout.strip().split(",")[1]
     # fallback: iterate
     last_date = None
-    with open(data_file, encoding='utf-8') as f:
+    with open(data_file, encoding="utf-8") as f:
         reader = csv.reader(f)
         next(reader)  # skip header
         for row in reader:
@@ -134,7 +136,10 @@ def write_sota_configs_csv(target_date: str, pred_base: "Path") -> bool:
     fieldnames = ["source", "config"] + num_cols
 
     rows: list[dict] = []
-    for source, filename in (("lstm", "lstm_predictions.csv"), ("xlstm", "xlstm_predictions.csv")):
+    for source, filename in (
+        ("lstm", "lstm_predictions.csv"),
+        ("xlstm", "xlstm_predictions.csv"),
+    ):
         csv_path = date_dir / filename
         if not csv_path.exists():
             continue
@@ -167,19 +172,23 @@ def find_latest_pred_dir(pred_base):
     """找到最新的有 predictions.csv 的目录"""
     if not pred_base.exists():
         return None
-    candidates = sorted([
-        d.name for d in pred_base.iterdir()
-        if d.is_dir() and d.name.startswith('2')
-        and (d / 'predictions.csv').exists()
-    ])
+    candidates = sorted(
+        [
+            d.name
+            for d in pred_base.iterdir()
+            if d.is_dir()
+            and d.name.startswith("2")
+            and (d / "predictions.csv").exists()
+        ]
+    )
     return candidates[-1] if candidates else None
 
 
 def run_pipeline(lottery_type, args):
     """运行单个彩种的完整流水线"""
     config = LOTTERY_CONFIGS[lottery_type]
-    data_file = config['data_file']
-    pred_base = config['pred_base']
+    data_file = config["data_file"]
+    pred_base = config["pred_base"]
 
     print()
     print("=" * 60)
@@ -188,8 +197,12 @@ def run_pipeline(lottery_type, args):
 
     # ── 步骤 1: 抓取数据 ──
     if not args.report_only and not args.skip_fetch:
-        fetch_cmd = [sys.executable, str(TOOLS_DIR / "fetch_lottery_data.py"),
-                     "--lottery", lottery_type]
+        fetch_cmd = [
+            sys.executable,
+            str(TOOLS_DIR / "fetch_lottery_data.py"),
+            "--lottery",
+            lottery_type,
+        ]
         if not run_step(f"抓取{config['name']}数据", fetch_cmd):
             log(f"{config['name']}数据抓取失败", "ERROR")
             return False
@@ -205,14 +218,14 @@ def run_pipeline(lottery_type, args):
 
     # ── 步骤 2: 训练模型 ──
     if not args.report_only and not args.skip_train:
-        forecast_date = args.date or get_forecast_date(data_date, config['draw_days'])
+        forecast_date = args.date or get_forecast_date(data_date, config["draw_days"])
         pred_dir = pred_base / forecast_date
         if (pred_dir / "predictions.csv").exists():
             log(f"预测文件已存在: {pred_dir / 'predictions.csv'}，跳过训练", "SKIP")
         else:
             if not run_step(
                 f"训练{config['name']}模型",
-                [sys.executable, str(config['forecast_script'])],
+                [sys.executable, str(config["forecast_script"])],
             ):
                 log(f"{config['name']}模型训练失败", "ERROR")
                 return False
@@ -235,7 +248,7 @@ def run_pipeline(lottery_type, args):
     log(f"报告目标日期: {target_date}")
 
     # ── 步骤 3: 生成报告 ──
-    engine_cmd = [sys.executable, str(config['engine_script']), "--date", target_date]
+    engine_cmd = [sys.executable, str(config["engine_script"]), "--date", target_date]
     if not run_step(f"{config['name']}选号引擎报告", engine_cmd):
         log(f"{config['name']}报告生成失败", "ERROR")
         return False
@@ -245,68 +258,187 @@ def run_pipeline(lottery_type, args):
     if json_file_check.exists():
         try:
             import json as _json
+
             with open(json_file_check) as _f:
                 _report = _json.load(_f)
-            _health = _report.get('signal_health', {})
+            _health = _report.get("signal_health", {})
             if _health:
                 _parts = []
                 for _sig, _data in _health.items():
-                    _st = _data.get('status', '?')
-                    _short = _sig.split('_')[-1]
+                    _st = _data.get("status", "?")
+                    _short = _sig.split("_")[-1]
                     _parts.append(f"{_short}={_st}")
                 log("信号健康: " + ", ".join(_parts[:6]))
-            if _report.get('high_confidence_day'):
+            if _report.get("high_confidence_day"):
                 log(f"🔥 高置信日 — 连续命中{_report.get('hit_streak', '?')}天")
         except Exception:
             pass
 
     # ── 步骤 4: WE Table Viewer + LSTM 预测 (KL8 only) ──
-    if lottery_type == 'kl8':
+    if lottery_type == "kl8":
         viewer_cmd = [sys.executable, str(TOOLS_DIR / "update_we_viewer.py")]
         run_step("更新 WE Table Viewer", viewer_cmd)
-        lstm_cmd = [sys.executable, str(TOOLS_DIR / "lstm_predictor.py"), "--date", target_date]
+        lstm_cmd = [
+            sys.executable,
+            str(TOOLS_DIR / "lstm_predictor.py"),
+            "--date",
+            target_date,
+        ]
         run_step("LSTM多窗口预测", lstm_cmd)
-        xlstm_cmd = [sys.executable, str(TOOLS_DIR / "xlstm_predictor.py"), "--date", target_date]
+        # Phase 2 — LSTM with cycle / dow / tail-imbalance covariates.
+        # Runs in parallel to the baseline so E97 can use both as signal sources.
+        lstm_cov_cmd = [
+            sys.executable,
+            str(TOOLS_DIR / "lstm_predictor.py"),
+            "--date",
+            target_date,
+            "--with-covariates",
+            "--label-suffix",
+            "cov",
+        ]
+        run_step("LSTM with covariates (Phase 2)", lstm_cov_cmd)
+        xlstm_cmd = [
+            sys.executable,
+            str(TOOLS_DIR / "xlstm_predictor.py"),
+            "--date",
+            target_date,
+        ]
         run_step("xLSTM多配置预测", xlstm_cmd)
+        # Phase 2 — xLSTM with covariates.
+        xlstm_cov_cmd = [
+            sys.executable,
+            str(TOOLS_DIR / "xlstm_predictor.py"),
+            "--date",
+            target_date,
+            "--with-covariates",
+            "--label-suffix",
+            "cov",
+        ]
+        run_step("xLSTM with covariates (Phase 2)", xlstm_cov_cmd)
         # E90: 稀疏统计预测 (Croston/ADIDA/IMAPA/NPTS — 6 个 AG 模型在 80 个 0/1 序列上)
-        sparse_cmd = [sys.executable, str(TOOLS_DIR / "sparse_stat_predictor.py"),
-                      "--date", target_date, "--cutoff", target_date]
+        sparse_cmd = [
+            sys.executable,
+            str(TOOLS_DIR / "sparse_stat_predictor.py"),
+            "--date",
+            target_date,
+            "--cutoff",
+            target_date,
+        ]
         run_step("E90 稀疏统计预测", sparse_cmd)
         # E91: NeuralForecast 深度模型 (DeepAR Bernoulli + NHITS + PatchTST 在 80 个 0/1 序列上)
-        nf_cmd = [sys.executable, str(TOOLS_DIR / "neural_forecast_predictor.py"),
-                  "--date", target_date, "--cutoff", target_date, "--max-steps", "100"]
+        nf_cmd = [
+            sys.executable,
+            str(TOOLS_DIR / "neural_forecast_predictor.py"),
+            "--date",
+            target_date,
+            "--cutoff",
+            target_date,
+            "--max-steps",
+            "100",
+        ]
         run_step("E91 NeuralForecast 预测 (preview)", nf_cmd)
         # 合并 LSTM+xLSTM SOTA configs (h256/512/1024 × w10/15/40/50) 到单独 CSV
-        write_sota_configs_csv(target_date, config['pred_base'])
-        # 昨日命中回顾
-        yhit_cmd = [sys.executable, str(TOOLS_DIR / "yesterday_hit_report.py"),
-                    "--date", target_date]
-        run_step("昨日命中回顾", yhit_cmd)
+        write_sota_configs_csv(target_date, config["pred_base"])
         # E67-E75: LSTM 密度优化器 (walk-forward 回测 + 今日号码池)
-        density_cmd = [sys.executable, str(TOOLS_DIR / "lstm_density_optimizer.py"),
-                       "--date", target_date, "--write"]
+        density_cmd = [
+            sys.executable,
+            str(TOOLS_DIR / "lstm_density_optimizer.py"),
+            "--date",
+            target_date,
+            "--write",
+        ]
         run_step("LSTM 密度优化器 (E67-E75)", density_cmd)
+        # E97 Hyper-Consensus (top-K 交集锚池 + 统计补足)
+        e97_hyp_cmd = [
+            sys.executable,
+            str(TOOLS_DIR / "e97_hyper_consensus.py"),
+            "--date",
+            target_date,
+        ]
+        run_step("E97 Hyper-Consensus 锚池", e97_hyp_cmd)
+        # E97 Multi-Ticket (3 注 max-of-3 差异化策略)
+        e97_mt_cmd = [
+            sys.executable,
+            str(TOOLS_DIR / "e97_multi_ticket.py"),
+            "--date",
+            target_date,
+        ]
+        run_step("E97 Multi-Ticket 三注差异化", e97_mt_cmd)
+        # Phase 3 Track B — E97 P5 Multi-Ticket (5 注 max-of-K 差异化, 含 LSTM-cov + AG-Bonferroni)
+        e97_p5_cmd = [
+            sys.executable,
+            str(TOOLS_DIR / "e97_p5_multi_ticket.py"),
+            "--date",
+            target_date,
+        ]
+        run_step("E97 P5 Multi-Ticket 五注差异化 (Phase 3)", e97_p5_cmd)
+        # E97 Hyper-Consensus 滚动 60 天 tracker (回写昨日命中)
+        e97_tracker_cmd = [
+            sys.executable,
+            str(TOOLS_DIR / "hyper_consensus_tracker.py"),
+            "--date",
+            target_date,
+        ]
+        run_step("E97 Hyper-Consensus tracker (滚动 60 天)", e97_tracker_cmd)
+        # 昨日命中回顾 — 必须在 E97 + tracker 之后, 因为多 tier 报告读取这些产物
+        yhit_cmd = [
+            sys.executable,
+            str(TOOLS_DIR / "yesterday_hit_report.py"),
+            "--date",
+            target_date,
+        ]
+        run_step(
+            "昨日命中回顾 (多 tier: 单池/Multi-Ticket/Hyper-Consensus/历史日历)",
+            yhit_cmd,
+        )
         # LSTM+xLSTM ≥8/≥10 家族跟踪 + 今日高命中候选
-        lfam_cmd = [sys.executable, str(TOOLS_DIR / "lstm_family_tracker.py"),
-                    "--date", target_date]
+        lfam_cmd = [
+            sys.executable,
+            str(TOOLS_DIR / "lstm_family_tracker.py"),
+            "--date",
+            target_date,
+        ]
         run_step("LSTM+xLSTM 家族跟踪", lfam_cmd)
         # E54: 变长高概率号码（AG + LSTM + xLSTM 加权共识）
-        hp_cmd = [sys.executable, str(TOOLS_DIR / "high_prob_picker.py"),
-                  "--date", target_date, "--lookback", "28",
-                  "--n-iter", "25000", "--write-outputs", "--update-tracker"]
+        hp_cmd = [
+            sys.executable,
+            str(TOOLS_DIR / "high_prob_picker.py"),
+            "--date",
+            target_date,
+            "--lookback",
+            "28",
+            "--n-iter",
+            "25000",
+            "--write-outputs",
+            "--update-tracker",
+        ]
         run_step("高概率号码(变长)", hp_cmd)
         # SOTA 推荐摘要 (读取密度优化器结果 → DAILY_SOTA.md)
-        sota_cmd = [sys.executable, str(TOOLS_DIR / "daily_sota_recommender.py"),
-                    "--date", target_date, "--write"]
+        sota_cmd = [
+            sys.executable,
+            str(TOOLS_DIR / "daily_sota_recommender.py"),
+            "--date",
+            target_date,
+            "--write",
+        ]
         run_step("Daily SOTA 推荐", sota_cmd)
         # 头版 Elite 策略推荐 (基于历史 ≥50% 命中策略加权投票 → ELITE_HEADLINE.md + prepend PRECISION_REPORT.md)
         # 必须在 engine 和 yesterday_hit_report 之后执行, 以确保扫描到最新的 YESTERDAY_HITS.md
-        elite_cmd = [sys.executable, str(TOOLS_DIR / "elite_strategy_headline.py"),
-                     "--date", target_date]
+        elite_cmd = [
+            sys.executable,
+            str(TOOLS_DIR / "elite_strategy_headline.py"),
+            "--date",
+            target_date,
+        ]
         run_step("头版 Elite 策略推荐", elite_cmd)
         # E57: 多池 vote 每日推荐 (稳态/增益/大注 三套号码)
-        e57_cmd = [sys.executable, str(TOOLS_DIR / "e57_multipool_daily.py"),
-                   "--date", target_date, "--write"]
+        e57_cmd = [
+            sys.executable,
+            str(TOOLS_DIR / "e57_multipool_daily.py"),
+            "--date",
+            target_date,
+            "--write",
+        ]
         run_step("E57 多池 vote 推荐", e57_cmd)
 
     # ── 汇总 ──
@@ -324,31 +456,47 @@ def run_pipeline(lottery_type, args):
         log(f"SOTA configs CSV: {sota_csv}")
     for name, label in (
         ("LSTM_DENSITY_OPTIMIZER.md", "密度优化器:    "),
-        ("HIGH_HIT_CANDIDATES.md",    "高命中候选:    "),
-        ("YESTERDAY_HITS.md",         "昨日命中回顾:  "),
-        ("DAILY_SOTA.md",             "★ 今日 SOTA:   "),
-        ("ELITE_HEADLINE.md",         "🏆 头版推荐:   "),
+        ("HIGH_HIT_CANDIDATES.md", "高命中候选:    "),
+        ("YESTERDAY_HITS.md", "昨日命中回顾:  "),
+        ("DAILY_SOTA.md", "★ 今日 SOTA:   "),
+        ("ELITE_HEADLINE.md", "🏆 头版推荐:   "),
     ):
         p = pred_dir / name
         if p.exists():
             log(f"{label}{p}")
+
+    # 全方法预测汇总
+    try:
+        import sys as _sys
+        _sys.path.insert(0, str(TOOLS_DIR))
+        from generate_all_methods_summary import generate_summary
+        generate_summary(target_date)
+        log(f"全方法汇总:    {pred_dir / 'ALL_METHODS_PREDICTIONS.md'}")
+    except Exception as e:
+        log(f"⚠️ 全方法汇总生成失败: {e}")
 
     return True
 
 
 def main():
     parser = argparse.ArgumentParser(description="多彩种每日一键运行")
-    parser.add_argument("--lottery", type=str, default="kl8",
-                        choices=['kl8', 'dlt', 'ssq', 'all'],
-                        help="彩种 (默认: kl8)")
+    parser.add_argument(
+        "--lottery",
+        type=str,
+        default="kl8",
+        choices=["kl8", "dlt", "ssq", "all"],
+        help="彩种 (默认: kl8)",
+    )
     parser.add_argument("--skip-fetch", action="store_true", help="跳过数据抓取")
     parser.add_argument("--skip-train", action="store_true", help="跳过模型训练")
     parser.add_argument("--report-only", action="store_true", help="只生成报告")
-    parser.add_argument("--date", type=str, default=None, help="指定目标日期 (YYYY-MM-DD)")
+    parser.add_argument(
+        "--date", type=str, default=None, help="指定目标日期 (YYYY-MM-DD)"
+    )
     args = parser.parse_args()
 
-    if args.lottery == 'all':
-        targets = ['kl8', 'dlt', 'ssq']
+    if args.lottery == "all":
+        targets = ["kl8", "dlt", "ssq"]
     else:
         targets = [args.lottery]
 
@@ -361,7 +509,7 @@ def main():
     print("  流水线汇总")
     print("=" * 60)
     for lt, ok in results.items():
-        name = LOTTERY_CONFIGS[lt]['name']
+        name = LOTTERY_CONFIGS[lt]["name"]
         status = "成功" if ok else "失败"
         print(f"  {name}: {status}")
     print()
