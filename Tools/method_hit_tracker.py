@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+"""每日方法命中率统计追踪器
+
+对所有预测方法计算历史命中数/命中率/趋势，生成每日提醒报告。
+
+用法:
+    python Tools/method_hit_tracker.py [--date 2026-05-27]
+
+输出:
+    Forecasted/kl8/{date}/METHOD_STATS.md      — 人类可读报告
+    Forecasted/kl8/{date}/method_stats.json    — 结构化数据
+"""
+import pandas as pd, json, os, argparse
+from collections import defaultdict
+from datetime import date
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DATA_CSV = PROJECT_ROOT / "Data" / "kl8_data.csv"
+FORECAST_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
+
+
+def load_draws():
+    """加载所有开奖数据"""
+    kl8 = pd.read_csv(DATA_CSV)
+    num_cols = [f'num_{i}' for i in range(1, 21)]
+    draws = {}
+    for _, row in kl8.iterrows():
+        d = row['date']
+        draws[d] = set(int(row[c]) for c in num_cols)
+    return draws
+
+
+def get_available_days():
+    """获取有ALL_METHODS_PREDICTIONS.json的天"""
+    days = []
+    for d in sorted(os.listdir(FORECAST_DIR)):
+        if d.startswith('2026-') and (FORECAST_DIR / d / "ALL_METHODS_PREDICTIONS.json").exists():
+            days.append(d)
+    return days
+
+
+def compute_stats(target_date: str):
+    draws = load_draws()
+    days = [d for d in get_available_days() if d < target_date]
+
+    if not days:
+        print(f"No historical days with predictions before {target_date}")
+        return
+
+    # 收集每个方法每天的命中数
+    method_history = defaultdict(list)  # method -> [(date, hits, pool_size)]
+
+    for day in days:
+        if day not in draws:
+            continue
+        actual = draws[day]
+        json_path = FORECAST_DIR / day / "ALL_METHODS_PREDICTIONS.json"
+        with open(json_path) as f:
+            data = json.load(f)
+
+        for pred in data['predictions']:
+            method = pred['method']
+            nums = set(pred['numbers'])
+            hits = len(nums & actual)
+            method_history[method].append((day, hits, pred['size']))
+
+    # 计算统计指标
+    stats = {}
+    for method, history in method_history.items():
+        n_days = len(history)
+        if n_days == 0:
+            continue
+        hits_list = [h for _, h, _ in history]
+        sizes = [s for _, _, s in history]
+        avg_size = sum(sizes) / n_days
+        avg_hits = sum(hits_list) / n_days
+        hit_rate = avg_hits / avg_size if avg_size > 0 else 0
+        max_hits = max(hits_list)
+        min_hits = min(hits_list)
+
+        # 趋势: 最近3天 vs 全部
+        recent = hits_list[-3:] if n_days >= 3 else hits_list
+        recent_rate = (sum(recent) / len(recent)) / avg_size if avg_size > 0 else 0
+        trend = recent_rate - hit_rate  # 正=上升, 负=下降
+
+        # 高命中天数 (≥35%)
+        high_days = sum(1 for _, h, s in history if s > 0 and h / s >= 0.35)
+
+        # 类别
+        cat = method.split('_')[0]
+        if method.startswith('DensityOpt_'):
+            cat = 'DensityOpt'
+
+        stats[method] = {
+            'category': cat,
+            'n_days': n_days,
+            'avg_size': round(avg_size, 1),
+            'avg_hits': round(avg_hits, 2),
+            'hit_rate': round(hit_rate, 4),
+            'max_hits': max_hits,
+            'min_hits': min_hits,
+            'high_days': high_days,
+            'high_rate': round(high_days / n_days, 3),
+            'trend': round(trend, 4),
+            'recent_hits': recent,
+            'last_hits': hits_list[-1] if hits_list else 0,
+        }
+
+    # 排序
+    ranked = sorted(stats.items(), key=lambda x: -x[1]['hit_rate'])
+
+    # 分类统计
+    cat_stats = defaultdict(list)
+    for method, s in ranked:
+        cat_stats[s['category']].append((method, s))
+
+    # 生成报告
+    out_dir = FORECAST_DIR / target_date
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # --- JSON ---
+    json_out = {
+        'date': target_date,
+        'eval_days': len(days),
+        'total_methods': len(stats),
+        'top_methods': [{
+            'method': m, **s
+        } for m, s in ranked[:50]],
+        'alerts': [],
+    }
+
+    # 生成提醒
+    alerts = []
+
+    # 高命中率方法 (>30%)
+    elite = [(m, s) for m, s in ranked if s['hit_rate'] > 0.30 and s['n_days'] >= 3]
+    if elite:
+        alerts.append({
+            'type': 'HIGH_HIT',
+            'message': f"🏆 {len(elite)}个方法命中率>30%",
+            'methods': [m for m, _ in elite[:10]]
+        })
+
+    # 上升趋势 (trend > +5pp)
+    rising = [(m, s) for m, s in ranked if s['trend'] > 0.05 and s['n_days'] >= 3]
+    if rising:
+        alerts.append({
+            'type': 'RISING',
+            'message': f"📈 {len(rising)}个方法近期上升趋势",
+            'methods': [m for m, _ in rising[:10]]
+        })
+
+    # 下降趋势 (trend < -5pp)
+    falling = [(m, s) for m, s in ranked if s['trend'] < -0.05 and s['n_days'] >= 3]
+    if falling:
+        alerts.append({
+            'type': 'FALLING',
+            'message': f"📉 {len(falling)}个方法近期下降",
+            'methods': [m for m, _ in falling[:10]]
+        })
+
+    # 稳定高命中 (high_rate >= 50%)
+    stable_high = [(m, s) for m, s in ranked if s['high_rate'] >= 0.5 and s['n_days'] >= 3]
+    if stable_high:
+        alerts.append({
+            'type': 'STABLE_HIGH',
+            'message': f"⭐ {len(stable_high)}个方法≥50%天命中率>35%",
+            'methods': [m for m, _ in stable_high[:10]]
+        })
+
+    # 组合建议: 找互补方法 (命中号码不重叠的高命中方法)
+    json_out['alerts'] = alerts
+
+    with open(out_dir / "method_stats.json", 'w') as f:
+        json.dump(json_out, f, ensure_ascii=False, indent=2)
+
+    # --- Markdown ---
+    md = [
+        f"# 方法命中率统计 — {target_date}\n",
+        f"**评估天数**: {len(days)} | **方法总数**: {len(stats)} | **基线**: 25%\n",
+        "---\n",
+    ]
+
+    # 提醒
+    if alerts:
+        md.append("## ⚡ 今日提醒\n")
+        for a in alerts:
+            md.append(f"- **{a['message']}**")
+            md.append(f"  - {', '.join(a['methods'][:5])}")
+        md.append("")
+
+    # Top-30 方法
+    md.append("## 🏆 命中率 Top-30\n")
+    md.append("| # | 方法 | 类别 | 天数 | 池大小 | 均命中 | 命中率 | 最高 | 高命中天% | 趋势 | 近期 |")
+    md.append("|---|------|------|------|--------|--------|--------|------|-----------|------|------|")
+    for i, (m, s) in enumerate(ranked[:30]):
+        trend_mark = '📈' if s['trend'] > 0.03 else '📉' if s['trend'] < -0.03 else '→'
+        recent_str = '/'.join(str(x) for x in s['recent_hits'])
+        md.append(f"| {i+1} | {m[:40]} | {s['category']} | {s['n_days']} | {s['avg_size']:.0f} | "
+                  f"{s['avg_hits']:.1f} | **{s['hit_rate']:.1%}** | {s['max_hits']} | "
+                  f"{s['high_rate']:.0%} | {trend_mark} | {recent_str} |")
+
+    # 按类别最佳
+    md.append("\n## 📊 各类别最佳方法\n")
+    for cat in ['AG', 'LSTM', 'LSTM', 'xLSTM', 'Sparse', 'NF', 'DensityOpt', 'E57', 'E97']:
+        cat_methods = cat_stats.get(cat, [])
+        if not cat_methods:
+            continue
+        best = cat_methods[0]
+        m, s = best
+        md.append(f"- **{cat}**: {m} — {s['hit_rate']:.1%} (均{s['avg_hits']:.1f}/{s['avg_size']:.0f}, "
+                  f"max={s['max_hits']}, 趋势{'↑' if s['trend']>0.02 else '↓' if s['trend']<-0.02 else '→'})")
+
+    # 长期低命中警告
+    md.append("\n## ⚠️ 长期低命中方法 (命中率<22%, 低于随机)\n")
+    low = [(m, s) for m, s in ranked if s['hit_rate'] < 0.22 and s['n_days'] >= 3]
+    if low:
+        md.append("| 方法 | 命中率 | 天数 | 建议 |")
+        md.append("|------|--------|------|------|")
+        for m, s in low[-15:]:
+            md.append(f"| {m[:40]} | {s['hit_rate']:.1%} | {s['n_days']} | 考虑排除 |")
+    else:
+        md.append("(无)")
+
+    # 组合建议
+    md.append("\n## 🔗 组合建议\n")
+    md.append("以下方法命中率高且来自不同类别，适合组合使用:\n")
+    # 每个类别取最佳1个
+    combo = []
+    seen_cats = set()
+    for m, s in ranked:
+        if s['category'] not in seen_cats and s['hit_rate'] > 0.27 and s['n_days'] >= 3:
+            combo.append((m, s))
+            seen_cats.add(s['category'])
+        if len(combo) >= 5:
+            break
+    for m, s in combo:
+        md.append(f"- **{m}** ({s['category']}) — {s['hit_rate']:.1%}")
+
+    with open(out_dir / "METHOD_STATS.md", 'w') as f:
+        f.write('\n'.join(md))
+
+    # 打印摘要
+    print(f"[{target_date}] 评估{len(days)}天, {len(stats)}个方法")
+    print(f"  Top-5 命中率:")
+    for m, s in ranked[:5]:
+        print(f"    {m[:45]:45s} {s['hit_rate']:.1%} (avg {s['avg_hits']:.1f}/{s['avg_size']:.0f})")
+    if alerts:
+        print(f"  提醒: {len(alerts)}条")
+        for a in alerts:
+            print(f"    {a['message']}")
+    print(f"  → {out_dir / 'METHOD_STATS.md'}")
+    print(f"  → {out_dir / 'method_stats.json'}")
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--date', default=str(date.today()))
+    args = parser.parse_args()
+    compute_stats(args.date)

@@ -475,6 +475,14 @@ def run_pipeline(lottery_type, args):
     except Exception as e:
         log(f"⚠️ 全方法汇总生成失败: {e}")
 
+    # 方法命中率统计
+    try:
+        from method_hit_tracker import compute_stats
+        compute_stats(target_date)
+        log(f"方法统计:      {pred_dir / 'METHOD_STATS.md'}")
+    except Exception as e:
+        log(f"⚠️ 方法统计生成失败: {e}")
+
     return True
 
 
