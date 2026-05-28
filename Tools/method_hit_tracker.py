@@ -169,6 +169,63 @@ def compute_stats(target_date: str):
             'methods': [m for m, _ in stable_high[:10]]
         })
 
+    # --- 反转效应: 昨天Top方法今天应回避 ---
+    # 加载昨天的命中率来计算反转推荐
+    prev_day_rates = {}
+    if len(days) >= 1:
+        last_day = days[-1]
+        if last_day in draws:
+            last_actual = draws[last_day]
+            last_json = FORECAST_DIR / last_day / "ALL_METHODS_PREDICTIONS.json"
+            if last_json.exists():
+                import json as _json
+                with open(last_json) as _f:
+                    last_data = _json.load(_f)
+                for p in last_data.get('predictions', []):
+                    if p['size'] > 0:
+                        prev_day_rates[p['method']] = len(set(p['numbers']) & last_actual) / p['size']
+
+    reversal_avoid = []
+    reversal_prefer = []
+    if prev_day_rates:
+        prev_ranked_methods = sorted(prev_day_rates.items(), key=lambda x: -x[1])
+        # 昨天Top-20 → 今天回避
+        reversal_avoid = [m for m, r in prev_ranked_methods[:20] if r >= 0.35]
+        # 昨天Bottom-20中有历史高命中率的 → 今天优先
+        prev_bottom = [m for m, r in prev_ranked_methods[-30:] if r <= 0.20]
+        reversal_prefer = [m for m in prev_bottom if m in stats and stats[m]['hit_rate'] > 0.27]
+
+        if reversal_avoid:
+            alerts.append({
+                'type': 'REVERSAL_AVOID',
+                'message': f"🔄 反转回避: 昨天Top {len(reversal_avoid)}个方法(≥35%)今天大概率回落",
+                'methods': reversal_avoid[:8]
+            })
+        if reversal_prefer:
+            alerts.append({
+                'type': 'REVERSAL_PREFER',
+                'message': f"🔄 反转优先: 昨天低命中但历史强的{len(reversal_prefer)}个方法今天可能反弹",
+                'methods': reversal_prefer[:8]
+            })
+
+    # --- Sharpe稳定性排名 ---
+    import numpy as np
+    sharpe_ranked = []
+    for method, hist in method_history.items():
+        if len(hist) < 4:
+            continue
+        rates = [h / s if s > 0 else 0 for _, h, s in hist]
+        avg = np.mean(rates)
+        std = np.std(rates)
+        sharpe = avg - 0.5 * std
+        sharpe_ranked.append((method, sharpe, avg, std))
+    sharpe_ranked.sort(key=lambda x: -x[1])
+
+    json_out['sharpe_top15'] = [{'method': m, 'sharpe': round(sh, 4), 'avg': round(a, 4), 'std': round(s, 4)}
+                                 for m, sh, a, s in sharpe_ranked[:15]]
+    json_out['reversal_avoid'] = reversal_avoid[:10]
+    json_out['reversal_prefer'] = reversal_prefer[:10]
+
     # 组合建议: 找互补方法 (命中号码不重叠的高命中方法)
     json_out['alerts'] = alerts
 
@@ -237,6 +294,29 @@ def compute_stats(target_date: str):
             break
     for m, s in combo:
         md.append(f"- **{m}** ({s['category']}) — {s['hit_rate']:.1%}")
+
+    # Sharpe稳定性排名
+    if sharpe_ranked:
+        md.append("\n## 📐 Sharpe稳定性 Top-10 (均值高+波动小)\n")
+        md.append("| # | 方法 | Sharpe | 均值 | 标准差 |")
+        md.append("|---|------|--------|------|--------|")
+        for i, (m, sh, a, s) in enumerate(sharpe_ranked[:10]):
+            md.append(f"| {i+1} | {m[:45]} | {sh:.4f} | {a:.1%} | {s:.1%} |")
+        md.append("\n> Sharpe = 均值 - 0.5×标准差. 越高=越稳定可靠.")
+
+    # 反转信号
+    if reversal_avoid or reversal_prefer:
+        md.append("\n## 🔄 反转效应 (前一天Top→第二天平均回落20pp)\n")
+        if reversal_avoid:
+            md.append(f"\n**今日回避** (昨天≥35%命中, 今天大概率回落):")
+            for m in reversal_avoid[:8]:
+                r = prev_day_rates.get(m, 0)
+                md.append(f"- ~~{m}~~ (昨{r:.0%})")
+        if reversal_prefer:
+            md.append(f"\n**今日优先** (昨天低命中但历史强, 反弹信号):")
+            for m in reversal_prefer[:8]:
+                s = stats.get(m, {})
+                md.append(f"- **{m}** (历史{s.get('hit_rate',0):.1%}, 昨{prev_day_rates.get(m,0):.0%}→反弹)")
 
     with open(out_dir / "METHOD_STATS.md", 'w') as f:
         f.write('\n'.join(md))
