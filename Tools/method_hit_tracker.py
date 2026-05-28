@@ -229,6 +229,26 @@ def compute_stats(target_date: str):
     # 组合建议: 找互补方法 (命中号码不重叠的高命中方法)
     json_out['alerts'] = alerts
 
+    # --- 今日推荐Top-3: Sharpe排名 + 排除反转回避 ---
+    today_rec = []
+    avoid_set = set(reversal_avoid)
+    # 加载今天的号码池
+    today_json = out_dir / "ALL_METHODS_PREDICTIONS.json"
+    today_pred_map = {}
+    if today_json.exists():
+        with open(today_json) as _f:
+            _td = json.load(_f)
+        today_pred_map = {p['method']: p['numbers'] for p in _td.get('predictions', [])}
+
+    for m, sh, avg, std in sharpe_ranked:
+        if m not in avoid_set:
+            today_rec.append({'method': m, 'sharpe': round(sh, 4),
+                              'avg': round(avg, 4), 'std': round(std, 4),
+                              'numbers': sorted(today_pred_map.get(m, []))})
+        if len(today_rec) >= 3:
+            break
+    json_out['today_recommended_top3'] = today_rec
+
     with open(out_dir / "method_stats.json", 'w') as f:
         json.dump(json_out, f, ensure_ascii=False, indent=2)
 
@@ -238,6 +258,16 @@ def compute_stats(target_date: str):
         f"**评估天数**: {len(days)} | **方法总数**: {len(stats)} | **基线**: 25%\n",
         "---\n",
     ]
+
+    # 今日推荐Top-3
+    if today_rec:
+        md.append("\n## 🎯 今日推荐 Top-3 (Sharpe稳定 + 反转过滤)\n")
+        for i, r in enumerate(today_rec):
+            nums_str = ', '.join(str(n) for n in r['numbers'])
+            md.append(f"**#{i+1} {r['method']}**")
+            md.append(f"- Sharpe={r['sharpe']:.4f} | 均值={r['avg']:.1%} | 标准差={r['std']:.1%}")
+            md.append(f"- 号码({len(r['numbers'])}): `{nums_str}`\n")
+        md.append("> 选择逻辑: Sharpe稳定性排名前列 + 排除昨天≥35%命中的反转回避方法\n")
 
     # 提醒
     if alerts:
