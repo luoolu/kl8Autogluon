@@ -249,6 +249,32 @@ def compute_stats(target_date: str):
             break
     json_out['today_recommended_top3'] = today_rec
 
+    # --- Top-2/Top-3 组合 ---
+    combo_data = {}
+    if len(today_rec) >= 2:
+        s1 = set(today_rec[0].get('numbers', []))
+        s2 = set(today_rec[1].get('numbers', []))
+        s3 = set(today_rec[2].get('numbers', [])) if len(today_rec) >= 3 else set()
+        # 找第一个与#1不同的方法作为互补
+        complement = s3 if s1 == s2 and s3 else s2
+        union = sorted(s1 | complement)
+        intersection = sorted(s1 & complement)
+        combo_data = {
+            'union': union,
+            'union_size': len(union),
+            'intersection': intersection,
+            'intersection_size': len(intersection),
+            'methods_used': [today_rec[0]['method'],
+                             today_rec[2]['method'] if s1 == s2 and s3 else today_rec[1]['method']],
+        }
+        if s3 and s1 != s2:
+            full_union = sorted(s1 | s2 | s3)
+            full_inter = sorted(s1 & s2 & s3)
+            combo_data['full_union'] = full_union
+            combo_data['full_union_size'] = len(full_union)
+            combo_data['full_intersection'] = full_inter
+    json_out['combo'] = combo_data
+
     with open(out_dir / "method_stats.json", 'w') as f:
         json.dump(json_out, f, ensure_ascii=False, indent=2)
 
@@ -268,6 +294,22 @@ def compute_stats(target_date: str):
             md.append(f"- Sharpe={r['sharpe']:.4f} | 均值={r['avg']:.1%} | 标准差={r['std']:.1%}")
             md.append(f"- 号码({len(r['numbers'])}): `{nums_str}`\n")
         md.append("> 选择逻辑: Sharpe稳定性排名前列 + 排除昨天≥35%命中的反转回避方法\n")
+
+    # 组合推荐
+    if combo_data:
+        md.append("\n## 🔗 Top组合 (追求更高命中数)\n")
+        methods_used = combo_data.get('methods_used', [])
+        union = combo_data.get('union', [])
+        inter = combo_data.get('intersection', [])
+        md.append(f"**组合方法**: {' + '.join(m.split('_', 1)[-1][:30] for m in methods_used)}\n")
+        md.append(f"**并集 ({len(union)}号)** — 命中数最大化:")
+        md.append(f"- `{', '.join(str(n) for n in union)}`\n")
+        md.append(f"**交集 ({len(inter)}号)** — 密度最高:")
+        md.append(f"- `{', '.join(str(n) for n in inter)}`\n")
+        if 'full_union' in combo_data:
+            fu = combo_data['full_union']
+            md.append(f"**三方并集 ({len(fu)}号)**:")
+            md.append(f"- `{', '.join(str(n) for n in fu)}`\n")
 
     # 提醒
     if alerts:
