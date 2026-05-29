@@ -121,6 +121,61 @@ def pick_diverse_tickets(
     return chosen
 
 
+_SOTA_MARK_START = "<!-- E100_RELIABILITY_START -->"
+_SOTA_MARK_END = "<!-- E100_RELIABILITY_END -->"
+
+
+def inject_daily_sota(out_dir, today_rec, multi_ticket, goal_pools):
+    """Prepend an E100 reliability headline (top reliable pick + multi-ticket +
+    big-pool) into DAILY_SOTA.md. Idempotent: any prior block between the
+    markers is replaced, so re-runs don't accumulate."""
+    sota_path = out_dir / "DAILY_SOTA.md"
+    if not sota_path.exists():
+        return
+    block = [_SOTA_MARK_START, "## 🛡️ E100 可靠性优选 (bootstrap CI 加权)", ""]
+    if today_rec:
+        r = today_rec[0]
+        nums = ", ".join(str(n) for n in r["numbers"])
+        block.append(
+            f"**单注最稳 (size-{len(r['numbers'])})**: `{r['method']}` "
+            f"— 命中率 {r['hit_rate']:.1%}, 95%CI[{r['ci_lo']:.1%},{r['ci_hi']:.1%}], "
+            f"历史{r['n_days']}天"
+        )
+        block.append(f"- `{nums}`")
+        block.append("")
+    if multi_ticket.get("tickets"):
+        block.append("**多注 max-of-3 (冲命中数, best-of-3≈6.9/20)**:")
+        for i, t in enumerate(multi_ticket["tickets"]):
+            block.append(
+                f"- P{i + 1} `{t['method'][:34]}`: {', '.join(str(n) for n in t['numbers'])}"
+            )
+        u = multi_ticket["union"]
+        block.append(
+            f"- **3注并集 ({len(u)}号, 回测均值≈10命中)**: `{', '.join(str(n) for n in u)}`"
+        )
+        block.append("")
+    if goal_pools.get("goal1_big"):
+        g = goal_pools["goal1_big"]
+        block.append(
+            f"**大池冲命中数 (size-30, 回测 mean≈7.8 max 10)**: "
+            f"`{', '.join(str(n) for n in g['pool_30'])}`"
+        )
+        block.append("")
+    block.append(
+        "> ⚠️ size-20 稳定 10+ 不可达 (上限~6.5/20=33%); 冲命中数用多注/大池. 详见 METHOD_STATS.md."
+    )
+    block.append(_SOTA_MARK_END)
+    block.append("")
+
+    txt = sota_path.read_text(encoding="utf-8")
+    # 移除旧块
+    if _SOTA_MARK_START in txt and _SOTA_MARK_END in txt:
+        pre = txt.split(_SOTA_MARK_START)[0]
+        post = txt.split(_SOTA_MARK_END, 1)[1].lstrip("\n")
+        txt = pre + post
+    sota_path.write_text("\n".join(block) + "\n" + txt, encoding="utf-8")
+
+
 def load_draws():
     """加载所有开奖数据"""
     kl8 = pd.read_csv(DATA_CSV)
@@ -784,6 +839,9 @@ def compute_stats(target_date: str):
 
     with open(out_dir / "METHOD_STATS.md", "w") as f:
         f.write("\n".join(md))
+
+    # 把 E100 可靠性头条 + 多注最优注入主报告 DAILY_SOTA.md (idempotent, 标记包裹)
+    inject_daily_sota(out_dir, today_rec, multi_ticket, goal_pools)
 
     # 打印摘要
     print(f"[{target_date}] 评估{len(days)}天, {len(stats)}个方法")
