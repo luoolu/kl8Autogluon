@@ -467,18 +467,17 @@ def run_pipeline(lottery_type, args):
 
     # 全方法预测汇总
     try:
-        import sys as _sys
-        _sys.path.insert(0, str(TOOLS_DIR))
-        from generate_all_methods_summary import generate_summary
-        generate_summary(target_date)
+        import subprocess as _sp
+        _sp.run([sys.executable, str(TOOLS_DIR / "generate_all_methods_summary.py"),
+                 "--date", target_date], check=True, cwd=str(PROJECT_ROOT))
         log(f"全方法汇总:    {pred_dir / 'ALL_METHODS_PREDICTIONS.md'}")
     except Exception as e:
         log(f"⚠️ 全方法汇总生成失败: {e}")
 
     # 方法命中率统计
     try:
-        from method_hit_tracker import compute_stats
-        compute_stats(target_date)
+        _sp.run([sys.executable, str(TOOLS_DIR / "method_hit_tracker.py"),
+                 "--date", target_date], check=True, cwd=str(PROJECT_ROOT))
         log(f"方法统计:      {pred_dir / 'METHOD_STATS.md'}")
     except Exception as e:
         log(f"⚠️ 方法统计生成失败: {e}")
