@@ -29,6 +29,11 @@ FORECAST_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 BASELINE = 0.25
 MIN_RELIABLE_DAYS = 8  # below this, a positive edge is "tentative" not "reliable"
 _BOOT_SEED = 20260529  # deterministic bootstrap (E58 reproducibility)
+FAM_CATS = {
+    "LSTM",
+    "xLSTM",
+    "DensityOpt",
+}  # the categories carrying genuine edge (E100)
 
 
 def bootstrap_ci(rates, n_boot: int = 1000, seed: int = _BOOT_SEED):
@@ -80,6 +85,40 @@ def classify_reliability(rates, sizes, method: str):
         "dead": dead,
         "dead_reason": reason,
     }
+
+
+def pick_diverse_tickets(
+    ordered_methods,
+    pool_of,
+    category_of,
+    k: int = 3,
+    max_jaccard: float = 0.9,
+    distinct_cats_first: int = 2,
+):
+    """Greedily pick up to ``k`` de-correlated tickets for a multi-ticket play.
+
+    ``ordered_methods`` is pre-ranked (best first). ``pool_of(m)`` -> set of
+    numbers, ``category_of(m)`` -> category. Skips a method whose pool is a
+    near-duplicate (Jaccard > ``max_jaccard``) of an already-chosen pool, and
+    forces the first ``distinct_cats_first`` picks to be different categories.
+    Multi-ticket max-of-3 only beats a single pool when the tickets are
+    de-correlated (E100d: 5.56 -> 6.9 / 20). Returns list of method names.
+    """
+    chosen, pools, cats = [], [], set()
+    for m in ordered_methods:
+        pool = pool_of(m)
+        if not pool:
+            continue
+        if any(len(pool & cp) / max(1, len(pool | cp)) > max_jaccard for cp in pools):
+            continue
+        if len(chosen) < distinct_cats_first and category_of(m) in cats:
+            continue
+        chosen.append(m)
+        pools.append(pool)
+        cats.add(category_of(m))
+        if len(chosen) >= k:
+            break
+    return chosen
 
 
 def load_draws():
@@ -402,8 +441,25 @@ def compute_stats(target_date: str):
         and stats[m]["reliability"] in ("reliable+", "tentative+")
     ]
     candidates.sort(key=_rec_key)
+
+    # E100d: 强制多样性 — max-of-3 仅在 3 注去相关时才提升命中数 (mean 5.56→6.9).
+    # 贪心选 reliability 最高且与已选池 jaccard<0.9 + 尽量跨类别的方法.
+    def _pool(m):
+        return {int(n) for n in today_pred_map.get(m, []) if 1 <= int(n) <= 80}
+
+    chosen_pools = []
+    chosen_cats = set()
     for m in candidates:
         s = stats[m]
+        pool = _pool(m)
+        if not pool:
+            continue
+        # 跳过与已选近重复的池
+        if any(len(pool & cp) / max(1, len(pool | cp)) > 0.9 for cp in chosen_pools):
+            continue
+        # 前两注尽量不同类别 (LSTM/xLSTM/DensityOpt 去相关)
+        if len(today_rec) < 2 and s["category"] in chosen_cats and len(candidates) > 3:
+            continue
         sh, avg, std = sharpe_map.get(m, (0.0, s["hit_rate"], 0.0))
         today_rec.append(
             {
@@ -417,12 +473,39 @@ def compute_stats(target_date: str):
                 "sharpe": round(sh, 4),
                 "avg": round(avg, 4),
                 "std": round(std, 4),
-                "numbers": sorted(today_pred_map.get(m, [])),
+                "numbers": sorted(pool),
             }
         )
+        chosen_pools.append(pool)
+        chosen_cats.add(s["category"])
         if len(today_rec) >= 3:
             break
     json_out["today_recommended_top3"] = today_rec
+
+    # --- 多注 max-of-3 (E100d: 冲命中数的最优实战打法) ---
+    # 单池上限 ~6.4/20; 3 注去相关后 best-of-3 ≈ 6.9/20 (P≥8≈22%), 并集(~36) ≈10/36.
+    # 仅用 size-20 池 (回测验证的尺寸), 跨类别+池差异去相关.
+    def _pool20(m):
+        p = {int(n) for n in today_pred_map.get(m, []) if 1 <= int(n) <= 80}
+        return p if len(p) == 20 else set()
+
+    mt_candidates = [m for m in candidates if stats[m]["category"] in FAM_CATS]
+    mt_methods = pick_diverse_tickets(
+        mt_candidates, _pool20, lambda m: stats[m]["category"], k=3
+    )
+    multi_ticket = {}
+    if len(mt_methods) >= 2:
+        mt_pools = [_pool20(m) for m in mt_methods]
+        union = sorted(set().union(*mt_pools))
+        multi_ticket = {
+            "tickets": [
+                {"method": m, "numbers": sorted(_pool20(m))} for m in mt_methods
+            ],
+            "union": union,
+            "union_size": len(union),
+            "backtest": "best-of-3≈6.9/20 (P≥8≈22%, max 8); 3注并集~36号≈10命中(max 12)",
+        }
+    json_out["multi_ticket"] = multi_ticket
 
     # --- Top-2/Top-3 组合 ---
     combo_data = {}
@@ -458,7 +541,6 @@ def compute_stats(target_date: str):
     #   注意: 命中 15/30 在回测里从未出现 (结构上限 ~10/30, ~12/35).
     # Goal 2 (小池全中 选k中k): 共识 top-k 高置信核 (k=7..10). 回测 0/9 全中 —
     #   随机 选7中7≈1/41000, 选10中10≈1/8.9M, 任何方法都改变不了, 属彩票级长尾.
-    FAM_CATS = {"LSTM", "xLSTM", "DensityOpt"}
     voters = [
         m
         for m in today_pred_map
@@ -535,7 +617,23 @@ def compute_stats(target_date: str):
             md.append(f"- 号码({len(r['numbers'])}): `{nums_str}`\n")
         md.append(
             "> 选择逻辑: 先选 bootstrap 95%CI 下界 > 25% 的 reliable+ 方法, 其次 tentative+ "
-            "(命中率>27%但历史<8天), 剔除 dead 与昨日反转回避.\n"
+            "(命中率>27%但历史<8天), 剔除 dead 与昨日反转回避. 三注已强制去相关(跨类别+池差异).\n"
+        )
+
+    # 多注 max-of-3 (实战冲命中数最优)
+    if multi_ticket.get("tickets"):
+        md.append("\n## 🎫 多注 max-of-3 (冲命中数最优实战打法)\n")
+        md.append("| 注 | 方法 | 号码(20) |")
+        md.append("|---|------|----------|")
+        for i, t in enumerate(multi_ticket["tickets"]):
+            nums = ", ".join(str(n) for n in t["numbers"])
+            md.append(f"| P{i + 1} | {t['method'][:32]} | {nums} |")
+        u = multi_ticket["union"]
+        md.append(f"\n**3注并集 ({len(u)}号)** — 扫雷, 回测均值≈10命中(max 12):")
+        md.append(f"- `{', '.join(str(n) for n in u)}`\n")
+        md.append(
+            f"> {multi_ticket['backtest']}. 单池命中率不变(~32%), 但多注取最好的一注/"
+            "并集能稳定提升**命中数** — 这是 size-20 上限下唯一可行的'更多命中'路径.\n"
         )
 
     # 目标池 (两个用户目标)

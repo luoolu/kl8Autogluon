@@ -67,3 +67,43 @@ class TestClassifyReliability:
         r = mht.classify_reliability(rates, sizes, "LSTM_new_config")
         assert r["reliability"] in ("tentative+", "reliable+")
         assert not r["dead"]
+
+
+class TestPickDiverseTickets:
+    def _setup(self):
+        pools = {
+            "a": set(range(1, 21)),  # DensityOpt
+            "a2": set(range(1, 21)),  # near-duplicate of a
+            "b": set(range(11, 31)),  # xLSTM, overlaps a by 10
+            "c": set(range(40, 60)),  # LSTM, disjoint
+        }
+        cats = {"a": "DensityOpt", "a2": "DensityOpt", "b": "xLSTM", "c": "LSTM"}
+        return pools, cats
+
+    def test_skips_near_duplicate_pool(self):
+        pools, cats = self._setup()
+        picked = mht.pick_diverse_tickets(
+            ["a", "a2", "b", "c"], lambda m: pools[m], lambda m: cats[m], k=3
+        )
+        assert "a2" not in picked  # near-duplicate of a dropped
+        assert picked[0] == "a"
+
+    def test_first_two_distinct_categories(self):
+        pools, cats = self._setup()
+        picked = mht.pick_diverse_tickets(
+            ["a", "a2", "b", "c"], lambda m: pools[m], lambda m: cats[m], k=3
+        )
+        assert cats[picked[0]] != cats[picked[1]]
+
+    def test_respects_k(self):
+        pools, cats = self._setup()
+        picked = mht.pick_diverse_tickets(
+            ["a", "b", "c"], lambda m: pools[m], lambda m: cats[m], k=2
+        )
+        assert len(picked) == 2
+
+    def test_empty_pools_skipped(self):
+        picked = mht.pick_diverse_tickets(
+            ["x", "y"], lambda m: set(), lambda m: "C", k=3
+        )
+        assert picked == []
