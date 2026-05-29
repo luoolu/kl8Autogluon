@@ -6,3 +6,9 @@ requires-python = ">=3.11.4"
 dependencies = [
     "pandas-stubs~=2.3.3",
 ]
+
+[tool.pytest.ini_options]
+# Put the repo root on sys.path so tests can `import kl8Forecasting` / Tools
+# modules without requiring PYTHONPATH=. on the command line.
+pythonpath = ["."]
+testpaths = ["tests"]
