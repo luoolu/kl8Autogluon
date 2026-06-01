@@ -12,14 +12,13 @@ Usage:
   python Tools/lstm_predictor.py --date 2026-04-11
 """
 
-import os
 import sys
 import argparse
 import warnings
 from pathlib import Path
 from collections import Counter
 
-warnings.filterwarnings('ignore')
+warnings.filterwarnings("ignore")
 
 import numpy as np
 import pandas as pd
@@ -52,8 +51,13 @@ PRED_BASE = PROJECT_ROOT / "Forecasted" / "kl8"
 # Note: all configs produce near-identical outputs (uniform prior). Diversity comes
 # from seed/window variation, not model capacity. Keep full grid for vote diversity.
 WINDOWS = [3, 5, 7, 8, 10, 12, 15, 20, 30, 40, 50, 60]
-HIDDEN_SIZES = [256, 192, 128, 64]  # E57: removed 384-1024 (same output, waste GPU time)
-DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+HIDDEN_SIZES = [
+    256,
+    192,
+    128,
+    64,
+]  # E57: removed 384-1024 (same output, waste GPU time)
+DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 # E58 default training discipline (lr 1e-4 kept for BiLSTM convergence stability).
 # E57 anti-overfit fix: weight_decay=1e-3, val_fraction=0.15, patience=7
@@ -71,12 +75,26 @@ DEFAULT_TRAINING = TrainingConfig(
 
 
 class BiLSTMPredictor(nn.Module):
-    def __init__(self, n_features=20, hidden=128, n_layers=2, dropout=0.2):
+    def __init__(
+        self,
+        n_features=20,
+        hidden=128,
+        n_layers=2,
+        dropout=0.2,
+        n_in: int | None = None,
+    ):
         super().__init__()
         # E57 anti-overfit: scale dropout with model size
         effective_dropout = min(0.5, dropout + 0.1 * (hidden / 256))
-        self.lstm = nn.LSTM(n_features, hidden, n_layers,
-                            batch_first=True, bidirectional=True, dropout=effective_dropout)
+        n_in = n_in if n_in is not None else n_features
+        self.lstm = nn.LSTM(
+            n_in,
+            hidden,
+            n_layers,
+            batch_first=True,
+            bidirectional=True,
+            dropout=effective_dropout,
+        )
         self.fc = nn.Sequential(
             nn.Linear(hidden * 2, 64),
             nn.ReLU(),
@@ -97,18 +115,18 @@ def load_kl8_numbers(cutoff_date=None):
     ``issue`` is gap-free and immune to multi-day calendar gaps (春节/国庆),
     whereas sorting by ``date`` would skip 11/5-day holiday gaps."""
     df = pd.read_csv(DATA_FILE)
-    df['date'] = pd.to_datetime(df['date'])
+    df["date"] = pd.to_datetime(df["date"])
     df = (
-        df.sort_values('issue')
-          .drop_duplicates(subset='issue', keep='last')
-          .reset_index(drop=True)
+        df.sort_values("issue")
+        .drop_duplicates(subset="issue", keep="last")
+        .reset_index(drop=True)
     )
     if cutoff_date is not None:
         cutoff = pd.to_datetime(cutoff_date)
-        df = df[df['date'] < cutoff].reset_index(drop=True)
-    target_cols = [f'num_{i}' for i in range(1, 21)]
+        df = df[df["date"] < cutoff].reset_index(drop=True)
+    target_cols = [f"num_{i}" for i in range(1, 21)]
     nums = df[target_cols].values.astype(float)
-    dates = df['date'].dt.strftime('%Y-%m-%d').values
+    dates = df["date"].dt.strftime("%Y-%m-%d").values
     return nums, dates
 
 
@@ -118,33 +136,57 @@ def _continuous_prediction(
     hidden: int,
     seed: int,
     training: TrainingConfig,
+    covariates: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Train a BiLSTM with the given seed and return the continuous prediction vector."""
+    """Train a BiLSTM with the given seed and return the continuous prediction vector.
+
+    ``covariates`` (optional, shape ``(n_draws, n_cov)``) is concatenated to
+    each window step along the last axis. Output dim stays at 20 (number
+    columns only) so the downstream clamp-and-round path is unchanged.
+    """
     set_seed(seed)
 
     scaler = StandardScaler()
-    scaled = scaler.fit_transform(nums)
+    scaled_nums = scaler.fit_transform(nums)
+
+    if covariates is not None:
+        if covariates.shape[0] != nums.shape[0]:
+            raise ValueError(
+                f"covariates shape {covariates.shape} does not match nums {nums.shape}"
+            )
+        cov_scaler = StandardScaler()
+        scaled_cov = cov_scaler.fit_transform(covariates)
+        scaled_in = np.concatenate([scaled_nums, scaled_cov], axis=1)
+    else:
+        scaled_in = scaled_nums
+
+    n_in = scaled_in.shape[1]
 
     X_list, y_list = [], []
-    for i in range(len(scaled) - window_size):
-        X_list.append(scaled[i : i + window_size])
-        y_list.append(scaled[i + window_size])
+    for i in range(len(scaled_in) - window_size):
+        X_list.append(scaled_in[i : i + window_size])
+        # Target is always the next draw's *number columns only* (20 dims)
+        y_list.append(scaled_nums[i + window_size])
     X = torch.FloatTensor(np.array(X_list)).to(DEVICE)
     y = torch.FloatTensor(np.array(y_list)).to(DEVICE)
 
-    model = BiLSTMPredictor(n_features=20, hidden=hidden).to(DEVICE)
+    model = BiLSTMPredictor(n_features=20, hidden=hidden, n_in=n_in).to(DEVICE)
     train_with_early_stopping(
         model,
         X,
         y,
         cfg=training,
-        optimizer_factory=lambda params: torch.optim.AdamW(params, lr=training.base_lr, weight_decay=training.weight_decay),
+        optimizer_factory=lambda params: torch.optim.AdamW(
+            params, lr=training.base_lr, weight_decay=training.weight_decay
+        ),
         device=DEVICE,
     )
 
     model.eval()
     with torch.no_grad():
-        last_window = torch.FloatTensor(scaled[-window_size:]).unsqueeze(0).to(DEVICE)
+        last_window = (
+            torch.FloatTensor(scaled_in[-window_size:]).unsqueeze(0).to(DEVICE)
+        )
         pred_scaled = model(last_window).cpu().numpy()
 
     return scaler.inverse_transform(pred_scaled)[0]
@@ -157,6 +199,7 @@ def train_and_predict(
     num_seeds: int = 1,
     label: str = "",
     training: TrainingConfig = DEFAULT_TRAINING,
+    covariates: np.ndarray | None = None,
 ):
     """Train BiLSTM(s) and return the 20 predicted numbers.
 
@@ -164,6 +207,10 @@ def train_and_predict(
     ``config_seed(label, offset)``) and average their continuous predictions
     before clamp-and-round. This reduces single-run variance without changing
     the downstream CSV format.
+
+    ``covariates`` (optional) is the (n_draws, n_cov) per-draw feature matrix
+    from :mod:`Tools.feature_synthesis`. When supplied the model input grows
+    from 20 → 20+n_cov features.
     """
     n_samples = len(nums) - window_size
     if n_samples < 20:
@@ -173,7 +220,9 @@ def train_and_predict(
 
     def predict_single(offset: int) -> np.ndarray:
         seed = config_seed(effective_label, seed_offset=offset)
-        return _continuous_prediction(nums, window_size, hidden, seed, training)
+        return _continuous_prediction(
+            nums, window_size, hidden, seed, training, covariates=covariates
+        )
 
     pred = ensemble_predict(predict_single, num_seeds=num_seeds)
 
@@ -195,7 +244,13 @@ def train_and_predict(
     return unique_pred[:20]
 
 
-def run_predictions(target_date=None, cutoff_date=None, num_seeds: int = 1):
+def run_predictions(
+    target_date=None,
+    cutoff_date=None,
+    num_seeds: int = 1,
+    with_covariates: bool = False,
+    label_suffix: str = "",
+):
     print("=" * 60)
     print("  KL8 LSTM Multi-Window Predictor (PyTorch)")
     print("=" * 60)
@@ -210,24 +265,44 @@ def run_predictions(target_date=None, cutoff_date=None, num_seeds: int = 1):
     print(f"  Data: {len(nums)} draws ({dates[0]} ~ {dates[-1]})")
     print(f"  Device: {DEVICE}")
 
+    # Phase 2: build covariate matrix from feature_synthesis when requested.
+    covariates: np.ndarray | None = None
+    if with_covariates:
+        from Tools.feature_synthesis import build_covariates as _bc
+
+        covariates = _bc(nums, list(dates))
+        print(
+            f"  Covariates: shape={covariates.shape} "
+            f"(dow_sin, dow_cos, tail_imb, zone_imb, repeat_prev)"
+        )
+
     if target_date is None:
-        pred_dirs = sorted(d.name for d in PRED_BASE.iterdir()
-                           if d.is_dir() and d.name.startswith('2')
-                           and (d / 'predictions.csv').exists())
+        pred_dirs = sorted(
+            d.name
+            for d in PRED_BASE.iterdir()
+            if d.is_dir()
+            and d.name.startswith("2")
+            and (d / "predictions.csv").exists()
+        )
         target_date = pred_dirs[-1] if pred_dirs else dates[-1]
 
     print(f"  Target: {target_date}")
     print(f"  Windows: {WINDOWS}")
     print(f"  Hidden sizes: {HIDDEN_SIZES}")
     print(f"  Seeds per config: {num_seeds}  (E58 deterministic)")
+    if label_suffix:
+        print(f"  Label suffix: {label_suffix}")
 
     # Determine max hidden size that fits in GPU
+    n_in_check = 20 + (covariates.shape[1] if covariates is not None else 0)
     viable_hiddens = []
     for h in HIDDEN_SIZES:
         try:
             torch.cuda.empty_cache() if torch.cuda.is_available() else None
-            test_model = BiLSTMPredictor(n_features=20, hidden=h).to(DEVICE)
-            test_x = torch.randn(2, 10, 20).to(DEVICE)
+            test_model = BiLSTMPredictor(n_features=20, hidden=h, n_in=n_in_check).to(
+                DEVICE
+            )
+            test_x = torch.randn(2, 10, n_in_check).to(DEVICE)
             _ = test_model(test_x)
             del test_model, test_x
             torch.cuda.empty_cache() if torch.cuda.is_available() else None
@@ -247,8 +322,9 @@ def run_predictions(target_date=None, cutoff_date=None, num_seeds: int = 1):
     for h in viable_hiddens:
         for w in WINDOWS:
             done += 1
-            key = f'h{h}_w{w}'
-            print(f"\n  [{done}/{total}] {key}...", end=' ', flush=True)
+            key = f"h{h}_w{w}"
+            label_with_suffix = key if not label_suffix else f"{key}_{label_suffix}"
+            print(f"\n  [{done}/{total}] {label_with_suffix}...", end=" ", flush=True)
             try:
                 torch.cuda.empty_cache() if torch.cuda.is_available() else None
                 pred = train_and_predict(
@@ -256,11 +332,12 @@ def run_predictions(target_date=None, cutoff_date=None, num_seeds: int = 1):
                     w,
                     hidden=h,
                     num_seeds=num_seeds,
-                    label=key,
+                    label=label_with_suffix,
+                    covariates=covariates,
                 )
                 if pred:
                     results[key] = pred
-                    print(f"OK")
+                    print("OK")
                 else:
                     print("SKIP")
             except (RuntimeError, torch.cuda.OutOfMemoryError):
@@ -279,7 +356,7 @@ def run_predictions(target_date=None, cutoff_date=None, num_seeds: int = 1):
     def _sort_key(wkey: str) -> tuple[int, int]:
         # Parse "hX_wY" → (X hidden first, Y window second)
         try:
-            hpart, wpart = wkey.split('_')
+            hpart, wpart = wkey.split("_")
             return (int(hpart[1:]), int(wpart[1:]))
         except (ValueError, IndexError):
             return (9999, 9999)
@@ -287,12 +364,17 @@ def run_predictions(target_date=None, cutoff_date=None, num_seeds: int = 1):
     rows = []
     for wkey in sorted(results.keys(), key=_sort_key):
         nums_list = results[wkey]
-        row = {'window': wkey}
+        row = {"window": wkey}
         for i, n in enumerate(nums_list):
-            row[f'num_{i+1}'] = n
+            row[f"num_{i + 1}"] = n
         rows.append(row)
     df_out = pd.DataFrame(rows)
-    csv_path = out_dir / "lstm_predictions.csv"
+    csv_name = (
+        f"lstm_predictions_{label_suffix}.csv"
+        if label_suffix
+        else "lstm_predictions.csv"
+    )
+    csv_path = out_dir / csv_name
     df_out.to_csv(csv_path, index=False)
     print(f"\n  Saved: {csv_path}")
 
@@ -303,11 +385,16 @@ def run_predictions(target_date=None, cutoff_date=None, num_seeds: int = 1):
             all_preds[n] += 1
 
     # Save markdown
-    md_path = out_dir / "LSTM_PREDICTIONS.md"
-    with open(md_path, 'w') as f:
+    md_name = (
+        f"LSTM_PREDICTIONS_{label_suffix}.md" if label_suffix else "LSTM_PREDICTIONS.md"
+    )
+    md_path = out_dir / md_name
+    with open(md_path, "w") as f:
         f.write(f"# KL8 LSTM Multi-Window Predictions — {target_date}\n\n")
-        f.write(f"Model: Bidirectional LSTM (PyTorch)\n")
-        f.write(f"Hidden sizes: {viable_hiddens} | Windows: {WINDOWS} | Data: {len(nums)} draws\n\n")
+        f.write("Model: Bidirectional LSTM (PyTorch)\n")
+        f.write(
+            f"Hidden sizes: {viable_hiddens} | Windows: {WINDOWS} | Data: {len(nums)} draws\n\n"
+        )
 
         # Wide table
         f.write("| Window |")
@@ -324,18 +411,20 @@ def run_predictions(target_date=None, cutoff_date=None, num_seeds: int = 1):
             f.write("\n")
 
         # Consensus
-        f.write(f"\n## 多窗口共识\n\n")
+        f.write("\n## 多窗口共识\n\n")
         for thresh in [5, 4, 3, 2]:
             consensus = sorted(n for n, c in all_preds.items() if c >= thresh)
             if consensus:
-                f.write(f"- **≥{thresh}窗口共识 ({len(consensus)}个)**: "
-                        f"{', '.join(f'{n:02d}' for n in consensus)}\n")
+                f.write(
+                    f"- **≥{thresh}窗口共识 ({len(consensus)}个)**: "
+                    f"{', '.join(f'{n:02d}' for n in consensus)}\n"
+                )
 
         # Frequency table
-        f.write(f"\n## 号码频率\n\n")
+        f.write("\n## 号码频率\n\n")
         f.write("| 号码 | 出现窗口数 |\n|------|----------|\n")
         for n, c in all_preds.most_common(30):
-            bar = '█' * c
+            bar = "█" * c
             f.write(f"| {n:02d} | {c}/{len(results)} {bar} |\n")
 
         # ---------- Top-3 historical + day-level consensus diagnostic ----------
@@ -364,8 +453,8 @@ def run_predictions(target_date=None, cutoff_date=None, num_seeds: int = 1):
         else:
             tier = "🔴 低共识日 — 历史类似日 ≥8 命中期望 0-2 configs (运气主导)"
 
-        f.write(f"\n## 今日押注推荐 (基于 24 天实证 bootstrap)\n\n")
-        f.write(f"### 日级共识诊断\n\n")
+        f.write("\n## 今日押注推荐 (基于 24 天实证 bootstrap)\n\n")
+        f.write("### 日级共识诊断\n\n")
         f.write(f"- 40 配置**完全共识**号码: **{full_cons}** 个 (历史中位数 0)\n")
         f.write(f"- ≥{hi_cons_thresh}/{n_cfg} **高共识**号码: **{hi_cons}** 个\n")
         f.write(f"- 配置**两两重叠均值**: **{pairwise_mean:.1f}/20** (聚集日 ≥8.5)\n")
@@ -373,11 +462,11 @@ def run_predictions(target_date=None, cutoff_date=None, num_seeds: int = 1):
 
         # Top-3 historical (p<0.05 significant), with empirical rates
         top3 = [
-            ("h512_w50", "27.3%", "4.5%",  "p=0.014 **"),
+            ("h512_w50", "27.3%", "4.5%", "p=0.014 **"),
             ("h512_w15", "25.0%", "12.5%", "p=0.027 **"),
-            ("h256_w10", "20.8%", "0.0%",  "p=0.088 *"),
+            ("h256_w10", "20.8%", "0.0%", "p=0.088 *"),
         ]
-        f.write(f"### Top-3 历史显著配置 (24 天实证)\n\n")
+        f.write("### Top-3 历史显著配置 (24 天实证)\n\n")
         f.write("| 配置 | ≥8 率 | ≥9 率 | 显著性 | 今日预测 |\n")
         f.write("|------|------|------|--------|----------|\n")
         for cfg, r8, r9, sig in top3:
@@ -388,13 +477,17 @@ def run_predictions(target_date=None, cutoff_date=None, num_seeds: int = 1):
                 nums_str = "(未生成)"
             f.write(f"| **{cfg}** | {r8} | {r9} | {sig} | {nums_str} |\n")
 
-        f.write(f"\n### Top-3 组合策略 (12/24 天 = 50.0% 至少一个 ≥8, 历史 mean_max=7.38)\n\n")
+        f.write(
+            "\n### Top-3 组合策略 (12/24 天 = 50.0% 至少一个 ≥8, 历史 mean_max=7.38)\n\n"
+        )
         top3_keys = [k for k, *_ in top3 if k in results]
         if top3_keys:
             combined = set()
             for k in top3_keys:
                 combined |= set(results[k])
-            f.write(f"**3 config 并集** ({len(combined)} 个号码): {', '.join(f'{n:02d}' for n in sorted(combined))}\n\n")
+            f.write(
+                f"**3 config 并集** ({len(combined)} 个号码): {', '.join(f'{n:02d}' for n in sorted(combined))}\n\n"
+            )
 
         # Top-5 for tail coverage
         top5_keys = ["h512_w50", "h512_w15", "h256_w10", "h256_w20", "h64_w40"]
@@ -403,21 +496,27 @@ def run_predictions(target_date=None, cutoff_date=None, num_seeds: int = 1):
             combined5 = set()
             for k in top5_present:
                 combined5 |= set(results[k])
-            f.write(f"### Top-5 组合策略 (14/24 天 = 58.3% 至少一个 ≥8, +h256_w20+h64_w40 扩 ≥9 覆盖)\n\n")
-            f.write(f"**5 config 并集** ({len(combined5)} 个号码): "
-                    f"{', '.join(f'{n:02d}' for n in sorted(combined5))}\n\n")
+            f.write(
+                "### Top-5 组合策略 (14/24 天 = 58.3% 至少一个 ≥8, +h256_w20+h64_w40 扩 ≥9 覆盖)\n\n"
+            )
+            f.write(
+                f"**5 config 并集** ({len(combined5)} 个号码): "
+                f"{', '.join(f'{n:02d}' for n in sorted(combined5))}\n\n"
+            )
 
-        f.write(f"### 铁律\n\n")
-        f.write(f"1. **昨天最佳 ≠ 今天最佳** (21 对连续日, 0% 重复, 反预测)\n")
-        f.write(f"2. **≥8 命中是日级别现象** (mean_hits vs ge8_count r=+0.86), 不是配置优劣\n")
-        f.write(f"3. **低共识日放弃单押**, 押 top-3/top-5 组合扩覆盖\n")
+        f.write("### 铁律\n\n")
+        f.write("1. **昨天最佳 ≠ 今天最佳** (21 对连续日, 0% 重复, 反预测)\n")
+        f.write(
+            "2. **≥8 命中是日级别现象** (mean_hits vs ge8_count r=+0.86), 不是配置优劣\n"
+        )
+        f.write("3. **低共识日放弃单押**, 押 top-3/top-5 组合扩覆盖\n")
 
-        f.write(f"\n> LSTM仅作参考信号, 不保证预测精度。\n")
+        f.write("\n> LSTM仅作参考信号, 不保证预测精度。\n")
 
     print(f"  Saved: {md_path}")
 
     # Print consensus
-    print(f"\n  === 多窗口共识 ===")
+    print("\n  === 多窗口共识 ===")
     for thresh in [5, 4, 3]:
         consensus = sorted(n for n, c in all_preds.items() if c >= thresh)
         if consensus:
@@ -426,14 +525,41 @@ def run_predictions(target_date=None, cutoff_date=None, num_seeds: int = 1):
     return results
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--date", type=str, default=None)
-    parser.add_argument("--cutoff", type=str, default=None,
-                        help="Only use draws strictly before this YYYY-MM-DD (backfill safety). "
-                             "Defaults to --date if omitted.")
-    parser.add_argument("--num-seeds", type=int, default=1,
-                        help="Train N deterministic seeds per config and average predictions. "
-                             "1=fast daily (default); 3=higher-quality weekly run.")
+    parser.add_argument(
+        "--cutoff",
+        type=str,
+        default=None,
+        help="Only use draws strictly before this YYYY-MM-DD (backfill safety). "
+        "Defaults to --date if omitted.",
+    )
+    parser.add_argument(
+        "--num-seeds",
+        type=int,
+        default=1,
+        help="Train N deterministic seeds per config and average predictions. "
+        "1=fast daily (default); 3=higher-quality weekly run.",
+    )
+    parser.add_argument(
+        "--with-covariates",
+        action="store_true",
+        help="Phase 2: concatenate per-draw covariates "
+        "(dow_sin/cos, tail_imb, zone_imb, repeat_prev) to the model input.",
+    )
+    parser.add_argument(
+        "--label-suffix",
+        type=str,
+        default="",
+        help="Suffix appended to config labels and output filenames so the "
+        "covariate run does not overwrite baseline outputs (e.g. 'cov').",
+    )
     args = parser.parse_args()
-    run_predictions(args.date, cutoff_date=args.cutoff, num_seeds=args.num_seeds)
+    run_predictions(
+        args.date,
+        cutoff_date=args.cutoff,
+        num_seeds=args.num_seeds,
+        with_covariates=args.with_covariates,
+        label_suffix=args.label_suffix,
+    )

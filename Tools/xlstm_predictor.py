@@ -23,10 +23,10 @@ Architecture per config (h, w):
 Usage:
     python Tools/xlstm_predictor.py --date 2026-04-22
 """
+
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 import time
 import warnings
@@ -91,7 +91,9 @@ DEFAULT_TRAINING = TrainingConfig(
 )
 
 
-def _build_xlstm_config(embedding_dim: int, context_length: int, num_blocks: int, num_heads: int) -> xLSTMBlockStackConfig:
+def _build_xlstm_config(
+    embedding_dim: int, context_length: int, num_blocks: int, num_heads: int
+) -> xLSTMBlockStackConfig:
     cfg_dict = {
         "context_length": context_length,
         "num_blocks": num_blocks,
@@ -106,13 +108,25 @@ def _build_xlstm_config(embedding_dim: int, context_length: int, num_blocks: int
             }
         },
     }
-    return from_dict(data_class=xLSTMBlockStackConfig, data=OmegaConf.to_container(OmegaConf.create(cfg_dict)))
+    return from_dict(
+        data_class=xLSTMBlockStackConfig,
+        data=OmegaConf.to_container(OmegaConf.create(cfg_dict)),
+    )
 
 
 class xLSTMForNums(nn.Module):
-    def __init__(self, n_features: int = 20, embedding_dim: int = 128, num_blocks: int = 2, num_heads: int = 4, context_length: int = 60):
+    def __init__(
+        self,
+        n_features: int = 20,
+        embedding_dim: int = 128,
+        num_blocks: int = 2,
+        num_heads: int = 4,
+        context_length: int = 60,
+        n_in: int | None = None,
+    ):
         super().__init__()
-        self.in_proj = nn.Linear(n_features, embedding_dim)
+        n_in = n_in if n_in is not None else n_features
+        self.in_proj = nn.Linear(n_in, embedding_dim)
         self.xlstm = xLSTMBlockStack(
             _build_xlstm_config(embedding_dim, context_length, num_blocks, num_heads)
         )
@@ -138,8 +152,8 @@ def load_kl8_numbers(cutoff_date: str | None = None):
     df["date"] = pd.to_datetime(df["date"])
     df = (
         df.sort_values("issue")
-          .drop_duplicates(subset="issue", keep="last")
-          .reset_index(drop=True)
+        .drop_duplicates(subset="issue", keep="last")
+        .reset_index(drop=True)
     )
     if cutoff_date is not None:
         cutoff = pd.to_datetime(cutoff_date)
@@ -158,17 +172,36 @@ def _continuous_prediction(
     num_heads: int,
     seed: int,
     training: TrainingConfig,
+    covariates: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Train a fresh xLSTM with the given seed, return continuous prediction vector."""
+    """Train a fresh xLSTM with the given seed, return continuous prediction vector.
+
+    ``covariates`` (optional, shape ``(n_draws, n_cov)``) is concatenated to
+    each window step along the last axis. Output dim stays at 20.
+    """
     set_seed(seed)
 
     scaler = StandardScaler()
-    scaled = scaler.fit_transform(nums)
+    scaled_nums = scaler.fit_transform(nums)
+
+    if covariates is not None:
+        if covariates.shape[0] != nums.shape[0]:
+            raise ValueError(
+                f"covariates shape {covariates.shape} does not match nums {nums.shape}"
+            )
+        cov_scaler = StandardScaler()
+        scaled_cov = cov_scaler.fit_transform(covariates)
+        scaled_in = np.concatenate([scaled_nums, scaled_cov], axis=1)
+    else:
+        scaled_in = scaled_nums
+
+    n_in = scaled_in.shape[1]
 
     X_list, y_list = [], []
-    for i in range(len(scaled) - window_size):
-        X_list.append(scaled[i : i + window_size])
-        y_list.append(scaled[i + window_size])
+    for i in range(len(scaled_in) - window_size):
+        X_list.append(scaled_in[i : i + window_size])
+        # Target = next draw's 20 number columns (always 20 dims).
+        y_list.append(scaled_nums[i + window_size])
     X = torch.FloatTensor(np.array(X_list)).to(DEVICE)
     y = torch.FloatTensor(np.array(y_list)).to(DEVICE)
 
@@ -178,6 +211,7 @@ def _continuous_prediction(
         num_blocks=num_blocks,
         num_heads=num_heads,
         context_length=window_size,
+        n_in=n_in,
     ).to(DEVICE)
 
     train_with_early_stopping(
@@ -193,7 +227,9 @@ def _continuous_prediction(
 
     model.eval()
     with torch.no_grad():
-        last_window = torch.FloatTensor(scaled[-window_size:]).unsqueeze(0).to(DEVICE)
+        last_window = (
+            torch.FloatTensor(scaled_in[-window_size:]).unsqueeze(0).to(DEVICE)
+        )
         pred_scaled = model(last_window).cpu().numpy()
 
     return scaler.inverse_transform(pred_scaled)[0]
@@ -208,12 +244,17 @@ def train_and_predict(
     num_seeds: int = 1,
     label: str = "",
     training: TrainingConfig = DEFAULT_TRAINING,
+    covariates: np.ndarray | None = None,
 ) -> list[int] | None:
     """Train xLSTM and return 20 predicted numbers.
 
     ``num_seeds > 1`` averages continuous predictions across deterministic seeds
     (seed = ``config_seed(label, offset)``) before clamp-and-round. This halves
     run-to-run variance at 3 seeds in practice.
+
+    ``covariates`` (optional) is the (n_draws, n_cov) per-draw feature matrix
+    from :mod:`Tools.feature_synthesis`. When supplied the model input grows
+    from 20 → 20+n_cov features.
     """
     if len(nums) - window_size < 20:
         return None
@@ -223,7 +264,14 @@ def train_and_predict(
     def predict_single(offset: int) -> np.ndarray:
         seed = config_seed(effective_label, seed_offset=offset)
         return _continuous_prediction(
-            nums, window_size, embedding_dim, num_blocks, num_heads, seed, training
+            nums,
+            window_size,
+            embedding_dim,
+            num_blocks,
+            num_heads,
+            seed,
+            training,
+            covariates=covariates,
         )
 
     pred = ensemble_predict(predict_single, num_seeds=num_seeds)
@@ -263,6 +311,7 @@ def run_predictions(
     num_heads: int = NUM_HEADS,
     label_suffix: str = "",
     num_seeds: int = 1,
+    with_covariates: bool = False,
 ):
     print("=" * 60)
     print("  KL8 xLSTM Multi-Config Predictor")
@@ -276,11 +325,24 @@ def run_predictions(
     print(f"  Data: {len(nums)} draws ({dates[0]} ~ {dates[-1]})")
     print(f"  Device: {DEVICE}")
 
+    # Phase 2: optional per-draw covariates.
+    covariates: np.ndarray | None = None
+    if with_covariates:
+        from Tools.feature_synthesis import build_covariates as _bc
+
+        covariates = _bc(nums, list(dates))
+        print(
+            f"  Covariates: shape={covariates.shape} "
+            f"(dow_sin, dow_cos, tail_imb, zone_imb, repeat_prev)"
+        )
+
     if target_date is None:
         pred_dirs = sorted(
             d.name
             for d in PRED_BASE.iterdir()
-            if d.is_dir() and d.name.startswith("2") and (d / "predictions.csv").exists()
+            if d.is_dir()
+            and d.name.startswith("2")
+            and (d / "predictions.csv").exists()
         )
         target_date = pred_dirs[-1] if pred_dirs else dates[-1]
 
@@ -288,6 +350,8 @@ def run_predictions(
     print(f"  Embedding dims: {embedding_dims}")
     print(f"  Windows: {windows}")
     print(f"  num_blocks={num_blocks}  num_heads={num_heads}  seeds={num_seeds}")
+    if label_suffix:
+        print(f"  Label suffix: {label_suffix}")
 
     results: dict[str, list[int]] = {}
     total = len(embedding_dims) * len(windows)
@@ -310,6 +374,7 @@ def run_predictions(
                     num_heads=num_heads,
                     num_seeds=num_seeds,
                     label=key,
+                    covariates=covariates,
                 )
                 elapsed = time.time() - t0
                 timings[key] = elapsed
@@ -341,7 +406,12 @@ def run_predictions(
             row[f"num_{i}"] = num
         rows.append(row)
     df = pd.DataFrame(rows)
-    out_path = out_dir / "xlstm_predictions.csv"
+    csv_name = (
+        f"xlstm_predictions_{label_suffix.lstrip('_')}.csv"
+        if label_suffix
+        else "xlstm_predictions.csv"
+    )
+    out_path = out_dir / csv_name
     df.to_csv(out_path, index=False)
     print(f"\n  → {out_path}")
 
@@ -364,7 +434,7 @@ def run_predictions(
         "|---|---|---|---|",
     ]
     for rank, (num, cnt) in enumerate(ranked[:25], 1):
-        md_lines.append(f"| {rank} | {num:02d} | {cnt} | {cnt/len(results):.1%} |")
+        md_lines.append(f"| {rank} | {num:02d} | {cnt} | {cnt / len(results):.1%} |")
     md_lines += [
         "",
         "## 每个配置的预测",
@@ -376,7 +446,12 @@ def run_predictions(
         pred_str = ", ".join(f"{n:02d}" for n in results[wkey])
         md_lines.append(f"| {wkey} | {timings.get(wkey, 0):.1f} | {pred_str} |")
 
-    md_path = out_dir / "XLSTM_PREDICTIONS.md"
+    md_name = (
+        f"XLSTM_PREDICTIONS_{label_suffix.lstrip('_')}.md"
+        if label_suffix
+        else "XLSTM_PREDICTIONS.md"
+    )
+    md_path = out_dir / md_name
     md_path.write_text("\n".join(md_lines))
     print(f"  → {md_path}")
 
@@ -386,7 +461,9 @@ def run_predictions(
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--date", type=str, default=None, help="Target date YYYY-MM-DD")
-    ap.add_argument("--cutoff", type=str, default=None, help="Cutoff date (default: same as --date)")
+    ap.add_argument(
+        "--cutoff", type=str, default=None, help="Cutoff date (default: same as --date)"
+    )
     ap.add_argument("--emb-dims", type=int, nargs="+", default=EMBEDDING_DIMS)
     ap.add_argument("--windows", type=int, nargs="+", default=WINDOWS)
     ap.add_argument(
@@ -405,14 +482,21 @@ def main() -> int:
         "--label-suffix",
         type=str,
         default="",
-        help="Optional suffix appended to config label (e.g. '_b3h8') to distinguish sweeps",
+        help="Optional suffix appended to config label and output filenames "
+        "(e.g. '_b3h8' or '_cov' for the covariate run).",
     )
     ap.add_argument(
         "--num-seeds",
         type=int,
         default=1,
         help="Train N deterministic seeds per config and average predictions. "
-             "1=fast daily; 3=higher-quality weekly run.",
+        "1=fast daily; 3=higher-quality weekly run.",
+    )
+    ap.add_argument(
+        "--with-covariates",
+        action="store_true",
+        help="Phase 2: concatenate per-draw covariates "
+        "(dow_sin/cos, tail_imb, zone_imb, repeat_prev) to the model input.",
     )
     args = ap.parse_args()
     run_predictions(
@@ -424,6 +508,7 @@ def main() -> int:
         num_heads=args.num_heads,
         label_suffix=args.label_suffix,
         num_seeds=args.num_seeds,
+        with_covariates=args.with_covariates,
     )
     return 0
 

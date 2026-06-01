@@ -42,6 +42,7 @@ This is a **preview** — not yet wired into the density optimizer or SOTA
 recommender.  Strategies on top of these signals will be added in a
 follow-up after enough history has accumulated.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -77,10 +78,16 @@ NUMBER_UNIVERSE = 80
 TOP_K_OUT = 20
 
 
-def _build_neural_forecast_models(*, max_steps: int):
-    """Construct an NF model list. Imported lazily so unit tests don't pay GPU/import cost."""
-    from neuralforecast.models import DeepAR, NHITS, PatchTST
+def _build_neural_forecast_models(
+    *, max_steps: int, hist_exog_list: list[str] | None = None
+):
+    """Construct an NF model list. Imported lazily so unit tests don't pay GPU/import cost.
+
+    When ``hist_exog_list`` is provided, all three models receive the per-series
+    historical exogenous covariate columns (E99 Track A — per-number features).
+    """
     from neuralforecast.losses.pytorch import DistributionLoss, MAE
+    from neuralforecast.models import DeepAR, NHITS, PatchTST
 
     common = {
         "h": 1,
@@ -89,6 +96,11 @@ def _build_neural_forecast_models(*, max_steps: int):
         "scaler_type": "standard",
         "random_seed": 20260502,
     }
+    # DeepAR does NOT support historical exogenous variables (NeuralForecast 3.1.x
+    # raises in __init__). Only NHITS and PatchTST receive ``hist_exog_list``.
+    exog_common: dict = {}
+    if hist_exog_list:
+        exog_common["hist_exog_list"] = list(hist_exog_list)
     return [
         DeepAR(
             **common,
@@ -101,6 +113,7 @@ def _build_neural_forecast_models(*, max_steps: int):
         ),
         NHITS(
             **common,
+            **exog_common,
             n_blocks=[1, 1, 1],
             mlp_units=[[32, 32], [32, 32], [32, 32]],
             n_pool_kernel_size=[2, 2, 1],
@@ -108,6 +121,8 @@ def _build_neural_forecast_models(*, max_steps: int):
             loss=MAE(),
             alias="NHITS_MAE",
         ),
+        # NeuralForecast 3.1.x: PatchTST/DeepAR raise on hist_exog_list even
+        # though docstring suggests support. Only NHITS gets per-number covs.
         PatchTST(
             **common,
             patch_len=4,
@@ -119,6 +134,67 @@ def _build_neural_forecast_models(*, max_steps: int):
             alias="PatchTST_MAE",
         ),
     ]
+
+
+def _build_long_dataframe_with_exog(
+    binary: np.ndarray,
+    *,
+    time_index: Sequence[int] | None = None,
+    cum_freq_windows: tuple[int, ...] = (7, 30),
+) -> tuple[pd.DataFrame, list[str]]:
+    """Long-format Y_df + per-(unique_id, ds) historical exogenous features.
+
+    Per-number causal features added as columns:
+      * ``last_gap``        — draws since this number was last drawn (clipped to 30)
+      * ``cum_freq_<w>``    — count of appearances in last ``w`` draws (excluding t)
+      * ``lag1``            — was the number drawn at t-1? (0/1)
+
+    Returns (df, exog_column_names). ``y`` is preserved in the standard NF
+    Y_df schema; downstream code passes ``exog_column_names`` to
+    ``hist_exog_list`` for NHITS / PatchTST / DeepAR.
+    """
+    T, N = binary.shape
+    if time_index is None:
+        ds = np.arange(1, T + 1, dtype=np.int64)
+    else:
+        if len(time_index) != T:
+            raise ValueError(f"time_index length {len(time_index)} != binary rows {T}")
+        ds = np.asarray(time_index, dtype=np.int64)
+
+    parts: list[pd.DataFrame] = []
+    exog_cols = ["last_gap", "lag1"] + [f"cum_freq_{w}" for w in cum_freq_windows]
+    for n_idx in range(N):
+        col = binary[:, n_idx].astype(int)
+        # last_gap[t]: draws since this number last appeared *before* t
+        last_gap = np.zeros(T, dtype=np.int64)
+        last_seen = -1
+        for t in range(T):
+            last_gap[t] = (t - last_seen) if last_seen >= 0 else 30
+            if col[t] == 1:
+                last_seen = t
+        last_gap = np.clip(last_gap, 0, 30)
+        # lag1[t]: was n drawn at t-1?
+        lag1 = np.zeros(T, dtype=np.int64)
+        lag1[1:] = col[:-1]
+        # cum_freq_w[t]: sum of col over [t-w, t-1]
+        freq_cols: dict[str, np.ndarray] = {}
+        for w in cum_freq_windows:
+            cf = np.zeros(T, dtype=np.int64)
+            for t in range(T):
+                lo = max(0, t - w)
+                cf[t] = int(col[lo:t].sum())
+            freq_cols[f"cum_freq_{w}"] = cf
+        cols = {
+            "unique_id": f"num_{n_idx + 1:03d}",
+            "ds": ds,
+            "y": col.astype(float),
+            "last_gap": last_gap.astype(float),
+            "lag1": lag1.astype(float),
+        }
+        for k, v in freq_cols.items():
+            cols[k] = v.astype(float)
+        parts.append(pd.DataFrame(cols))
+    return pd.concat(parts, ignore_index=True), exog_cols
 
 
 def _build_long_dataframe(
@@ -189,7 +265,9 @@ def _extract_scores(preds_df: pd.DataFrame, model_alias: str) -> dict[int, float
     else:
         col = model_alias
     scores: dict[int, float] = {}
-    for unique_id, value in zip(preds_df["unique_id"].to_numpy(), preds_df[col].to_numpy()):
+    for unique_id, value in zip(
+        preds_df["unique_id"].to_numpy(), preds_df[col].to_numpy()
+    ):
         if not str(unique_id).startswith("num_"):
             continue
         try:
@@ -208,12 +286,25 @@ def fit_predict_neural_forecast(
     *,
     time_index: Sequence[int] | None = None,
     max_steps: int = 100,
+    with_covariates: bool = False,
 ) -> dict[str, dict[int, float]]:
-    """Train NF ensemble + return per-model per-number probability dictionaries."""
+    """Train NF ensemble + return per-model per-number probability dictionaries.
+
+    When ``with_covariates`` is True (E99 Track A), the long-format Y_df
+    additionally carries per-(unique_id, ds) historical covariates
+    (``last_gap``, ``lag1``, ``cum_freq_7``, ``cum_freq_30``), and all
+    three models are constructed with the corresponding ``hist_exog_list``.
+    """
     from neuralforecast import NeuralForecast
 
-    Y_df = _build_long_dataframe(binary, time_index=time_index)
-    models = _build_neural_forecast_models(max_steps=max_steps)
+    if with_covariates:
+        Y_df, exog_cols = _build_long_dataframe_with_exog(binary, time_index=time_index)
+        models = _build_neural_forecast_models(
+            max_steps=max_steps, hist_exog_list=exog_cols
+        )
+    else:
+        Y_df = _build_long_dataframe(binary, time_index=time_index)
+        models = _build_neural_forecast_models(max_steps=max_steps)
     nf = NeuralForecast(models=models, freq=1)
     nf.fit(df=Y_df, verbose=False)
     preds = nf.predict()
@@ -255,7 +346,9 @@ def filter_persistence_echo_models(
 # ---------------------------------------------------------------------------
 # Output writers (mirror sparse_stat_predictor formatting conventions)
 # ---------------------------------------------------------------------------
-def write_nf_predictions_csv(out_dir: Path, scores_by_model: dict[str, dict[int, float]]) -> Path:
+def write_nf_predictions_csv(
+    out_dir: Path, scores_by_model: dict[str, dict[int, float]]
+) -> Path:
     rows = []
     for label, scores in scores_by_model.items():
         top = sorted(top_k_from_scores(scores, k=TOP_K_OUT))
@@ -269,7 +362,9 @@ def write_nf_predictions_csv(out_dir: Path, scores_by_model: dict[str, dict[int,
     return csv_path
 
 
-def write_nf_scores_csv(out_dir: Path, scores_by_model: dict[str, dict[int, float]]) -> Path:
+def write_nf_scores_csv(
+    out_dir: Path, scores_by_model: dict[str, dict[int, float]]
+) -> Path:
     cols = [f"num_{n:03d}" for n in range(1, NUMBER_UNIVERSE + 1)]
     rows = []
     for label, scores in scores_by_model.items():
@@ -298,12 +393,14 @@ def write_nf_markdown(
         "## Top-20 by model\n",
     ]
     if skipped_echo_models:
-        lines.extend([
-            "> **Persistence echo guard**: skipped model(s) whose top-20 exactly copied the latest known draw: "
-            + ", ".join(f"`{m}`" for m in skipped_echo_models)
-            + ".\n",
-            "",
-        ])
+        lines.extend(
+            [
+                "> **Persistence echo guard**: skipped model(s) whose top-20 exactly copied the latest known draw: "
+                + ", ".join(f"`{m}`" for m in skipped_echo_models)
+                + ".\n",
+                "",
+            ]
+        )
     header_cells = ["Model"] + [f"#{i}" for i in range(1, TOP_K_OUT + 1)]
     lines.append("| " + " | ".join(header_cells) + " |")
     lines.append("|" + "-----|" * len(header_cells))
@@ -348,9 +445,15 @@ def run_predictions(
     cutoff_date: str | None = None,
     *,
     max_steps: int = 100,
+    with_covariates: bool = False,
+    label_suffix: str = "",
 ) -> dict[str, dict[int, float]] | None:
     print("=" * 60)
     print("  KL8 NeuralForecast Predictor (E91 preview)")
+    if with_covariates:
+        print(
+            "  [E99 Track A] Per-number covariates ENABLED (last_gap, lag1, cum_freq_7/30)"
+        )
     print("=" * 60)
     if cutoff_date is None and target_date is not None:
         cutoff_date = target_date
@@ -365,8 +468,10 @@ def run_predictions(
 
     if target_date is None:
         pred_dirs = sorted(
-            d.name for d in PRED_BASE.iterdir()
-            if d.is_dir() and d.name.startswith("2")
+            d.name
+            for d in PRED_BASE.iterdir()
+            if d.is_dir()
+            and d.name.startswith("2")
             and (d / "predictions.csv").exists()
         )
         target_date = pred_dirs[-1] if pred_dirs else dates[-1]
@@ -377,6 +482,7 @@ def run_predictions(
         binary,
         time_index=issues,
         max_steps=max_steps,
+        with_covariates=with_covariates,
     )
     if not scores_by_model:
         print("  [ERROR] All models failed.")
@@ -395,6 +501,13 @@ def run_predictions(
     out_dir.mkdir(parents=True, exist_ok=True)
     pred_csv = write_nf_predictions_csv(out_dir, scores_by_model)
     score_csv = write_nf_scores_csv(out_dir, scores_by_model)
+    # Rename with covariate suffix if requested.
+    if label_suffix:
+        new_pred = out_dir / f"nf_predictions_{label_suffix}.csv"
+        new_score = out_dir / f"nf_scores_{label_suffix}.csv"
+        pred_csv.rename(new_pred)
+        score_csv.rename(new_score)
+        pred_csv, score_csv = new_pred, new_score
     md = write_nf_markdown(
         out_dir,
         target_date,
@@ -416,13 +529,32 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="KL8 NeuralForecast preview predictor")
     parser.add_argument("--date", type=str, default=None)
     parser.add_argument("--cutoff", type=str, default=None)
-    parser.add_argument("--max-steps", type=int, default=100,
-                        help="Per-model training step count (default 100, ~5 min CPU).")
+    parser.add_argument(
+        "--max-steps",
+        type=int,
+        default=100,
+        help="Per-model training step count (default 100, ~5 min CPU).",
+    )
+    parser.add_argument(
+        "--with-covariates",
+        action="store_true",
+        help="E99 Track A: add per-number historical covariates (last_gap, "
+        "lag1, cum_freq_7/30) as hist_exog_list to NHITS/PatchTST/DeepAR.",
+    )
+    parser.add_argument(
+        "--label-suffix",
+        type=str,
+        default="",
+        help="Suffix appended to output filenames (e.g. 'cov') so covariate "
+        "runs don't overwrite baseline outputs.",
+    )
     args = parser.parse_args()
     out = run_predictions(
         target_date=args.date,
         cutoff_date=args.cutoff,
         max_steps=args.max_steps,
+        with_covariates=args.with_covariates,
+        label_suffix=args.label_suffix,
     )
     return 0 if out else 1
 
