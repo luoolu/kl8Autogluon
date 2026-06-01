@@ -8,6 +8,7 @@ E58 consolidates shared primitives here so both predictors get the same
 discipline: determinism, gradient clipping, cosine LR schedule, validation-based
 early stopping. Ensemble-across-seeds sits on top for variance reduction.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -60,7 +61,9 @@ def set_seed(seed: int) -> None:
         torch.backends.cudnn.benchmark = False
 
 
-def cosine_warmup_lr(step: int, total: int, warmup: int, base_lr: float, min_lr_frac: float = 0.1) -> float:
+def cosine_warmup_lr(
+    step: int, total: int, warmup: int, base_lr: float, min_lr_frac: float = 0.1
+) -> float:
     """Linear warmup for `warmup` steps, then cosine decay to `min_lr_frac * base_lr`.
 
     Used by ``train_with_early_stopping`` — passed to a LambdaLR scheduler.
@@ -70,11 +73,14 @@ def cosine_warmup_lr(step: int, total: int, warmup: int, base_lr: float, min_lr_
         return float(step + 1) / max(warmup, 1)
     progress = (step - warmup) / max(total - warmup, 1)
     import math
+
     cosine = 0.5 * (1.0 + math.cos(math.pi * progress))
     return max(min_lr_frac, cosine)
 
 
-def make_scheduler(optimizer: torch.optim.Optimizer, cfg: TrainingConfig) -> torch.optim.lr_scheduler.LambdaLR:
+def make_scheduler(
+    optimizer: torch.optim.Optimizer, cfg: TrainingConfig
+) -> torch.optim.lr_scheduler.LambdaLR:
     """Cosine schedule with `cfg.warmup_epochs` linear warmup."""
     return torch.optim.lr_scheduler.LambdaLR(
         optimizer,
@@ -87,7 +93,9 @@ def make_scheduler(optimizer: torch.optim.Optimizer, cfg: TrainingConfig) -> tor
     )
 
 
-def split_train_val(X: torch.Tensor, y: torch.Tensor, val_fraction: float) -> tuple[torch.Tensor, ...]:
+def split_train_val(
+    X: torch.Tensor, y: torch.Tensor, val_fraction: float
+) -> tuple[torch.Tensor, ...]:
     """Take the LAST `val_fraction` rows as validation (time-ordered; no shuffle).
 
     Using tail-as-val matches the forecasting contract: val samples are the
@@ -111,7 +119,8 @@ def train_with_early_stopping(
     *,
     cfg: TrainingConfig,
     loss_fn: Callable[[torch.Tensor, torch.Tensor], torch.Tensor] | None = None,
-    optimizer_factory: Callable[[Iterable[torch.nn.Parameter]], torch.optim.Optimizer] | None = None,
+    optimizer_factory: Callable[[Iterable[torch.nn.Parameter]], torch.optim.Optimizer]
+    | None = None,
     device: torch.device | None = None,
     verbose: bool = False,
 ) -> dict:
@@ -123,7 +132,9 @@ def train_with_early_stopping(
     device = device or torch.device("cuda" if torch.cuda.is_available() else "cpu")
     loss_fn = loss_fn or torch.nn.MSELoss()
     optimizer_factory = optimizer_factory or (
-        lambda params: torch.optim.AdamW(params, lr=cfg.base_lr, weight_decay=cfg.weight_decay)
+        lambda params: torch.optim.AdamW(
+            params, lr=cfg.base_lr, weight_decay=cfg.weight_decay
+        )
     )
 
     X_tr, y_tr, X_val, y_val = split_train_val(X, y, cfg.val_fraction)
@@ -171,7 +182,9 @@ def train_with_early_stopping(
 
         if epoch + 1 >= cfg.min_epochs and bad_epochs >= cfg.patience:
             if verbose:
-                print(f"    early stop at epoch={epoch} (best={best_epoch}, val={best_val:.4f})")
+                print(
+                    f"    early stop at epoch={epoch} (best={best_epoch}, val={best_val:.4f})"
+                )
             break
 
     if best_state is not None:
@@ -202,3 +215,66 @@ def ensemble_predict(
         acc = pred.copy() if acc is None else acc + pred
     assert acc is not None
     return acc / num_seeds
+
+
+# ── E103: per-number occupancy framing + order-statistic degeneracy guard ─────
+#
+# The pre-E103 predictors regressed the 20 *sorted* numbers with MSE, whose
+# optimum on signal-free data is the per-position mean = the order-statistic
+# ladder E[k]≈k·81/21. The fix is to predict per-number occupancy (80-dim
+# multi-hot) so outputs are data-driven and vary. These helpers are the shared
+# encode/decode + a guard that catches the ladder collapse re-appearing.
+
+
+def order_stat_ladder(n_pool: int = 80, n_draw: int = 20) -> np.ndarray:
+    """Expected k-th order statistic of ``n_draw`` uniform draws from 1..n_pool."""
+    return np.array(
+        [round(k * (n_pool + 1) / (n_draw + 1)) for k in range(1, n_draw + 1)],
+        dtype=float,
+    )
+
+
+def nums_to_occupancy(nums, n_pool: int = 80) -> np.ndarray:
+    """Sorted draw numbers -> multi-hot occupancy (0/1).
+
+    Accepts a single draw (1D ``(k,)``) -> ``(n_pool,)`` or a stack
+    (2D ``(T,k)``) -> ``(T, n_pool)``.
+    """
+    is_1d = np.ndim(nums) == 1
+    arr = np.atleast_2d(np.asarray(nums))
+    occ = np.zeros((arr.shape[0], n_pool), dtype=float)
+    for t in range(arr.shape[0]):
+        for v in arr[t]:
+            iv = int(v)
+            if 1 <= iv <= n_pool:
+                occ[t, iv - 1] = 1.0
+    return occ[0] if is_1d else occ
+
+
+def occupancy_to_nums(scores, k: int = 20) -> list[int]:
+    """Top-``k`` numbers (1-based) by score, returned **sorted ascending**.
+
+    Selection is stable on ``(-score, index)`` so equal scores prefer the
+    smaller number; ``scores`` is a per-number vector (probabilities or logits).
+    """
+    scores = np.asarray(scores, dtype=float)
+    order = sorted(range(len(scores)), key=lambda i: (-scores[i], i))
+    return sorted(i + 1 for i in order[:k])
+
+
+def ladder_mad(nums, n_pool: int = 80) -> float:
+    """Mean absolute deviation of a sorted pool from the order-statistic ladder."""
+    s = np.sort(np.asarray(list(nums), dtype=float))
+    lad = order_stat_ladder(n_pool, len(s))
+    return float(np.mean(np.abs(s - lad)))
+
+
+def is_order_stat_ladder(nums, max_mad: float = 1.0, n_pool: int = 80) -> bool:
+    """True if a pool is (near) the degenerate evenly-spaced order-statistic ladder.
+
+    The collapsed LSTM/xLSTM output sits within ~0.5 of the ladder (MAD≈0.0–0.45);
+    a genuinely data-driven pool deviates far more (real draws ≈4, occupancy
+    top-20 ≥2). Threshold 1.0 cleanly separates the two. Used to guard against
+    the E103 order-statistic collapse re-appearing.
+    """
+    return ladder_mad(nums, n_pool=n_pool) < max_mad

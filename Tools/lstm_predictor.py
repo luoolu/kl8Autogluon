@@ -33,6 +33,8 @@ from Tools.predictor_utils import (
     TrainingConfig,
     config_seed,
     ensemble_predict,
+    nums_to_occupancy,
+    occupancy_to_nums,
     set_seed,
     train_with_early_stopping,
 )
@@ -48,8 +50,10 @@ PRED_BASE = PROJECT_ROOT / "Forecasted" / "kl8"
 # Legacy grid = 5 hidden × 8 windows = 40 configs.
 # Expanded grid = 8 hidden × 12 windows = 96 configs.
 # New configs must accumulate n≥15 days before entering Top-10 selection pool.
-# Note: all configs produce near-identical outputs (uniform prior). Diversity comes
-# from seed/window variation, not model capacity. Keep full grid for vote diversity.
+# E103: predictors now output per-number occupancy (80-dim, BCE) instead of the
+# 20 sorted positions, so configs differ by which recency/co-occurrence each
+# window captures — not the old order-statistic ladder (which was identical
+# across configs). Diversity comes from window + seed variation.
 WINDOWS = [3, 5, 7, 8, 10, 12, 15, 20, 30, 40, 50, 60]
 HIDDEN_SIZES = [
     256,
@@ -77,7 +81,7 @@ DEFAULT_TRAINING = TrainingConfig(
 class BiLSTMPredictor(nn.Module):
     def __init__(
         self,
-        n_features=20,
+        n_features=80,
         hidden=128,
         n_layers=2,
         dropout=0.2,
@@ -138,17 +142,22 @@ def _continuous_prediction(
     training: TrainingConfig,
     covariates: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Train a BiLSTM with the given seed and return the continuous prediction vector.
+    """Train a BiLSTM on per-number occupancy; return the 80-dim probability vector.
 
-    ``covariates`` (optional, shape ``(n_draws, n_cov)``) is concatenated to
-    each window step along the last axis. Output dim stays at 20 (number
-    columns only) so the downstream clamp-and-round path is unchanged.
+    E103: the model predicts *which of the 80 numbers* occur in the next draw
+    (multi-hot occupancy, BCE loss), NOT the 20 sorted positions. Regressing the
+    sorted positions with MSE collapsed to the order-statistic ladder
+    ``E[k]≈k·81/21`` — a fixed evenly-spaced set with zero per-number signal.
+
+    ``covariates`` (optional, shape ``(n_draws, n_cov)``) is concatenated to each
+    window step. Returns a length-80 probability vector (sigmoid of logits).
     """
     set_seed(seed)
 
-    scaler = StandardScaler()
-    scaled_nums = scaler.fit_transform(nums)
+    occ = nums_to_occupancy(nums, n_pool=80)  # (T, 80) raw 0/1 (BCE targets)
 
+    scaler = StandardScaler()
+    scaled_occ = scaler.fit_transform(occ)
     if covariates is not None:
         if covariates.shape[0] != nums.shape[0]:
             raise ValueError(
@@ -156,26 +165,27 @@ def _continuous_prediction(
             )
         cov_scaler = StandardScaler()
         scaled_cov = cov_scaler.fit_transform(covariates)
-        scaled_in = np.concatenate([scaled_nums, scaled_cov], axis=1)
+        scaled_in = np.concatenate([scaled_occ, scaled_cov], axis=1)
     else:
-        scaled_in = scaled_nums
+        scaled_in = scaled_occ
 
     n_in = scaled_in.shape[1]
 
     X_list, y_list = [], []
     for i in range(len(scaled_in) - window_size):
         X_list.append(scaled_in[i : i + window_size])
-        # Target is always the next draw's *number columns only* (20 dims)
-        y_list.append(scaled_nums[i + window_size])
+        # Target = next draw's 80-dim multi-hot occupancy (raw 0/1 for BCE)
+        y_list.append(occ[i + window_size])
     X = torch.FloatTensor(np.array(X_list)).to(DEVICE)
     y = torch.FloatTensor(np.array(y_list)).to(DEVICE)
 
-    model = BiLSTMPredictor(n_features=20, hidden=hidden, n_in=n_in).to(DEVICE)
+    model = BiLSTMPredictor(n_features=80, hidden=hidden, n_in=n_in).to(DEVICE)
     train_with_early_stopping(
         model,
         X,
         y,
         cfg=training,
+        loss_fn=torch.nn.BCEWithLogitsLoss(),
         optimizer_factory=lambda params: torch.optim.AdamW(
             params, lr=training.base_lr, weight_decay=training.weight_decay
         ),
@@ -187,9 +197,8 @@ def _continuous_prediction(
         last_window = (
             torch.FloatTensor(scaled_in[-window_size:]).unsqueeze(0).to(DEVICE)
         )
-        pred_scaled = model(last_window).cpu().numpy()
-
-    return scaler.inverse_transform(pred_scaled)[0]
+        logits = model(last_window).cpu().numpy()[0]
+    return 1.0 / (1.0 + np.exp(-logits))  # 80-dim per-number probability
 
 
 def train_and_predict(
@@ -201,16 +210,15 @@ def train_and_predict(
     training: TrainingConfig = DEFAULT_TRAINING,
     covariates: np.ndarray | None = None,
 ):
-    """Train BiLSTM(s) and return the 20 predicted numbers.
+    """Train BiLSTM(s) on occupancy and return the 20 predicted numbers (sorted).
 
-    With ``num_seeds > 1`` we train N deterministic replicas (seed derived from
-    ``config_seed(label, offset)``) and average their continuous predictions
-    before clamp-and-round. This reduces single-run variance without changing
-    the downstream CSV format.
+    E103: predicts per-number occupancy; the 20 numbers are the top-20 by
+    averaged predicted probability across ``num_seeds`` deterministic replicas.
+    The output contract (20 sorted ints) is unchanged for downstream consumers.
 
     ``covariates`` (optional) is the (n_draws, n_cov) per-draw feature matrix
-    from :mod:`Tools.feature_synthesis`. When supplied the model input grows
-    from 20 → 20+n_cov features.
+    from :mod:`Tools.feature_synthesis`. When supplied the model input grows from
+    80 → 80+n_cov features.
     """
     n_samples = len(nums) - window_size
     if n_samples < 20:
@@ -224,24 +232,8 @@ def train_and_predict(
             nums, window_size, hidden, seed, training, covariates=covariates
         )
 
-    pred = ensemble_predict(predict_single, num_seeds=num_seeds)
-
-    pred_ints = np.clip(np.round(pred), 1, 80).astype(int)
-    unique_pred = sorted(set(pred_ints))
-
-    if len(unique_pred) < 20:
-        remaining = sorted(set(range(1, 81)) - set(unique_pred))
-        pred_sorted = np.sort(pred)
-        for pf in pred_sorted:
-            if len(unique_pred) >= 20:
-                break
-            if remaining:
-                closest = min(remaining, key=lambda x: abs(x - pf))
-                unique_pred.append(closest)
-                remaining.remove(closest)
-        unique_pred = sorted(set(unique_pred))
-
-    return unique_pred[:20]
+    probs = ensemble_predict(predict_single, num_seeds=num_seeds)  # 80-dim avg prob
+    return occupancy_to_nums(probs, k=20)
 
 
 def run_predictions(
@@ -294,12 +286,12 @@ def run_predictions(
         print(f"  Label suffix: {label_suffix}")
 
     # Determine max hidden size that fits in GPU
-    n_in_check = 20 + (covariates.shape[1] if covariates is not None else 0)
+    n_in_check = 80 + (covariates.shape[1] if covariates is not None else 0)
     viable_hiddens = []
     for h in HIDDEN_SIZES:
         try:
             torch.cuda.empty_cache() if torch.cuda.is_available() else None
-            test_model = BiLSTMPredictor(n_features=20, hidden=h, n_in=n_in_check).to(
+            test_model = BiLSTMPredictor(n_features=80, hidden=h, n_in=n_in_check).to(
                 DEVICE
             )
             test_x = torch.randn(2, 10, n_in_check).to(DEVICE)

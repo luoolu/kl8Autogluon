@@ -52,6 +52,8 @@ from Tools.predictor_utils import (
     TrainingConfig,
     config_seed,
     ensemble_predict,
+    nums_to_occupancy,
+    occupancy_to_nums,
     set_seed,
     train_with_early_stopping,
 )
@@ -117,7 +119,7 @@ def _build_xlstm_config(
 class xLSTMForNums(nn.Module):
     def __init__(
         self,
-        n_features: int = 20,
+        n_features: int = 80,
         embedding_dim: int = 128,
         num_blocks: int = 2,
         num_heads: int = 4,
@@ -174,15 +176,19 @@ def _continuous_prediction(
     training: TrainingConfig,
     covariates: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Train a fresh xLSTM with the given seed, return continuous prediction vector.
+    """Train a fresh xLSTM on per-number occupancy; return the 80-dim prob vector.
 
-    ``covariates`` (optional, shape ``(n_draws, n_cov)``) is concatenated to
-    each window step along the last axis. Output dim stays at 20.
+    E103: predicts which of the 80 numbers occur next (multi-hot occupancy, BCE),
+    not the 20 sorted positions (which collapsed to the order-statistic ladder).
+    ``covariates`` (optional, shape ``(n_draws, n_cov)``) is concatenated to each
+    window step. Returns a length-80 probability vector (sigmoid of logits).
     """
     set_seed(seed)
 
+    occ = nums_to_occupancy(nums, n_pool=80)  # (T, 80) raw 0/1 (BCE targets)
+
     scaler = StandardScaler()
-    scaled_nums = scaler.fit_transform(nums)
+    scaled_occ = scaler.fit_transform(occ)
 
     if covariates is not None:
         if covariates.shape[0] != nums.shape[0]:
@@ -191,22 +197,22 @@ def _continuous_prediction(
             )
         cov_scaler = StandardScaler()
         scaled_cov = cov_scaler.fit_transform(covariates)
-        scaled_in = np.concatenate([scaled_nums, scaled_cov], axis=1)
+        scaled_in = np.concatenate([scaled_occ, scaled_cov], axis=1)
     else:
-        scaled_in = scaled_nums
+        scaled_in = scaled_occ
 
     n_in = scaled_in.shape[1]
 
     X_list, y_list = [], []
     for i in range(len(scaled_in) - window_size):
         X_list.append(scaled_in[i : i + window_size])
-        # Target = next draw's 20 number columns (always 20 dims).
-        y_list.append(scaled_nums[i + window_size])
+        # Target = next draw's 80-dim multi-hot occupancy (raw 0/1 for BCE).
+        y_list.append(occ[i + window_size])
     X = torch.FloatTensor(np.array(X_list)).to(DEVICE)
     y = torch.FloatTensor(np.array(y_list)).to(DEVICE)
 
     model = xLSTMForNums(
-        n_features=20,
+        n_features=80,
         embedding_dim=embedding_dim,
         num_blocks=num_blocks,
         num_heads=num_heads,
@@ -219,6 +225,7 @@ def _continuous_prediction(
         X,
         y,
         cfg=training,
+        loss_fn=torch.nn.BCEWithLogitsLoss(),
         optimizer_factory=lambda params: torch.optim.AdamW(
             params, lr=training.base_lr, weight_decay=training.weight_decay
         ),
@@ -230,9 +237,9 @@ def _continuous_prediction(
         last_window = (
             torch.FloatTensor(scaled_in[-window_size:]).unsqueeze(0).to(DEVICE)
         )
-        pred_scaled = model(last_window).cpu().numpy()
+        logits = model(last_window).cpu().numpy()[0]
 
-    return scaler.inverse_transform(pred_scaled)[0]
+    return 1.0 / (1.0 + np.exp(-logits))  # 80-dim per-number probability
 
 
 def train_and_predict(
@@ -246,15 +253,15 @@ def train_and_predict(
     training: TrainingConfig = DEFAULT_TRAINING,
     covariates: np.ndarray | None = None,
 ) -> list[int] | None:
-    """Train xLSTM and return 20 predicted numbers.
+    """Train xLSTM on occupancy and return the 20 predicted numbers (sorted).
 
-    ``num_seeds > 1`` averages continuous predictions across deterministic seeds
-    (seed = ``config_seed(label, offset)``) before clamp-and-round. This halves
-    run-to-run variance at 3 seeds in practice.
+    E103: predicts per-number occupancy; the 20 numbers are the top-20 by
+    averaged predicted probability across ``num_seeds`` deterministic replicas.
+    The output contract (20 sorted ints) is unchanged for downstream consumers.
 
     ``covariates`` (optional) is the (n_draws, n_cov) per-draw feature matrix
     from :mod:`Tools.feature_synthesis`. When supplied the model input grows
-    from 20 → 20+n_cov features.
+    from 80 → 80+n_cov features.
     """
     if len(nums) - window_size < 20:
         return None
@@ -274,24 +281,8 @@ def train_and_predict(
             covariates=covariates,
         )
 
-    pred = ensemble_predict(predict_single, num_seeds=num_seeds)
-
-    pred_ints = np.clip(np.round(pred), 1, 80).astype(int)
-    unique_pred = sorted(set(pred_ints))
-
-    if len(unique_pred) < 20:
-        remaining = sorted(set(range(1, 81)) - set(unique_pred))
-        pred_sorted = np.sort(pred)
-        for pf in pred_sorted:
-            if len(unique_pred) >= 20:
-                break
-            if remaining:
-                closest = min(remaining, key=lambda x: abs(x - pf))
-                unique_pred.append(closest)
-                remaining.remove(closest)
-        unique_pred = sorted(set(unique_pred))
-
-    return unique_pred[:20]
+    probs = ensemble_predict(predict_single, num_seeds=num_seeds)  # 80-dim avg prob
+    return occupancy_to_nums(probs, k=20)
 
 
 def _sort_key(wkey: str) -> tuple[int, int]:
