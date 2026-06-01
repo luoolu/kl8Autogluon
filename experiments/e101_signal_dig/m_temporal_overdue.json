@@ -1,0 +1,133 @@
+{
+  "dimension": "temporal/overdue",
+  "T": 1960,
+  "global_marginal": 0.25,
+  "n_comparisons": 240,
+  "families": {
+    "autocorr_lag1": {
+      "n_fdr_sig": 0,
+      "perm_p": 0.06493506493506493,
+      "obs_stat": 0.02033910398749559
+    },
+    "hot_hand": {
+      "n_fdr_sig": 0,
+      "perm_p": 0.06393606393606394,
+      "obs_stat": 0.015273568387716508,
+      "mean_delta_signed": 9.722855671764584e-05
+    },
+    "overdue": {
+      "n_fdr_sig": 1,
+      "perm_p": 0.04995004995004995,
+      "obs_stat": 0.04788910518831812,
+      "mean_slope_signed": 0.006794957965261967,
+      "spearman_gap_y": -6.968296545687587e-07,
+      "spearman_p": 0.9997800567341296
+    }
+  },
+  "hazard_by_gap_bin": [
+    {
+      "gap_lo": 1,
+      "gap_hi": 2,
+      "n": 39180,
+      "hazard": 0.2504594180704441
+    },
+    {
+      "gap_lo": 2,
+      "gap_hi": 3,
+      "n": 29358,
+      "hazard": 0.24930172355065058
+    },
+    {
+      "gap_lo": 3,
+      "gap_hi": 4,
+      "n": 22028,
+      "hazard": 0.250998728890503
+    },
+    {
+      "gap_lo": 4,
+      "gap_hi": 5,
+      "n": 16488,
+      "hazard": 0.24987869966035905
+    },
+    {
+      "gap_lo": 5,
+      "gap_hi": 7,
+      "n": 21707,
+      "hazard": 0.24752384023586863
+    },
+    {
+      "gap_lo": 7,
+      "gap_hi": 10,
+      "n": 16113,
+      "hazard": 0.2532116924222677
+    },
+    {
+      "gap_lo": 10,
+      "gap_hi": 1000,
+      "n": 11619,
+      "hazard": 0.24838626387813065
+    }
+  ],
+  "acid_tests": {
+    "overdue_tilt": {
+      "n": 60,
+      "k": 20,
+      "mean_hits": 5.033,
+      "hit_rate": 0.2517,
+      "p_ge8": 0.05,
+      "p_ge10": 0.0,
+      "p_ge12": 0.0,
+      "max_hits": 9,
+      "ci_lo": 0.2317,
+      "ci_hi": 0.2717,
+      "beats_random": false,
+      "beats_ag": false
+    },
+    "anti_persist": {
+      "n": 60,
+      "k": 20,
+      "mean_hits": 4.833,
+      "hit_rate": 0.2417,
+      "p_ge8": 0.05,
+      "p_ge10": 0.017,
+      "p_ge12": 0.0,
+      "max_hits": 10,
+      "ci_lo": 0.2192,
+      "ci_hi": 0.2633,
+      "beats_random": false,
+      "beats_ag": false
+    },
+    "persist": {
+      "n": 60,
+      "k": 20,
+      "mean_hits": 4.867,
+      "hit_rate": 0.2433,
+      "p_ge8": 0.05,
+      "p_ge10": 0.017,
+      "p_ge12": 0.0,
+      "max_hits": 11,
+      "ci_lo": 0.2233,
+      "ci_hi": 0.2642,
+      "beats_random": false,
+      "beats_ag": false
+    }
+  },
+  "best_acid": {
+    "name": "overdue_tilt",
+    "n": 60,
+    "k": 20,
+    "mean_hits": 5.033,
+    "hit_rate": 0.2517,
+    "p_ge8": 0.05,
+    "p_ge10": 0.0,
+    "p_ge12": 0.0,
+    "max_hits": 9,
+    "ci_lo": 0.2317,
+    "ci_hi": 0.2717,
+    "beats_random": false,
+    "beats_ag": false
+  },
+  "exploitable": false,
+  "verdict": "inconclusive",
+  "notes": "time_shuffle null; bh_fdr across 80 numbers per family; acid = causal walk_forward n_test=60 vs random 0.25"
+}

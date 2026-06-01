@@ -468,19 +468,72 @@ def run_pipeline(lottery_type, args):
     # 全方法预测汇总
     try:
         import subprocess as _sp
-        _sp.run([sys.executable, str(TOOLS_DIR / "generate_all_methods_summary.py"),
-                 "--date", target_date], check=True, cwd=str(PROJECT_ROOT))
+
+        _sp.run(
+            [
+                sys.executable,
+                str(TOOLS_DIR / "generate_all_methods_summary.py"),
+                "--date",
+                target_date,
+            ],
+            check=True,
+            cwd=str(PROJECT_ROOT),
+        )
         log(f"全方法汇总:    {pred_dir / 'ALL_METHODS_PREDICTIONS.md'}")
     except Exception as e:
         log(f"⚠️ 全方法汇总生成失败: {e}")
 
     # 方法命中率统计
     try:
-        _sp.run([sys.executable, str(TOOLS_DIR / "method_hit_tracker.py"),
-                 "--date", target_date], check=True, cwd=str(PROJECT_ROOT))
+        _sp.run(
+            [
+                sys.executable,
+                str(TOOLS_DIR / "method_hit_tracker.py"),
+                "--date",
+                target_date,
+            ],
+            check=True,
+            cwd=str(PROJECT_ROOT),
+        )
         log(f"方法统计:      {pred_dir / 'METHOD_STATS.md'}")
     except Exception as e:
         log(f"⚠️ 方法统计生成失败: {e}")
+
+    # 最优选号器结论 (kl8 only): 读 method_stats.json (top∪reliable) 按 CI 下界
+    # 加冕各目标的最优 picker，写 OPTIMAL_PICKER.md + 在报告顶部加紧凑横幅。
+    # 先于 E101 诚实头版运行，使 E101 头版保持最顶、本横幅紧随其下 (标记不同,互不覆盖)。
+    if lottery_type == "kl8":
+        try:
+            _sp.run(
+                [
+                    sys.executable,
+                    str(TOOLS_DIR / "optimal_picker.py"),
+                    "--date",
+                    target_date,
+                ],
+                check=True,
+                cwd=str(PROJECT_ROOT),
+            )
+            log(f"最优选号器:    {pred_dir / 'OPTIMAL_PICKER.md'}")
+        except Exception as e:
+            log(f"⚠️ 最优选号器生成失败: {e}")
+
+    # E101 诚实头版 (kl8 only) — 最后一步: 用 CI 实证重排推荐, 置于报告最顶
+    if lottery_type == "kl8":
+        try:
+            _sp.run(
+                [
+                    sys.executable,
+                    str(TOOLS_DIR / "e101_honest_headline.py"),
+                    "--date",
+                    target_date,
+                ],
+                check=True,
+                cwd=str(PROJECT_ROOT),
+            )
+            log(f"E101 诚实头版:  {pred_dir / 'E101_HONEST_HEADLINE.md'}")
+        except Exception as e:
+            log(f"⚠️ E101 诚实头版生成失败: {e}")
 
     return True
 

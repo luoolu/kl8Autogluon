@@ -1,0 +1,68 @@
+{
+  "dimension": "triples/graph",
+  "T": 1960,
+  "train_end": 1900,
+  "n_perm": 1000,
+  "random_hit_rate": 0.25,
+  "ag_ceiling_rate": 0.265,
+  "triples": {
+    "n_candidate_triples": 19600,
+    "n_comparisons": 19600,
+    "n_fdr_significant": 0,
+    "best_triple_1based": [
+      11,
+      38,
+      71
+    ],
+    "best_triple_z": 4.032383233189165,
+    "best_triple_observed": 51.0,
+    "best_triple_expected": 29.330705817174508,
+    "best_triple_lift": 1.7387921149220045,
+    "best_triple_fdr_sig": false,
+    "observed_max_z": 4.032383233189165,
+    "permutation_p_max_z_vs_colshuffle": 0.4325674325674326
+  },
+  "graph_communities": {
+    "z_threshold": 1.5,
+    "n_communities_size_ge3": 5,
+    "community_sizes": [
+      4,
+      5,
+      3,
+      5,
+      4
+    ],
+    "best_community_1based": [
+      10,
+      50,
+      54
+    ],
+    "best_community_intra_density": 1.2779294319751389,
+    "permutation_p_density_vs_colshuffle": 0.12387612387612387
+  },
+  "acid": {
+    "triple_survives_discovery_gates": false,
+    "community_survives_discovery_gates": false,
+    "pool_structure": {
+      "n_boost_members": 6,
+      "n_test": 60,
+      "hit_rate": 0.23666666666666666,
+      "mean_hits": 4.733333333333333,
+      "ci_lo": 0.21916666666666668,
+      "ci_hi": 0.2558333333333333,
+      "p_ge8": 0.016666666666666666,
+      "p_ge10": 0.0,
+      "max_hits": 8,
+      "ci_lo_beats_random": false,
+      "ci_lo_beats_ag": false
+    },
+    "pool_recency_base_control": {
+      "n_test": 60,
+      "hit_rate": 0.22333333333333333,
+      "ci_lo": 0.20416666666666664,
+      "ci_hi": 0.2425
+    }
+  },
+  "verdict": "noise",
+  "beats_ag_ceiling": false
+}

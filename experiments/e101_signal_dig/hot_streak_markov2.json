@@ -1,0 +1,196 @@
+{
+  "dimension": "hot-streak/markov2",
+  "n_test": 60,
+  "n_comparisons": 80,
+  "lag1_summary": {
+    "marginal_mean": 0.25,
+    "p_cont_mean": 0.2501,
+    "diff_mean": 0.0001,
+    "diff_abs_max": 0.0532,
+    "diff_min": -0.0532,
+    "diff_max": 0.0381
+  },
+  "lag2_summary": {
+    "p2_mean": 0.2522,
+    "diff2_vs_lag1_mean": 0.0021,
+    "diff2_abs_max": 0.0847,
+    "min_n_both": 86
+  },
+  "fdr": {
+    "n_comparisons": 80,
+    "n_fdr_significant": 0,
+    "min_perm_p": 0.005,
+    "median_perm_p": 0.4221
+  },
+  "streak_hazard": {
+    "hazard": [
+      0.2498,
+      0.2492,
+      0.2523,
+      0.2545,
+      0.2735,
+      0.2849
+    ],
+    "n_at_len": [
+      117540,
+      29378,
+      7312,
+      1843,
+      468,
+      179
+    ],
+    "labels": [
+      "L=0",
+      "L=1",
+      "L=2",
+      "L=3",
+      "L=4",
+      "L>=5"
+    ]
+  },
+  "acid_walk_forward": {
+    "hot_tilt1.0": {
+      "n": 60,
+      "k": 20,
+      "mean_hits": 4.75,
+      "hit_rate": 0.2375,
+      "p_ge8": 0.083,
+      "p_ge10": 0.017,
+      "p_ge12": 0.0,
+      "max_hits": 10,
+      "ci_lo": 0.2133,
+      "ci_hi": 0.2633,
+      "beats_random": false,
+      "beats_ag": false
+    },
+    "hot_tilt3.0": {
+      "n": 60,
+      "k": 20,
+      "mean_hits": 4.867,
+      "hit_rate": 0.2433,
+      "p_ge8": 0.117,
+      "p_ge10": 0.0,
+      "p_ge12": 0.0,
+      "max_hits": 9,
+      "ci_lo": 0.2183,
+      "ci_hi": 0.2684,
+      "beats_random": false,
+      "beats_ag": false
+    },
+    "freq30_baseline": {
+      "n": 60,
+      "k": 20,
+      "mean_hits": 4.85,
+      "hit_rate": 0.2425,
+      "p_ge8": 0.067,
+      "p_ge10": 0.017,
+      "p_ge12": 0.0,
+      "max_hits": 10,
+      "ci_lo": 0.2175,
+      "ci_hi": 0.2683,
+      "beats_random": false,
+      "beats_ag": false
+    },
+    "best_variant": "tilt3.0",
+    "best_ci_lo": 0.2183
+  },
+  "top_numbers_by_abs_diff": [
+    {
+      "num": 4,
+      "marginal": 0.2378,
+      "p_cont_lag1": 0.1845,
+      "diff": -0.0532,
+      "n_prev_hit": 466,
+      "perm_p": 0.005,
+      "fdr_sig": false
+    },
+    {
+      "num": 73,
+      "marginal": 0.2571,
+      "p_cont_lag1": 0.2123,
+      "diff": -0.0448,
+      "n_prev_hit": 504,
+      "perm_p": 0.012,
+      "fdr_sig": false
+    },
+    {
+      "num": 76,
+      "marginal": 0.2342,
+      "p_cont_lag1": 0.2723,
+      "diff": 0.0381,
+      "n_prev_hit": 459,
+      "perm_p": 0.021,
+      "fdr_sig": false
+    },
+    {
+      "num": 13,
+      "marginal": 0.2536,
+      "p_cont_lag1": 0.2173,
+      "diff": -0.0363,
+      "n_prev_hit": 497,
+      "perm_p": 0.041,
+      "fdr_sig": false
+    },
+    {
+      "num": 70,
+      "marginal": 0.2459,
+      "p_cont_lag1": 0.2822,
+      "diff": 0.0362,
+      "n_prev_hit": 482,
+      "perm_p": 0.03,
+      "fdr_sig": false
+    },
+    {
+      "num": 45,
+      "marginal": 0.2459,
+      "p_cont_lag1": 0.2116,
+      "diff": -0.0343,
+      "n_prev_hit": 482,
+      "perm_p": 0.038,
+      "fdr_sig": false
+    },
+    {
+      "num": 22,
+      "marginal": 0.2306,
+      "p_cont_lag1": 0.1973,
+      "diff": -0.0333,
+      "n_prev_hit": 451,
+      "perm_p": 0.0679,
+      "fdr_sig": false
+    },
+    {
+      "num": 25,
+      "marginal": 0.2464,
+      "p_cont_lag1": 0.2774,
+      "diff": 0.031,
+      "n_prev_hit": 483,
+      "perm_p": 0.0679,
+      "fdr_sig": false
+    },
+    {
+      "num": 11,
+      "marginal": 0.2582,
+      "p_cont_lag1": 0.2277,
+      "diff": -0.0304,
+      "n_prev_hit": 505,
+      "perm_p": 0.0689,
+      "fdr_sig": false
+    },
+    {
+      "num": 68,
+      "marginal": 0.2459,
+      "p_cont_lag1": 0.2759,
+      "diff": 0.03,
+      "n_prev_hit": 482,
+      "perm_p": 0.0939,
+      "fdr_sig": false
+    }
+  ],
+  "fdr_significant": false,
+  "permutation_p": 0.005,
+  "oos_hit_rate": 0.2433,
+  "oos_ci_lo": 0.2183,
+  "beats_ag_ceiling": false,
+  "best_effect": "lag1 diff_abs_max=0.0532 (marginal 0.250); hazard flat ~0.261; best ACID ci_lo=0.2183 (tilt3.0) vs random 0.25",
+  "verdict": "noise"
+}

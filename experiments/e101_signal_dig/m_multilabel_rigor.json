@@ -1,0 +1,112 @@
+{
+  "experiment": "e101_multilabel_rigor_gate",
+  "best_config": {
+    "W": 10,
+    "kind": "logreg",
+    "rate": 0.2733333333333333,
+    "ci_lo": 0.2525,
+    "ci_hi": 0.295,
+    "mean_hits": 5.466666666666667
+  },
+  "n_comparisons": 9,
+  "per_config": [
+    {
+      "W": 5,
+      "kind": "ridge",
+      "rate": 0.2658333333333333,
+      "total_hits": 319,
+      "slots": 1200,
+      "p_one_sided": 0.10923884919602679,
+      "fdr_significant": false
+    },
+    {
+      "W": 5,
+      "kind": "logreg",
+      "rate": 0.2683333333333333,
+      "total_hits": 322,
+      "slots": 1200,
+      "p_one_sided": 0.07668138502575625,
+      "fdr_significant": false
+    },
+    {
+      "W": 5,
+      "kind": "mlp",
+      "rate": 0.25416666666666665,
+      "total_hits": 305,
+      "slots": 1200,
+      "p_one_sided": 0.38017078165594087,
+      "fdr_significant": false
+    },
+    {
+      "W": 10,
+      "kind": "ridge",
+      "rate": 0.26166666666666666,
+      "total_hits": 314,
+      "slots": 1200,
+      "p_one_sided": 0.18377457761319993,
+      "fdr_significant": false
+    },
+    {
+      "W": 10,
+      "kind": "logreg",
+      "rate": 0.2733333333333333,
+      "total_hits": 328,
+      "slots": 1200,
+      "p_one_sided": 0.03431082770583282,
+      "fdr_significant": false
+    },
+    {
+      "W": 10,
+      "kind": "mlp",
+      "rate": 0.24833333333333335,
+      "total_hits": 298,
+      "slots": 1200,
+      "p_one_sided": 0.5640503693386469,
+      "fdr_significant": false
+    },
+    {
+      "W": 20,
+      "kind": "ridge",
+      "rate": 0.24833333333333335,
+      "total_hits": 298,
+      "slots": 1200,
+      "p_one_sided": 0.5640503693386469,
+      "fdr_significant": false
+    },
+    {
+      "W": 20,
+      "kind": "logreg",
+      "rate": 0.2525,
+      "total_hits": 303,
+      "slots": 1200,
+      "p_one_sided": 0.4316972707427213,
+      "fdr_significant": false
+    },
+    {
+      "W": 20,
+      "kind": "mlp",
+      "rate": 0.2525,
+      "total_hits": 303,
+      "slots": 1200,
+      "p_one_sided": 0.4316972707427213,
+      "fdr_significant": false
+    }
+  ],
+  "best_p_one_sided": 0.03431082770583282,
+  "best_fdr_significant": false,
+  "perm_null_A_random_draws": {
+    "p": 0.01899050474762619,
+    "mean": 5.007458333333333,
+    "std": 0.21031077781200108,
+    "observed": 5.466666666666667
+  },
+  "perm_null_B_time_shuffle": {
+    "p": 0.028971028971028972,
+    "mean": 5.0396833333333335,
+    "std": 0.22571235320400362,
+    "observed": 5.466666666666667
+  },
+  "real_signal": false,
+  "exploitable": false,
+  "verdict": "noise"
+}
