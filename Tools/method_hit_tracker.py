@@ -21,6 +21,7 @@ from datetime import date
 from pathlib import Path
 
 from method_prune import is_dead
+from method_high_hit_profile import build_high_hit_tracking, render_high_hit_md
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_CSV = PROJECT_ROOT / "Data" / "kl8_data.csv"
@@ -640,6 +641,12 @@ def compute_stats(target_date: str):
         )
     json_out["goal_pools"] = goal_pools
 
+    # --- E108 高命中(45+/50+)追踪 + 次日表现 + 忽略名单 (用户 2026-06-02) ---
+    # 标注多次高命中的方法及其"次日一般什么表现"(诚实回归检验), 以及长期低命中
+    # 应忽略的方法。机制见 method_high_hit_profile (E106/E107: 高命中日不预测明天)。
+    high_hit_block = build_high_hit_tracking(method_history, stats)
+    json_out["high_hit_tracking"] = high_hit_block
+
     with open(out_dir / "method_stats.json", "w") as f:
         json.dump(json_out, f, ensure_ascii=False, indent=2)
 
@@ -745,6 +752,9 @@ def compute_stats(target_date: str):
         md.append("")
 
     # Top-30 方法
+    # E108 高命中追踪 + 次日表现 + 忽略名单 (置于明细表之前, 便于一眼识别)
+    md.append(render_high_hit_md(high_hit_block))
+
     md.append("## 🏆 命中率 Top-30 (已剔除 dead 方法)\n")
     md.append(
         "| # | 方法 | 类别 | 天数 | 命中率 | 95%CI | 可靠性 | 最高 | 趋势 | 近期 |"
