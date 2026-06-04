@@ -499,6 +499,24 @@ def run_pipeline(lottery_type, args):
     except Exception as e:
         log(f"⚠️ 方法统计生成失败: {e}")
 
+    # 命中趋势推荐 (E110, kl8 only): 捕获所有方法的多窗口命中趋势, surface 近期最热,
+    # 并按目标分轨给出诚实组合方案 (冲命中数 vs 博命中率, 附 size-matched 概率)。
+    if lottery_type == "kl8":
+        try:
+            _sp.run(
+                [
+                    sys.executable,
+                    str(TOOLS_DIR / "method_trend_picker.py"),
+                    "--date",
+                    target_date,
+                ],
+                check=True,
+                cwd=str(PROJECT_ROOT),
+            )
+            log(f"命中趋势推荐:  {pred_dir / 'TREND_RECOMMENDATION.md'}")
+        except Exception as e:
+            log(f"⚠️ 命中趋势推荐生成失败: {e}")
+
     # 最优选号器结论 (kl8 only): 读 method_stats.json (top∪reliable) 按 CI 下界
     # 加冕各目标的最优 picker，写 OPTIMAL_PICKER.md + 在报告顶部加紧凑横幅。
     # 先于 E101 诚实头版运行，使 E101 头版保持最顶、本横幅紧随其下 (标记不同,互不覆盖)。
