@@ -2268,6 +2268,20 @@
   ],
   "alerts": [
     {
+      "type": "WEEKLY_HIGH_HIT",
+      "message": "📣 本周提醒: 37个方法近7天≥2次高命中(40+/45+/50+) — 趋势状态见'多次高命中'区块 (描述性, 不预测明天)",
+      "methods": [
+        "xLSTM_h256_w40(近7天1×50+/📈)",
+        "xLSTM_cov_h64_w12cov(近7天1×50+/📈)",
+        "LSTM_h192_w15(近7天1×50+/📈)",
+        "LSTM_h128_w50(近7天1×50+/→)",
+        "LSTM_cov_h128_w40(近7天1×50+/→)",
+        "LSTM_cov_h128_w3(近7天1×45+/📈)",
+        "xLSTM_h64_w60(近7天1×45+/📈)",
+        "xLSTM_h256_w7(近7天1×45+/📈)"
+      ]
+    },
+    {
       "type": "REVERSAL_AVOID",
       "message": "🔄 反转回避: 昨天Top 20个方法(≥35%)今天大概率回落",
       "methods": [
@@ -4121,6 +4135,2030 @@
         "n_days": 144,
         "ci_hi": 0.2486,
         "reason": "dead (机制退化/统计性低于随机)"
+      }
+    ]
+  },
+  "windowed_high_hit_tracking": {
+    "windows": [
+      {
+        "label": "近1周",
+        "n": 7
+      },
+      {
+        "label": "近10天",
+        "n": 10
+      },
+      {
+        "label": "近半月",
+        "n": 15
+      },
+      {
+        "label": "近1月",
+        "n": 30
+      }
+    ],
+    "thresholds": [
+      {
+        "label": "50+",
+        "value": 0.5
+      },
+      {
+        "label": "45+",
+        "value": 0.45
+      },
+      {
+        "label": "40+",
+        "value": 0.4
+      }
+    ],
+    "min_occurrences": 2,
+    "week_label": "近1周",
+    "pooled_day_after_high_mean": 0.2364,
+    "pooled_day_after_high_n": 1136,
+    "n_tracked": 151,
+    "n_weekly": 37,
+    "tracked": [
+      {
+        "method": "xLSTM_cov_h64_w12cov",
+        "category": "xLSTM",
+        "hit_rate": 0.2618,
+        "ci_lo": 0.2029,
+        "n_days": 17,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2929,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 2
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.26,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 2
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.25,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 2
+            }
+          },
+          "近1月": {
+            "n": 17,
+            "mean_rate": 0.2618,
+            "counts": {
+              "50+": 1,
+              "45+": 3,
+              "40+": 3
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2929,
+          "rate_long": 0.2618,
+          "delta": 0.0311,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "xLSTM_h64_w60",
+        "category": "xLSTM",
+        "hit_rate": 0.2794,
+        "ci_lo": 0.2235,
+        "n_days": 17,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.3143,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 3
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.275,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 3
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2833,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 4
+            }
+          },
+          "近1月": {
+            "n": 17,
+            "mean_rate": 0.2794,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 4
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.3143,
+          "rate_long": 0.2794,
+          "delta": 0.0349,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_DirectTabular_q0.1",
+        "category": "AG",
+        "hit_rate": 0.2556,
+        "ci_lo": 0.2403,
+        "n_days": 144,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.25,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.26,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.26,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 2
+            }
+          },
+          "近1月": {
+            "n": 30,
+            "mean_rate": 0.2733,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 4
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.25,
+          "rate_long": 0.2733,
+          "delta": -0.0233,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_DeepAR_qmean",
+        "category": "AG",
+        "hit_rate": 0.2542,
+        "ci_lo": 0.2399,
+        "n_days": 143,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.1929,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.255,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2533,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          },
+          "近1月": {
+            "n": 30,
+            "mean_rate": 0.2617,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 4
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.1929,
+          "rate_long": 0.2617,
+          "delta": -0.0688,
+          "direction": "📉",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "xLSTM_h256_w40",
+        "category": "xLSTM",
+        "hit_rate": 0.2706,
+        "ci_lo": 0.2294,
+        "n_days": 17,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.3214,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 3
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.31,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 3
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2733,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 3
+            }
+          },
+          "近1月": {
+            "n": 17,
+            "mean_rate": 0.2706,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 3
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.3214,
+          "rate_long": 0.2706,
+          "delta": 0.0508,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_TemporalFusionTransformer_q0.6",
+        "category": "AG",
+        "hit_rate": 0.2573,
+        "ci_lo": 0.2437,
+        "n_days": 143,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2714,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.265,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 2
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.26,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 2
+            }
+          },
+          "近1月": {
+            "n": 30,
+            "mean_rate": 0.255,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 3
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2714,
+          "rate_long": 0.255,
+          "delta": 0.0164,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "LSTM_cov_h128_w5",
+        "category": "LSTM",
+        "hit_rate": 0.2941,
+        "ci_lo": 0.2529,
+        "n_days": 17,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.3143,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.305,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2933,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近1月": {
+            "n": 17,
+            "mean_rate": 0.2941,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.3143,
+          "rate_long": 0.2941,
+          "delta": 0.0202,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_Chronos2_q0.7",
+        "category": "AG",
+        "hit_rate": 0.2476,
+        "ci_lo": 0.234,
+        "n_days": 144,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2643,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 2
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.28,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 3
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.26,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 4
+            }
+          },
+          "近1月": {
+            "n": 30,
+            "mean_rate": 0.2417,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 5
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2643,
+          "rate_long": 0.2417,
+          "delta": 0.0226,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "LSTM_h192_w15",
+        "category": "LSTM",
+        "hit_rate": 0.2765,
+        "ci_lo": 0.2265,
+        "n_days": 17,
+        "label": "normal",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.3286,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 3
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.3,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 3
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.28,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 4
+            }
+          },
+          "近1月": {
+            "n": 17,
+            "mean_rate": 0.2765,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 4
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.3286,
+          "rate_long": 0.2765,
+          "delta": 0.0521,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_Chronos2SmallFineTuned_q0.9",
+        "category": "AG",
+        "hit_rate": 0.257,
+        "ci_lo": 0.2441,
+        "n_days": 143,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2643,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.24,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2533,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近1月": {
+            "n": 30,
+            "mean_rate": 0.2583,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 3
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2643,
+          "rate_long": 0.2583,
+          "delta": 0.006,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "LSTM_cov_h128_w40",
+        "category": "LSTM",
+        "hit_rate": 0.2971,
+        "ci_lo": 0.25,
+        "n_days": 17,
+        "label": "normal",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.3143,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.31,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.3033,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          },
+          "近1月": {
+            "n": 17,
+            "mean_rate": 0.2971,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.3143,
+          "rate_long": 0.2971,
+          "delta": 0.0172,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_WeightedEnsemble_q0.3",
+        "category": "AG",
+        "hit_rate": 0.2448,
+        "ci_lo": 0.2316,
+        "n_days": 144,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.3,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.29,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2867,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近1月": {
+            "n": 30,
+            "mean_rate": 0.2767,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.3,
+          "rate_long": 0.2767,
+          "delta": 0.0233,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "LSTM_h128_w50",
+        "category": "LSTM",
+        "hit_rate": 0.2735,
+        "ci_lo": 0.2324,
+        "n_days": 17,
+        "label": "normal",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2929,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.295,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2767,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          },
+          "近1月": {
+            "n": 17,
+            "mean_rate": 0.2735,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2929,
+          "rate_long": 0.2735,
+          "delta": 0.0193,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_WeightedEnsemble_q0.4",
+        "category": "AG",
+        "hit_rate": 0.2576,
+        "ci_lo": 0.2444,
+        "n_days": 144,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2429,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.245,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2433,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近1月": {
+            "n": 30,
+            "mean_rate": 0.25,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2429,
+          "rate_long": 0.25,
+          "delta": -0.0071,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "DensityOpt_cov3_sel17_20",
+        "category": "DensityOpt",
+        "hit_rate": 0.2529,
+        "ci_lo": 0.2029,
+        "n_days": 17,
+        "label": "normal",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2429,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.25,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.24,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近1月": {
+            "n": 17,
+            "mean_rate": 0.2529,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2429,
+          "rate_long": 0.2529,
+          "delta": -0.0101,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "DensityOpt_lstm_staple_b1_sel14_overdue2_16",
+        "category": "DensityOpt",
+        "hit_rate": 0.2574,
+        "ci_lo": 0.2022,
+        "n_days": 17,
+        "label": "normal",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2411,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.2562,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2458,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近1月": {
+            "n": 17,
+            "mean_rate": 0.2574,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2411,
+          "rate_long": 0.2574,
+          "delta": -0.0163,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "DensityOpt_ag_lstm_core14_ag3_ov3_20",
+        "category": "DensityOpt",
+        "hit_rate": 0.2529,
+        "ci_lo": 0.2029,
+        "n_days": 17,
+        "label": "normal",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2286,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.255,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2433,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近1月": {
+            "n": 17,
+            "mean_rate": 0.2529,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2286,
+          "rate_long": 0.2529,
+          "delta": -0.0244,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_DeepAR_q0.2",
+        "category": "AG",
+        "hit_rate": 0.2465,
+        "ci_lo": 0.2315,
+        "n_days": 143,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2286,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.23,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2567,
+            "counts": {
+              "50+": 0,
+              "45+": 3,
+              "40+": 3
+            }
+          },
+          "近1月": {
+            "n": 30,
+            "mean_rate": 0.25,
+            "counts": {
+              "50+": 0,
+              "45+": 4,
+              "40+": 5
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2286,
+          "rate_long": 0.25,
+          "delta": -0.0214,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_WeightedEnsemble_q0.7",
+        "category": "AG",
+        "hit_rate": 0.2458,
+        "ci_lo": 0.2316,
+        "n_days": 144,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.1714,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.18,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.1933,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近1月": {
+            "n": 30,
+            "mean_rate": 0.245,
+            "counts": {
+              "50+": 0,
+              "45+": 2,
+              "40+": 5
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.1714,
+          "rate_long": 0.245,
+          "delta": -0.0736,
+          "direction": "📉",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_DeepAR_q0.3",
+        "category": "AG",
+        "hit_rate": 0.2535,
+        "ci_lo": 0.2392,
+        "n_days": 143,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2286,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.27,
+            "counts": {
+              "50+": 0,
+              "45+": 2,
+              "40+": 2
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2833,
+            "counts": {
+              "50+": 0,
+              "45+": 2,
+              "40+": 3
+            }
+          },
+          "近1月": {
+            "n": 30,
+            "mean_rate": 0.2633,
+            "counts": {
+              "50+": 0,
+              "45+": 2,
+              "40+": 4
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2286,
+          "rate_long": 0.2633,
+          "delta": -0.0348,
+          "direction": "📉",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_DeepAR_q0.4",
+        "category": "AG",
+        "hit_rate": 0.243,
+        "ci_lo": 0.2287,
+        "n_days": 143,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2929,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.28,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2633,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近1月": {
+            "n": 30,
+            "mean_rate": 0.2633,
+            "counts": {
+              "50+": 0,
+              "45+": 2,
+              "40+": 3
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2929,
+          "rate_long": 0.2633,
+          "delta": 0.0295,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_ChronosWithRegressor[bolt_small]_q0.7",
+        "category": "AG",
+        "hit_rate": 0.2497,
+        "ci_lo": 0.2382,
+        "n_days": 144,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2643,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.255,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.25,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近1月": {
+            "n": 30,
+            "mean_rate": 0.26,
+            "counts": {
+              "50+": 0,
+              "45+": 2,
+              "40+": 3
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2643,
+          "rate_long": 0.26,
+          "delta": 0.0043,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_TemporalFusionTransformer_q0.5",
+        "category": "AG",
+        "hit_rate": 0.2427,
+        "ci_lo": 0.2262,
+        "n_days": 143,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2071,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.235,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.23,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 2
+            }
+          },
+          "近1月": {
+            "n": 30,
+            "mean_rate": 0.22,
+            "counts": {
+              "50+": 0,
+              "45+": 2,
+              "40+": 3
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2071,
+          "rate_long": 0.22,
+          "delta": -0.0129,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_TemporalFusionTransformer_qmean",
+        "category": "AG",
+        "hit_rate": 0.2427,
+        "ci_lo": 0.2262,
+        "n_days": 143,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2071,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.235,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.23,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 2
+            }
+          },
+          "近1月": {
+            "n": 30,
+            "mean_rate": 0.22,
+            "counts": {
+              "50+": 0,
+              "45+": 2,
+              "40+": 3
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2071,
+          "rate_long": 0.22,
+          "delta": -0.0129,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_WeightedEnsemble_q0.1",
+        "category": "AG",
+        "hit_rate": 0.2424,
+        "ci_lo": 0.2292,
+        "n_days": 144,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.1643,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.2,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2133,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近1月": {
+            "n": 30,
+            "mean_rate": 0.2467,
+            "counts": {
+              "50+": 0,
+              "45+": 2,
+              "40+": 3
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.1643,
+          "rate_long": 0.2467,
+          "delta": -0.0824,
+          "direction": "📉",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_AutoETS_q0.3",
+        "category": "AG",
+        "hit_rate": 0.2559,
+        "ci_lo": 0.2029,
+        "n_days": 17,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2143,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.255,
+            "counts": {
+              "50+": 0,
+              "45+": 2,
+              "40+": 2
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2433,
+            "counts": {
+              "50+": 0,
+              "45+": 2,
+              "40+": 2
+            }
+          },
+          "近1月": {
+            "n": 17,
+            "mean_rate": 0.2559,
+            "counts": {
+              "50+": 0,
+              "45+": 2,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2143,
+          "rate_long": 0.2559,
+          "delta": -0.0416,
+          "direction": "📉",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_DynamicOptimizedTheta_q0.3",
+        "category": "AG",
+        "hit_rate": 0.2559,
+        "ci_lo": 0.2029,
+        "n_days": 17,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2143,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.255,
+            "counts": {
+              "50+": 0,
+              "45+": 2,
+              "40+": 2
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2433,
+            "counts": {
+              "50+": 0,
+              "45+": 2,
+              "40+": 2
+            }
+          },
+          "近1月": {
+            "n": 17,
+            "mean_rate": 0.2559,
+            "counts": {
+              "50+": 0,
+              "45+": 2,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2143,
+          "rate_long": 0.2559,
+          "delta": -0.0416,
+          "direction": "📉",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_Chronos2SmallFineTuned_q0.7",
+        "category": "AG",
+        "hit_rate": 0.2514,
+        "ci_lo": 0.2367,
+        "n_days": 143,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.1857,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.215,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2267,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近1月": {
+            "n": 30,
+            "mean_rate": 0.23,
+            "counts": {
+              "50+": 0,
+              "45+": 2,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.1857,
+          "rate_long": 0.23,
+          "delta": -0.0443,
+          "direction": "📉",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_DeepAR_q0.7",
+        "category": "AG",
+        "hit_rate": 0.2374,
+        "ci_lo": 0.2241,
+        "n_days": 143,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.1786,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.2,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2133,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近1月": {
+            "n": 30,
+            "mean_rate": 0.2183,
+            "counts": {
+              "50+": 0,
+              "45+": 2,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.1786,
+          "rate_long": 0.2183,
+          "delta": -0.0398,
+          "direction": "📉",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_Chronos2_q0.8",
+        "category": "AG",
+        "hit_rate": 0.2635,
+        "ci_lo": 0.249,
+        "n_days": 144,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2357,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.24,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.27,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 2
+            }
+          },
+          "近1月": {
+            "n": 30,
+            "mean_rate": 0.255,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 4
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2357,
+          "rate_long": 0.255,
+          "delta": -0.0193,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      }
+    ],
+    "weekly_high_hitters": [
+      {
+        "method": "xLSTM_h256_w40",
+        "category": "xLSTM",
+        "counts_7d": {
+          "50+": 1,
+          "45+": 2,
+          "40+": 3
+        },
+        "trend": {
+          "rate_short": 0.3214,
+          "rate_long": 0.2706,
+          "delta": 0.0508,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        },
+        "label": "spiky"
+      },
+      {
+        "method": "xLSTM_cov_h64_w12cov",
+        "category": "xLSTM",
+        "counts_7d": {
+          "50+": 1,
+          "45+": 2,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.2929,
+          "rate_long": 0.2618,
+          "delta": 0.0311,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        },
+        "label": "spiky"
+      },
+      {
+        "method": "LSTM_h192_w15",
+        "category": "LSTM",
+        "counts_7d": {
+          "50+": 1,
+          "45+": 1,
+          "40+": 3
+        },
+        "trend": {
+          "rate_short": 0.3286,
+          "rate_long": 0.2765,
+          "delta": 0.0521,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "LSTM_h128_w50",
+        "category": "LSTM",
+        "counts_7d": {
+          "50+": 1,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.2929,
+          "rate_long": 0.2735,
+          "delta": 0.0193,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "LSTM_cov_h128_w40",
+        "category": "LSTM",
+        "counts_7d": {
+          "50+": 1,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.3143,
+          "rate_long": 0.2971,
+          "delta": 0.0172,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "LSTM_cov_h128_w3",
+        "category": "LSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 3
+        },
+        "trend": {
+          "rate_short": 0.3214,
+          "rate_long": 0.2735,
+          "delta": 0.0479,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "xLSTM_h64_w60",
+        "category": "xLSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 3
+        },
+        "trend": {
+          "rate_short": 0.3143,
+          "rate_long": 0.2794,
+          "delta": 0.0349,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        },
+        "label": "spiky"
+      },
+      {
+        "method": "xLSTM_h256_w7",
+        "category": "xLSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.3214,
+          "rate_long": 0.2618,
+          "delta": 0.0597,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "AG_Chronos2_q0.2",
+        "category": "AG",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.3143,
+          "rate_long": 0.2617,
+          "delta": 0.0526,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        },
+        "label": "spiky"
+      },
+      {
+        "method": "xLSTM_h96_w60",
+        "category": "xLSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.3143,
+          "rate_long": 0.2735,
+          "delta": 0.0408,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "xLSTM_cov_h128_w10cov",
+        "category": "xLSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.3214,
+          "rate_long": 0.2824,
+          "delta": 0.0391,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "xLSTM_cov_h128_w50cov",
+        "category": "xLSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.2857,
+          "rate_long": 0.2588,
+          "delta": 0.0269,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "LSTM_cov_h256_w15",
+        "category": "LSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.2786,
+          "rate_long": 0.2529,
+          "delta": 0.0256,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "xLSTM_cov_h64_w5cov",
+        "category": "xLSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.2714,
+          "rate_long": 0.2559,
+          "delta": 0.0155,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "xLSTM_h64_w7",
+        "category": "xLSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.2857,
+          "rate_long": 0.2706,
+          "delta": 0.0151,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "LSTM_h256_w8",
+        "category": "LSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.2714,
+          "rate_long": 0.2706,
+          "delta": 0.0008,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "LSTM_cov_h192_w3",
+        "category": "LSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 0,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.3143,
+          "rate_long": 0.2647,
+          "delta": 0.0496,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "LSTM_h192_w3",
+        "category": "LSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 0,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.3143,
+          "rate_long": 0.2706,
+          "delta": 0.0437,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "xLSTM_cov_h128_w15cov",
+        "category": "xLSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 0,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.2714,
+          "rate_long": 0.2382,
+          "delta": 0.0332,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "LSTM_cov_h128_w60",
+        "category": "LSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 0,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.3,
+          "rate_long": 0.2676,
+          "delta": 0.0324,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
       }
     ]
   }
