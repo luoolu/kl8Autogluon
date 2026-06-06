@@ -9,6 +9,8 @@ Run: .venv/bin/pytest tests/test_e110_trend_picker.py -q
 
 from __future__ import annotations
 
+import json
+import math
 import os
 import sys
 
@@ -255,3 +257,182 @@ def test_render_md_smoke(rec):
     assert "命中趋势看板" in md
     assert "冷热" in md
     assert "可达上限" in md  # the in-advance-vs-headline ceiling panel
+
+
+# --------------------------------------------------------------------------
+# ≥35% rate floor — best-shot probability lever (user directive 2026-06-05)
+# --------------------------------------------------------------------------
+def test_p_ge_rate_matches_hyper_tail():
+    for n in (8, 11, 20, 40):
+        assert T.p_ge_rate(n, 0.35) == pytest.approx(
+            T.hyper_tail(math.ceil(0.35 * n), n)
+        )
+    assert T.p_ge_rate(0, 0.35) == 0.0
+    # smaller pools have a higher SHOT at >=35% even though expected rate is 0.25
+    assert T.p_ge_rate(8, 0.35) > T.p_ge_rate(40, 0.35)
+
+
+def test_p_ge_rate_never_implies_expected_edge():
+    # the expected rate is pinned at 0.25 regardless of which size maximises the
+    # tail — the lever raises P(lucky day), never the mean
+    for n in range(8, 41):
+        assert T.expected_hits(n) / n == pytest.approx(0.25)
+
+
+# --------------------------------------------------------------------------
+# consensus_core — tight vote pool for the rate plays
+# --------------------------------------------------------------------------
+def test_consensus_core_size_and_determinism():
+    pools = {
+        "a": set(range(1, 21)),
+        "b": set(range(11, 31)),
+        "c": set(range(21, 41)),
+    }
+    p1, u1 = T.consensus_core(["a", "b", "c"], pools, 8)
+    p2, u2 = T.consensus_core(["a", "b", "c"], pools, 8)
+    assert len(p1) == 8 and p1 == p2  # deterministic, exact size
+    assert all(1 <= n <= 80 for n in p1)
+    assert u1 == ["a", "b", "c"]
+    # doubly-voted bands (11..20 from a&b, 21..30 from b&c) must dominate the core
+    assert set(p1) <= (set(range(11, 31)))
+
+
+def test_consensus_core_empty():
+    assert T.consensus_core([], {}, 8) == ([], [])
+
+
+# --------------------------------------------------------------------------
+# Feedback loop — score the prior day's saved plays vs its actual draw
+# --------------------------------------------------------------------------
+def _write_rec(forecast_dir, date_str, plays):
+    d = forecast_dir / date_str
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "trend_recommendation.json").write_text(
+        json.dumps({"date": date_str, "plays": plays}), encoding="utf-8"
+    )
+
+
+def _write_csv(path, rows):
+    import pandas as pd
+
+    records = []
+    for issue, date_str, nums in rows:
+        rec = {"issue": issue, "date": date_str}
+        for i, n in enumerate(nums, 1):
+            rec[f"num_{i}"] = n
+        records.append(rec)
+    pd.DataFrame(records).to_csv(path, index=False)
+
+
+def test_find_prior_picks_most_recent_scorable(tmp_path):
+    fc = tmp_path / "fc"
+    plays = [{"name": "tight_20", "goal": "g", "size": 20, "pool": list(range(1, 21))}]
+    _write_rec(fc, "2026-01-01", plays)
+    _write_rec(fc, "2026-01-03", plays)
+    csv = tmp_path / "k.csv"
+    _write_csv(
+        csv,
+        [
+            (1, "2026-01-01", list(range(1, 21))),
+            (2, "2026-01-03", list(range(1, 21))),
+        ],
+    )
+    draws = T.load_draws(csv)
+    assert T.find_prior_recommendation_date("2026-01-04", draws, fc) == "2026-01-03"
+    assert T.find_prior_recommendation_date("2026-01-02", draws, fc) == "2026-01-01"
+    # nothing strictly before the earliest scorable date
+    assert T.find_prior_recommendation_date("2026-01-01", draws, fc) is None
+
+
+def test_score_prior_plays_scores_against_actual_draw(tmp_path):
+    fc = tmp_path / "fc"
+    _write_rec(
+        fc,
+        "2026-01-01",
+        [
+            {
+                "name": "count_chaser_40",
+                "goal": "g",
+                "size": 40,
+                "pool": list(range(1, 41)),
+            },
+            {"name": "tight_20", "goal": "g", "size": 20, "pool": list(range(1, 21))},
+        ],
+    )
+    csv = tmp_path / "k.csv"
+    _write_csv(csv, [(1, "2026-01-01", list(range(1, 21)))])  # draw = 1..20
+    res = T.score_prior_plays("2026-01-02", forecast_dir=fc, data_csv=csv)
+    assert res is not None and res["prev_date"] == "2026-01-01"
+    by = {p["name"]: p for p in res["plays"]}
+    # tight_20 pool 1..20 fully inside draw 1..20 -> 20/20
+    assert by["tight_20"]["hits"] == 20
+    assert by["tight_20"]["rate"] == pytest.approx(1.0)
+    assert by["tight_20"]["rate_goal_met"] and by["tight_20"]["count_goal_met"]
+    # count_chaser pool 1..40, draw 1..20 -> 20 hits, count goal met, rate 0.5
+    assert by["count_chaser_40"]["hits"] == 20
+    assert by["count_chaser_40"]["count_goal_met"]
+    assert by["count_chaser_40"]["rate"] == pytest.approx(0.5)
+
+
+def test_score_prior_plays_none_without_prior(tmp_path):
+    fc = tmp_path / "fc"
+    fc.mkdir()
+    csv = tmp_path / "k.csv"
+    _write_csv(csv, [(1, "2026-01-01", list(range(1, 21)))])
+    assert T.score_prior_plays("2026-01-02", forecast_dir=fc, data_csv=csv) is None
+
+
+def test_score_prior_plays_requires_drawn_prior(tmp_path):
+    # a recommendation exists, but its date has NO draw -> not scorable -> None
+    fc = tmp_path / "fc"
+    _write_rec(
+        fc,
+        "2026-01-05",
+        [{"name": "tight_20", "goal": "g", "size": 20, "pool": list(range(1, 21))}],
+    )
+    csv = tmp_path / "k.csv"
+    _write_csv(csv, [(1, "2026-01-01", list(range(1, 21)))])  # only an unrelated date
+    assert T.score_prior_plays("2026-01-06", forecast_dir=fc, data_csv=csv) is None
+
+
+# --------------------------------------------------------------------------
+# Recommendation now carries rate_floor + prior_realization + best-shot play
+# --------------------------------------------------------------------------
+def test_recommendation_has_rate_floor_and_best_shot(rec):
+    rf = rec["rate_floor"]
+    assert rf["threshold"] == pytest.approx(0.35)
+    assert 8 <= rf["best_shot_size"] <= T.POOL_SIZE
+    assert 0.0 <= rf["best_shot_p35"] <= 1.0
+    # the best-shot size must actually be the argmax P(>=35%) over [8, POOL_SIZE]
+    best = max(range(8, T.POOL_SIZE + 1), key=lambda n: (T.p_ge_rate(n, 0.35), -n))
+    assert rf["best_shot_size"] == best
+    names = [p["name"] for p in rec["plays"]]
+    assert any(n.startswith("rate_best_shot_") for n in names)
+
+
+def test_plays_carry_p_ge35(rec):
+    for p in rec["plays"]:
+        assert 0.0 <= p["p_ge35"] <= 1.0
+        assert p["p_ge35"] == pytest.approx(T.p_ge_rate(p["size"], 0.35), abs=5e-4)
+
+
+def test_prior_realization_shape(rec):
+    pr = rec.get("prior_realization")
+    if pr:  # populated whenever a scorable prior recommendation exists
+        assert pr["prev_date"] < rec["date"]
+        assert pr["plays"]
+        for p in pr["plays"]:
+            assert 0 <= p["hits"] <= p["size"]
+            assert p["rate"] == pytest.approx(p["hits"] / p["size"], abs=1e-9)
+            assert isinstance(p["count_goal_met"], bool)
+            assert isinstance(p["rate_goal_met"], bool)
+            assert p["count_goal_met"] == (p["hits"] >= 10)
+            assert p["rate_goal_met"] == (p["rate"] >= 0.35)
+
+
+def test_render_includes_feedback_and_rate_floor(rec):
+    md = T.render_md(rec)
+    assert "命中率≥35%" in md  # the rate-floor banner / plays column
+    assert "best-shot" in md or "best_shot" in md
+    if rec.get("prior_realization"):
+        assert "兑现回顾" in md

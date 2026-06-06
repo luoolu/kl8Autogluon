@@ -556,6 +556,73 @@ def run_pipeline(lottery_type, args):
     return True
 
 
+def _publish_pathspecs(lottery: str, date: str) -> list[str]:
+    """Repo-relative pathspecs to stage for the daily auto-publish (pure).
+
+    Deliberately scoped so unrelated code edits are NEVER swept into the daily
+    commit: only the day's report dir (``.gitignore`` filters it to ``.md`` +
+    the small summary JSONs) and the lottery's refreshed source CSV.  Tracked
+    aggregate trackers under ``Forecasted/{lottery}`` are picked up separately
+    via ``git add -u`` on that path."""
+    return [f"Forecasted/{lottery}/{date}", f"Data/{lottery}_data.csv"]
+
+
+def publish_reports(lottery: str, date: str, push: bool = True) -> bool:
+    """Commit (and optionally push) the day's human-readable reports to GitHub.
+
+    Defensive by design — it must never abort the pipeline: a missing git, a
+    non-repo, an empty diff, or a failed push are all logged and swallowed.
+    Stages only today's reports + refreshed data + *modifications* to already
+    tracked files under ``Forecasted/{lottery}`` (so code changes elsewhere are
+    not committed), skips cleanly when nothing changed, and pushes the current
+    branch non-interactively (credential helper handles auth)."""
+    import shutil
+
+    git = shutil.which("git")
+    if git is None:
+        log("跳过自动发布: 未找到 git", "WARN")
+        return False
+
+    def _git(*a, timeout=180):
+        return subprocess.run(
+            [git, *a],
+            cwd=str(PROJECT_ROOT),
+            text=True,
+            capture_output=True,
+            timeout=timeout,
+        )
+
+    try:
+        if _git("rev-parse", "--is-inside-work-tree").returncode != 0:
+            log("跳过自动发布: 非 git 仓库", "WARN")
+            return False
+        _git("add", "--", *_publish_pathspecs(lottery, date))
+        _git("add", "-u", "--", f"Forecasted/{lottery}")  # tracked trackers only
+        if _git("diff", "--cached", "--quiet").returncode == 0:
+            log("自动发布: 无报表变更, 跳过提交")
+            return True
+        msg = f"chore({lottery}): {date} 每日报表自动发布"
+        commit = _git("commit", "-m", msg)
+        if commit.returncode != 0:
+            log(f"自动发布: 提交失败 — {commit.stderr.strip()[:200]}", "ERROR")
+            return False
+        log(f"自动发布: 已提交 ({msg})")
+        if not push:
+            return True
+        pushed = _git("push", "origin", "HEAD")
+        if pushed.returncode != 0:
+            log(
+                f"自动发布: 推送失败 (改动已本地提交) — {pushed.stderr.strip()[:200]}",
+                "ERROR",
+            )
+            return False
+        log("自动发布: 已推送到 GitHub ✅")
+        return True
+    except Exception as e:  # publishing must never crash the pipeline
+        log(f"自动发布: 异常已忽略 — {e}", "ERROR")
+        return False
+
+
 def main():
     parser = argparse.ArgumentParser(description="多彩种每日一键运行")
     parser.add_argument(
@@ -570,6 +637,11 @@ def main():
     parser.add_argument("--report-only", action="store_true", help="只生成报告")
     parser.add_argument(
         "--date", type=str, default=None, help="指定目标日期 (YYYY-MM-DD)"
+    )
+    parser.add_argument(
+        "--no-publish",
+        action="store_true",
+        help="跳过流水线后自动 commit+push kl8 报表到 GitHub (默认开启)",
     )
     args = parser.parse_args()
 
@@ -591,6 +663,16 @@ def main():
         status = "成功" if ok else "失败"
         print(f"  {name}: {status}")
     print()
+
+    # 自动发布: 流水线成功后, 把当天 kl8 人类可读报表 (.md + 小 json) commit+push 到
+    # GitHub, 方便在线查看 (用户 2026-06-05). 仅 kl8; 重型产物已被 .gitignore 排除;
+    # 失败不影响流水线退出码. 用 --no-publish 关闭。
+    if not args.no_publish and results.get("kl8"):
+        date = args.date or find_latest_pred_dir(LOTTERY_CONFIGS["kl8"]["pred_base"])
+        if date:
+            publish_reports("kl8", date, push=True)
+        else:
+            log("跳过自动发布: 找不到 kl8 最新预测目录", "WARN")
 
     if not all(results.values()):
         sys.exit(1)

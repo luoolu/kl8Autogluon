@@ -48,7 +48,7 @@ import os
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import date
-from math import comb
+from math import ceil, comb
 from pathlib import Path
 
 import numpy as np
@@ -90,6 +90,18 @@ def hyper_tail(x: int, n: int, n_universe: int = N_UNIVERSE, k: int = N_DRAWN) -
 def expected_hits(n: int, baseline: float = BASELINE) -> float:
     """Expected hits for a size-``n`` pool = baseline × n (size law, E105)."""
     return baseline * n
+
+
+def p_ge_rate(size: int, rate: float) -> float:
+    """P(hit-rate ≥ ``rate``) for a fixed size-``size`` pool = P(hits ≥ ⌈rate·size⌉).
+
+    Because the per-number probability is pinned at 0.25 (i.i.d.), the *expected*
+    rate never moves — but a smaller pool has higher relative variance, so this
+    tail RISES as the pool shrinks.  Pool size is therefore the only honest lever
+    toward a rate goal; composition is not.  Exact (integer combinatorics)."""
+    if size <= 0:
+        return 0.0
+    return hyper_tail(ceil(rate * size), size)
 
 
 # ---------------------------------------------------------------------------
@@ -164,6 +176,83 @@ def load_today_pools(
         if len(pool) == POOL_SIZE:
             out[p["method"]] = pool
     return out
+
+
+# ---------------------------------------------------------------------------
+# Feedback loop — score the PRIOR day's saved plays vs its actual draw
+# ---------------------------------------------------------------------------
+COUNT_GOAL = 10  # the count-chaser track's bar: hits ≥ 10
+RATE_GOAL = 0.35  # the rate track's bar: hit-rate ≥ 35% (user directive 2026-06-05)
+
+
+def find_prior_recommendation_date(
+    target_date: str,
+    draws: dict[str, frozenset[int]],
+    forecast_dir: Path = FORECAST_DIR,
+) -> str | None:
+    """Most recent date strictly before ``target_date`` that has BOTH a saved
+    ``trend_recommendation.json`` AND an actual draw, so its plays are scorable.
+
+    No leakage: the prior recommendation was written in its own morning, before
+    its own draw; we only grade it now that the draw is on record."""
+    cands: list[str] = []
+    for d in glob.glob(os.path.join(str(forecast_dir), "20*-*")):
+        name = os.path.basename(d)
+        if name >= target_date or name not in draws:
+            continue
+        if os.path.exists(os.path.join(d, "trend_recommendation.json")):
+            cands.append(name)
+    return max(cands) if cands else None
+
+
+def score_prior_plays(
+    target_date: str,
+    forecast_dir: Path = FORECAST_DIR,
+    data_csv: Path = DATA_CSV,
+) -> dict | None:
+    """Close the feedback loop for ``target_date``: grade the most recent prior
+    day's saved plays against that day's ACTUAL draw.
+
+    Returns ``{prev_date, draw, plays:[{name, goal, size, expected_hits, hits,
+    rate, count_goal_met, rate_goal_met, hit_nums}]}`` or ``None`` when there is
+    no scorable prior recommendation.  Every play is graded against BOTH bars
+    (count ≥ 10, rate ≥ 35%) so the report stays honest about which track did
+    what — never name-coupled magic."""
+    draws = load_draws(data_csv)
+    prev = find_prior_recommendation_date(target_date, draws, forecast_dir)
+    if prev is None:
+        return None
+    rec_path = os.path.join(str(forecast_dir), prev, "trend_recommendation.json")
+    try:
+        prior = json.load(open(rec_path))
+    except (OSError, ValueError):
+        return None
+    draw = draws[prev]
+    scored: list[dict] = []
+    for p in prior.get("plays", []):
+        pool = _parse_pool(p.get("pool", []))
+        if not pool:
+            continue
+        size = len(pool)
+        hit_nums = sorted(pool & set(draw))
+        hits = len(hit_nums)
+        rate = hits / size if size else 0.0
+        scored.append(
+            {
+                "name": p.get("name", "?"),
+                "goal": p.get("goal", ""),
+                "size": size,
+                "expected_hits": round(expected_hits(size), 2),
+                "hits": hits,
+                "rate": round(rate, 4),
+                "count_goal_met": hits >= COUNT_GOAL,
+                "rate_goal_met": rate >= RATE_GOAL,
+                "hit_nums": hit_nums,
+            }
+        )
+    if not scored:
+        return None
+    return {"prev_date": prev, "draw": sorted(draw), "plays": scored}
 
 
 # ---------------------------------------------------------------------------
@@ -305,6 +394,31 @@ def decorrelated_union(
     ordered = sorted(votes.items(), key=lambda kv: (-kv[1], kv[0]))
     pool = sorted(n for n, _ in ordered[:target_size])
     return pool, used
+
+
+def consensus_core(
+    ranked_methods: list[str],
+    pools: dict[str, set[int]],
+    size: int,
+    top_m: int = 15,
+) -> tuple[list[int], list[str]]:
+    """Build a tight ``size``-number CONSENSUS pool: vote across the top ``top_m``
+    ranked methods' pools and keep the ``size`` most broadly-agreed numbers (vote
+    desc, number asc tiebreak).
+
+    Used for the rate-goal plays: a small consensus core is the natural "the hot
+    methods' shared best picks" pool.  It does NOT change the expected rate (still
+    0.25) — only the pool *size* moves P(rate ≥ goal).  Deterministic.
+    Returns (pool, methods_used)."""
+    chosen = [(m, pools[m]) for m in ranked_methods[:top_m] if pools.get(m)]
+    if not chosen:
+        return [], []
+    votes: Counter[int] = Counter()
+    for _m, p in chosen:
+        votes.update(p)
+    ordered = sorted(votes.items(), key=lambda kv: (-kv[1], kv[0]))
+    pool = sorted(n for n, _ in ordered[:size])
+    return pool, [m for m, _ in chosen]
 
 
 # ---------------------------------------------------------------------------
@@ -449,8 +563,46 @@ class Play:
     size: int
     expected_hits: float
     p_ge10: float
+    p_ge35: float  # P(hit-rate ≥ 35%) — the user's rate bar
     p_40pct: float  # P(hits ≥ 40% of size)
     methods_used: list[str] = field(default_factory=list)
+
+
+def _build_tldr(
+    plays: list[Play],
+    complementary: dict,
+    persistence: dict,
+) -> list[str]:
+    """Plain-language one-liners tying the analytics together for the friendly
+    速读 (TL;DR) header.  Pure formatting — no new computation, no edge claim."""
+    pooled = persistence.get("pooled", {})
+    comp = complementary.get("complementary") or []
+    lines: list[str] = []
+    if comp:
+        top = comp[0]
+        lines.append(
+            f"- 🤝 **最互补的两个方法**: `{top['method_a'][:30]}` + `{top['method_b'][:30]}` "
+            f"(重叠仅 {top['overlap']} 号, 并集 {top['union_size']} 号) — 想宽网冲命中**数**就并它俩."
+        )
+    if pooled:
+        lines.append(
+            f"- 🔁 **没有“持续高命中”的方法**: 热连击平均只 **{pooled.get('run_mean', 0):.1f} 天** "
+            f"(=随机的 {pooled.get('iid_run_mean', 0):.1f} 天), 高命中次日回落到 "
+            f"**{pooled.get('day_after_high_rate', 0):.0%}** ≈ 25%. 追昨日热 = 追随机."
+        )
+    bs = next((p for p in plays if p.name.startswith("rate_best_shot_")), None)
+    if bs:
+        lines.append(
+            f"- 🎯 **想博高命中率**: 主推小池 `{bs.name}` (选 {bs.size}, "
+            f"P(命中率≥35%)=**{bs.p_ge35:.0%}**; 期望命中率仍 25%, ≥35% 是幸运日)."
+        )
+    cc = next((p for p in plays if p.name.startswith("count_chaser")), None)
+    if cc:
+        lines.append(
+            f"- 🎫 **想多中几个号**: 副轨 `{cc.name}` (选 {cc.size}, "
+            f"期望命中 **{cc.expected_hits:.0f}**, P(≥10)=**{cc.p_ge10:.0%}**; 命中率仍 ≈25%)."
+        )
+    return lines
 
 
 def build_recommendation(
@@ -470,15 +622,47 @@ def build_recommendation(
     hot = rank_hot(trends, k=k)
     hot_methods = [t.method for t in hot]
 
-    # Plays — sizes chosen so expected hits span the honest spectrum.
-    plays: list[Play] = []
+    # --- ≥35% reality check (honors the user directive "don't recommend <35%") --
+    # No method trends ≥35% and no pool *expects* ≥35% (i.i.d. 0.25); the only
+    # honest lever toward a rate goal is pool SIZE (smaller ⇒ higher variance ⇒
+    # higher P(rate ≥ 35%)).  Best-shot size = argmax P(≥35%) over a sensible
+    # small range (≥8 = KL8 选八; below that the rate is too coarse to be a play).
+    def _max_window(t: MethodTrend) -> float:
+        return max(t.window_rates.values()) if t.window_rates else 0.0
+
+    n_ge35 = sum(1 for t in trends.values() if _max_window(t) >= RATE_GOAL)
+    best_recent = max((_max_window(t) for t in trends.values()), default=0.0)
+    best_size = max(
+        range(8, POOL_SIZE + 1), key=lambda n: (p_ge_rate(n, RATE_GOAL), -n)
+    )
+
+    # Plays — PRIMARY is the best-shot small consensus pool (max P(≥35%)); the
+    # count-chaser is DEMOTED to a raw-hit-count side track (rate stays ≈25%).
+    core_pool, core_used = consensus_core(hot_methods, today_pools, best_size)
+    std_pool, std_used = consensus_core(hot_methods, today_pools, POOL_SIZE)
+    cc_pool, cc_used = decorrelated_union(hot_methods, today_pools, 40, max_jaccard=0.6)
     specs = [
-        ("count_chaser_40", "冲 10+ 命中数 (大并集; 密度≈25% 非40%)", 40, 0.6),
-        ("balanced_25", "40% 阈值博弈点 (10/25=40%, 但仅 luck)", 25, 0.6),
-        ("tight_20", "标准 size-20 (单注; 8/20=40% 仅幸运日)", 20, 0.9),
+        (
+            f"rate_best_shot_{best_size}",
+            f"主推: 最大化 P(命中率≥35%) 的小池 (选{best_size}; 期望仍25%, ≥35%=幸运日)",
+            core_pool,
+            core_used,
+        ),
+        (
+            "tight_20",
+            "标准 size-20 单注 (P(≥35%)≈18%; 期望命中率仍25%)",
+            std_pool,
+            std_used,
+        ),
+        (
+            "count_chaser_40",
+            "副轨: 冲命中数 (P(≥10)≈60%; 命中率≈25% <35%, 不满足你的下限)",
+            cc_pool,
+            cc_used,
+        ),
     ]
-    for name, goal, size, mj in specs:
-        pool, used = decorrelated_union(hot_methods, today_pools, size, max_jaccard=mj)
+    plays: list[Play] = []
+    for name, goal, pool, used in specs:
         if not pool:
             continue
         s = len(pool)
@@ -490,16 +674,39 @@ def build_recommendation(
                 size=s,
                 expected_hits=round(expected_hits(s), 2),
                 p_ge10=round(hyper_tail(10, s), 4),
-                p_40pct=round(hyper_tail(int(np.ceil(0.40 * s)), s), 4),
+                p_ge35=round(p_ge_rate(s, 0.35), 4),
+                p_40pct=round(p_ge_rate(s, 0.40), 4),
                 methods_used=used,
             )
         )
+
+    rate_floor = {
+        "threshold": RATE_GOAL,
+        "n_methods_today": len(today_pools),
+        "n_methods_ge35": n_ge35,
+        "best_recent_rate": round(best_recent, 4),
+        "best_shot_size": best_size,
+        "best_shot_p35": round(p_ge_rate(best_size, 0.35), 4),
+    }
+    prior_realization = score_prior_plays(target_date, forecast_dir, data_csv)
 
     hco = hot_cold_overdue(target_date, data_csv=data_csv)
 
     # Achievable-ceiling backtest (in-advance strategies vs post-hoc headline),
     # using only history strictly before the target date (no leakage).
     ceiling = achievable_ceiling(per_day, history, draws, k=k)
+
+    # E111 dynamic-tracking analytics (descriptive).  Lazy import keeps this the
+    # leaf->root direction and avoids a circular import at module load.
+    import method_trend_analytics as analytics
+
+    today_method_set = set(today_pools)
+    persistence = analytics.persistence_profile(
+        per_day, history, methods=today_method_set
+    )
+    complementary = analytics.complementary_pairs(today_pools, hot_methods)
+    cohit = analytics.cohit_pairs(per_day, history, methods=today_method_set)
+    tldr = _build_tldr(plays, complementary, persistence)
 
     # Top trend dashboard rows (descriptive)
     dashboard = [
@@ -532,7 +739,13 @@ def build_recommendation(
             "combination_value": "size effect only (E105); hot-union ≈ random-union density.",
         },
         "trend_dashboard": dashboard,
+        "tldr": tldr,
+        "persistence": persistence,
+        "complementary_pairs": complementary,
+        "cohit_pairs": cohit,
+        "rate_floor": rate_floor,
         "plays": [vars(p) for p in plays],
+        "prior_realization": prior_realization,
         "achievable_ceiling": ceiling,
         "hot_cold_overdue": {
             "hot_top12": hco["hot"][:12],
@@ -546,29 +759,55 @@ def build_recommendation(
 # Render
 # ---------------------------------------------------------------------------
 def render_md(rec: dict) -> str:
+    import method_trend_analytics as analytics
+
     d = rec["date"]
     md: list[str] = [
         f"# 命中趋势推荐 (E110) — {d}\n",
         f"**历史评估**: {rec['history_days']} 个可计分日 | "
         f"**今日方法数**: {rec['n_methods_today']} | "
         f"**趋势窗口**: 近 {rec['trend_window_k']} 期 | **基线**: 25%\n",
+    ]
+
+    # Friendly 速读 (TL;DR) — names today's most-complementary pair, the
+    # persistence headline, and the two tracks, in plain language.
+    tldr = rec.get("tldr") or []
+    if tldr:
+        md.append("## 📌 今日速读 (一眼看懂)\n")
+        md.extend(tldr)
+        md.append("")
+
+    md.append(
         "> ⚠️ **诚实声明 (141天全panel验证, 无泄漏)**: KL8 每号≈i.i.d. Bernoulli(0.25), "
         "池化命中率 0.2488. **“近期热”不预测明天** (次日≈0.25). "
         "**“10+命中”与“40%+命中率”数学上冲突**: 10+命中需并集≥40号⇒密度被钉在≈25% "
         "(P(密度≥40%)≈0); 40%+需幸运日 (size-20 命中8 概率仅 7.1%); 两者仅在 10/25 相交 "
         "(P=3.7%/天≈每月一次, 纯运气). 组合的价值=**扩池提升命中数** (E105 size 定律), "
-        "**非提升命中率** (热门并集密度≈随机并集). 下面用‘近期热’只是挑选并集成员的中性 tie-break.\n",
-        "---\n",
-    ]
+        "**非提升命中率** (热门并集密度≈随机并集). 下面用‘近期热’只是挑选并集成员的中性 tie-break.\n"
+    )
+    md.append("---\n")
+
+    # ≥35% hard-floor banner (user directive 2026-06-05: don't recommend <35%).
+    rf = rec.get("rate_floor") or {}
+    if rf:
+        md.append(
+            "> 🎯 **关于‘命中率≥35%’ (用户硬约束)**: 今日 "
+            f"{rf['n_methods_today']} 个方法中 **{rf['n_methods_ge35']} 个** 近期命中率≥35% "
+            f"(最热也只 {rf['best_recent_rate']:.0%}); 任何可事前选的池**期望命中率=25%** "
+            "(i.i.d., E104–E110 十次确认). ‘≥35%’ 只能作为**幸运日**概率出现, 随池缩小而升 — "
+            f"今日 best-shot = **选{rf['best_shot_size']} (size-{rf['best_shot_size']})**, "
+            f"P(命中率≥35%)=**{rf['best_shot_p35']:.1%}**. 主推即此池, **不虚报 edge**.\n"
+        )
+        md.append("---\n")
 
     # Plays
-    md.append("## 🎯 今日组合方案 (按目标分轨, 附诚实概率)\n")
-    md.append("| 方案 | 目标 | 池大小 | 期望命中 | P(≥10) | P(≥40%) |")
-    md.append("|------|------|--------|----------|--------|---------|")
+    md.append("## 🎯 今日组合方案 (主推 ≥35% best-shot; 附诚实概率)\n")
+    md.append("| 方案 | 目标 | 池大小 | 期望命中 | P(命中率≥35%) | P(≥10 命中数) |")
+    md.append("|------|------|--------|----------|--------------|---------------|")
     for p in rec["plays"]:
         md.append(
             f"| `{p['name']}` | {p['goal']} | {p['size']} | "
-            f"{p['expected_hits']:.2f} | {p['p_ge10']:.1%} | {p['p_40pct']:.1%} |"
+            f"{p['expected_hits']:.2f} | {p.get('p_ge35', 0.0):.1%} | {p['p_ge10']:.1%} |"
         )
     md.append("")
     for p in rec["plays"]:
@@ -579,10 +818,47 @@ def render_md(rec: dict) -> str:
             md.append("- 成员方法: " + ", ".join(m[:34] for m in p["methods_used"][:6]))
         md.append("")
     md.append(
-        "> 解读: 想要**更多命中数**选 `count_chaser_40` (期望≈10, P(≥10)≈60%, 但命中率仍≈25%); "
-        "想博**40%+命中率**只能选小池 `tight_20`/`balanced_25` 赌幸运日 (期望命中 5.0/6.2, "
-        "命中率>40% 概率 7%/4%). 没有方案能同时稳定 10+ 且 40%+ — 这是 i.i.d. 的硬约束.\n"
+        "> 解读: **主推 `rate_best_shot`** 是今日把‘命中率≥35%’的**概率**做到最大的池 "
+        "(池越小方差越大⇒越可能单日冲到 35%+), 但**期望命中率仍是 25%**, ≥35% 是幸运日不是 edge. "
+        "想要**更多命中数**用副轨 `count_chaser_40` (期望≈10, P(≥10)≈60%, 命中率≈25%). "
+        "**没有任何池能让‘期望’命中率≥35%** — 这是 i.i.d. 的硬约束, 不是工具保守.\n"
     )
+
+    # 🤝 Complementary pairs — widest-coverage pairs from today's pre-draw pools
+    # (supports the count-chaser: union size, not rate).
+    comp = rec.get("complementary_pairs")
+    if comp:
+        md.extend(analytics.render_complementary(comp))
+
+    # Feedback loop — grade the prior day's saved plays against its actual draw.
+    pr = rec.get("prior_realization")
+    if pr and pr.get("plays"):
+        draw_str = ", ".join(f"{n:02d}" for n in pr["draw"])
+        md.append(f"## ✅ 昨日方案兑现回顾 — {pr['prev_date']} 开奖核对 (无泄漏)\n")
+        md.append(f"> 昨日实际开奖 (20号): {draw_str}\n")
+        md.append(
+            "| 昨日方案 | 池大小 | 期望命中 | 实际命中 | 命中率 | 命中数≥10 | 命中率≥35% | 命中号码 |"
+        )
+        md.append(
+            "|------|------|----------|----------|--------|-----------|-----------|---------|"
+        )
+        for p in pr["plays"]:
+            nums = ", ".join(str(n) for n in p["hit_nums"]) or "—"
+            md.append(
+                f"| `{p['name']}` | {p['size']} | {p['expected_hits']:.2f} | "
+                f"**{p['hits']}** | {p['rate']:.1%} | "
+                f"{'✅' if p['count_goal_met'] else '—'} | "
+                f"{'✅' if p['rate_goal_met'] else '—'} | {nums} |"
+            )
+        chaser = max(pr["plays"], key=lambda x: x["size"])
+        best_rate = max(pr["plays"], key=lambda x: x["rate"])
+        md.append(
+            f"\n> 兑现: 冲命中数轨 `{chaser['name']}` 实际命中 **{chaser['hits']}** "
+            f"(目标≥10: {'达成 ✅' if chaser['count_goal_met'] else '未达成'}); "
+            f"当日最高命中率 **{best_rate['rate']:.1%}** (`{best_rate['name']}`, ≥35%: "
+            f"{'达成 ✅' if best_rate['rate_goal_met'] else '未达成 — 回落 i.i.d. 区'}). "
+            "印证: **大池靠 size 稳定逼近期望命中数; 小池命中率仍取决于运气** (与 25% 基线一致).\n"
+        )
 
     # Achievable-ceiling panel — answers "why didn't we pick the 50% method?"
     ceiling = rec.get("achievable_ceiling") or []
@@ -633,14 +909,20 @@ def render_md(rec: dict) -> str:
         md.append(
             f"\n> 头条均值 **{hl:.1%}** vs 最佳事前策略 **{best_adv:.1%}** — 差距 "
             f"**{hl - best_adv:.0%}** 全部来自**事后选择**, 非技能, 事前不可得. "
-            "昨日两个 50% 方法 (LSTM_h192_w15 / LSTM_cov_h128_w5) 在开奖前按近况分别只排第 "
-            "~179 / ~36 名, 无法被任何趋势规则提前选中.\n"
+            "那些单日 40–50% 的‘头条方法’在开奖前按近况通常排在 100+ 名 (次日回落 ≈25%), "
+            "无法被任何趋势规则提前选中 — 昨日方案的真实兑现见上面‘兑现回顾’一节.\n"
         )
 
     # Trend dashboard
     md.append(
         f"## 📈 命中趋势看板 — 近期最热 Top-25 (按近{rec['trend_window_k']}期命中率)\n"
     )
+    if rf:
+        md.append(
+            f"> ⚠️ 兑现你的‘≥35%’要求: 今日 **{rf['n_methods_ge35']}/{rf['n_methods_today']}** "
+            f"个方法近期命中率≥35% (最热也只 {rf['best_recent_rate']:.0%}). 下表是 **全部 <35% 的"
+            "描述性最热**, 不构成推荐 — 它恰好回答‘为什么没有≥35%可推’: 事前根本不存在.\n"
+        )
     md.append(
         "| # | 方法 | 类别 | 近5期 | 近10期 | 近20期 | 趋势 | 40%连击 | 近期命中 |"
     )
@@ -659,6 +941,16 @@ def render_md(rec: dict) -> str:
         "(6/20), 远低于 40% — 单日 40%+ 的‘头条方法’是 485 个方法里取 max 的选择假象, "
         "次日回落到 25%.\n"
     )
+
+    # 🔁 Persistence/cycle — answers "how many days does a method stay hot?"
+    persistence = rec.get("persistence")
+    if persistence:
+        md.extend(analytics.render_persistence(persistence))
+
+    # 👥 Co-hit pairs — the truth behind "method A & B always hit 10/20 together".
+    cohit = rec.get("cohit_pairs")
+    if cohit:
+        md.extend(analytics.render_cohit(cohit))
 
     # hot/cold/overdue
     h = rec["hot_cold_overdue"]
