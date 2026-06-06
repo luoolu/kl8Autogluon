@@ -21,7 +21,13 @@ from datetime import date
 from pathlib import Path
 
 from method_prune import is_dead
-from method_high_hit_profile import build_high_hit_tracking, render_high_hit_md
+from method_high_hit_profile import (
+    build_high_hit_tracking,
+    build_windowed_high_hit_tracking,
+    render_high_hit_md,
+    render_windowed_high_hit_md,
+    weekly_reminder_alert,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_CSV = PROJECT_ROOT / "Data" / "kl8_data.csv"
@@ -29,6 +35,10 @@ FORECAST_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 
 BASELINE = 0.25
 MIN_RELIABLE_DAYS = 8  # below this, a positive edge is "tentative" not "reliable"
+RECENT_WINDOW = 14  # trailing draws for the "recent form" lens (user 2026-06-05).
+# Descriptive only: E107/E110 tested K∈{3,5,7,10,14,20} and none predicts the
+# next draw (KL8 ~ i.i.d. Bernoulli 0.25).  A 14-day window just gives a steadier,
+# timelier read of recent form than the old 3-day tail; it is NOT an edge.
 _BOOT_SEED = 20260529  # deterministic bootstrap (E58 reproducibility)
 FAM_CATS = {
     "LSTM",
@@ -228,6 +238,26 @@ def overdue_hot_rankings(target_date: str, lookback: int = 30):
     return overdue, hot
 
 
+def recent_form(
+    hits_list: list[int],
+    avg_size: float,
+    hit_rate: float,
+    window: int = RECENT_WINDOW,
+) -> tuple[list[int], float, float]:
+    """Trailing-``window`` recent form for one method (descriptive, not predictive).
+
+    Returns ``(recent_hits, recent_rate, trend)`` where ``recent_hits`` is the last
+    ``window`` raw daily hits (all of them if history is shorter), ``recent_rate`` is
+    their mean hit-rate (mean hits / ``avg_size``), and ``trend`` is
+    ``recent_rate - hit_rate`` (positive = recently above its own all-time rate).
+    Safe on empty history / zero size.  Pure + deterministic."""
+    recent = hits_list[-window:] if hits_list else []
+    recent_rate = (
+        (sum(recent) / len(recent)) / avg_size if recent and avg_size > 0 else 0.0
+    )
+    return recent, recent_rate, recent_rate - hit_rate
+
+
 def compute_stats(target_date: str):
     draws = load_draws()
     days = [d for d in get_available_days() if d < target_date]
@@ -267,10 +297,8 @@ def compute_stats(target_date: str):
         max_hits = max(hits_list)
         min_hits = min(hits_list)
 
-        # 趋势: 最近3天 vs 全部
-        recent = hits_list[-3:] if n_days >= 3 else hits_list
-        recent_rate = (sum(recent) / len(recent)) / avg_size if avg_size > 0 else 0
-        trend = recent_rate - hit_rate  # 正=上升, 负=下降
+        # 趋势: 最近 RECENT_WINDOW 天 (默认14) vs 全部 (描述性, 非预测)
+        recent, recent_rate, trend = recent_form(hits_list, avg_size, hit_rate)
 
         # 高命中天数 (≥35%)
         high_days = sum(1 for _, h, s in history if s > 0 and h / s >= 0.35)
@@ -297,6 +325,8 @@ def compute_stats(target_date: str):
             "high_rate": round(high_days / n_days, 3),
             "trend": round(trend, 4),
             "recent_hits": recent,
+            "recent_rate": round(recent_rate, 4),
+            "recent_window": RECENT_WINDOW,
             "last_hits": hits_list[-1] if hits_list else 0,
             **rel,
         }
@@ -647,6 +677,16 @@ def compute_stats(target_date: str):
     high_hit_block = build_high_hit_tracking(method_history, stats)
     json_out["high_hit_tracking"] = high_hit_block
 
+    # --- 多次高命中窗口追踪 (用户 2026-06-06) ---
+    # 每个方法在 近1周/10天/半月/1月 内出现 40+/45+/50+ 命中的次数 + 每日刷新的命中趋势.
+    # 用户特别要求: 近7天内多次高命中的方法, 每日在"今日提醒"中提示其趋势状态.
+    # 描述性近况, 非预测 (KL8 ≈ i.i.d. Bernoulli 0.25; 高命中日次日回落到 ~25%).
+    windowed_block = build_windowed_high_hit_tracking(method_history, stats)
+    json_out["windowed_high_hit_tracking"] = windowed_block
+    wk_alert = weekly_reminder_alert(windowed_block)
+    if wk_alert:
+        alerts.insert(0, wk_alert)  # 同一 list 对象, json_out["alerts"] 同步更新
+
     with open(out_dir / "method_stats.json", "w") as f:
         json.dump(json_out, f, ensure_ascii=False, indent=2)
 
@@ -754,21 +794,27 @@ def compute_stats(target_date: str):
     # Top-30 方法
     # E108 高命中追踪 + 次日表现 + 忽略名单 (置于明细表之前, 便于一眼识别)
     md.append(render_high_hit_md(high_hit_block))
+    # 多次高命中窗口追踪 (1周/10天/半月/1月) + 本周提醒 + 每日命中趋势 (用户 2026-06-06)
+    md.append(render_windowed_high_hit_md(windowed_block))
 
     md.append("## 🏆 命中率 Top-30 (已剔除 dead 方法)\n")
     md.append(
-        "| # | 方法 | 类别 | 天数 | 命中率 | 95%CI | 可靠性 | 最高 | 趋势 | 近期 |"
+        f"> 排名按全样本命中率 (CI 下界判可靠); `近{RECENT_WINDOW}期` = 最近 "
+        f"{RECENT_WINDOW} 期命中率 (描述性近况, 非预测), 与全样本对比看趋势.\n"
+    )
+    md.append(
+        f"| # | 方法 | 类别 | 天数 | 命中率 | 95%CI | 可靠性 | 最高 | 趋势 | 近{RECENT_WINDOW}期 |"
     )
     md.append("|---|------|------|------|--------|-------|------|------|------|------|")
     _rel_emoji = {"reliable+": "✅", "tentative+": "🟡", "neutral": "⚪"}
     for i, (m, s) in enumerate(ranked[:30]):
         trend_mark = "📈" if s["trend"] > 0.03 else "📉" if s["trend"] < -0.03 else "→"
-        recent_str = "/".join(str(x) for x in s["recent_hits"])
+        recent_pct = f"{s.get('recent_rate', 0.0):.0%} ({len(s['recent_hits'])}d)"
         rel = _rel_emoji.get(s["reliability"], "")
         md.append(
             f"| {i + 1} | {m[:38]} | {s['category']} | {s['n_days']} | "
             f"**{s['hit_rate']:.1%}** | [{s['ci_lo']:.0%},{s['ci_hi']:.0%}] | "
-            f"{rel}{s['reliability']} | {s['max_hits']} | {trend_mark} | {recent_str} |"
+            f"{rel}{s['reliability']} | {s['max_hits']} | {trend_mark} | {recent_pct} |"
         )
 
     # 按类别最佳

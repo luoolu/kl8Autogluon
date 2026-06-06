@@ -3,6 +3,8 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 
 import method_hit_tracker as mht  # noqa: E402
@@ -107,3 +109,43 @@ class TestPickDiverseTickets:
             ["x", "y"], lambda m: set(), lambda m: "C", k=3
         )
         assert picked == []
+
+
+class TestRecentForm:
+    """Recent-form lens for the Top-30 table (window bumped to 14 days, E111+)."""
+
+    def test_default_window_is_14(self):
+        assert mht.RECENT_WINDOW == 14
+
+    def test_takes_trailing_window(self):
+        # 20 days of hits; the last 14 should drive recent_rate
+        hits = list(range(20))  # 0,1,...,19
+        recent, recent_rate, trend = mht.recent_form(hits, avg_size=20.0, hit_rate=0.25)
+        assert recent == hits[-14:]
+        assert len(recent) == 14
+        # recent mean = mean(6..19) = 12.5 ; rate = 12.5/20
+        assert recent_rate == pytest.approx(12.5 / 20)
+        assert trend == pytest.approx(12.5 / 20 - 0.25)
+
+    def test_short_history_uses_all(self):
+        hits = [5, 6, 4]  # fewer than 14 days
+        recent, recent_rate, trend = mht.recent_form(hits, avg_size=20.0, hit_rate=0.25)
+        assert recent == [5, 6, 4]
+        assert recent_rate == pytest.approx(5.0 / 20)
+
+    def test_custom_window(self):
+        hits = [2, 4, 6, 8, 10]
+        recent, recent_rate, _ = mht.recent_form(
+            hits, avg_size=20.0, hit_rate=0.25, window=2
+        )
+        assert recent == [8, 10]
+        assert recent_rate == pytest.approx(9.0 / 20)
+
+    def test_empty_and_zero_size_safe(self):
+        assert mht.recent_form([], avg_size=20.0, hit_rate=0.25) == ([], 0.0, -0.25)
+        recent, rate, _ = mht.recent_form([5, 6], avg_size=0.0, hit_rate=0.0)
+        assert rate == 0.0  # no division by zero
+
+    def test_deterministic(self):
+        hits = [3, 7, 5, 6, 8, 4, 9, 5, 6, 7, 6, 8, 5, 7, 6]
+        assert mht.recent_form(hits, 20.0, 0.25) == mht.recent_form(hits, 20.0, 0.25)
