@@ -1,0 +1,1102 @@
+{
+  "date": "2026-06-12",
+  "history_days": 150,
+  "n_methods_today": 347,
+  "trend_window_k": 10,
+  "iid_baseline": 0.25,
+  "honesty": {
+    "pooled_rate": 0.2488,
+    "forward_hot_next_day": "≈0.25 (hot does not predict tomorrow)",
+    "conflict": "10+ hits ⇒ size≳40 ⇒ density pinned ≈25%; 40%+ ⇒ luck. They meet only at 10/25 (P=3.7%/day).",
+    "combination_value": "size effect only (E105); hot-union ≈ random-union density."
+  },
+  "trend_dashboard": [
+    {
+      "method": "xLSTM_cov_h128_w60cov",
+      "category": "xLSTM",
+      "n_days": 20,
+      "rate_5": 0.31,
+      "rate_10": 0.305,
+      "rate_20": 0.292,
+      "slope": 0.0024,
+      "arrow": "→",
+      "streak_40": 0,
+      "last_hits": [
+        7,
+        6,
+        6,
+        9,
+        5,
+        5
+      ]
+    },
+    {
+      "method": "xLSTM_h128_w20",
+      "category": "xLSTM",
+      "n_days": 20,
+      "rate_5": 0.28,
+      "rate_10": 0.305,
+      "rate_20": 0.28,
+      "slope": 0.0011,
+      "arrow": "→",
+      "streak_40": 0,
+      "last_hits": [
+        6,
+        6,
+        6,
+        2,
+        9,
+        5
+      ]
+    },
+    {
+      "method": "AG_Chronos2SmallFineTuned_q0.2",
+      "category": "AG",
+      "n_days": 20,
+      "rate_5": 0.31,
+      "rate_10": 0.305,
+      "rate_20": 0.285,
+      "slope": 0.0058,
+      "arrow": "📈",
+      "streak_40": 1,
+      "last_hits": [
+        7,
+        6,
+        7,
+        4,
+        6,
+        8
+      ]
+    },
+    {
+      "method": "LSTM_h192_w15",
+      "category": "LSTM",
+      "n_days": 20,
+      "rate_5": 0.26,
+      "rate_10": 0.3,
+      "rate_20": 0.275,
+      "slope": 0.0006,
+      "arrow": "→",
+      "streak_40": 0,
+      "last_hits": [
+        4,
+        7,
+        8,
+        3,
+        4,
+        4
+      ]
+    },
+    {
+      "method": "xLSTM_h128_w60",
+      "category": "xLSTM",
+      "n_days": 20,
+      "rate_5": 0.31,
+      "rate_10": 0.3,
+      "rate_20": 0.277,
+      "slope": 0.0044,
+      "arrow": "→",
+      "streak_40": 0,
+      "last_hits": [
+        4,
+        5,
+        6,
+        12,
+        4,
+        4
+      ]
+    },
+    {
+      "method": "AG_Chronos2_q0.5",
+      "category": "AG",
+      "n_days": 20,
+      "rate_5": 0.29,
+      "rate_10": 0.3,
+      "rate_20": 0.268,
+      "slope": 0.0035,
+      "arrow": "→",
+      "streak_40": 0,
+      "last_hits": [
+        5,
+        7,
+        4,
+        8,
+        5,
+        5
+      ]
+    },
+    {
+      "method": "AG_Chronos2_qmean",
+      "category": "AG",
+      "n_days": 20,
+      "rate_5": 0.29,
+      "rate_10": 0.3,
+      "rate_20": 0.268,
+      "slope": 0.0035,
+      "arrow": "→",
+      "streak_40": 0,
+      "last_hits": [
+        5,
+        7,
+        4,
+        8,
+        5,
+        5
+      ]
+    },
+    {
+      "method": "xLSTM_h96_w15",
+      "category": "xLSTM",
+      "n_days": 20,
+      "rate_5": 0.26,
+      "rate_10": 0.3,
+      "rate_20": 0.275,
+      "slope": 0.0023,
+      "arrow": "→",
+      "streak_40": 0,
+      "last_hits": [
+        8,
+        4,
+        7,
+        5,
+        5,
+        5
+      ]
+    },
+    {
+      "method": "xLSTM_h256_w60",
+      "category": "xLSTM",
+      "n_days": 20,
+      "rate_5": 0.31,
+      "rate_10": 0.3,
+      "rate_20": 0.292,
+      "slope": 0.0025,
+      "arrow": "→",
+      "streak_40": 0,
+      "last_hits": [
+        6,
+        5,
+        6,
+        6,
+        8,
+        6
+      ]
+    },
+    {
+      "method": "xLSTM_cov_h128_w10cov",
+      "category": "xLSTM",
+      "n_days": 20,
+      "rate_5": 0.3,
+      "rate_10": 0.3,
+      "rate_20": 0.297,
+      "slope": 0.0023,
+      "arrow": "→",
+      "streak_40": 1,
+      "last_hits": [
+        6,
+        8,
+        3,
+        6,
+        5,
+        8
+      ]
+    },
+    {
+      "method": "LSTM_cov_h256_w15",
+      "category": "LSTM",
+      "n_days": 20,
+      "rate_5": 0.31,
+      "rate_10": 0.295,
+      "rate_20": 0.273,
+      "slope": 0.0036,
+      "arrow": "→",
+      "streak_40": 0,
+      "last_hits": [
+        6,
+        8,
+        4,
+        9,
+        3,
+        7
+      ]
+    },
+    {
+      "method": "AG_ChronosWithRegressor[bolt_small]_q0.5",
+      "category": "AG",
+      "n_days": 20,
+      "rate_5": 0.28,
+      "rate_10": 0.295,
+      "rate_20": 0.285,
+      "slope": 0.0005,
+      "arrow": "→",
+      "streak_40": 0,
+      "last_hits": [
+        5,
+        9,
+        4,
+        6,
+        5,
+        4
+      ]
+    },
+    {
+      "method": "AG_ChronosWithRegressor[bolt_small]_qmean",
+      "category": "AG",
+      "n_days": 20,
+      "rate_5": 0.28,
+      "rate_10": 0.295,
+      "rate_20": 0.285,
+      "slope": 0.0005,
+      "arrow": "→",
+      "streak_40": 0,
+      "last_hits": [
+        5,
+        9,
+        4,
+        6,
+        5,
+        4
+      ]
+    },
+    {
+      "method": "xLSTM_h64_w5",
+      "category": "xLSTM",
+      "n_days": 20,
+      "rate_5": 0.32,
+      "rate_10": 0.295,
+      "rate_20": 0.285,
+      "slope": -0.0009,
+      "arrow": "→",
+      "streak_40": 0,
+      "last_hits": [
+        6,
+        5,
+        8,
+        5,
+        7,
+        7
+      ]
+    },
+    {
+      "method": "xLSTM_h64_w30",
+      "category": "xLSTM",
+      "n_days": 20,
+      "rate_5": 0.32,
+      "rate_10": 0.295,
+      "rate_20": 0.272,
+      "slope": 0.0033,
+      "arrow": "→",
+      "streak_40": 0,
+      "last_hits": [
+        2,
+        6,
+        6,
+        7,
+        7,
+        6
+      ]
+    },
+    {
+      "method": "xLSTM_cov_h256_w15cov",
+      "category": "xLSTM",
+      "n_days": 20,
+      "rate_5": 0.3,
+      "rate_10": 0.29,
+      "rate_20": 0.26,
+      "slope": 0.0053,
+      "arrow": "📈",
+      "streak_40": 0,
+      "last_hits": [
+        4,
+        6,
+        6,
+        6,
+        6,
+        6
+      ]
+    },
+    {
+      "method": "xLSTM_h96_w60",
+      "category": "xLSTM",
+      "n_days": 20,
+      "rate_5": 0.26,
+      "rate_10": 0.29,
+      "rate_20": 0.265,
+      "slope": 0.0029,
+      "arrow": "→",
+      "streak_40": 1,
+      "last_hits": [
+        4,
+        4,
+        3,
+        8,
+        3,
+        8
+      ]
+    },
+    {
+      "method": "xLSTM_h256_w40",
+      "category": "xLSTM",
+      "n_days": 20,
+      "rate_5": 0.31,
+      "rate_10": 0.285,
+      "rate_20": 0.283,
+      "slope": 0.0049,
+      "arrow": "→",
+      "streak_40": 0,
+      "last_hits": [
+        4,
+        6,
+        5,
+        5,
+        9,
+        6
+      ]
+    },
+    {
+      "method": "LSTM_cov_h192_w40",
+      "category": "LSTM",
+      "n_days": 20,
+      "rate_5": 0.23,
+      "rate_10": 0.285,
+      "rate_20": 0.258,
+      "slope": 0.0021,
+      "arrow": "→",
+      "streak_40": 0,
+      "last_hits": [
+        6,
+        5,
+        3,
+        7,
+        3,
+        5
+      ]
+    },
+    {
+      "method": "LSTM_cov_h192_w8",
+      "category": "LSTM",
+      "n_days": 20,
+      "rate_5": 0.25,
+      "rate_10": 0.285,
+      "rate_20": 0.273,
+      "slope": 0.0006,
+      "arrow": "→",
+      "streak_40": 0,
+      "last_hits": [
+        5,
+        4,
+        5,
+        9,
+        3,
+        4
+      ]
+    },
+    {
+      "method": "LSTM_h128_w60",
+      "category": "LSTM",
+      "n_days": 20,
+      "rate_5": 0.26,
+      "rate_10": 0.285,
+      "rate_20": 0.278,
+      "slope": -0.0006,
+      "arrow": "→",
+      "streak_40": 0,
+      "last_hits": [
+        7,
+        7,
+        3,
+        8,
+        4,
+        4
+      ]
+    },
+    {
+      "method": "xLSTM_h64_w7",
+      "category": "xLSTM",
+      "n_days": 20,
+      "rate_5": 0.25,
+      "rate_10": 0.285,
+      "rate_20": 0.278,
+      "slope": -0.001,
+      "arrow": "→",
+      "streak_40": 0,
+      "last_hits": [
+        7,
+        5,
+        3,
+        9,
+        5,
+        3
+      ]
+    },
+    {
+      "method": "LSTM_h128_w30",
+      "category": "LSTM",
+      "n_days": 20,
+      "rate_5": 0.27,
+      "rate_10": 0.285,
+      "rate_20": 0.28,
+      "slope": -0.0015,
+      "arrow": "→",
+      "streak_40": 0,
+      "last_hits": [
+        5,
+        6,
+        4,
+        9,
+        5,
+        3
+      ]
+    },
+    {
+      "method": "AG_Chronos2SmallFineTuned_q0.5",
+      "category": "AG",
+      "n_days": 20,
+      "rate_5": 0.26,
+      "rate_10": 0.285,
+      "rate_20": 0.273,
+      "slope": -0.0004,
+      "arrow": "→",
+      "streak_40": 0,
+      "last_hits": [
+        5,
+        6,
+        3,
+        7,
+        6,
+        4
+      ]
+    },
+    {
+      "method": "AG_Chronos2SmallFineTuned_qmean",
+      "category": "AG",
+      "n_days": 20,
+      "rate_5": 0.26,
+      "rate_10": 0.285,
+      "rate_20": 0.273,
+      "slope": -0.0004,
+      "arrow": "→",
+      "streak_40": 0,
+      "last_hits": [
+        5,
+        6,
+        3,
+        7,
+        6,
+        4
+      ]
+    }
+  ],
+  "tldr": [
+    "- 🤝 **最互补的两个方法**: `AG_Chronos2SmallFineTuned_q0.2` + `xLSTM_h64_w30` (重叠仅 1 号, 并集 39 号) — 想宽网冲命中**数**就并它俩.",
+    "- 🔁 **没有“持续高命中”的方法**: 热连击平均只 **1.6 天** (=随机的 1.6 天), 高命中次日回落到 **24%** ≈ 25%. 追昨日热 = 追随机.",
+    "- 🎯 **想博高命中率**: 主推小池 `rate_best_shot_8` (选 8, P(命中率≥35%)=**32%**; 期望命中率仍 25%, ≥35% 是幸运日).",
+    "- 🎫 **想多中几个号**: 副轨 `count_chaser_40` (选 40, 期望命中 **10**, P(≥10)=**60%**; 命中率仍 ≈25%)."
+  ],
+  "persistence": {
+    "hot_threshold": 0.3,
+    "pooled": {
+      "n_methods": 341,
+      "n_runs": 3784,
+      "run_mean": 1.558,
+      "run_median": 1.0,
+      "run_max": 8,
+      "p_run1": 0.636,
+      "p_run_ge3": 0.12,
+      "p_run_ge5": 0.017,
+      "lag1_autocorr": -0.153,
+      "hot_day_prob": 0.3744,
+      "iid_run_mean": 1.598,
+      "day_after_high_rate": 0.2385,
+      "day_after_high_n": 1015,
+      "overall_next_rate": 0.2502,
+      "high_rate_threshold": 0.4
+    },
+    "per_method": [
+      {
+        "method": "xLSTM_h64_w30",
+        "category": "xLSTM",
+        "n_days": 23,
+        "longest_run": 5,
+        "current_streak": 5,
+        "mean_rate": 0.2674
+      },
+      {
+        "method": "xLSTM_cov_h256_w15cov",
+        "category": "xLSTM",
+        "n_days": 23,
+        "longest_run": 5,
+        "current_streak": 5,
+        "mean_rate": 0.2565
+      },
+      {
+        "method": "AG_Chronos2_q0.6",
+        "category": "AG",
+        "n_days": 150,
+        "longest_run": 6,
+        "current_streak": 4,
+        "mean_rate": 0.2627
+      },
+      {
+        "method": "xLSTM_h256_w60",
+        "category": "xLSTM",
+        "n_days": 23,
+        "longest_run": 4,
+        "current_streak": 4,
+        "mean_rate": 0.287
+      },
+      {
+        "method": "AG_ChronosWithRegressor[bolt_small]_q0.6",
+        "category": "AG",
+        "n_days": 150,
+        "longest_run": 4,
+        "current_streak": 3,
+        "mean_rate": 0.2503
+      },
+      {
+        "method": "LSTM_cov_h256_w3",
+        "category": "LSTM",
+        "n_days": 23,
+        "longest_run": 3,
+        "current_streak": 3,
+        "mean_rate": 0.2674
+      },
+      {
+        "method": "xLSTM_cov_h256_w40cov",
+        "category": "xLSTM",
+        "n_days": 23,
+        "longest_run": 3,
+        "current_streak": 3,
+        "mean_rate": 0.2522
+      },
+      {
+        "method": "DensityOpt_blend_blk3_lstm_only_20",
+        "category": "DensityOpt",
+        "n_days": 23,
+        "longest_run": 3,
+        "current_streak": 3,
+        "mean_rate": 0.2457
+      },
+      {
+        "method": "DensityOpt_lstm_staple_b1_sel20_20",
+        "category": "DensityOpt",
+        "n_days": 23,
+        "longest_run": 3,
+        "current_streak": 3,
+        "mean_rate": 0.2457
+      },
+      {
+        "method": "AG_ChronosWithRegressor[bolt_small]_q0.2",
+        "category": "AG",
+        "n_days": 150,
+        "longest_run": 7,
+        "current_streak": 2,
+        "mean_rate": 0.25
+      },
+      {
+        "method": "AG_DeepAR_q0.4",
+        "category": "AG",
+        "n_days": 136,
+        "longest_run": 6,
+        "current_streak": 2,
+        "mean_rate": 0.2426
+      },
+      {
+        "method": "AG_WeightedEnsemble_q0.4",
+        "category": "AG",
+        "n_days": 149,
+        "longest_run": 5,
+        "current_streak": 2,
+        "mean_rate": 0.2604
+      }
+    ]
+  },
+  "complementary_pairs": {
+    "complementary": [
+      {
+        "method_a": "AG_Chronos2SmallFineTuned_q0.2",
+        "method_b": "xLSTM_h64_w30",
+        "jaccard": 0.026,
+        "overlap": 1,
+        "union_size": 39,
+        "expected_union_hits": 9.75
+      },
+      {
+        "method_a": "AG_Chronos2SmallFineTuned_q0.2",
+        "method_b": "AG_Chronos2SmallFineTuned_q0.5",
+        "jaccard": 0.053,
+        "overlap": 2,
+        "union_size": 38,
+        "expected_union_hits": 9.5
+      },
+      {
+        "method_a": "AG_Chronos2SmallFineTuned_q0.2",
+        "method_b": "AG_Chronos2SmallFineTuned_qmean",
+        "jaccard": 0.053,
+        "overlap": 2,
+        "union_size": 38,
+        "expected_union_hits": 9.5
+      },
+      {
+        "method_a": "AG_Chronos2SmallFineTuned_q0.2",
+        "method_b": "AG_Chronos2_q0.5",
+        "jaccard": 0.053,
+        "overlap": 2,
+        "union_size": 38,
+        "expected_union_hits": 9.5
+      },
+      {
+        "method_a": "AG_Chronos2SmallFineTuned_q0.2",
+        "method_b": "AG_Chronos2_qmean",
+        "jaccard": 0.053,
+        "overlap": 2,
+        "union_size": 38,
+        "expected_union_hits": 9.5
+      },
+      {
+        "method_a": "AG_Chronos2SmallFineTuned_q0.2",
+        "method_b": "xLSTM_h256_w7",
+        "jaccard": 0.053,
+        "overlap": 2,
+        "union_size": 38,
+        "expected_union_hits": 9.5
+      },
+      {
+        "method_a": "AG_Chronos2_q0.5",
+        "method_b": "xLSTM_cov_h128_w20cov",
+        "jaccard": 0.053,
+        "overlap": 2,
+        "union_size": 38,
+        "expected_union_hits": 9.5
+      },
+      {
+        "method_a": "AG_Chronos2_q0.5",
+        "method_b": "xLSTM_cov_h64_w60cov",
+        "jaccard": 0.053,
+        "overlap": 2,
+        "union_size": 38,
+        "expected_union_hits": 9.5
+      }
+    ],
+    "redundant": [
+      {
+        "method_a": "AG_Chronos2SmallFineTuned_q0.5",
+        "method_b": "AG_Chronos2SmallFineTuned_qmean",
+        "jaccard": 1.0,
+        "overlap": 20,
+        "union_size": 20,
+        "expected_union_hits": 5.0
+      },
+      {
+        "method_a": "AG_Chronos2_q0.5",
+        "method_b": "AG_Chronos2_qmean",
+        "jaccard": 1.0,
+        "overlap": 20,
+        "union_size": 20,
+        "expected_union_hits": 5.0
+      },
+      {
+        "method_a": "AG_ChronosWithRegressor[bolt_small]_q0.5",
+        "method_b": "AG_ChronosWithRegressor[bolt_small]_qmean",
+        "jaccard": 1.0,
+        "overlap": 20,
+        "union_size": 20,
+        "expected_union_hits": 5.0
+      }
+    ],
+    "candidate_n": 40
+  },
+  "cohit_pairs": {
+    "threshold": 10,
+    "pool_size": 20,
+    "pairs": [
+      {
+        "method_a": "AG_TemporalFusionTransformer_q0.5",
+        "method_b": "AG_TemporalFusionTransformer_qmean",
+        "co_days": 2,
+        "days_a": 2,
+        "days_b": 2,
+        "observed_co_rate": 0.0133
+      },
+      {
+        "method_a": "AG_DirectTabular_q0.1",
+        "method_b": "AG_TemporalFusionTransformer_q0.5",
+        "co_days": 1,
+        "days_a": 3,
+        "days_b": 2,
+        "observed_co_rate": 0.0067
+      },
+      {
+        "method_a": "AG_DirectTabular_q0.1",
+        "method_b": "AG_TemporalFusionTransformer_qmean",
+        "co_days": 1,
+        "days_a": 3,
+        "days_b": 2,
+        "observed_co_rate": 0.0067
+      },
+      {
+        "method_a": "AG_Chronos2_q0.6",
+        "method_b": "AG_Chronos2_q0.8",
+        "co_days": 1,
+        "days_a": 2,
+        "days_b": 1,
+        "observed_co_rate": 0.0067
+      },
+      {
+        "method_a": "AG_Chronos2_q0.7",
+        "method_b": "AG_WeightedEnsemble_q0.4",
+        "co_days": 1,
+        "days_a": 2,
+        "days_b": 1,
+        "observed_co_rate": 0.0067
+      },
+      {
+        "method_a": "AG_DeepAR_q0.8",
+        "method_b": "AG_WeightedEnsemble_q0.8",
+        "co_days": 1,
+        "days_a": 1,
+        "days_b": 2,
+        "observed_co_rate": 0.0067
+      },
+      {
+        "method_a": "AG_DeepAR_qmean",
+        "method_b": "AG_WeightedEnsemble_q0.8",
+        "co_days": 1,
+        "days_a": 1,
+        "days_b": 2,
+        "observed_co_rate": 0.0067
+      },
+      {
+        "method_a": "AG_DirectTabular_q0.7",
+        "method_b": "AG_WeightedEnsemble_q0.8",
+        "co_days": 1,
+        "days_a": 1,
+        "days_b": 2,
+        "observed_co_rate": 0.0067
+      }
+    ],
+    "pooled": {
+      "n_days": 150,
+      "n_methods": 68,
+      "days_any_ge": 26,
+      "total_cells_ge": 37,
+      "mean_winners_on_hit_days": 1.42,
+      "max_winners_one_day": 4,
+      "per_cell_rate": 0.00395,
+      "single_cell_rate": 0.0047,
+      "iid_cell_rate": 2.2492686837538908e-05,
+      "threshold": 10
+    }
+  },
+  "rate_floor": {
+    "threshold": 0.35,
+    "n_methods_today": 347,
+    "n_methods_ge35": 0,
+    "best_recent_rate": 0.32,
+    "best_shot_size": 8,
+    "best_shot_p35": 0.3171
+  },
+  "plays": [
+    {
+      "name": "rate_best_shot_8",
+      "goal": "主推: 最大化 P(命中率≥35%) 的小池 (选8; 期望仍25%, ≥35%=幸运日)",
+      "pool": [
+        3,
+        6,
+        27,
+        42,
+        50,
+        54,
+        63,
+        70
+      ],
+      "size": 8,
+      "expected_hits": 2.0,
+      "p_ge10": 0.0,
+      "p_ge35": 0.3171,
+      "p_40pct": 0.1023,
+      "methods_used": [
+        "xLSTM_cov_h128_w60cov",
+        "xLSTM_h128_w20",
+        "AG_Chronos2SmallFineTuned_q0.2",
+        "LSTM_h192_w15",
+        "xLSTM_h128_w60",
+        "AG_Chronos2_q0.5",
+        "AG_Chronos2_qmean",
+        "xLSTM_h96_w15",
+        "xLSTM_h256_w60",
+        "xLSTM_cov_h128_w10cov",
+        "LSTM_cov_h256_w15",
+        "AG_ChronosWithRegressor[bolt_small]_q0.5",
+        "AG_ChronosWithRegressor[bolt_small]_qmean",
+        "xLSTM_h64_w5",
+        "xLSTM_h64_w30"
+      ]
+    },
+    {
+      "name": "tight_20",
+      "goal": "标准 size-20 单注 (P(≥35%)≈18%; 期望命中率仍25%)",
+      "pool": [
+        3,
+        6,
+        7,
+        12,
+        15,
+        21,
+        27,
+        31,
+        35,
+        39,
+        42,
+        50,
+        54,
+        58,
+        59,
+        62,
+        63,
+        70,
+        74,
+        78
+      ],
+      "size": 20,
+      "expected_hits": 5.0,
+      "p_ge10": 0.0047,
+      "p_ge35": 0.1842,
+      "p_40pct": 0.0709,
+      "methods_used": [
+        "xLSTM_cov_h128_w60cov",
+        "xLSTM_h128_w20",
+        "AG_Chronos2SmallFineTuned_q0.2",
+        "LSTM_h192_w15",
+        "xLSTM_h128_w60",
+        "AG_Chronos2_q0.5",
+        "AG_Chronos2_qmean",
+        "xLSTM_h96_w15",
+        "xLSTM_h256_w60",
+        "xLSTM_cov_h128_w10cov",
+        "LSTM_cov_h256_w15",
+        "AG_ChronosWithRegressor[bolt_small]_q0.5",
+        "AG_ChronosWithRegressor[bolt_small]_qmean",
+        "xLSTM_h64_w5",
+        "xLSTM_h64_w30"
+      ]
+    },
+    {
+      "name": "count_chaser_40",
+      "goal": "副轨: 冲命中数 (P(≥10)≈60%; 命中率≈25% <35%, 不满足你的下限)",
+      "pool": [
+        1,
+        2,
+        4,
+        5,
+        6,
+        7,
+        9,
+        10,
+        12,
+        13,
+        15,
+        17,
+        19,
+        21,
+        24,
+        27,
+        28,
+        31,
+        32,
+        33,
+        35,
+        36,
+        39,
+        41,
+        42,
+        44,
+        47,
+        48,
+        50,
+        51,
+        52,
+        53,
+        54,
+        56,
+        57,
+        59,
+        60,
+        61,
+        64,
+        70
+      ],
+      "size": 40,
+      "expected_hits": 10.0,
+      "p_ge10": 0.6016,
+      "p_ge35": 0.0346,
+      "p_40pct": 0.0019,
+      "methods_used": [
+        "xLSTM_cov_h128_w60cov",
+        "xLSTM_h128_w20",
+        "AG_Chronos2SmallFineTuned_q0.2"
+      ]
+    }
+  ],
+  "prior_realization": {
+    "prev_date": "2026-06-11",
+    "draw": [
+      1,
+      3,
+      13,
+      16,
+      18,
+      25,
+      32,
+      35,
+      37,
+      44,
+      45,
+      47,
+      58,
+      59,
+      60,
+      63,
+      66,
+      68,
+      72,
+      75
+    ],
+    "plays": [
+      {
+        "name": "rate_best_shot_8",
+        "goal": "主推: 最大化 P(命中率≥35%) 的小池 (选8; 期望仍25%, ≥35%=幸运日)",
+        "size": 8,
+        "expected_hits": 2.0,
+        "hits": 0,
+        "rate": 0.0,
+        "count_goal_met": false,
+        "rate_goal_met": false,
+        "hit_nums": []
+      },
+      {
+        "name": "tight_20",
+        "goal": "标准 size-20 单注 (P(≥35%)≈18%; 期望命中率仍25%)",
+        "size": 20,
+        "expected_hits": 5.0,
+        "hits": 3,
+        "rate": 0.15,
+        "count_goal_met": false,
+        "rate_goal_met": false,
+        "hit_nums": [
+          59,
+          63,
+          75
+        ]
+      },
+      {
+        "name": "count_chaser_40",
+        "goal": "副轨: 冲命中数 (P(≥10)≈60%; 命中率≈25% <35%, 不满足你的下限)",
+        "size": 40,
+        "expected_hits": 10.0,
+        "hits": 10,
+        "rate": 0.25,
+        "count_goal_met": true,
+        "rate_goal_met": false,
+        "hit_nums": [
+          3,
+          16,
+          25,
+          35,
+          37,
+          44,
+          45,
+          59,
+          63,
+          68
+        ]
+      }
+    ]
+  },
+  "achievable_ceiling": [
+    {
+      "strategy": "headline_max",
+      "kind": "post-hoc (事后, 无法事前选中)",
+      "mean_rate": 0.4456,
+      "days_ge40": 0.9778,
+      "days_ge50": 0.2296,
+      "n_days": 135
+    },
+    {
+      "strategy": "hot_top1",
+      "kind": "事前可选 (单一最热方法)",
+      "mean_rate": 0.2585,
+      "days_ge40": 0.1037,
+      "days_ge50": 0.0,
+      "n_days": 135
+    },
+    {
+      "strategy": "hot_consensus20",
+      "kind": "事前可选 (热门共识投票)",
+      "mean_rate": 0.2467,
+      "days_ge40": 0.0741,
+      "days_ge50": 0.0,
+      "n_days": 135
+    },
+    {
+      "strategy": "global_vote20",
+      "kind": "事前可选 (全方法共识投票)",
+      "mean_rate": 0.2374,
+      "days_ge40": 0.0148,
+      "days_ge50": 0.0074,
+      "n_days": 135
+    },
+    {
+      "strategy": "random20",
+      "kind": "随机基线",
+      "mean_rate": 0.2533,
+      "days_ge40": 0.0519,
+      "days_ge50": 0.0074,
+      "n_days": 135
+    }
+  ],
+  "hot_cold_overdue": {
+    "hot_top12": [
+      38,
+      77,
+      60,
+      10,
+      11,
+      14,
+      12,
+      23,
+      30,
+      43,
+      47,
+      66
+    ],
+    "cold_top12": [
+      80,
+      5,
+      15,
+      25,
+      46,
+      68,
+      20,
+      55,
+      67,
+      29,
+      48,
+      58
+    ],
+    "overdue_top12": [
+      46,
+      80,
+      20,
+      51,
+      34,
+      61,
+      76,
+      5,
+      15,
+      29,
+      64,
+      9
+    ]
+  }
+}
