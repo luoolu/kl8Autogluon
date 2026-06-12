@@ -28,6 +28,7 @@ import re
 
 BASELINE = 0.25
 MIN_LONG_DAYS = 30  # history depth required before statistics can declare death
+STALE_AFTER_DAYS = 14  # production days of total absence before a method is "retired"
 
 # Exact method names known to be broken/degenerate.
 _MECHANISM_EXACT = frozenset(
@@ -71,3 +72,22 @@ def is_dead(
     if ci_hi is not None and n_days >= min_long_days and ci_hi < baseline:
         return True, f"statistically-dead (n={n_days}, CI_hi={ci_hi:.3f}<{baseline})"
     return False, ""
+
+
+def is_retired(days_since_last_seen: int, stale_after: int = STALE_AFTER_DAYS) -> bool:
+    """True if a method has not been produced for ``stale_after`` production days.
+
+    Distinct from :func:`is_dead`: a *dead* method is still generated but carries
+    no edge; a *retired* method is **no longer generated at all** (e.g. the old
+    ``LSTM_h512_*`` / ``LSTM_h1024_*`` grid dropped after 2026-04-12, or malformed
+    ``"LSTM_ h*"`` names from a prior bug). Its history is frozen, so a stale
+    hit-rate must never leak into rankings, recommendations, or high-hit blocks —
+    you cannot bet a pool the pipeline does not produce.
+
+    ``days_since_last_seen`` is counted in *production days* (entries in the global
+    ordered list of days that have an ``ALL_METHODS_PREDICTIONS.json``), not
+    calendar days: KL8 has 11+ market-closed gaps and the pipeline does not run
+    every calendar day (E95). The default grace of 14 production days tolerates a
+    two-week outage before a method is treated as retired.
+    """
+    return days_since_last_seen >= stale_after

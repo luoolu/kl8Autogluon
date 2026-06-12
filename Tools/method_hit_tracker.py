@@ -20,7 +20,7 @@ from collections import defaultdict
 from datetime import date
 from pathlib import Path
 
-from method_prune import is_dead
+from method_prune import STALE_AFTER_DAYS, is_dead, is_retired
 from method_high_hit_profile import (
     build_high_hit_tracking,
     build_windowed_high_hit_tracking,
@@ -268,6 +268,8 @@ def compute_stats(target_date: str):
 
     # 收集每个方法每天的命中数
     method_history = defaultdict(list)  # method -> [(date, hits, pool_size)]
+    last_seen_idx = {}  # method -> index into processed_days (most recent appearance)
+    processed_days = []  # production-day timeline actually scored (E95: not calendar)
 
     for day in days:
         if day not in draws:
@@ -277,11 +279,32 @@ def compute_stats(target_date: str):
         with open(json_path) as f:
             data = json.load(f)
 
+        idx = len(processed_days)
+        processed_days.append(day)
         for pred in data["predictions"]:
             method = pred["method"]
             nums = set(pred["numbers"])
             hits = len(nums & actual)
             method_history[method].append((day, hits, pred["size"]))
+            last_seen_idx[method] = idx
+
+    # 移除"过时"方法 — 流水线已不再产出 (旧 LSTM_h512/h1024 网格、带空格的畸形名等);
+    # 其历史已冻结, 命中率不可再兑现, 故从追踪宇宙整体剔除 (排名/推荐/高命中区块均不含).
+    latest_idx = len(processed_days) - 1
+    retired = []
+    for method in list(method_history):
+        days_since = latest_idx - last_seen_idx[method]
+        if is_retired(days_since):
+            hist = method_history.pop(method)
+            retired.append(
+                {
+                    "method": method,
+                    "last_day": processed_days[last_seen_idx[method]],
+                    "days_since": days_since,
+                    "n_days": len(hist),
+                }
+            )
+    retired.sort(key=lambda r: (-r["days_since"], r["method"]))
 
     # 计算统计指标
     stats = {}
@@ -353,6 +376,8 @@ def compute_stats(target_date: str):
         "total_methods": len(stats),
         "active_methods": len(ranked),
         "pruned_count": len(pruned),
+        "retired_count": len(retired),
+        "retired_methods": retired,
         "top_methods": [{"method": m, **s} for m, s in ranked[:50]],
         "reliable_methods": [
             {"method": m, **s} for m, s in ranked if s["reliability"] == "reliable+"
@@ -694,7 +719,7 @@ def compute_stats(target_date: str):
     md = [
         f"# 方法命中率统计 — {target_date}\n",
         f"**评估天数**: {len(days)} | **有效方法**: {len(ranked)} | "
-        f"**已剔除**: {len(pruned)} | **基线**: 25%\n",
+        f"**已剔除**: {len(pruned)} | **已退役(过时)**: {len(retired)} | **基线**: 25%\n",
         "> ⚠️ **可达性说明 (E100, {n}天回测)**: KL8 每号≈i.i.d. Bernoulli(0.25), "
         "size-20 池期望命中 5.0; 历史最佳方法均值 ~6.5/20 (33%), 单日 max 8-9. "
         "**size-20 稳定命中 10-12 不可达** (结构上限). 目标1(大池冲命中数)见下方 size-30/35 共识池 "
@@ -852,6 +877,21 @@ def compute_stats(target_date: str):
             )
     else:
         md.append("(无)")
+
+    # 已退役方法 (过时 — 流水线已不再产出, 历史冻结, 不可兑现)
+    if retired:
+        md.append(
+            f"\n## 🚮 已退役方法 ({len(retired)}个, 流水线已停产 ≥{STALE_AFTER_DAYS}个产出日)\n"
+        )
+        md.append(
+            "> 这些方法已不再生成, 历史命中率无法兑现, 已整体移出追踪 (不计入有效方法).\n"
+        )
+        md.append("| 方法 | 最后产出日 | 停产产出日数 | 历史天数 |")
+        md.append("|------|-----------|------------|---------|")
+        for r in retired:
+            md.append(
+                f"| {r['method'][:40]} | {r['last_day']} | {r['days_since']} | {r['n_days']} |"
+            )
 
     # 组合建议
     md.append("\n## 🔗 组合建议\n")

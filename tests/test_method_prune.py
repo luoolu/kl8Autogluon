@@ -65,3 +65,26 @@ class TestStatisticallyDead:
     def test_no_ci_no_long_history_survives(self):
         dead, _ = mp.is_dead("Some_New_Method", n_days=3, ci_hi=None)
         assert not dead
+
+
+class TestRetired:
+    """Staleness gate: methods no longer produced are removed from tracking."""
+
+    def test_seen_today_not_retired(self):
+        # appeared in the most recent production day → live, never retired
+        assert not mp.is_retired(0)
+
+    def test_within_grace_not_retired(self):
+        # a transient outage of a few production days must not retire a method
+        assert not mp.is_retired(mp.STALE_AFTER_DAYS - 1)
+
+    def test_long_absence_is_retired(self):
+        # the real KL8 case: old LSTM grid last produced 23 production days ago
+        assert mp.is_retired(23)
+
+    def test_boundary_is_retired(self):
+        assert mp.is_retired(mp.STALE_AFTER_DAYS)
+
+    def test_custom_threshold_honored(self):
+        assert mp.is_retired(10, stale_after=10)
+        assert not mp.is_retired(9, stale_after=10)
