@@ -1,0 +1,80 @@
+{
+ "experiment": "E112",
+ "n_targets": 100,
+ "target_issue_range": [
+  2026053,
+  2026152
+ ],
+ "baseline": 0.25,
+ "analytic_iid_mean_hits": 5.0,
+ "models": {
+  "TiRex (xLSTM, univariate)": {
+   "n_targets": 100,
+   "mean_rate": 0.238,
+   "mean_hits": 4.76,
+   "ci_lo": 0.2225,
+   "ci_hi": 0.2535,
+   "baseline": 0.25,
+   "beats_baseline": false,
+   "max_hits": 11,
+   "min_hits": 2,
+   "days_ge10": 1,
+   "context_len": 1024
+  },
+  "TimesFM-2.5 (decoder, univariate)": {
+   "n_targets": 100,
+   "mean_rate": 0.2315,
+   "mean_hits": 4.63,
+   "ci_lo": 0.2155,
+   "ci_hi": 0.2485,
+   "baseline": 0.25,
+   "beats_baseline": false,
+   "max_hits": 9,
+   "min_hits": 0,
+   "days_ge10": 0,
+   "context_len": 1024
+  },
+  "Moirai-MoE (multivariate)": {
+   "n_targets": 100,
+   "mean_rate": 0.235,
+   "mean_hits": 4.7,
+   "ci_lo": 0.2175,
+   "ci_hi": 0.253,
+   "baseline": 0.25,
+   "beats_baseline": false,
+   "max_hits": 9,
+   "min_hits": 1,
+   "days_ge10": 0,
+   "context_len": 512
+  },
+  "freq/recency-200 (naive)": {
+   "n_targets": 100,
+   "mean_rate": 0.2345,
+   "mean_hits": 4.69,
+   "ci_lo": 0.2195,
+   "ci_hi": 0.2495,
+   "baseline": 0.25,
+   "beats_baseline": false,
+   "max_hits": 8,
+   "min_hits": 2,
+   "days_ge10": 0
+  },
+  "degenerate all-equal": {
+   "n_targets": 100,
+   "mean_rate": 0.2575,
+   "mean_hits": 5.15,
+   "ci_lo": 0.24,
+   "ci_hi": 0.274,
+   "baseline": 0.25,
+   "beats_baseline": false,
+   "max_hits": 9,
+   "min_hits": 1,
+   "days_ge10": 0
+  }
+ },
+ "score_variance": {
+  "TiRex (xLSTM, univariate)": 0.000608,
+  "TimesFM-2.5 (decoder, univariate)": 0.000256,
+  "Moirai-MoE (multivariate)": 0.004441
+ }
+}
