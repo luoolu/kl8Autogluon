@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""E114 — standalone tracker for methods that hit 50%+ MULTIPLE times.
+
+User spec (2026-06-15): in a separate file, across **all** methods, track and
+recommend the ones that have cleared **50%+ (≥10/20) more than once**, showing
+their recent hit counts over **1-week / 2-week / 3-week / 1-month** windows and
+the **next-period 50%+ probability**, with the highest-probability methods first.
+
+Honesty (E104-E112, KL8 ≈ i.i.d. Bernoulli(0.25)): the next-draw probability of a
+size-20 pool clearing 50% is a **constant 0.47%** (hypergeometric P(≥10/20)); it
+does not differ between methods and does not rise with recent heat (the pooled
+day-after-50+ rate collapses to ≈25%). So "highest probability first" is
+implemented honestly as **highest empirical 50+ frequency first** (how often the
+method has historically cleared 50%), with the constant i.i.d. forward base rate
+shown in its own column and a sample-size caveat — a method showing 2×50+ over 26
+days has a noisier "frequency" than 3×50+ over 153 days, and neither buys a
+forward edge.
+
+This is a leaf report built on the honest primitives in ``method_high_hit_trend``
+and the panel loader in ``method_trend_picker``. Pure build/render + thin IO.
+
+Usage:
+    python Tools/multi_50_tracker.py [--date 2026-06-15] [--min-50 2]
+
+Output:
+    Forecasted/kl8/{date}/MULTI_50_TRACKER.md      — human-readable, ranked
+    Forecasted/kl8/{date}/multi_50_tracker.json    — structured
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from datetime import date
+from pathlib import Path
+
+from method_high_hit_trend import (
+    HIGH_HITS,
+    VERY_HIGH_HITS,
+    method_hit_history,
+    next_period_high_prob,
+    recent_trend,
+    windowed_high_counts,
+)
+from method_trend_picker import (
+    FORECAST_DIR,
+    _category_of,
+    load_panel,
+    load_today_pools,
+)
+
+# 1-week / 2-week / 3-week / 1-month, as trailing draw counts (issue axis, E95).
+WINDOWS_50 = (("一周内", 7), ("两周内", 14), ("三周内", 21), ("一个月内", 30))
+MIN_50 = 2  # "多次" = cleared 50% at least this many times historically
+
+
+def _fifty_frequency(hits_seq: list[tuple]) -> dict:
+    """Full-history 50+ frequency: count, days, avg gap (days/count), recency."""
+    hits = [h for _, h in hits_seq]
+    n = len(hits)
+    n50 = sum(1 for h in hits if h >= VERY_HIGH_HITS)
+    n45 = sum(1 for h in hits if h >= HIGH_HITS)
+    avg_gap = round(n / n50, 1) if n50 else None
+    draws_since_last = None
+    for i, h in enumerate(reversed(hits)):
+        if h >= VERY_HIGH_HITS:
+            draws_since_last = i
+            break
+    return {
+        "n_days": n,
+        "n50": n50,
+        "n45": n45,
+        "base_rate_50": round(n50 / n, 4) if n else 0.0,
+        "avg_gap_days": avg_gap,
+        "draws_since_last": draws_since_last,
+    }
+
+
+def build_multi_50_tracking(
+    per_day: dict,
+    dates: list[str],
+    today_pools: dict[str, set[int]] | None = None,
+    min_50: int = MIN_50,
+    windows: tuple = WINDOWS_50,
+    max_methods: int = 40,
+) -> dict:
+    """Across all methods, collect those with ≥``min_50`` historical 50+ days.
+
+    Ranked by empirical 50+ frequency descending (then raw count, then tightest
+    average gap) — the honest reading of "highest 50%+ probability first". The
+    forward i.i.d. probability is constant and attached to every entry."""
+    today_pools = today_pools or {}
+    hist = method_hit_history(per_day, dates)
+    fwd = round(next_period_high_prob(hi=VERY_HIGH_HITS), 6)
+
+    methods: list[dict] = []
+    for m, seq in hist.items():
+        freq = _fifty_frequency(seq)
+        if freq["n50"] < min_50:
+            continue
+        pool = sorted(today_pools.get(m, set()))
+        methods.append(
+            {
+                "method": m,
+                "category": _category_of(m),
+                "n50": freq["n50"],
+                "n45": freq["n45"],
+                "n_days": freq["n_days"],
+                "base_rate_50": freq["base_rate_50"],
+                "avg_gap_days": freq["avg_gap_days"],
+                "draws_since_last": freq["draws_since_last"],
+                "windows": windowed_high_counts(seq, windows),
+                "trend": recent_trend(seq),
+                "next_period_50_prob": fwd,
+                "has_today": m in today_pools,
+                "pool": pool,
+            }
+        )
+
+    methods.sort(
+        key=lambda e: (
+            -e["base_rate_50"],
+            -e["n50"],
+            e["avg_gap_days"] if e["avg_gap_days"] is not None else 1e9,
+            e["method"],
+        )
+    )
+    recommended = [e for e in methods if e["has_today"]][:5]
+    return {
+        "windows": [{"label": label, "n": w} for label, w in windows],
+        "min_50": min_50,
+        "next_period_50_prob": fwd,
+        "next_period_45_prob": round(next_period_high_prob(hi=HIGH_HITS), 6),
+        "n_tracked": len(methods),
+        "methods": methods[:max_methods],
+        "recommended": recommended,
+    }
+
+
+# --------------------------------------------------------------------------- #
+# Render                                                                       #
+# --------------------------------------------------------------------------- #
+def _gap_str(e: dict) -> str:
+    g = e.get("avg_gap_days")
+    return f"约{g:.0f}天/次" if g else "—"
+
+
+def _trend_cell(tr: dict) -> str:
+    return f"{tr.get('arrow', '→')} {tr.get('rate_short', 0):.0%}"
+
+
+def render_md(block: dict) -> str:
+    """Render the standalone MULTI_50_TRACKER.md report."""
+    p50 = block.get("next_period_50_prob", 0.0)
+    min_50 = block.get("min_50", MIN_50)
+    n_tracked = block.get("n_tracked", 0)
+    windows = block.get("windows", [])
+    win_labels = [w["label"] for w in windows]
+
+    md: list[str] = [
+        "# 多次 50%+ 命中方法追踪 (E114) — 全方法\n",
+        f"> 跟踪**所有方法**中历史上 **≥{min_50} 次** 清过 **50%+ (≥10/20)** 的方法, "
+        "给出近 **1周/2周/3周/1月** 的 50+/45+ 命中次数、频率(平均多久一次 50+)、"
+        "近况趋势, 以及**下期 50%+ 概率**, 按概率从高到低排列。\n",
+        f"> ⚠️ **诚实声明**: KL8 每号≈i.i.d. Bernoulli(0.25)。任意 size-20 池**下期**"
+        f"清 50% 的概率 = **{p50:.2%}** (超几何 P(≥10/20)), 清 45% = "
+        f"**{block.get('next_period_45_prob', 0):.2%}** — 这是**常数**, 对所有方法相同, "
+        "**不因历史多次 50+ 或近期热而升高** (高命中次日回落≈25%, E106/E108)。"
+        "因此‘概率最高排前面’按**历史 50+ 频率**(描述性)排序; 短历史方法的高频率样本更小、"
+        "更易是运气, 请同时看‘历史天数’。**不构成 >25% 期望命中率的承诺** (E104-E112)。\n",
+    ]
+
+    rec = block.get("recommended", [])
+    md.append(f"## 🎯 今日推荐 (历史 50+ 频率最高、且今日有池, 共 {len(rec)} 个)\n")
+    if rec:
+        for i, e in enumerate(rec, 1):
+            pool_str = (
+                ", ".join(str(n) for n in e["pool"]) if e["pool"] else "(今日无池)"
+            )
+            md.append(
+                f"**{i}. {e['method']}** ({e['category']}) — 历史 "
+                f"**{e['n50']}×50+** / {e['n45']}×45+ over {e['n_days']}天 "
+                f"(频率 {_gap_str(e)}), 近况 {_trend_cell(e['trend'])}"
+            )
+            md.append(f"- 池(20号): `{pool_str}`")
+        md.append("")
+    else:
+        md.append("(今日无多次-50+ 方法带可用号池)\n")
+
+    md.append(f"## 📋 全部多次 50%+ 方法 (共 {n_tracked} 个, 按历史 50+ 频率降序)\n")
+    if not block.get("methods"):
+        md.append(f"(暂无方法历史上 ≥{min_50} 次清过 50%)\n")
+        return "\n".join(md)
+
+    head = "| # | 方法 | 类别 | 历史50+/天数 | 50+频率 | 频率(平均) | 距上次 | "
+    head += " | ".join(f"{lab}50+" for lab in win_labels)
+    head += " | 近况 | 下期50%概率 |"
+    sep = "|---|------|------|------|------:|------|------:|"
+    sep += "|".join([":---:"] * len(win_labels))
+    sep += "|------|------:|"
+    md.append(head)
+    md.append(sep)
+    for i, e in enumerate(block["methods"], 1):
+        since = e.get("draws_since_last")
+        since_str = f"{since}期前" if since is not None else "—"
+        win_cells = " | ".join(f"{e['windows'][lab]['n50']}" for lab in win_labels)
+        md.append(
+            f"| {i} | {e['method'][:36]} | {e['category']} | "
+            f"{e['n50']}/{e['n_days']} | {e['base_rate_50']:.1%} | "
+            f"{_gap_str(e)} | {since_str} | {win_cells} | "
+            f"{_trend_cell(e['trend'])} | {e['next_period_50_prob']:.2%} |"
+        )
+    md.append(
+        f"\n> ‘50+频率’ = 历史 50+ 天数 ÷ 总天数 (描述性, 排序键)。‘下期50%概率’ 对所有方法"
+        f"恒为 {p50:.2%} (i.i.d. 基线) — 这一列相同, 正说明多次 50+ 是**事后描述**, "
+        "不能事前兑现为更高的中奖概率。想提高**单日命中率**的唯一诚实杠杆是缩小池 (方差更大), "
+        "想提高**命中数**的唯一杠杆是扩大池 (size 定律) — 见 TREND_RECOMMENDATION.md。\n"
+    )
+    return "\n".join(md)
+
+
+# --------------------------------------------------------------------------- #
+# IO                                                                           #
+# --------------------------------------------------------------------------- #
+def write_outputs(block: dict, target_date: str, forecast_dir: Path) -> str:
+    """Write MD + JSON for ``target_date``; returns the MD path."""
+    out_dir = Path(forecast_dir) / target_date
+    out_dir.mkdir(parents=True, exist_ok=True)
+    payload = {"date": target_date, **block}
+    (out_dir / "multi_50_tracker.json").write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    md_path = out_dir / "MULTI_50_TRACKER.md"
+    md_path.write_text(render_md(block), encoding="utf-8")
+    return str(md_path)
+
+
+def generate(
+    target_date: str, forecast_dir: Path = FORECAST_DIR, min_50: int = MIN_50
+) -> dict:
+    """Build from the full panel (history strictly before ``target_date``) and write."""
+    dates, per_day, _draws = load_panel(forecast_dir)
+    history = [d for d in dates if d < target_date]
+    today_pools = load_today_pools(target_date, forecast_dir)
+    block = build_multi_50_tracking(
+        per_day, history, today_pools=today_pools, min_50=min_50
+    )
+    write_outputs(block, target_date, forecast_dir)
+    return block
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--date", default=str(date.today()))
+    parser.add_argument("--min-50", type=int, default=MIN_50)
+    args = parser.parse_args()
+    block = generate(args.date, min_50=args.min_50)
+    print(
+        f"[{args.date}] multi-50+ methods tracked={block['n_tracked']} "
+        f"(min_50={args.min_50}); next-draw P(>=50%)={block['next_period_50_prob']:.2%}"
+    )
+    for e in block["methods"][:10]:
+        print(
+            f"  {e['method'][:40]:40s} {e['n50']}x50+/{e['n_days']}d "
+            f"freq={e['base_rate_50']:.1%} {_gap_str(e)}"
+        )
+    print(f"  -> {FORECAST_DIR / args.date / 'MULTI_50_TRACKER.md'}")
+
+
+if __name__ == "__main__":
+    main()

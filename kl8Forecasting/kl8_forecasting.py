@@ -349,6 +349,49 @@ def _clamp_kl8(value):
     return int(min(80, max(1, round(v))))
 
 
+def _dedupe_kl8_sequence(values, target_size: int = 20):
+    """Return a sorted KL8 pool with ``target_size`` unique valid numbers.
+
+    Quantile/order-stat forecasts can round or clamp multiple slots to the same
+    integer (for example two ``80`` values).  Downstream methods treat a row as
+    a set, so duplicates silently shrink the pool.  We keep first occurrences
+    and replace duplicate/invalid slots with the nearest still-missing number.
+    """
+    chosen: list[int] = []
+    seen: set[int] = set()
+    holes: list[int | None] = []
+    for raw in values:
+        v = _clamp_kl8(raw)
+        if isinstance(v, float) and np.isnan(v):
+            holes.append(None)
+            continue
+        iv = int(v)
+        if iv in seen:
+            holes.append(iv)
+            continue
+        chosen.append(iv)
+        seen.add(iv)
+
+    missing = [n for n in range(1, 81) if n not in seen]
+    for hint in holes:
+        if len(chosen) >= target_size or not missing:
+            break
+        if hint is None:
+            fill = missing[0]
+        else:
+            fill = min(missing, key=lambda n: (abs(n - hint), n))
+        chosen.append(fill)
+        seen.add(fill)
+        missing.remove(fill)
+
+    for fill in missing:
+        if len(chosen) >= target_size:
+            break
+        chosen.append(fill)
+
+    return sorted(chosen[:target_size])
+
+
 def save_predictions(
     predictions,
     predictor,
@@ -398,6 +441,12 @@ def save_predictions(
                     except (KeyError, IndexError):
                         row_data[f"number_{i}"] = np.nan
 
+                fixed_nums = _dedupe_kl8_sequence(
+                    [row_data[f"number_{i}"] for i in range(1, 21)]
+                )
+                for i, value in enumerate(fixed_nums, 1):
+                    row_data[f"number_{i}"] = value
+
                 results.append(row_data)
         except Exception as e:
             print(f"警告: 无法获取模型 {model_name} 的预测: {e}")
@@ -419,6 +468,12 @@ def save_predictions(
                     row_data[f"number_{i}"] = _clamp_kl8(value)
                 except (KeyError, IndexError):
                     row_data[f"number_{i}"] = np.nan
+
+            fixed_nums = _dedupe_kl8_sequence(
+                [row_data[f"number_{i}"] for i in range(1, 21)]
+            )
+            for i, value in enumerate(fixed_nums, 1):
+                row_data[f"number_{i}"] = value
 
             results.append(row_data)
 

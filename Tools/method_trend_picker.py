@@ -117,15 +117,35 @@ def load_draws(data_csv: Path = DATA_CSV) -> dict[str, frozenset[int]]:
 
 
 def _parse_pool(raw: list) -> set[int]:
-    pool: set[int] = set()
+    target_size = min(len(raw), N_UNIVERSE)
+    pool: list[int] = []
+    seen: set[int] = set()
+    holes: list[int | None] = []
     for x in raw:
         try:
-            v = int(x)
+            v = int(round(float(x)))
         except (ValueError, TypeError):
+            holes.append(None)
             continue
-        if 1 <= v <= N_UNIVERSE:
-            pool.add(v)
-    return pool
+        v = min(N_UNIVERSE, max(1, v))
+        if v in seen:
+            holes.append(v)
+            continue
+        pool.append(v)
+        seen.add(v)
+
+    missing = [n for n in range(1, N_UNIVERSE + 1) if n not in seen]
+    for hint in holes:
+        if len(pool) >= target_size or not missing:
+            break
+        if hint is None:
+            fill = missing[0]
+        else:
+            fill = min(missing, key=lambda n: (abs(n - hint), n))
+        pool.append(fill)
+        seen.add(fill)
+        missing.remove(fill)
+    return set(pool[:target_size])
 
 
 def load_panel(
@@ -349,6 +369,17 @@ def rank_hot(trends: dict[str, MethodTrend], k: int = DEFAULT_K) -> list[MethodT
     """Rank methods by trailing-``k`` hit-rate (desc), slope as tiebreak."""
     key = lambda t: (-t.window_rates.get(k, 0.0), -t.slope, t.method)  # noqa: E731
     return sorted(trends.values(), key=key)
+
+
+def _short_method(method: str, width: int = 34) -> str:
+    """Compact a long method label while keeping the distinguishing suffix."""
+    if len(method) <= width:
+        return method
+    if width <= 3:
+        return method[:width]
+    tail = min(10, max(4, width // 3))
+    head = width - tail - 3
+    return f"{method[:head]}...{method[-tail:]}"
 
 
 # ---------------------------------------------------------------------------
@@ -581,7 +612,8 @@ def _build_tldr(
     if comp:
         top = comp[0]
         lines.append(
-            f"- 🤝 **最互补的两个方法**: `{top['method_a'][:30]}` + `{top['method_b'][:30]}` "
+            f"- 🤝 **最互补的两个方法**: `{_short_method(top['method_a'], 30)}` + "
+            f"`{_short_method(top['method_b'], 30)}` "
             f"(重叠仅 {top['overlap']} 号, 并集 {top['union_size']} 号) — 想宽网冲命中**数**就并它俩."
         )
     if pooled:
@@ -617,10 +649,26 @@ def build_recommendation(
     ``target_date``'s own (pre-draw) pools to build the plays."""
     dates, per_day, draws = load_panel(forecast_dir, data_csv)
     history = [d for d in dates if d < target_date]
-    today_pools = load_today_pools(target_date, forecast_dir)
-    trends = compute_trends(per_day, history, methods=list(today_pools.keys()))
+    today_pools_raw = load_today_pools(target_date, forecast_dir)
+    trends_raw = compute_trends(per_day, history, methods=list(today_pools_raw.keys()))
+    raw_hot = rank_hot(trends_raw, k=k)
+    raw_hot_methods = [t.method for t in raw_hot]
+
+    # E113: many model rows are exact aliases of the same top-20 pool
+    # (notably q0.5 == qmean). Collapse them before ranking and building pairs
+    # so duplicate labels cannot masquerade as independent signals.
+    import method_high_hit_trend as hht
+    import method_trend_analytics as analytics
+
+    today_pools, duplicate_pool_groups = analytics.collapse_duplicate_pools(
+        today_pools_raw, raw_hot_methods
+    )
+    trends = {m: trends_raw[m] for m in today_pools if m in trends_raw}
     hot = rank_hot(trends, k=k)
     hot_methods = [t.method for t in hot]
+    aliases_by_method = {
+        g["canonical"]: g["aliases"] for g in duplicate_pool_groups if g.get("aliases")
+    }
 
     # --- ≥35% reality check (honors the user directive "don't recommend <35%") --
     # No method trends ≥35% and no pool *expects* ≥35% (i.i.d. 0.25); the only
@@ -682,7 +730,8 @@ def build_recommendation(
 
     rate_floor = {
         "threshold": RATE_GOAL,
-        "n_methods_today": len(today_pools),
+        "n_methods_today": len(today_pools_raw),
+        "n_unique_pools_today": len(today_pools),
         "n_methods_ge35": n_ge35,
         "best_recent_rate": round(best_recent, 4),
         "best_shot_size": best_size,
@@ -696,17 +745,23 @@ def build_recommendation(
     # using only history strictly before the target date (no leakage).
     ceiling = achievable_ceiling(per_day, history, draws, k=k)
 
-    # E111 dynamic-tracking analytics (descriptive).  Lazy import keeps this the
-    # leaf->root direction and avoids a circular import at module load.
-    import method_trend_analytics as analytics
-
     today_method_set = set(today_pools)
     persistence = analytics.persistence_profile(
         per_day, history, methods=today_method_set
     )
-    complementary = analytics.complementary_pairs(today_pools, hot_methods)
+    complementary = analytics.complementary_pairs(today_pools_raw, raw_hot_methods)
     cohit = analytics.cohit_pairs(per_day, history, methods=today_method_set)
     tldr = _build_tldr(plays, complementary, persistence)
+
+    # E114: 45+ windowed-frequency tracker (week/2-week/month most-frequent) and
+    # the AG per-quantile high-hit tracker (WE/TFT/DirectTabular). Both descriptive
+    # — built from history strictly before the target date, restricted to methods
+    # available today so the picks are actionable. today_pools_raw keeps every
+    # quantile (incl. q0.5/qmean aliases) with its own pool for the quantile block.
+    high_hit_window = hht.build_high_hit_window_tracking(
+        per_day, history, today_methods=today_method_set
+    )
+    quantile_tracking = hht.build_quantile_tracking(per_day, history, today_pools_raw)
 
     # Top trend dashboard rows (descriptive)
     dashboard = [
@@ -721,6 +776,8 @@ def build_recommendation(
             "arrow": t.arrow,
             "streak_40": t.streak_40,
             "last_hits": t.last_hits,
+            "aliases": aliases_by_method.get(t.method, [t.method]),
+            "alias_count": len(aliases_by_method.get(t.method, [t.method])),
         }
         for t in hot[:25]
     ]
@@ -728,7 +785,8 @@ def build_recommendation(
     return {
         "date": target_date,
         "history_days": len(history),
-        "n_methods_today": len(today_pools),
+        "n_methods_today": len(today_pools_raw),
+        "n_unique_pools_today": len(today_pools),
         "trend_window_k": k,
         "iid_baseline": BASELINE,
         "honesty": {
@@ -743,6 +801,9 @@ def build_recommendation(
         "persistence": persistence,
         "complementary_pairs": complementary,
         "cohit_pairs": cohit,
+        "high_hit_window": high_hit_window,
+        "quantile_tracking": quantile_tracking,
+        "duplicate_pool_groups": duplicate_pool_groups,
         "rate_floor": rate_floor,
         "plays": [vars(p) for p in plays],
         "prior_realization": prior_realization,
@@ -759,13 +820,15 @@ def build_recommendation(
 # Render
 # ---------------------------------------------------------------------------
 def render_md(rec: dict) -> str:
+    import method_high_hit_trend as hht
     import method_trend_analytics as analytics
 
     d = rec["date"]
     md: list[str] = [
         f"# 命中趋势推荐 (E110) — {d}\n",
         f"**历史评估**: {rec['history_days']} 个可计分日 | "
-        f"**今日方法数**: {rec['n_methods_today']} | "
+        f"**今日方法数**: {rec['n_methods_today']} "
+        f"(唯一信号池 {rec.get('n_unique_pools_today', rec['n_methods_today'])}) | "
         f"**趋势窗口**: 近 {rec['trend_window_k']} 期 | **基线**: 25%\n",
     ]
 
@@ -792,7 +855,9 @@ def render_md(rec: dict) -> str:
     if rf:
         md.append(
             "> 🎯 **关于‘命中率≥35%’ (用户硬约束)**: 今日 "
-            f"{rf['n_methods_today']} 个方法中 **{rf['n_methods_ge35']} 个** 近期命中率≥35% "
+            f"{rf['n_methods_today']} 个方法"
+            f"(唯一信号池 {rf.get('n_unique_pools_today', rf['n_methods_today'])}) 中 "
+            f"**{rf['n_methods_ge35']} 个** 近期命中率≥35% "
             f"(最热也只 {rf['best_recent_rate']:.0%}); 任何可事前选的池**期望命中率=25%** "
             "(i.i.d., E104–E110 十次确认). ‘≥35%’ 只能作为**幸运日**概率出现, 随池缩小而升 — "
             f"今日 best-shot = **选{rf['best_shot_size']} (size-{rf['best_shot_size']})**, "
@@ -815,7 +880,10 @@ def render_md(rec: dict) -> str:
         md.append(f"**`{p['name']}`** ({p['size']}号) — {p['goal']}")
         md.append(f"- `{nums}`")
         if p["methods_used"]:
-            md.append("- 成员方法: " + ", ".join(m[:34] for m in p["methods_used"][:6]))
+            md.append(
+                "- 成员方法: "
+                + ", ".join(_short_method(m, 34) for m in p["methods_used"][:6])
+            )
         md.append("")
     md.append(
         "> 解读: **主推 `rate_best_shot`** 是今日把‘命中率≥35%’的**概率**做到最大的池 "
@@ -931,8 +999,11 @@ def render_md(rec: dict) -> str:
     )
     for i, r in enumerate(rec["trend_dashboard"], 1):
         last = "/".join(str(x) for x in r["last_hits"])
+        method_label = _short_method(r["method"], 34)
+        if r.get("alias_count", 1) > 1:
+            method_label = f"{method_label} (+{r['alias_count'] - 1})"
         md.append(
-            f"| {i} | {r['method'][:34]} | {r['category']} | {r['rate_5']:.0%} | "
+            f"| {i} | {method_label} | {r['category']} | {r['rate_5']:.0%} | "
             f"{r['rate_10']:.0%} | {r['rate_20']:.0%} | {r['arrow']} | "
             f"{r['streak_40']} | {last} |"
         )
@@ -941,6 +1012,15 @@ def render_md(rec: dict) -> str:
         "(6/20), 远低于 40% — 单日 40%+ 的‘头条方法’是 485 个方法里取 max 的选择假象, "
         "次日回落到 25%.\n"
     )
+
+    # E114: 45+ windowed-frequency tracker (week/2-week/month most-frequent) and
+    # the AG per-quantile high-hit tracker (WE/TFT/DirectTabular) + daily picks.
+    hhw = rec.get("high_hit_window")
+    if hhw:
+        md.extend(hht.render_high_hit_window_md(hhw))
+    qt = rec.get("quantile_tracking")
+    if qt:
+        md.extend(hht.render_quantile_tracking_md(qt))
 
     # 🔁 Persistence/cycle — answers "how many days does a method stay hot?"
     persistence = rec.get("persistence")

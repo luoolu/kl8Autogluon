@@ -1,0 +1,132 @@
+"""E114 — tests for the standalone multiple-50+ method tracker.
+
+User 2026-06-15: in a SEPARATE file, across ALL methods, track & recommend the
+methods that hit **50%+ (≥10/20) multiple times**, showing recent hit counts over
+1-week / 2-week / 3-week / 1-month windows and the next-period 50%+ probability,
+ranked highest-first.
+
+Honesty: the i.i.d. next-draw P(≥10/20) is a constant 0.47% for every size-20
+pool, so "highest probability first" is implemented as highest *empirical* 50+
+frequency first, with the constant forward base rate shown alongside.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "Tools"))
+
+import multi_50_tracker as m50  # noqa: E402
+
+
+def pool_with_hits(h: int) -> set[int]:
+    h = max(0, min(20, h))
+    return set(range(1, h + 1)) | set(range(21, 21 + (20 - h)))
+
+
+def make_panel(method_hits: dict[str, list[int]]):
+    n = max((len(v) for v in method_hits.values()), default=0)
+    dates = [f"2026-01-{i + 1:03d}" for i in range(n)]
+    per_day: dict = {d: {} for d in dates}
+    for mth, hits in method_hits.items():
+        for i, h in enumerate(hits):
+            per_day[dates[i]][mth] = (pool_with_hits(h), h, 20)
+    return per_day, dates
+
+
+# --------------------------------------------------------------------------- #
+def test_windows_cover_week_2week_3week_month():
+    labels = [w[0] for w in m50.WINDOWS_50]
+    spans = [w[1] for w in m50.WINDOWS_50]
+    assert labels == ["一周内", "两周内", "三周内", "一个月内"]
+    assert spans == [7, 14, 21, 30]
+
+
+def test_only_multiple_50_methods_tracked():
+    # A: two 50+, B: one 50+ (excluded), C: zero
+    per_day, dates = make_panel(
+        {"A": [10, 2, 10, 2], "B": [10, 2, 2, 2], "C": [3, 3, 3, 3]}
+    )
+    block = m50.build_multi_50_tracking(per_day, dates, min_50=2)
+    methods = [e["method"] for e in block["methods"]]
+    assert "A" in methods
+    assert "B" not in methods  # only one 50+
+    assert "C" not in methods
+
+
+def test_ranked_by_empirical_50_frequency_desc():
+    # HIGH: 3×50+ in 6 days (50%); LOW: 2×50+ in 20 days (10%)
+    high = [10, 10, 10, 2, 2, 2]
+    low = [2] * 18 + [10, 10]
+    per_day, dates = make_panel({"HIGH": high, "LOW": low})
+    block = m50.build_multi_50_tracking(per_day, dates, min_50=2)
+    methods = [e["method"] for e in block["methods"]]
+    assert methods[0] == "HIGH"  # higher empirical 50+ frequency ranks first
+    assert block["methods"][0]["base_rate_50"] >= block["methods"][1]["base_rate_50"]
+
+
+def test_windowed_50_counts_present_and_trailing():
+    hits = [2] * 30
+    hits[-1] = 10  # week
+    hits[-10] = 10  # 2-week
+    hits[-18] = 10  # 3-week
+    hits[-26] = 10  # month
+    per_day, dates = make_panel({"A": hits})
+    block = m50.build_multi_50_tracking(per_day, dates, min_50=2)
+    e = block["methods"][0]
+    assert e["windows"]["一周内"]["n50"] == 1
+    assert e["windows"]["两周内"]["n50"] == 2
+    assert e["windows"]["三周内"]["n50"] == 3
+    assert e["windows"]["一个月内"]["n50"] == 4
+
+
+def test_next_period_prob_is_constant_iid():
+    per_day, dates = make_panel({"A": [10, 10, 2, 2], "B": [10, 10, 10, 10]})
+    block = m50.build_multi_50_tracking(per_day, dates, min_50=2)
+    assert abs(block["next_period_50_prob"] - 0.004743) < 1e-4
+    # every tracked method carries the SAME forward probability
+    probs = {e["next_period_50_prob"] for e in block["methods"]}
+    assert probs == {block["next_period_50_prob"]}
+
+
+def test_today_pool_attached_when_available():
+    per_day, dates = make_panel({"A": [10, 10, 2]})
+    today = {"A": pool_with_hits(7)}
+    block = m50.build_multi_50_tracking(per_day, dates, today_pools=today, min_50=2)
+    e = block["methods"][0]
+    assert e["has_today"] is True
+    assert len(e["pool"]) == 20
+
+
+def test_render_md_headers_and_honesty():
+    per_day, dates = make_panel({"A": [10, 10, 2, 2], "B": [10, 2, 10, 2]})
+    block = m50.build_multi_50_tracking(per_day, dates, min_50=2)
+    md = m50.render_md(block)
+    assert "50+" in md
+    assert "三周内" in md
+    assert "0.47%" in md or "0.5%" in md  # constant i.i.d. forward prob shown
+    # deterministic
+    assert m50.render_md(block) == md
+
+
+def test_render_md_empty_safe():
+    per_day, dates = make_panel({"C": [3, 3, 3]})  # nobody clears 50+ twice
+    block = m50.build_multi_50_tracking(per_day, dates, min_50=2)
+    md = m50.render_md(block)
+    assert isinstance(md, str) and len(md) > 0
+
+
+def test_generate_writes_files(tmp_path):
+    per_day, dates = make_panel({"A": [10, 10, 2], "B": [10, 2, 10]})
+    date = "2026-06-15"
+    fdir = tmp_path / "kl8"
+    block = m50.build_multi_50_tracking(per_day, dates, min_50=2)
+    out = m50.write_outputs(block, date, fdir)
+    assert (fdir / date / "MULTI_50_TRACKER.md").exists()
+    assert (fdir / date / "multi_50_tracker.json").exists()
+    loaded = json.loads((fdir / date / "multi_50_tracker.json").read_text())
+    assert loaded["date"] == date
+    assert "methods" in loaded
+    assert out.endswith("MULTI_50_TRACKER.md")

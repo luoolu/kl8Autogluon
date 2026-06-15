@@ -50,6 +50,63 @@ from method_trend_picker import (
 Panel = dict[str, dict[str, tuple[set[int], int, int]]]
 
 
+def _pool_key(pool: set[int]) -> tuple[int, ...]:
+    return tuple(sorted(int(n) for n in pool))
+
+
+def _ordered_aliases(methods: list[str], canonical: str) -> list[str]:
+    return [canonical] + sorted(m for m in methods if m != canonical)
+
+
+def collapse_duplicate_pools(
+    pools: dict[str, set[int]], ranked_methods: list[str] | None = None
+) -> tuple[dict[str, set[int]], list[dict]]:
+    """Collapse byte-identical pools into one canonical method signal.
+
+    AutoGluon often emits identical central rows (for example ``q0.5`` and
+    ``qmean``). They are useful aliases for provenance, but they must not count
+    as independent methods in pair analytics.
+    """
+    rank = {m: i for i, m in enumerate(ranked_methods or [])}
+    groups: dict[tuple[int, ...], list[str]] = defaultdict(list)
+    for method, pool in pools.items():
+        if not pool:
+            continue
+        groups[_pool_key(pool)].append(method)
+
+    unique: dict[str, set[int]] = {}
+    duplicate_groups: list[dict] = []
+    for key, methods in groups.items():
+        canonical = min(methods, key=lambda m: (rank.get(m, 10**9), m))
+        unique[canonical] = set(key)
+        if len(methods) > 1:
+            duplicate_groups.append(
+                {
+                    "canonical": canonical,
+                    "aliases": _ordered_aliases(methods, canonical),
+                    "size": len(key),
+                }
+            )
+    duplicate_groups.sort(key=lambda g: (g["canonical"], g["aliases"]))
+    return unique, duplicate_groups
+
+
+def _dedupe_day(
+    day: dict[str, tuple[set[int], int, int]],
+    methods: set[str] | None,
+    pool_size: int,
+) -> dict[str, tuple[set[int], int, int]]:
+    pools: dict[str, set[int]] = {}
+    payload: dict[str, tuple[set[int], int, int]] = {}
+    for m, (pool, h, s) in day.items():
+        if s != pool_size or (methods is not None and m not in methods):
+            continue
+        pools[m] = pool
+        payload[m] = (pool, h, s)
+    unique, _dups = collapse_duplicate_pools(pools, sorted(pools))
+    return {m: payload[m] for m in unique}
+
+
 # ---------------------------------------------------------------------------
 # 1. Persistence / cycle — how long does a method stay hot before reverting?
 # ---------------------------------------------------------------------------
@@ -194,7 +251,11 @@ def complementary_pairs(
     pools are near-identical (Jaccard ≥ ``redundant_jaccard``) so a second bet on
     both is wasted.  Each pair carries the honest size-law union expectation
     (0.25 × union_size).  Deterministic."""
-    cands = [m for m in ranked_methods if m in today_pools][:candidate_n]
+    raw_cands = [m for m in ranked_methods if m in today_pools][:candidate_n]
+    today_pools, duplicate_groups = collapse_duplicate_pools(
+        {m: today_pools[m] for m in raw_cands}, raw_cands
+    )
+    cands = [m for m in raw_cands if m in today_pools]
     comp: list[dict] = []
     red: list[dict] = []
     for a, b in combinations(cands, 2):
@@ -219,6 +280,7 @@ def complementary_pairs(
         "complementary": comp[:top_n],
         "redundant": red[:top_n],
         "candidate_n": len(cands),
+        "duplicate_groups": duplicate_groups,
     }
 
 
@@ -243,9 +305,8 @@ def cohit_pairs(
     day-effect, not a per-pair skill.  Deterministic."""
     day_count: dict[str, int] = defaultdict(int)
     for d in dates:
-        for m, (_pool, _h, s) in per_day[d].items():
-            if s == pool_size and (methods is None or m in methods):
-                day_count[m] += 1
+        for m in _dedupe_day(per_day[d], methods, pool_size):
+            day_count[m] += 1
     eligible = {m for m, c in day_count.items() if c >= min_history}
 
     co: Counter = Counter()
@@ -254,8 +315,8 @@ def cohit_pairs(
     total_cells = 0
     for d in dates:
         winners: list[str] = []
-        for m, (_pool, h, s) in per_day[d].items():
-            if s != pool_size or m not in eligible:
+        for m, (_pool, h, _s) in _dedupe_day(per_day[d], methods, pool_size).items():
+            if m not in eligible:
                 continue
             total_cells += 1
             if h >= threshold:
@@ -317,7 +378,13 @@ def cohit_pairs(
 # Render helpers (each returns a list[str] of markdown lines)
 # ---------------------------------------------------------------------------
 def _short(method: str, width: int = 30) -> str:
-    return method[:width]
+    if len(method) <= width:
+        return method
+    if width <= 3:
+        return method[:width]
+    tail = min(10, max(4, width // 3))
+    head = width - tail - 3
+    return f"{method[:head]}...{method[-tail:]}"
 
 
 def render_persistence(prof: dict) -> list[str]:
@@ -376,6 +443,15 @@ def render_complementary(comp: dict) -> list[str]:
             + "; ".join(
                 f"{_short(r['method_a'], 28)} ≈ {_short(r['method_b'], 28)} (J={r['jaccard']:.2f})"
                 for r in red[:4]
+            )
+        )
+    dups = comp.get("duplicate_groups") or []
+    if dups:
+        md.append(
+            "\n> 🧬 **完全重复池已合并**: "
+            + "; ".join(
+                f"{_short(g['canonical'], 28)} (+{len(g['aliases']) - 1} aliases)"
+                for g in dups[:5]
             )
         )
     md.append("")

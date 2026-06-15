@@ -94,6 +94,13 @@ def test_load_today_pools_are_size20(panel):
             assert min(p) >= 1 and max(p) <= 80
 
 
+def test_parse_pool_fills_duplicate_slots_to_size20():
+    pool = T._parse_pool(list(range(1, 19)) + [80, 80])
+    assert len(pool) == T.POOL_SIZE
+    assert 79 in pool and 80 in pool
+    assert min(pool) >= 1 and max(pool) <= 80
+
+
 def test_compute_trends_no_leakage(panel):
     """Trends for a target date must use only history strictly before it."""
     dates, per_day, _draws = panel

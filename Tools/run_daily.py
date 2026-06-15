@@ -517,6 +517,24 @@ def run_pipeline(lottery_type, args):
         except Exception as e:
             log(f"⚠️ 命中趋势推荐生成失败: {e}")
 
+    # 多次 50%+ 命中方法追踪 (E114, kl8 only): 单独文件, 跨所有方法跟踪历史 ≥2 次清 50%+
+    # 的方法, 给近 1周/2周/3周/1月 命中次数 + 下期 50%+ 概率 (i.i.d. 常数), 按频率降序。
+    if lottery_type == "kl8":
+        try:
+            _sp.run(
+                [
+                    sys.executable,
+                    str(TOOLS_DIR / "multi_50_tracker.py"),
+                    "--date",
+                    target_date,
+                ],
+                check=True,
+                cwd=str(PROJECT_ROOT),
+            )
+            log(f"多次50+追踪:   {pred_dir / 'MULTI_50_TRACKER.md'}")
+        except Exception as e:
+            log(f"⚠️ 多次50+追踪生成失败: {e}")
+
     # 最优选号器结论 (kl8 only): 读 method_stats.json (top∪reliable) 按 CI 下界
     # 加冕各目标的最优 picker，写 OPTIMAL_PICKER.md + 在报告顶部加紧凑横幅。
     # 先于 E101 诚实头版运行，使 E101 头版保持最顶、本横幅紧随其下 (标记不同,互不覆盖)。

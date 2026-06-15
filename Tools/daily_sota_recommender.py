@@ -344,6 +344,11 @@ def render_cross_model_synthesis(
     )
     if nf_counts:
         sources.append({"file": "nf_predictions.csv", "label": f"NF models={len(nf_rows)}", "counts": nf_counts, "rows": nf_rows})
+    fm_counts, fm_rows = _load_ranked_rows(
+        date, "foundation_predictions.csv", prefix="num", label_fields=("model", "window")
+    )
+    if fm_counts:
+        sources.append({"file": "foundation_predictions.csv", "label": f"foundation models={len(fm_rows)}", "counts": fm_counts, "rows": fm_rows})
     lstm_counts, lstm_rows = _load_ranked_rows(
         date, "lstm_predictions.csv", prefix="num", label_fields=("window", "config")
     )
@@ -379,7 +384,8 @@ def render_cross_model_synthesis(
     lines = [
         "## 多模型合议与反直觉洞见",
         "",
-        "> 汇总当天 `predictions.csv` / `sparse_scores.csv` / `nf_predictions.csv` / `lstm_predictions.csv`, 并用 `YESTERDAY_HITS.md` 检查是否只是复读昨日开奖。",
+        "> 汇总当天 `predictions.csv` / `sparse_scores.csv` / `nf_predictions.csv` / "
+        "`foundation_predictions.csv` / `lstm_predictions.csv`, 并用 `YESTERDAY_HITS.md` 检查是否只是复读昨日开奖。",
         "",
         "| 信号文件 | 票源 | Top20∩主推SOTA | Top20∩昨日开奖 | 今日票数前列 |",
         "|---|---:|---:|---:|---|",

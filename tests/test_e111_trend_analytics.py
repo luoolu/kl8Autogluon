@@ -133,9 +133,12 @@ def test_complementary_pairs_ranks_disjoint_first():
     assert top["union_size"] == 40
     # honest size-law expectation on the union
     assert top["expected_union_hits"] == pytest.approx(0.25 * 40)
-    # the identical pair (a,c) must be flagged redundant, not complementary
+    # the identical pair (a,c) is an alias group, not an independent pair
     red = {(p["method_a"], p["method_b"]) for p in res["redundant"]}
-    assert ("a", "c") in red or ("c", "a") in red
+    assert ("a", "c") not in red and ("c", "a") not in red
+    assert res["duplicate_groups"] == [
+        {"canonical": "a", "aliases": ["a", "c"], "size": 20}
+    ]
 
 
 def test_complementary_pairs_jaccard_sorted_and_valid():
@@ -152,6 +155,48 @@ def test_complementary_pairs_jaccard_sorted_and_valid():
 def test_complementary_pairs_empty():
     res = A.complementary_pairs({}, [], top_n=3)
     assert res["complementary"] == [] and res["redundant"] == []
+
+
+def test_complementary_pairs_collapses_identical_today_pools():
+    """Exact duplicate pools are aliases of one signal, not independent methods.
+
+    This protects q0.5/qmean rows that produce byte-identical top-20 pools from
+    being promoted as an "互补" pair or a redundant pair in the daily report.
+    """
+    base = set(range(1, 21))
+    pools = {
+        "AG_TemporalFusionTransformer_q0.5": base,
+        "AG_TemporalFusionTransformer_qmean": set(base),
+        "other": set(range(21, 41)),
+        "semi": set(range(11, 31)),
+    }
+    res = A.complementary_pairs(
+        pools,
+        [
+            "AG_TemporalFusionTransformer_q0.5",
+            "AG_TemporalFusionTransformer_qmean",
+            "other",
+            "semi",
+        ],
+        top_n=5,
+    )
+
+    forbidden = {"AG_TemporalFusionTransformer_q0.5", "AG_TemporalFusionTransformer_qmean"}
+    for bucket in ("complementary", "redundant"):
+        assert all(
+            {p["method_a"], p["method_b"]} != forbidden for p in res[bucket]
+        )
+    assert res["candidate_n"] == 3
+    assert res["duplicate_groups"] == [
+        {
+            "canonical": "AG_TemporalFusionTransformer_q0.5",
+            "aliases": [
+                "AG_TemporalFusionTransformer_q0.5",
+                "AG_TemporalFusionTransformer_qmean",
+            ],
+            "size": 20,
+        }
+    ]
 
 
 # --------------------------------------------------------------------------
@@ -174,6 +219,30 @@ def test_cohit_pairs_counts_same_day_double_highs():
     assert res["pooled"]["max_winners_one_day"] == 2
     # the honest i.i.d. co-hit baseline is p^2 (independence), tiny but present
     assert 0.0 < res["pooled"]["iid_cell_rate"] < 0.02
+
+
+def test_cohit_pairs_collapses_identical_method_pools_before_pairing():
+    """Same-day co-hit pairs must not count q0.5/qmean duplicates as a pair."""
+    rates = {
+        "AG_TemporalFusionTransformer_q0.5": [12, 11] + [3] * 8,
+        "AG_TemporalFusionTransformer_qmean": [12, 11] + [3] * 8,
+        "other": [10, 13] + [4] * 8,
+    }
+    dates, per_day = _panel_from_rates(rates)
+    res = A.cohit_pairs(per_day, dates, threshold=10, min_history=5, top_n=5)
+    pairs = {(p["method_a"], p["method_b"]): p for p in res["pairs"]}
+
+    assert (
+        "AG_TemporalFusionTransformer_q0.5",
+        "AG_TemporalFusionTransformer_qmean",
+    ) not in pairs
+    assert (
+        "AG_TemporalFusionTransformer_qmean",
+        "AG_TemporalFusionTransformer_q0.5",
+    ) not in pairs
+    co = pairs.get(("AG_TemporalFusionTransformer_q0.5", "other"))
+    assert co is not None and co["co_days"] == 2
+    assert res["pooled"]["n_methods"] == 2
 
 
 def test_cohit_pairs_observed_clusters_above_independence_note():
@@ -228,6 +297,18 @@ def test_render_helpers_return_markdown_lines():
         lines = render(block)
         assert isinstance(lines, list) and all(isinstance(x, str) for x in lines)
         assert any(s.strip() for s in lines)
+
+
+def test_short_name_preserves_distinguishing_suffix():
+    labels = [
+        "AG_ChronosWithRegressor[bolt_small]_q0.5",
+        "AG_ChronosWithRegressor[bolt_small]_q0.9",
+    ]
+    shortened = [A._short(label, 34) for label in labels]
+    assert len(set(shortened)) == len(labels)
+    assert all(len(label) <= 34 for label in shortened)
+    assert shortened[0].endswith("q0.5")
+    assert shortened[1].endswith("q0.9")
 
 
 # --------------------------------------------------------------------------

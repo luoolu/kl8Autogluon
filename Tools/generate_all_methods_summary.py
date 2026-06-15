@@ -9,8 +9,39 @@
     Forecasted/kl8/{date}/ALL_METHODS_PREDICTIONS.md
 """
 import pandas as pd, json, os, sys, argparse
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date
+
+
+def _numbers_from_row(row, cols):
+    nums = []
+    for c in cols:
+        try:
+            nums.append(int(row[c]))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return sorted(nums)
+
+
+def duplicate_pool_groups(results):
+    """Return exact duplicate number-pool groups across all methods.
+
+    Different labels can legitimately resolve to the same top-20 pool
+    (qmean/q0.5, equivalent optimizers, etc.). They are provenance aliases, not
+    independent signals.
+    """
+    by_pool = defaultdict(list)
+    for r in results:
+        key = tuple(sorted(int(n) for n in r.get("numbers", [])))
+        if key:
+            by_pool[key].append(str(r.get("method", "")))
+    groups = [
+        {"size": len(pool), "numbers": list(pool), "methods": methods}
+        for pool, methods in by_pool.items()
+        if len(methods) > 1
+    ]
+    groups.sort(key=lambda g: (-len(g["methods"]), g["methods"][0]))
+    return groups
 
 
 def generate_summary(target_date: str):
@@ -28,7 +59,7 @@ def generate_summary(target_date: str):
     if os.path.exists(path):
         pred = pd.read_csv(path)
         for _, row in pred.iterrows():
-            nums = sorted([int(row[c]) for c in num_cols])
+            nums = _numbers_from_row(row, num_cols)
             results.append({'method': f"AG_{row['model']}_q{row['quantile']}",
                             'category': 'AutoGluon', 'size': len(nums), 'numbers': nums})
 
@@ -38,7 +69,7 @@ def generate_summary(target_date: str):
         df = pd.read_csv(path)
         cols = [c for c in df.columns if c.startswith('num_')]
         for _, row in df.iterrows():
-            nums = sorted([int(row[c]) for c in cols])
+            nums = _numbers_from_row(row, cols)
             results.append({'method': f"LSTM_{row['window']}",
                             'category': 'LSTM', 'size': len(nums), 'numbers': nums})
 
@@ -48,7 +79,7 @@ def generate_summary(target_date: str):
         df = pd.read_csv(path)
         cols = [c for c in df.columns if c.startswith('num_')]
         for _, row in df.iterrows():
-            nums = sorted([int(row[c]) for c in cols])
+            nums = _numbers_from_row(row, cols)
             results.append({'method': f"xLSTM_{row['window']}",
                             'category': 'xLSTM', 'size': len(nums), 'numbers': nums})
 
@@ -58,7 +89,7 @@ def generate_summary(target_date: str):
         df = pd.read_csv(path)
         cols = [c for c in df.columns if c.startswith('num_')]
         for _, row in df.iterrows():
-            nums = sorted([int(row[c]) for c in cols])
+            nums = _numbers_from_row(row, cols)
             results.append({'method': f"LSTM_cov_{row['window']}",
                             'category': 'LSTM_Cov', 'size': len(nums), 'numbers': nums})
 
@@ -68,7 +99,7 @@ def generate_summary(target_date: str):
         df = pd.read_csv(path)
         cols = [c for c in df.columns if c.startswith('num_')]
         for _, row in df.iterrows():
-            nums = sorted([int(row[c]) for c in cols])
+            nums = _numbers_from_row(row, cols)
             results.append({'method': f"xLSTM_cov_{row['window']}",
                             'category': 'xLSTM_Cov', 'size': len(nums), 'numbers': nums})
 
@@ -78,7 +109,7 @@ def generate_summary(target_date: str):
         df = pd.read_csv(path)
         cols = [c for c in df.columns if c.startswith('num_')]
         for _, row in df.iterrows():
-            nums = sorted([int(row[c]) for c in cols])
+            nums = _numbers_from_row(row, cols)
             results.append({'method': f"Sparse_{row['window']}",
                             'category': 'Sparse', 'size': len(nums), 'numbers': nums})
 
@@ -89,11 +120,23 @@ def generate_summary(target_date: str):
         cols = [c for c in df.columns if c.startswith('num_')]
         name_col = 'window' if 'window' in df.columns else 'model'
         for _, row in df.iterrows():
-            nums = sorted([int(row[c]) for c in cols])
+            nums = _numbers_from_row(row, cols)
             results.append({'method': f"NF_{row[name_col]}",
                             'category': 'NeuralForecast', 'size': len(nums), 'numbers': nums})
 
-    # 8. Density Optimizer strategies
+    # 8. Time-series foundation models (TimesFM / TiRex / Moirai / Time-MoE / etc.)
+    path = f"{base}/foundation_predictions.csv"
+    if os.path.exists(path):
+        df = pd.read_csv(path)
+        cols = [c for c in df.columns if c.startswith('num_')]
+        name_col = 'model' if 'model' in df.columns else 'window'
+        for row_idx, row in df.iterrows():
+            label = row.get(name_col, f"row{row_idx}") if name_col in row else f"row{row_idx}"
+            nums = _numbers_from_row(row, cols)
+            results.append({'method': f"FM_{label}",
+                            'category': 'FoundationTS', 'size': len(nums), 'numbers': nums})
+
+    # 9. Density Optimizer strategies
     path = f"{base}/lstm_density_optimizer.json"
     if os.path.exists(path):
         with open(path) as f:
@@ -103,7 +146,7 @@ def generate_summary(target_date: str):
             results.append({'method': f"DensityOpt_{name}",
                             'category': 'DensityOptimizer', 'size': len(pool), 'numbers': pool})
 
-    # 9. E57 MultiPool
+    # 10. E57 MultiPool
     path = f"{base}/e57_multipool_recommendation.json"
     if os.path.exists(path):
         with open(path) as f:
@@ -113,7 +156,7 @@ def generate_summary(target_date: str):
                             'category': 'E57_MultiPool', 'size': len(plan['pool']),
                             'numbers': sorted(plan['pool'])})
 
-    # 10. E97 Hyper
+    # 11. E97 Hyper
     path = f"{base}/e97_hyper_consensus.json"
     if os.path.exists(path):
         with open(path) as f:
@@ -126,9 +169,12 @@ def generate_summary(target_date: str):
 
     # --- Output ---
     cats = Counter(r['category'] for r in results)
+    duplicate_groups = duplicate_pool_groups(results)
     output = {
         'date': target_date,
         'total_methods': len(results),
+        'unique_pools': len(results) - sum(len(g['methods']) - 1 for g in duplicate_groups),
+        'duplicate_pool_groups': duplicate_groups,
         'categories': dict(cats.most_common()),
         'predictions': results
     }
@@ -139,14 +185,27 @@ def generate_summary(target_date: str):
 
     # Markdown
     md = [f"# 全方法预测汇总 — {target_date}\n",
-          f"**总方法数**: {len(results)}\n",
+          f"**总方法数**: {len(results)} | **唯一号码池**: {output['unique_pools']} | "
+          f"**重复池组**: {len(duplicate_groups)}\n",
           "| 类别 | 方法数 |", "|------|--------|"]
     for cat, cnt in cats.most_common():
         md.append(f"| {cat} | {cnt} |")
     md.append("\n---\n")
 
+    if duplicate_groups:
+        md.append("\n## 完全重复号码池检查\n")
+        md.append("| # | 别名数 | 池大小 | 方法 |")
+        md.append("|---:|------:|------:|------|")
+        for i, g in enumerate(duplicate_groups[:30], 1):
+            methods = "; ".join(g['methods'][:8])
+            if len(g['methods']) > 8:
+                methods += f"; ... (+{len(g['methods']) - 8})"
+            md.append(f"| {i} | {len(g['methods'])} | {g['size']} | {methods} |")
+        md.append("\n> 完全重复池会在趋势/互补/双高分析中作为同一信号处理，避免 q0.5/qmean 等别名刷榜。\n")
+
     cat_order = ['AutoGluon', 'LSTM', 'LSTM_Cov', 'xLSTM', 'xLSTM_Cov',
-                 'Sparse', 'NeuralForecast', 'DensityOptimizer', 'E57_MultiPool', 'E97_Hyper']
+                 'Sparse', 'NeuralForecast', 'FoundationTS', 'DensityOptimizer',
+                 'E57_MultiPool', 'E97_Hyper']
     for cat in cat_order:
         cat_results = [r for r in results if r['category'] == cat]
         if not cat_results:
