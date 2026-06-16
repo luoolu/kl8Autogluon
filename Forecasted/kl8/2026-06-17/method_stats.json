@@ -1,0 +1,6703 @@
+{
+  "date": "2026-06-17",
+  "eval_days": 155,
+  "total_methods": 488,
+  "active_methods": 455,
+  "pruned_count": 33,
+  "retired_count": 15,
+  "retired_methods": [
+    {
+      "method": "AG_SeasonalNaive_q0.5",
+      "last_day": "2026-04-12",
+      "days_since": 28,
+      "n_days": 127
+    },
+    {
+      "method": "AG_SeasonalNaive_qmean",
+      "last_day": "2026-04-12",
+      "days_since": 28,
+      "n_days": 127
+    },
+    {
+      "method": "LSTM_ h1024_w5",
+      "last_day": "2026-04-12",
+      "days_since": 28,
+      "n_days": 1
+    },
+    {
+      "method": "LSTM_ h128_w5",
+      "last_day": "2026-04-12",
+      "days_since": 28,
+      "n_days": 1
+    },
+    {
+      "method": "LSTM_ h256_w5",
+      "last_day": "2026-04-12",
+      "days_since": 28,
+      "n_days": 1
+    },
+    {
+      "method": "LSTM_ h512_w5",
+      "last_day": "2026-04-12",
+      "days_since": 28,
+      "n_days": 1
+    },
+    {
+      "method": "LSTM_ h64_w5",
+      "last_day": "2026-04-12",
+      "days_since": 28,
+      "n_days": 1
+    },
+    {
+      "method": "LSTM_h1024_w10",
+      "last_day": "2026-04-12",
+      "days_since": 28,
+      "n_days": 1
+    },
+    {
+      "method": "LSTM_h1024_w15",
+      "last_day": "2026-04-12",
+      "days_since": 28,
+      "n_days": 1
+    },
+    {
+      "method": "LSTM_h1024_w30",
+      "last_day": "2026-04-12",
+      "days_since": 28,
+      "n_days": 1
+    },
+    {
+      "method": "LSTM_h1024_w60",
+      "last_day": "2026-04-12",
+      "days_since": 28,
+      "n_days": 1
+    },
+    {
+      "method": "LSTM_h512_w10",
+      "last_day": "2026-04-12",
+      "days_since": 28,
+      "n_days": 1
+    },
+    {
+      "method": "LSTM_h512_w15",
+      "last_day": "2026-04-12",
+      "days_since": 28,
+      "n_days": 1
+    },
+    {
+      "method": "LSTM_h512_w30",
+      "last_day": "2026-04-12",
+      "days_since": 28,
+      "n_days": 1
+    },
+    {
+      "method": "LSTM_h512_w60",
+      "last_day": "2026-04-12",
+      "days_since": 28,
+      "n_days": 1
+    }
+  ],
+  "top_methods": [
+    {
+      "method": "xLSTM_h64_w5",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.75,
+      "hit_rate": 0.2875,
+      "max_hits": 9,
+      "min_hits": 2,
+      "high_days": 10,
+      "high_rate": 0.357,
+      "trend": 0.0196,
+      "recent_hits": [
+        5,
+        6,
+        4,
+        6,
+        5,
+        8,
+        5,
+        7,
+        7,
+        6,
+        5,
+        8,
+        9,
+        5
+      ],
+      "recent_rate": 0.3071,
+      "recent_window": 14,
+      "last_hits": 5,
+      "ci_lo": 0.2536,
+      "ci_hi": 0.3196,
+      "t": 2.21,
+      "reliability": "reliable+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "xLSTM_h256_w40",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.75,
+      "hit_rate": 0.2875,
+      "max_hits": 10,
+      "min_hits": 3,
+      "high_days": 6,
+      "high_rate": 0.214,
+      "trend": 0.0196,
+      "recent_hits": [
+        4,
+        4,
+        9,
+        4,
+        6,
+        5,
+        5,
+        9,
+        6,
+        7,
+        6,
+        9,
+        6,
+        6
+      ],
+      "recent_rate": 0.3071,
+      "recent_window": 14,
+      "last_hits": 6,
+      "ci_lo": 0.2571,
+      "ci_hi": 0.3232,
+      "t": 2.21,
+      "reliability": "reliable+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_h64_w7",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.71,
+      "hit_rate": 0.2857,
+      "max_hits": 10,
+      "min_hits": 3,
+      "high_days": 8,
+      "high_rate": 0.286,
+      "trend": 0.0107,
+      "recent_hits": [
+        5,
+        6,
+        6,
+        5,
+        9,
+        3,
+        8,
+        4,
+        4,
+        6,
+        6,
+        8,
+        10,
+        3
+      ],
+      "recent_rate": 0.2964,
+      "recent_window": 14,
+      "last_hits": 3,
+      "ci_lo": 0.2554,
+      "ci_hi": 0.3143,
+      "t": 2.15,
+      "reliability": "reliable+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "xLSTM_h256_w60",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.68,
+      "hit_rate": 0.2839,
+      "max_hits": 8,
+      "min_hits": 3,
+      "high_days": 10,
+      "high_rate": 0.357,
+      "trend": 0.0089,
+      "recent_hits": [
+        8,
+        3,
+        7,
+        6,
+        5,
+        6,
+        6,
+        8,
+        6,
+        6,
+        3,
+        5,
+        5,
+        8
+      ],
+      "recent_rate": 0.2929,
+      "recent_window": 14,
+      "last_hits": 8,
+      "ci_lo": 0.25,
+      "ci_hi": 0.3179,
+      "t": 2.01,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "xLSTM_h64_w7",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.61,
+      "hit_rate": 0.2804,
+      "max_hits": 9,
+      "min_hits": 2,
+      "high_days": 12,
+      "high_rate": 0.429,
+      "trend": 0.0089,
+      "recent_hits": [
+        4,
+        4,
+        8,
+        7,
+        5,
+        3,
+        9,
+        5,
+        3,
+        8,
+        4,
+        9,
+        4,
+        8
+      ],
+      "recent_rate": 0.2893,
+      "recent_window": 14,
+      "last_hits": 8,
+      "ci_lo": 0.2392,
+      "ci_hi": 0.3214,
+      "t": 1.51,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_cov_h128_w5",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.61,
+      "hit_rate": 0.2804,
+      "max_hits": 10,
+      "min_hits": 2,
+      "high_days": 9,
+      "high_rate": 0.321,
+      "trend": 0.0054,
+      "recent_hits": [
+        10,
+        6,
+        7,
+        3,
+        5,
+        3,
+        6,
+        6,
+        4,
+        7,
+        6,
+        7,
+        8,
+        2
+      ],
+      "recent_rate": 0.2857,
+      "recent_window": 14,
+      "last_hits": 2,
+      "ci_lo": 0.2446,
+      "ci_hi": 0.3161,
+      "t": 1.72,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_h128_w60",
+      "category": "LSTM",
+      "n_days": 29,
+      "avg_size": 20.0,
+      "avg_hits": 5.59,
+      "hit_rate": 0.2793,
+      "max_hits": 9,
+      "min_hits": 2,
+      "high_days": 11,
+      "high_rate": 0.379,
+      "trend": 0.0135,
+      "recent_hits": [
+        7,
+        5,
+        7,
+        7,
+        7,
+        3,
+        8,
+        4,
+        4,
+        6,
+        6,
+        7,
+        9,
+        2
+      ],
+      "recent_rate": 0.2929,
+      "recent_window": 14,
+      "last_hits": 2,
+      "ci_lo": 0.2466,
+      "ci_hi": 0.3103,
+      "t": 1.71,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "xLSTM_h256_w10",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.57,
+      "hit_rate": 0.2786,
+      "max_hits": 9,
+      "min_hits": 3,
+      "high_days": 6,
+      "high_rate": 0.214,
+      "trend": -0.0107,
+      "recent_hits": [
+        3,
+        5,
+        8,
+        4,
+        5,
+        6,
+        3,
+        8,
+        7,
+        4,
+        5,
+        6,
+        5,
+        6
+      ],
+      "recent_rate": 0.2679,
+      "recent_window": 14,
+      "last_hits": 6,
+      "ci_lo": 0.2518,
+      "ci_hi": 0.3089,
+      "t": 1.98,
+      "reliability": "reliable+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "xLSTM_cov_h128_w60cov",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.57,
+      "hit_rate": 0.2786,
+      "max_hits": 9,
+      "min_hits": 3,
+      "high_days": 8,
+      "high_rate": 0.286,
+      "trend": 0.0036,
+      "recent_hits": [
+        7,
+        5,
+        5,
+        7,
+        6,
+        6,
+        9,
+        5,
+        5,
+        5,
+        3,
+        4,
+        8,
+        4
+      ],
+      "recent_rate": 0.2821,
+      "recent_window": 14,
+      "last_hits": 4,
+      "ci_lo": 0.2518,
+      "ci_hi": 0.3089,
+      "t": 1.92,
+      "reliability": "reliable+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "xLSTM_h64_w60",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.54,
+      "hit_rate": 0.2768,
+      "max_hits": 10,
+      "min_hits": 1,
+      "high_days": 9,
+      "high_rate": 0.321,
+      "trend": 0.0018,
+      "recent_hits": [
+        8,
+        4,
+        6,
+        8,
+        4,
+        7,
+        5,
+        4,
+        2,
+        6,
+        6,
+        6,
+        9,
+        3
+      ],
+      "recent_rate": 0.2786,
+      "recent_window": 14,
+      "last_hits": 3,
+      "ci_lo": 0.2339,
+      "ci_hi": 0.3161,
+      "t": 1.26,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_cov_h192_w8",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.54,
+      "hit_rate": 0.2768,
+      "max_hits": 9,
+      "min_hits": 2,
+      "high_days": 8,
+      "high_rate": 0.286,
+      "trend": 0.0161,
+      "recent_hits": [
+        7,
+        6,
+        8,
+        5,
+        4,
+        5,
+        9,
+        3,
+        4,
+        6,
+        5,
+        7,
+        9,
+        4
+      ],
+      "recent_rate": 0.2929,
+      "recent_window": 14,
+      "last_hits": 4,
+      "ci_lo": 0.2446,
+      "ci_hi": 0.3107,
+      "t": 1.51,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_cov_h256_w15",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.54,
+      "hit_rate": 0.2768,
+      "max_hits": 9,
+      "min_hits": 2,
+      "high_days": 9,
+      "high_rate": 0.321,
+      "trend": 0.0375,
+      "recent_hits": [
+        5,
+        9,
+        5,
+        6,
+        8,
+        4,
+        9,
+        3,
+        7,
+        5,
+        8,
+        8,
+        9,
+        2
+      ],
+      "recent_rate": 0.3143,
+      "recent_window": 14,
+      "last_hits": 2,
+      "ci_lo": 0.2375,
+      "ci_hi": 0.3143,
+      "t": 1.35,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_h128_w15",
+      "category": "LSTM",
+      "n_days": 29,
+      "avg_size": 20.0,
+      "avg_hits": 5.52,
+      "hit_rate": 0.2759,
+      "max_hits": 8,
+      "min_hits": 2,
+      "high_days": 8,
+      "high_rate": 0.276,
+      "trend": -0.0009,
+      "recent_hits": [
+        6,
+        8,
+        7,
+        3,
+        5,
+        4,
+        4,
+        4,
+        6,
+        6,
+        6,
+        7,
+        7,
+        4
+      ],
+      "recent_rate": 0.275,
+      "recent_window": 14,
+      "last_hits": 4,
+      "ci_lo": 0.25,
+      "ci_hi": 0.3034,
+      "t": 1.8,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_h128_w30",
+      "category": "LSTM",
+      "n_days": 29,
+      "avg_size": 20.0,
+      "avg_hits": 5.52,
+      "hit_rate": 0.2759,
+      "max_hits": 9,
+      "min_hits": 3,
+      "high_days": 8,
+      "high_rate": 0.276,
+      "trend": 0.0063,
+      "recent_hits": [
+        6,
+        8,
+        4,
+        5,
+        6,
+        4,
+        9,
+        5,
+        3,
+        5,
+        6,
+        5,
+        9,
+        4
+      ],
+      "recent_rate": 0.2821,
+      "recent_window": 14,
+      "last_hits": 4,
+      "ci_lo": 0.2448,
+      "ci_hi": 0.3069,
+      "t": 1.53,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_h64_w8",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.5,
+      "hit_rate": 0.275,
+      "max_hits": 9,
+      "min_hits": 2,
+      "high_days": 6,
+      "high_rate": 0.214,
+      "trend": 0.0107,
+      "recent_hits": [
+        7,
+        6,
+        8,
+        5,
+        5,
+        4,
+        8,
+        6,
+        2,
+        5,
+        6,
+        6,
+        9,
+        3
+      ],
+      "recent_rate": 0.2857,
+      "recent_window": 14,
+      "last_hits": 3,
+      "ci_lo": 0.2464,
+      "ci_hi": 0.3036,
+      "t": 1.66,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "xLSTM_h64_w10",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.5,
+      "hit_rate": 0.275,
+      "max_hits": 8,
+      "min_hits": 3,
+      "high_days": 7,
+      "high_rate": 0.25,
+      "trend": 0.0107,
+      "recent_hits": [
+        4,
+        5,
+        6,
+        5,
+        5,
+        4,
+        8,
+        4,
+        6,
+        8,
+        7,
+        6,
+        5,
+        7
+      ],
+      "recent_rate": 0.2857,
+      "recent_window": 14,
+      "last_hits": 7,
+      "ci_lo": 0.2518,
+      "ci_hi": 0.3018,
+      "t": 1.93,
+      "reliability": "reliable+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "xLSTM_h128_w15",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.5,
+      "hit_rate": 0.275,
+      "max_hits": 10,
+      "min_hits": 3,
+      "high_days": 8,
+      "high_rate": 0.286,
+      "trend": -0.0107,
+      "recent_hits": [
+        5,
+        3,
+        3,
+        5,
+        6,
+        5,
+        5,
+        6,
+        4,
+        10,
+        6,
+        4,
+        7,
+        5
+      ],
+      "recent_rate": 0.2643,
+      "recent_window": 14,
+      "last_hits": 5,
+      "ci_lo": 0.2446,
+      "ci_hi": 0.3107,
+      "t": 1.49,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_cov_h128_w40",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.5,
+      "hit_rate": 0.275,
+      "max_hits": 10,
+      "min_hits": 1,
+      "high_days": 10,
+      "high_rate": 0.357,
+      "trend": -0.0143,
+      "recent_hits": [
+        5,
+        7,
+        8,
+        4,
+        7,
+        2,
+        6,
+        4,
+        2,
+        5,
+        6,
+        8,
+        8,
+        1
+      ],
+      "recent_rate": 0.2607,
+      "recent_window": 14,
+      "last_hits": 1,
+      "ci_lo": 0.2357,
+      "ci_hi": 0.3143,
+      "t": 1.22,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_cov_h256_w5",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.5,
+      "hit_rate": 0.275,
+      "max_hits": 10,
+      "min_hits": 2,
+      "high_days": 9,
+      "high_rate": 0.321,
+      "trend": -0.0107,
+      "recent_hits": [
+        7,
+        6,
+        6,
+        3,
+        6,
+        2,
+        7,
+        4,
+        3,
+        5,
+        5,
+        7,
+        9,
+        4
+      ],
+      "recent_rate": 0.2643,
+      "recent_window": 14,
+      "last_hits": 4,
+      "ci_lo": 0.2393,
+      "ci_hi": 0.3125,
+      "t": 1.33,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_h128_w5",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.46,
+      "hit_rate": 0.2732,
+      "max_hits": 8,
+      "min_hits": 3,
+      "high_days": 10,
+      "high_rate": 0.357,
+      "trend": 0.0018,
+      "recent_hits": [
+        7,
+        4,
+        7,
+        4,
+        5,
+        3,
+        8,
+        6,
+        3,
+        7,
+        5,
+        7,
+        8,
+        3
+      ],
+      "recent_rate": 0.275,
+      "recent_window": 14,
+      "last_hits": 3,
+      "ci_lo": 0.2411,
+      "ci_hi": 0.3036,
+      "t": 1.44,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_h192_w15",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.46,
+      "hit_rate": 0.2732,
+      "max_hits": 10,
+      "min_hits": 2,
+      "high_days": 9,
+      "high_rate": 0.321,
+      "trend": 0.0232,
+      "recent_hits": [
+        10,
+        6,
+        8,
+        4,
+        7,
+        8,
+        3,
+        4,
+        4,
+        8,
+        6,
+        5,
+        7,
+        3
+      ],
+      "recent_rate": 0.2964,
+      "recent_window": 14,
+      "last_hits": 3,
+      "ci_lo": 0.2375,
+      "ci_hi": 0.3125,
+      "t": 1.19,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "xLSTM_h128_w20",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.46,
+      "hit_rate": 0.2732,
+      "max_hits": 9,
+      "min_hits": 2,
+      "high_days": 8,
+      "high_rate": 0.286,
+      "trend": 0.0018,
+      "recent_hits": [
+        6,
+        6,
+        8,
+        6,
+        6,
+        6,
+        2,
+        9,
+        5,
+        6,
+        4,
+        8,
+        3,
+        2
+      ],
+      "recent_rate": 0.275,
+      "recent_window": 14,
+      "last_hits": 2,
+      "ci_lo": 0.2375,
+      "ci_hi": 0.3107,
+      "t": 1.21,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_cov_h192_w40",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.46,
+      "hit_rate": 0.2732,
+      "max_hits": 10,
+      "min_hits": 1,
+      "high_days": 9,
+      "high_rate": 0.321,
+      "trend": 0.0304,
+      "recent_hits": [
+        8,
+        6,
+        7,
+        6,
+        5,
+        3,
+        7,
+        3,
+        5,
+        9,
+        5,
+        7,
+        10,
+        4
+      ],
+      "recent_rate": 0.3036,
+      "recent_window": 14,
+      "last_hits": 4,
+      "ci_lo": 0.2357,
+      "ci_hi": 0.3108,
+      "t": 1.18,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_h192_w12",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.43,
+      "hit_rate": 0.2714,
+      "max_hits": 8,
+      "min_hits": 2,
+      "high_days": 8,
+      "high_rate": 0.286,
+      "trend": 0.0071,
+      "recent_hits": [
+        6,
+        6,
+        8,
+        6,
+        4,
+        4,
+        6,
+        5,
+        4,
+        7,
+        5,
+        7,
+        8,
+        2
+      ],
+      "recent_rate": 0.2786,
+      "recent_window": 14,
+      "last_hits": 2,
+      "ci_lo": 0.2446,
+      "ci_hi": 0.3,
+      "t": 1.44,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "xLSTM_h64_w15",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.43,
+      "hit_rate": 0.2714,
+      "max_hits": 9,
+      "min_hits": 2,
+      "high_days": 7,
+      "high_rate": 0.25,
+      "trend": 0.0143,
+      "recent_hits": [
+        2,
+        5,
+        8,
+        4,
+        7,
+        5,
+        5,
+        5,
+        8,
+        6,
+        6,
+        4,
+        7,
+        8
+      ],
+      "recent_rate": 0.2857,
+      "recent_window": 14,
+      "last_hits": 8,
+      "ci_lo": 0.2375,
+      "ci_hi": 0.3018,
+      "t": 1.25,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "xLSTM_h96_w15",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.43,
+      "hit_rate": 0.2714,
+      "max_hits": 9,
+      "min_hits": 2,
+      "high_days": 7,
+      "high_rate": 0.25,
+      "trend": 0.0179,
+      "recent_hits": [
+        7,
+        7,
+        5,
+        8,
+        4,
+        7,
+        5,
+        5,
+        5,
+        6,
+        4,
+        9,
+        5,
+        4
+      ],
+      "recent_rate": 0.2893,
+      "recent_window": 14,
+      "last_hits": 4,
+      "ci_lo": 0.2446,
+      "ci_hi": 0.3,
+      "t": 1.46,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "xLSTM_h256_w12",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.43,
+      "hit_rate": 0.2714,
+      "max_hits": 9,
+      "min_hits": 2,
+      "high_days": 7,
+      "high_rate": 0.25,
+      "trend": 0.0107,
+      "recent_hits": [
+        5,
+        3,
+        5,
+        4,
+        7,
+        4,
+        7,
+        6,
+        5,
+        5,
+        8,
+        8,
+        8,
+        4
+      ],
+      "recent_rate": 0.2821,
+      "recent_window": 14,
+      "last_hits": 4,
+      "ci_lo": 0.2393,
+      "ci_hi": 0.3036,
+      "t": 1.31,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_cov_h192_w20",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.43,
+      "hit_rate": 0.2714,
+      "max_hits": 9,
+      "min_hits": 3,
+      "high_days": 9,
+      "high_rate": 0.321,
+      "trend": 0.0,
+      "recent_hits": [
+        6,
+        6,
+        5,
+        4,
+        5,
+        3,
+        9,
+        5,
+        4,
+        6,
+        8,
+        6,
+        5,
+        4
+      ],
+      "recent_rate": 0.2714,
+      "recent_window": 14,
+      "last_hits": 4,
+      "ci_lo": 0.2392,
+      "ci_hi": 0.3054,
+      "t": 1.29,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_cov_h256_w3",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.43,
+      "hit_rate": 0.2714,
+      "max_hits": 9,
+      "min_hits": 2,
+      "high_days": 6,
+      "high_rate": 0.214,
+      "trend": 0.0,
+      "recent_hits": [
+        6,
+        6,
+        5,
+        3,
+        6,
+        2,
+        6,
+        6,
+        7,
+        9,
+        4,
+        6,
+        6,
+        4
+      ],
+      "recent_rate": 0.2714,
+      "recent_window": 14,
+      "last_hits": 4,
+      "ci_lo": 0.2411,
+      "ci_hi": 0.3054,
+      "t": 1.26,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "xLSTM_cov_h64_w60cov",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.43,
+      "hit_rate": 0.2714,
+      "max_hits": 7,
+      "min_hits": 3,
+      "high_days": 8,
+      "high_rate": 0.286,
+      "trend": 0.0036,
+      "recent_hits": [
+        6,
+        5,
+        4,
+        7,
+        6,
+        5,
+        6,
+        5,
+        6,
+        5,
+        7,
+        3,
+        7,
+        5
+      ],
+      "recent_rate": 0.275,
+      "recent_window": 14,
+      "last_hits": 5,
+      "ci_lo": 0.2464,
+      "ci_hi": 0.2946,
+      "t": 1.69,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "xLSTM_cov_h256_w15cov",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.43,
+      "hit_rate": 0.2714,
+      "max_hits": 9,
+      "min_hits": 3,
+      "high_days": 6,
+      "high_rate": 0.214,
+      "trend": 0.0357,
+      "recent_hits": [
+        5,
+        4,
+        9,
+        4,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        8,
+        7,
+        7
+      ],
+      "recent_rate": 0.3071,
+      "recent_window": 14,
+      "last_hits": 7,
+      "ci_lo": 0.2411,
+      "ci_hi": 0.3018,
+      "t": 1.44,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "DensityOpt_freq60_pure_20",
+      "category": "DensityOpt",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.43,
+      "hit_rate": 0.2714,
+      "max_hits": 8,
+      "min_hits": 2,
+      "high_days": 7,
+      "high_rate": 0.25,
+      "trend": 0.0179,
+      "recent_hits": [
+        4,
+        6,
+        6,
+        7,
+        6,
+        7,
+        5,
+        5,
+        3,
+        4,
+        8,
+        7,
+        6,
+        7
+      ],
+      "recent_rate": 0.2893,
+      "recent_window": 14,
+      "last_hits": 7,
+      "ci_lo": 0.2446,
+      "ci_hi": 0.2982,
+      "t": 1.54,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "DensityOpt_lstm_prec_filter20_22",
+      "category": "DensityOpt",
+      "n_days": 28,
+      "avg_size": 22.0,
+      "avg_hits": 5.96,
+      "hit_rate": 0.2711,
+      "max_hits": 10,
+      "min_hits": 3,
+      "high_days": 6,
+      "high_rate": 0.214,
+      "trend": 0.0049,
+      "recent_hits": [
+        6,
+        6,
+        7,
+        7,
+        4,
+        3,
+        10,
+        6,
+        4,
+        8,
+        6,
+        6,
+        8,
+        4
+      ],
+      "recent_rate": 0.276,
+      "recent_window": 14,
+      "last_hits": 4,
+      "ci_lo": 0.2419,
+      "ci_hi": 0.3019,
+      "t": 1.37,
+      "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_h64_w12",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.39,
+      "hit_rate": 0.2696,
+      "max_hits": 8,
+      "min_hits": 3,
+      "high_days": 8,
+      "high_rate": 0.286,
+      "trend": 0.0089,
+      "recent_hits": [
+        6,
+        8,
+        6,
+        4,
+        5,
+        3,
+        8,
+        7,
+        4,
+        5,
+        4,
+        7,
+        8,
+        3
+      ],
+      "recent_rate": 0.2786,
+      "recent_window": 14,
+      "last_hits": 3,
+      "ci_lo": 0.2393,
+      "ci_hi": 0.2983,
+      "t": 1.27,
+      "reliability": "neutral",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_cov_h64_w20",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.39,
+      "hit_rate": 0.2696,
+      "max_hits": 9,
+      "min_hits": 2,
+      "high_days": 7,
+      "high_rate": 0.25,
+      "trend": 0.0232,
+      "recent_hits": [
+        7,
+        6,
+        7,
+        5,
+        6,
+        4,
+        8,
+        4,
+        4,
+        5,
+        7,
+        8,
+        9,
+        2
+      ],
+      "recent_rate": 0.2929,
+      "recent_window": 14,
+      "last_hits": 2,
+      "ci_lo": 0.2393,
+      "ci_hi": 0.3,
+      "t": 1.16,
+      "reliability": "neutral",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_cov_h64_w60",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.39,
+      "hit_rate": 0.2696,
+      "max_hits": 8,
+      "min_hits": 3,
+      "high_days": 8,
+      "high_rate": 0.286,
+      "trend": 0.0018,
+      "recent_hits": [
+        7,
+        6,
+        6,
+        4,
+        6,
+        3,
+        6,
+        4,
+        3,
+        7,
+        6,
+        7,
+        8,
+        3
+      ],
+      "recent_rate": 0.2714,
+      "recent_window": 14,
+      "last_hits": 3,
+      "ci_lo": 0.241,
+      "ci_hi": 0.2983,
+      "t": 1.27,
+      "reliability": "neutral",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_cov_h128_w30",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.39,
+      "hit_rate": 0.2696,
+      "max_hits": 9,
+      "min_hits": 2,
+      "high_days": 8,
+      "high_rate": 0.286,
+      "trend": -0.0018,
+      "recent_hits": [
+        5,
+        7,
+        6,
+        4,
+        7,
+        2,
+        7,
+        6,
+        3,
+        5,
+        5,
+        7,
+        9,
+        2
+      ],
+      "recent_rate": 0.2679,
+      "recent_window": 14,
+      "last_hits": 2,
+      "ci_lo": 0.2393,
+      "ci_hi": 0.2982,
+      "t": 1.25,
+      "reliability": "neutral",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_cov_h256_w12",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.39,
+      "hit_rate": 0.2696,
+      "max_hits": 8,
+      "min_hits": 2,
+      "high_days": 9,
+      "high_rate": 0.321,
+      "trend": 0.0196,
+      "recent_hits": [
+        7,
+        8,
+        5,
+        5,
+        6,
+        4,
+        6,
+        3,
+        4,
+        7,
+        7,
+        8,
+        7,
+        4
+      ],
+      "recent_rate": 0.2893,
+      "recent_window": 14,
+      "last_hits": 4,
+      "ci_lo": 0.2393,
+      "ci_hi": 0.3018,
+      "t": 1.22,
+      "reliability": "neutral",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "xLSTM_cov_h128_w10cov",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.39,
+      "hit_rate": 0.2696,
+      "max_hits": 9,
+      "min_hits": 3,
+      "high_days": 7,
+      "high_rate": 0.25,
+      "trend": -0.0089,
+      "recent_hits": [
+        3,
+        7,
+        8,
+        6,
+        8,
+        3,
+        6,
+        5,
+        8,
+        3,
+        4,
+        5,
+        3,
+        4
+      ],
+      "recent_rate": 0.2607,
+      "recent_window": 14,
+      "last_hits": 4,
+      "ci_lo": 0.2375,
+      "ci_hi": 0.3018,
+      "t": 1.19,
+      "reliability": "neutral",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "DensityOpt_lstm_prec_filter20_25",
+      "category": "DensityOpt",
+      "n_days": 28,
+      "avg_size": 25.0,
+      "avg_hits": 6.71,
+      "hit_rate": 0.2686,
+      "max_hits": 11,
+      "min_hits": 3,
+      "high_days": 4,
+      "high_rate": 0.143,
+      "trend": 0.0057,
+      "recent_hits": [
+        8,
+        6,
+        8,
+        8,
+        5,
+        3,
+        11,
+        6,
+        4,
+        9,
+        7,
+        6,
+        8,
+        7
+      ],
+      "recent_rate": 0.2743,
+      "recent_window": 14,
+      "last_hits": 7,
+      "ci_lo": 0.2386,
+      "ci_hi": 0.2971,
+      "t": 1.3,
+      "reliability": "neutral",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_h128_w8",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.36,
+      "hit_rate": 0.2679,
+      "max_hits": 8,
+      "min_hits": 2,
+      "high_days": 9,
+      "high_rate": 0.321,
+      "trend": 0.0071,
+      "recent_hits": [
+        7,
+        7,
+        6,
+        5,
+        6,
+        3,
+        7,
+        4,
+        4,
+        5,
+        7,
+        6,
+        8,
+        2
+      ],
+      "recent_rate": 0.275,
+      "recent_window": 14,
+      "last_hits": 2,
+      "ci_lo": 0.2339,
+      "ci_hi": 0.3,
+      "t": 1.02,
+      "reliability": "neutral",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_h128_w20",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.36,
+      "hit_rate": 0.2679,
+      "max_hits": 9,
+      "min_hits": 2,
+      "high_days": 8,
+      "high_rate": 0.286,
+      "trend": 0.0071,
+      "recent_hits": [
+        4,
+        6,
+        7,
+        5,
+        4,
+        3,
+        7,
+        4,
+        5,
+        6,
+        7,
+        9,
+        8,
+        2
+      ],
+      "recent_rate": 0.275,
+      "recent_window": 14,
+      "last_hits": 2,
+      "ci_lo": 0.2339,
+      "ci_hi": 0.3,
+      "t": 1.06,
+      "reliability": "neutral",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "xLSTM_h128_w60",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.36,
+      "hit_rate": 0.2679,
+      "max_hits": 12,
+      "min_hits": 2,
+      "high_days": 6,
+      "high_rate": 0.214,
+      "trend": 0.0107,
+      "recent_hits": [
+        8,
+        3,
+        8,
+        4,
+        5,
+        6,
+        12,
+        4,
+        4,
+        5,
+        5,
+        5,
+        7,
+        2
+      ],
+      "recent_rate": 0.2786,
+      "recent_window": 14,
+      "last_hits": 2,
+      "ci_lo": 0.2304,
+      "ci_hi": 0.3089,
+      "t": 0.89,
+      "reliability": "neutral",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "xLSTM_h256_w7",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.36,
+      "hit_rate": 0.2679,
+      "max_hits": 9,
+      "min_hits": 3,
+      "high_days": 7,
+      "high_rate": 0.25,
+      "trend": 0.0107,
+      "recent_hits": [
+        8,
+        6,
+        3,
+        5,
+        7,
+        4,
+        6,
+        4,
+        7,
+        3,
+        6,
+        6,
+        7,
+        6
+      ],
+      "recent_rate": 0.2786,
+      "recent_window": 14,
+      "last_hits": 6,
+      "ci_lo": 0.2393,
+      "ci_hi": 0.2947,
+      "t": 1.2,
+      "reliability": "neutral",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_cov_h128_w60",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.36,
+      "hit_rate": 0.2679,
+      "max_hits": 9,
+      "min_hits": 2,
+      "high_days": 6,
+      "high_rate": 0.214,
+      "trend": 0.0179,
+      "recent_hits": [
+        7,
+        8,
+        6,
+        6,
+        5,
+        2,
+        9,
+        4,
+        2,
+        7,
+        6,
+        6,
+        9,
+        3
+      ],
+      "recent_rate": 0.2857,
+      "recent_window": 14,
+      "last_hits": 3,
+      "ci_lo": 0.2321,
+      "ci_hi": 0.3036,
+      "t": 0.99,
+      "reliability": "neutral",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "DensityOpt_lstm_core17_overdue5_22",
+      "category": "DensityOpt",
+      "n_days": 28,
+      "avg_size": 22.0,
+      "avg_hits": 5.86,
+      "hit_rate": 0.2662,
+      "max_hits": 9,
+      "min_hits": 3,
+      "high_days": 5,
+      "high_rate": 0.179,
+      "trend": -0.0065,
+      "recent_hits": [
+        8,
+        6,
+        6,
+        5,
+        4,
+        4,
+        7,
+        3,
+        4,
+        6,
+        6,
+        8,
+        9,
+        4
+      ],
+      "recent_rate": 0.2597,
+      "recent_window": 14,
+      "last_hits": 4,
+      "ci_lo": 0.237,
+      "ci_hi": 0.2955,
+      "t": 1.06,
+      "reliability": "neutral",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "AG_DynamicOptimizedTheta_q0.2",
+      "category": "AG",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.32,
+      "hit_rate": 0.2661,
+      "max_hits": 8,
+      "min_hits": 2,
+      "high_days": 5,
+      "high_rate": 0.179,
+      "trend": 0.0054,
+      "recent_hits": [
+        4,
+        5,
+        2,
+        7,
+        5,
+        6,
+        5,
+        5,
+        7,
+        3,
+        6,
+        8,
+        6,
+        7
+      ],
+      "recent_rate": 0.2714,
+      "recent_window": 14,
+      "last_hits": 7,
+      "ci_lo": 0.2339,
+      "ci_hi": 0.2929,
+      "t": 1.12,
+      "reliability": "neutral",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "AG_AutoETS_q0.2",
+      "category": "AG",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.32,
+      "hit_rate": 0.2661,
+      "max_hits": 8,
+      "min_hits": 2,
+      "high_days": 5,
+      "high_rate": 0.179,
+      "trend": 0.0054,
+      "recent_hits": [
+        4,
+        5,
+        2,
+        7,
+        5,
+        6,
+        5,
+        5,
+        7,
+        3,
+        6,
+        8,
+        6,
+        7
+      ],
+      "recent_rate": 0.2714,
+      "recent_window": 14,
+      "last_hits": 7,
+      "ci_lo": 0.2339,
+      "ci_hi": 0.2929,
+      "t": 1.12,
+      "reliability": "neutral",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "xLSTM_h64_w30",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.32,
+      "hit_rate": 0.2661,
+      "max_hits": 8,
+      "min_hits": 2,
+      "high_days": 5,
+      "high_rate": 0.179,
+      "trend": 0.0161,
+      "recent_hits": [
+        6,
+        7,
+        6,
+        2,
+        6,
+        6,
+        7,
+        7,
+        6,
+        5,
+        8,
+        5,
+        6,
+        2
+      ],
+      "recent_rate": 0.2821,
+      "recent_window": 14,
+      "last_hits": 2,
+      "ci_lo": 0.2393,
+      "ci_hi": 0.2929,
+      "t": 1.14,
+      "reliability": "neutral",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_cov_h64_w12",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.32,
+      "hit_rate": 0.2661,
+      "max_hits": 10,
+      "min_hits": 2,
+      "high_days": 8,
+      "high_rate": 0.286,
+      "trend": 0.0089,
+      "recent_hits": [
+        6,
+        7,
+        5,
+        4,
+        6,
+        3,
+        7,
+        4,
+        2,
+        6,
+        7,
+        7,
+        10,
+        3
+      ],
+      "recent_rate": 0.275,
+      "recent_window": 14,
+      "last_hits": 3,
+      "ci_lo": 0.2303,
+      "ci_hi": 0.3,
+      "t": 0.89,
+      "reliability": "neutral",
+      "dead": false,
+      "dead_reason": ""
+    }
+  ],
+  "reliable_methods": [
+    {
+      "method": "xLSTM_h64_w5",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.75,
+      "hit_rate": 0.2875,
+      "max_hits": 9,
+      "min_hits": 2,
+      "high_days": 10,
+      "high_rate": 0.357,
+      "trend": 0.0196,
+      "recent_hits": [
+        5,
+        6,
+        4,
+        6,
+        5,
+        8,
+        5,
+        7,
+        7,
+        6,
+        5,
+        8,
+        9,
+        5
+      ],
+      "recent_rate": 0.3071,
+      "recent_window": 14,
+      "last_hits": 5,
+      "ci_lo": 0.2536,
+      "ci_hi": 0.3196,
+      "t": 2.21,
+      "reliability": "reliable+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "xLSTM_h256_w40",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.75,
+      "hit_rate": 0.2875,
+      "max_hits": 10,
+      "min_hits": 3,
+      "high_days": 6,
+      "high_rate": 0.214,
+      "trend": 0.0196,
+      "recent_hits": [
+        4,
+        4,
+        9,
+        4,
+        6,
+        5,
+        5,
+        9,
+        6,
+        7,
+        6,
+        9,
+        6,
+        6
+      ],
+      "recent_rate": 0.3071,
+      "recent_window": 14,
+      "last_hits": 6,
+      "ci_lo": 0.2571,
+      "ci_hi": 0.3232,
+      "t": 2.21,
+      "reliability": "reliable+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "LSTM_h64_w7",
+      "category": "LSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.71,
+      "hit_rate": 0.2857,
+      "max_hits": 10,
+      "min_hits": 3,
+      "high_days": 8,
+      "high_rate": 0.286,
+      "trend": 0.0107,
+      "recent_hits": [
+        5,
+        6,
+        6,
+        5,
+        9,
+        3,
+        8,
+        4,
+        4,
+        6,
+        6,
+        8,
+        10,
+        3
+      ],
+      "recent_rate": 0.2964,
+      "recent_window": 14,
+      "last_hits": 3,
+      "ci_lo": 0.2554,
+      "ci_hi": 0.3143,
+      "t": 2.15,
+      "reliability": "reliable+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "xLSTM_h256_w10",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.57,
+      "hit_rate": 0.2786,
+      "max_hits": 9,
+      "min_hits": 3,
+      "high_days": 6,
+      "high_rate": 0.214,
+      "trend": -0.0107,
+      "recent_hits": [
+        3,
+        5,
+        8,
+        4,
+        5,
+        6,
+        3,
+        8,
+        7,
+        4,
+        5,
+        6,
+        5,
+        6
+      ],
+      "recent_rate": 0.2679,
+      "recent_window": 14,
+      "last_hits": 6,
+      "ci_lo": 0.2518,
+      "ci_hi": 0.3089,
+      "t": 1.98,
+      "reliability": "reliable+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "xLSTM_cov_h128_w60cov",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.57,
+      "hit_rate": 0.2786,
+      "max_hits": 9,
+      "min_hits": 3,
+      "high_days": 8,
+      "high_rate": 0.286,
+      "trend": 0.0036,
+      "recent_hits": [
+        7,
+        5,
+        5,
+        7,
+        6,
+        6,
+        9,
+        5,
+        5,
+        5,
+        3,
+        4,
+        8,
+        4
+      ],
+      "recent_rate": 0.2821,
+      "recent_window": 14,
+      "last_hits": 4,
+      "ci_lo": 0.2518,
+      "ci_hi": 0.3089,
+      "t": 1.92,
+      "reliability": "reliable+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "xLSTM_h64_w10",
+      "category": "xLSTM",
+      "n_days": 28,
+      "avg_size": 20.0,
+      "avg_hits": 5.5,
+      "hit_rate": 0.275,
+      "max_hits": 8,
+      "min_hits": 3,
+      "high_days": 7,
+      "high_rate": 0.25,
+      "trend": 0.0107,
+      "recent_hits": [
+        4,
+        5,
+        6,
+        5,
+        5,
+        4,
+        8,
+        4,
+        6,
+        8,
+        7,
+        6,
+        5,
+        7
+      ],
+      "recent_rate": 0.2857,
+      "recent_window": 14,
+      "last_hits": 7,
+      "ci_lo": 0.2518,
+      "ci_hi": 0.3018,
+      "t": 1.93,
+      "reliability": "reliable+",
+      "dead": false,
+      "dead_reason": ""
+    }
+  ],
+  "pruned_methods": [
+    {
+      "method": "DensityOpt_recency_d080_pure_20",
+      "reliability": "dead",
+      "n_days": 28,
+      "hit_rate": 0.2464,
+      "ci_hi": 0.2786,
+      "reason": "mechanism-degenerate"
+    },
+    {
+      "method": "Sparse_Theta_s10",
+      "reliability": "dead",
+      "n_days": 28,
+      "hit_rate": 0.2429,
+      "ci_hi": 0.2768,
+      "reason": "mechanism-degenerate"
+    },
+    {
+      "method": "NF_DeepAR_Bernoulli",
+      "reliability": "dead",
+      "n_days": 28,
+      "hit_rate": 0.2429,
+      "ci_hi": 0.2696,
+      "reason": "mechanism-degenerate"
+    },
+    {
+      "method": "DensityOpt_nf_deepar_only_20",
+      "reliability": "dead",
+      "n_days": 28,
+      "hit_rate": 0.2429,
+      "ci_hi": 0.2696,
+      "reason": "mechanism-degenerate"
+    },
+    {
+      "method": "Sparse_Theta_s20",
+      "reliability": "dead",
+      "n_days": 28,
+      "hit_rate": 0.2411,
+      "ci_hi": 0.2768,
+      "reason": "mechanism-degenerate"
+    },
+    {
+      "method": "Sparse_ETS_s20",
+      "reliability": "dead",
+      "n_days": 28,
+      "hit_rate": 0.2411,
+      "ci_hi": 0.2768,
+      "reason": "mechanism-degenerate"
+    },
+    {
+      "method": "DensityOpt_lstm_freq_sel25_a05",
+      "reliability": "dead",
+      "n_days": 28,
+      "hit_rate": 0.24,
+      "ci_hi": 0.2629,
+      "reason": "mechanism-degenerate"
+    },
+    {
+      "method": "DensityOpt_lstm_freq_sel25_a10",
+      "reliability": "dead",
+      "n_days": 28,
+      "hit_rate": 0.24,
+      "ci_hi": 0.2629,
+      "reason": "mechanism-degenerate"
+    },
+    {
+      "method": "AG_SeasonalNaive_q0.6",
+      "reliability": "dead",
+      "n_days": 155,
+      "hit_rate": 0.2381,
+      "ci_hi": 0.2497,
+      "reason": "statistically-dead (n=155, CI_hi=0.250<0.25)"
+    },
+    {
+      "method": "AG_TemporalFusionTransformer_q0.7",
+      "reliability": "dead",
+      "n_days": 154,
+      "hit_rate": 0.237,
+      "ci_hi": 0.2484,
+      "reason": "statistically-dead (n=154, CI_hi=0.248<0.25)"
+    },
+    {
+      "method": "AG_RecursiveTabular_q0.3",
+      "reliability": "dead",
+      "n_days": 155,
+      "hit_rate": 0.2361,
+      "ci_hi": 0.2494,
+      "reason": "statistically-dead (n=155, CI_hi=0.249<0.25)"
+    },
+    {
+      "method": "Sparse_Theta_s40",
+      "reliability": "dead",
+      "n_days": 28,
+      "hit_rate": 0.2357,
+      "ci_hi": 0.2643,
+      "reason": "mechanism-degenerate"
+    },
+    {
+      "method": "DensityOpt_recency_d095_pure_20",
+      "reliability": "dead",
+      "n_days": 28,
+      "hit_rate": 0.2357,
+      "ci_hi": 0.2625,
+      "reason": "mechanism-degenerate"
+    },
+    {
+      "method": "AG_RecursiveTabular_q0.6",
+      "reliability": "dead",
+      "n_days": 155,
+      "hit_rate": 0.2335,
+      "ci_hi": 0.2445,
+      "reason": "statistically-dead (n=155, CI_hi=0.245<0.25)"
+    },
+    {
+      "method": "AG_DirectTabular_q0.8",
+      "reliability": "dead",
+      "n_days": 155,
+      "hit_rate": 0.2332,
+      "ci_hi": 0.2468,
+      "reason": "statistically-dead (n=155, CI_hi=0.247<0.25)"
+    },
+    {
+      "method": "AG_RecursiveTabular_q0.7",
+      "reliability": "dead",
+      "n_days": 155,
+      "hit_rate": 0.2319,
+      "ci_hi": 0.2442,
+      "reason": "statistically-dead (n=155, CI_hi=0.244<0.25)"
+    },
+    {
+      "method": "AG_RecursiveTabular_q0.8",
+      "reliability": "dead",
+      "n_days": 155,
+      "hit_rate": 0.2319,
+      "ci_hi": 0.2458,
+      "reason": "statistically-dead (n=155, CI_hi=0.246<0.25)"
+    },
+    {
+      "method": "AG_SeasonalNaive_q0.7",
+      "reliability": "dead",
+      "n_days": 155,
+      "hit_rate": 0.2319,
+      "ci_hi": 0.2455,
+      "reason": "statistically-dead (n=155, CI_hi=0.245<0.25)"
+    },
+    {
+      "method": "AG_WeightedEnsemble_q0.9",
+      "reliability": "dead",
+      "n_days": 155,
+      "hit_rate": 0.231,
+      "ci_hi": 0.2448,
+      "reason": "statistically-dead (n=155, CI_hi=0.245<0.25)"
+    },
+    {
+      "method": "AG_SeasonalNaive_q0.8",
+      "reliability": "dead",
+      "n_days": 155,
+      "hit_rate": 0.2261,
+      "ci_hi": 0.2397,
+      "reason": "statistically-dead (n=155, CI_hi=0.240<0.25)"
+    },
+    {
+      "method": "AG_RecursiveTabular_q0.2",
+      "reliability": "dead",
+      "n_days": 155,
+      "hit_rate": 0.2258,
+      "ci_hi": 0.2384,
+      "reason": "statistically-dead (n=155, CI_hi=0.238<0.25)"
+    },
+    {
+      "method": "AG_SeasonalNaive_q0.2",
+      "reliability": "dead",
+      "n_days": 155,
+      "hit_rate": 0.2242,
+      "ci_hi": 0.2387,
+      "reason": "statistically-dead (n=155, CI_hi=0.239<0.25)"
+    },
+    {
+      "method": "AG_RecursiveTabular_q0.9",
+      "reliability": "dead",
+      "n_days": 155,
+      "hit_rate": 0.2226,
+      "ci_hi": 0.2345,
+      "reason": "statistically-dead (n=155, CI_hi=0.235<0.25)"
+    },
+    {
+      "method": "AG_DeepAR_q0.9",
+      "reliability": "dead",
+      "n_days": 154,
+      "hit_rate": 0.2224,
+      "ci_hi": 0.2354,
+      "reason": "statistically-dead (n=154, CI_hi=0.235<0.25)"
+    },
+    {
+      "method": "Sparse_NPTS_s20",
+      "reliability": "dead",
+      "n_days": 28,
+      "hit_rate": 0.2214,
+      "ci_hi": 0.2482,
+      "reason": "mechanism-degenerate"
+    },
+    {
+      "method": "DensityOpt_sparse_npts_only_25",
+      "reliability": "dead",
+      "n_days": 28,
+      "hit_rate": 0.221,
+      "ci_hi": 0.2471,
+      "reason": "mechanism-degenerate"
+    },
+    {
+      "method": "Sparse_NPTS_s40",
+      "reliability": "dead",
+      "n_days": 28,
+      "hit_rate": 0.2196,
+      "ci_hi": 0.25,
+      "reason": "mechanism-degenerate"
+    },
+    {
+      "method": "DensityOpt_sparse_npts_only_20",
+      "reliability": "dead",
+      "n_days": 28,
+      "hit_rate": 0.2196,
+      "ci_hi": 0.2464,
+      "reason": "mechanism-degenerate"
+    },
+    {
+      "method": "AG_RecursiveTabular_q0.1",
+      "reliability": "dead",
+      "n_days": 155,
+      "hit_rate": 0.2181,
+      "ci_hi": 0.23,
+      "reason": "statistically-dead (n=155, CI_hi=0.230<0.25)"
+    },
+    {
+      "method": "AG_DirectTabular_q0.9",
+      "reliability": "dead",
+      "n_days": 155,
+      "hit_rate": 0.2155,
+      "ci_hi": 0.2274,
+      "reason": "statistically-dead (n=155, CI_hi=0.227<0.25)"
+    },
+    {
+      "method": "AG_SeasonalNaive_q0.9",
+      "reliability": "dead",
+      "n_days": 155,
+      "hit_rate": 0.211,
+      "ci_hi": 0.2229,
+      "reason": "statistically-dead (n=155, CI_hi=0.223<0.25)"
+    },
+    {
+      "method": "AG_SeasonalNaive_q0.1",
+      "reliability": "dead",
+      "n_days": 155,
+      "hit_rate": 0.2058,
+      "ci_hi": 0.22,
+      "reason": "statistically-dead (n=155, CI_hi=0.220<0.25)"
+    },
+    {
+      "method": "E97_ranked_seeds",
+      "reliability": "dead",
+      "n_days": 28,
+      "hit_rate": 0.0,
+      "ci_hi": 0.0,
+      "reason": "mechanism-degenerate"
+    }
+  ],
+  "alerts": [
+    {
+      "type": "WEEKLY_HIGH_HIT",
+      "message": "📣 本周提醒: 40个方法近7天≥2次高命中(40+/45+/50+) — 趋势状态见'多次高命中'区块 (描述性, 不预测明天)",
+      "methods": [
+        "xLSTM_cov_h64_w20cov(近7天1×50+/📈)",
+        "LSTM_cov_h192_w40(近7天1×50+/📈)",
+        "LSTM_h64_w20(近7天1×50+/→)",
+        "DensityOpt_recency_top5_K14_20(近7天1×50+/→)",
+        "LSTM_h64_w7(近7天1×50+/→)",
+        "xLSTM_h256_w40(近7天2×45+/📈)",
+        "xLSTM_h256_w5(近7天2×45+/📈)",
+        "LSTM_cov_h256_w15(近7天1×45+/→)"
+      ]
+    },
+    {
+      "type": "RISING",
+      "message": "📈 2个方法近期上升趋势",
+      "methods": [
+        "AG_Chronos2_qmean",
+        "AG_Chronos2_q0.5"
+      ]
+    },
+    {
+      "type": "FALLING",
+      "message": "📉 1个方法近期下降",
+      "methods": [
+        "AG_Chronos2SmallFineTuned_q0.7"
+      ]
+    },
+    {
+      "type": "REVERSAL_AVOID",
+      "message": "🔄 反转回避: 昨天Top 20个方法(≥35%)今天大概率回落",
+      "methods": [
+        "AG_SeasonalNaive_q0.6",
+        "xLSTM_h64_w7",
+        "xLSTM_h64_w15",
+        "xLSTM_h256_w60",
+        "DensityOpt_cov3_blk3_sel14_ov2_22",
+        "DensityOpt_nf_all_vote_25",
+        "AG_WeightedEnsemble_q0.8",
+        "AG_TemporalFusionTransformer_q0.8"
+      ]
+    },
+    {
+      "type": "REVERSAL_PREFER",
+      "message": "🔄 反转优先: 昨天低命中但历史强的1个方法今天可能反弹",
+      "methods": [
+        "LSTM_cov_h128_w40"
+      ]
+    }
+  ],
+  "sharpe_top15": [
+    {
+      "method": "xLSTM_h64_w5",
+      "sharpe": 0.2434,
+      "avg": 0.2875,
+      "std": 0.0883
+    },
+    {
+      "method": "xLSTM_h256_w40",
+      "sharpe": 0.2434,
+      "avg": 0.2875,
+      "std": 0.0883
+    },
+    {
+      "method": "LSTM_h64_w7",
+      "sharpe": 0.2425,
+      "avg": 0.2857,
+      "std": 0.0865
+    },
+    {
+      "method": "xLSTM_h64_w10",
+      "sharpe": 0.2413,
+      "avg": 0.275,
+      "std": 0.0675
+    },
+    {
+      "method": "xLSTM_h256_w10",
+      "sharpe": 0.2411,
+      "avg": 0.2786,
+      "std": 0.0749
+    },
+    {
+      "method": "xLSTM_h256_w60",
+      "sharpe": 0.2401,
+      "avg": 0.2839,
+      "std": 0.0877
+    },
+    {
+      "method": "xLSTM_cov_h128_w60cov",
+      "sharpe": 0.2399,
+      "avg": 0.2786,
+      "std": 0.0773
+    },
+    {
+      "method": "xLSTM_cov_h64_w60cov",
+      "sharpe": 0.2384,
+      "avg": 0.2714,
+      "std": 0.066
+    },
+    {
+      "method": "LSTM_h128_w15",
+      "sharpe": 0.2378,
+      "avg": 0.2759,
+      "std": 0.0761
+    },
+    {
+      "method": "LSTM_h64_w8",
+      "sharpe": 0.2358,
+      "avg": 0.275,
+      "std": 0.0785
+    },
+    {
+      "method": "DensityOpt_freq60_pure_20",
+      "sharpe": 0.2352,
+      "avg": 0.2714,
+      "std": 0.0725
+    },
+    {
+      "method": "LSTM_cov_h128_w5",
+      "sharpe": 0.2344,
+      "avg": 0.2804,
+      "std": 0.0919
+    },
+    {
+      "method": "DensityOpt_lstm_blk10_sel28_overdue7_35",
+      "sharpe": 0.2341,
+      "avg": 0.2531,
+      "std": 0.038
+    },
+    {
+      "method": "LSTM_h128_w60",
+      "sharpe": 0.2341,
+      "avg": 0.2793,
+      "std": 0.0905
+    },
+    {
+      "method": "xLSTM_h96_w15",
+      "sharpe": 0.2334,
+      "avg": 0.2714,
+      "std": 0.0761
+    }
+  ],
+  "reversal_avoid": [
+    "AG_SeasonalNaive_q0.6",
+    "xLSTM_h64_w7",
+    "xLSTM_h64_w15",
+    "xLSTM_h256_w60",
+    "DensityOpt_cov3_blk3_sel14_ov2_22",
+    "DensityOpt_nf_all_vote_25",
+    "AG_WeightedEnsemble_q0.8",
+    "AG_TemporalFusionTransformer_q0.8",
+    "AG_DeepAR_q0.5",
+    "AG_Chronos2_q0.1"
+  ],
+  "reversal_prefer": [
+    "LSTM_cov_h128_w40"
+  ],
+  "today_recommended_top3": [
+    {
+      "method": "xLSTM_h256_w40",
+      "reliability": "reliable+",
+      "n_days": 28,
+      "hit_rate": 0.2875,
+      "ci_lo": 0.2571,
+      "ci_hi": 0.3232,
+      "t": 2.21,
+      "sharpe": 0.2434,
+      "avg": 0.2875,
+      "std": 0.0883,
+      "numbers": [
+        5,
+        7,
+        10,
+        16,
+        20,
+        26,
+        27,
+        28,
+        32,
+        38,
+        39,
+        40,
+        41,
+        45,
+        53,
+        56,
+        61,
+        72,
+        73,
+        76
+      ]
+    },
+    {
+      "method": "LSTM_h64_w7",
+      "reliability": "reliable+",
+      "n_days": 28,
+      "hit_rate": 0.2857,
+      "ci_lo": 0.2554,
+      "ci_hi": 0.3143,
+      "t": 2.15,
+      "sharpe": 0.2425,
+      "avg": 0.2857,
+      "std": 0.0865,
+      "numbers": [
+        1,
+        2,
+        5,
+        7,
+        9,
+        12,
+        21,
+        27,
+        34,
+        41,
+        44,
+        53,
+        54,
+        56,
+        59,
+        63,
+        64,
+        71,
+        73,
+        77
+      ]
+    },
+    {
+      "method": "xLSTM_h64_w5",
+      "reliability": "reliable+",
+      "n_days": 28,
+      "hit_rate": 0.2875,
+      "ci_lo": 0.2536,
+      "ci_hi": 0.3196,
+      "t": 2.21,
+      "sharpe": 0.2434,
+      "avg": 0.2875,
+      "std": 0.0883,
+      "numbers": [
+        4,
+        5,
+        8,
+        11,
+        16,
+        20,
+        26,
+        29,
+        33,
+        34,
+        35,
+        43,
+        44,
+        52,
+        59,
+        63,
+        69,
+        70,
+        71,
+        73
+      ]
+    }
+  ],
+  "multi_ticket": {
+    "tickets": [
+      {
+        "method": "xLSTM_h256_w40",
+        "numbers": [
+          5,
+          7,
+          10,
+          16,
+          20,
+          26,
+          27,
+          28,
+          32,
+          38,
+          39,
+          40,
+          41,
+          45,
+          53,
+          56,
+          61,
+          72,
+          73,
+          76
+        ]
+      },
+      {
+        "method": "LSTM_h64_w7",
+        "numbers": [
+          1,
+          2,
+          5,
+          7,
+          9,
+          12,
+          21,
+          27,
+          34,
+          41,
+          44,
+          53,
+          54,
+          56,
+          59,
+          63,
+          64,
+          71,
+          73,
+          77
+        ]
+      },
+      {
+        "method": "xLSTM_h64_w5",
+        "numbers": [
+          4,
+          5,
+          8,
+          11,
+          16,
+          20,
+          26,
+          29,
+          33,
+          34,
+          35,
+          43,
+          44,
+          52,
+          59,
+          63,
+          69,
+          70,
+          71,
+          73
+        ]
+      }
+    ],
+    "union": [
+      1,
+      2,
+      4,
+      5,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      16,
+      20,
+      21,
+      26,
+      27,
+      28,
+      29,
+      32,
+      33,
+      34,
+      35,
+      38,
+      39,
+      40,
+      41,
+      43,
+      44,
+      45,
+      52,
+      53,
+      54,
+      56,
+      59,
+      61,
+      63,
+      64,
+      69,
+      70,
+      71,
+      72,
+      73,
+      76,
+      77
+    ],
+    "union_size": 43,
+    "backtest": "best-of-3≈6.9/20 (P≥8≈22%, max 8); 3注并集~36号≈10命中(max 12)"
+  },
+  "combo": {
+    "union": [
+      1,
+      2,
+      5,
+      7,
+      9,
+      10,
+      12,
+      16,
+      20,
+      21,
+      26,
+      27,
+      28,
+      32,
+      34,
+      38,
+      39,
+      40,
+      41,
+      44,
+      45,
+      53,
+      54,
+      56,
+      59,
+      61,
+      63,
+      64,
+      71,
+      72,
+      73,
+      76,
+      77
+    ],
+    "union_size": 33,
+    "intersection": [
+      5,
+      7,
+      27,
+      41,
+      53,
+      56,
+      73
+    ],
+    "intersection_size": 7,
+    "methods_used": [
+      "xLSTM_h256_w40",
+      "LSTM_h64_w7"
+    ],
+    "full_union": [
+      1,
+      2,
+      4,
+      5,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      16,
+      20,
+      21,
+      26,
+      27,
+      28,
+      29,
+      32,
+      33,
+      34,
+      35,
+      38,
+      39,
+      40,
+      41,
+      43,
+      44,
+      45,
+      52,
+      53,
+      54,
+      56,
+      59,
+      61,
+      63,
+      64,
+      69,
+      70,
+      71,
+      72,
+      73,
+      76,
+      77
+    ],
+    "full_union_size": 43,
+    "full_intersection": [
+      5,
+      73
+    ]
+  },
+  "goal_pools": {
+    "voters": [
+      "LSTM_h64_w7",
+      "LSTM_h64_w8",
+      "LSTM_h128_w5",
+      "LSTM_h128_w15",
+      "LSTM_h128_w30",
+      "LSTM_h128_w60",
+      "LSTM_h192_w12",
+      "LSTM_h192_w15",
+      "xLSTM_h64_w5",
+      "xLSTM_h64_w7",
+      "xLSTM_h64_w10",
+      "xLSTM_h64_w15"
+    ],
+    "goal1_big": {
+      "pool_30": [
+        1,
+        2,
+        3,
+        5,
+        7,
+        9,
+        12,
+        13,
+        15,
+        16,
+        27,
+        34,
+        35,
+        39,
+        41,
+        44,
+        50,
+        52,
+        53,
+        54,
+        56,
+        57,
+        59,
+        61,
+        63,
+        64,
+        69,
+        71,
+        73,
+        77
+      ],
+      "pool_35": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        7,
+        9,
+        12,
+        13,
+        15,
+        16,
+        20,
+        27,
+        32,
+        34,
+        35,
+        36,
+        39,
+        41,
+        44,
+        50,
+        52,
+        53,
+        54,
+        56,
+        57,
+        59,
+        61,
+        63,
+        64,
+        66,
+        69,
+        71,
+        73,
+        77
+      ],
+      "backtest": "mean≈7.8/30 (max 10), 9.1/35 (max 12); 命中15/30 回测从未出现"
+    },
+    "goal2_allhit": {
+      "consensus_top7": [
+        7,
+        9,
+        12,
+        27,
+        53,
+        56,
+        63
+      ],
+      "consensus_top8": [
+        5,
+        7,
+        9,
+        12,
+        27,
+        53,
+        56,
+        63
+      ],
+      "consensus_top9": [
+        5,
+        7,
+        9,
+        12,
+        27,
+        52,
+        53,
+        56,
+        63
+      ],
+      "consensus_top10": [
+        5,
+        7,
+        9,
+        12,
+        27,
+        52,
+        53,
+        56,
+        59,
+        63
+      ],
+      "overdue_alt": {
+        "overdue_top7": [
+          15,
+          28,
+          40,
+          55,
+          67,
+          74,
+          79
+        ],
+        "overdue_top8": [
+          4,
+          15,
+          28,
+          40,
+          55,
+          67,
+          74,
+          79
+        ],
+        "overdue_top9": [
+          4,
+          15,
+          28,
+          36,
+          40,
+          55,
+          67,
+          74,
+          79
+        ],
+        "overdue_top10": [
+          4,
+          15,
+          28,
+          36,
+          40,
+          52,
+          55,
+          67,
+          74,
+          79
+        ]
+      },
+      "note": "选k中k 全中属彩票级长尾 (随机 选7中7≈1/41000, 选10中10≈1/8.9M); 回测 0/9 全中. 高置信核仅作'最可能全中'的押注, 非可达目标."
+    }
+  },
+  "high_hit_tracking": {
+    "baseline": 0.25,
+    "high_threshold": 0.45,
+    "very_high_threshold": 0.5,
+    "pooled_day_after_high_mean": 0.2246,
+    "pooled_day_after_high_n": 432,
+    "n_high_hitters": 99,
+    "n_ignored": 39,
+    "high_hitters": [
+      {
+        "method": "AG_DirectTabular_q0.1",
+        "category": "AG",
+        "n_high45": 7,
+        "n_high50": 3,
+        "day_after_high_mean": 0.2643,
+        "day_after_high_n": 7,
+        "hit_rate": 0.2539,
+        "ci_lo": 0.2387,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_ChronosWithRegressor[bolt_small]_q0.9",
+        "category": "AG",
+        "n_high45": 6,
+        "n_high50": 1,
+        "day_after_high_mean": 0.2833,
+        "day_after_high_n": 6,
+        "hit_rate": 0.2519,
+        "ci_lo": 0.2397,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_TemporalFusionTransformer_q0.6",
+        "category": "AG",
+        "n_high45": 6,
+        "n_high50": 1,
+        "day_after_high_mean": 0.25,
+        "day_after_high_n": 6,
+        "hit_rate": 0.2562,
+        "ci_lo": 0.2429,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_TemporalFusionTransformer_q0.9",
+        "category": "AG",
+        "n_high45": 5,
+        "n_high50": 2,
+        "day_after_high_mean": 0.3,
+        "day_after_high_n": 5,
+        "hit_rate": 0.2406,
+        "ci_lo": 0.2266,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_TemporalFusionTransformer_q0.5",
+        "category": "AG",
+        "n_high45": 5,
+        "n_high50": 2,
+        "day_after_high_mean": 0.24,
+        "day_after_high_n": 5,
+        "hit_rate": 0.2442,
+        "ci_lo": 0.2299,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_TemporalFusionTransformer_qmean",
+        "category": "AG",
+        "n_high45": 5,
+        "n_high50": 2,
+        "day_after_high_mean": 0.24,
+        "day_after_high_n": 5,
+        "hit_rate": 0.2442,
+        "ci_lo": 0.2299,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_ChronosWithRegressor[bolt_small]_q0.3",
+        "category": "AG",
+        "n_high45": 5,
+        "n_high50": 1,
+        "day_after_high_mean": 0.26,
+        "day_after_high_n": 5,
+        "hit_rate": 0.2568,
+        "ci_lo": 0.2435,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_Chronos2SmallFineTuned_q0.7",
+        "category": "AG",
+        "n_high45": 5,
+        "n_high50": 1,
+        "day_after_high_mean": 0.25,
+        "day_after_high_n": 5,
+        "hit_rate": 0.2474,
+        "ci_lo": 0.2328,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_DirectTabular_q0.3",
+        "category": "AG",
+        "n_high45": 5,
+        "n_high50": 0,
+        "day_after_high_mean": 0.31,
+        "day_after_high_n": 5,
+        "hit_rate": 0.2594,
+        "ci_lo": 0.2458,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_Chronos2SmallFineTuned_q0.5",
+        "category": "AG",
+        "n_high45": 5,
+        "n_high50": 0,
+        "day_after_high_mean": 0.26,
+        "day_after_high_n": 5,
+        "hit_rate": 0.2555,
+        "ci_lo": 0.2432,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_Chronos2SmallFineTuned_qmean",
+        "category": "AG",
+        "n_high45": 5,
+        "n_high50": 0,
+        "day_after_high_mean": 0.26,
+        "day_after_high_n": 5,
+        "hit_rate": 0.2555,
+        "ci_lo": 0.2432,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_SeasonalNaive_q0.4",
+        "category": "AG",
+        "n_high45": 5,
+        "n_high50": 0,
+        "day_after_high_mean": 0.25,
+        "day_after_high_n": 5,
+        "hit_rate": 0.241,
+        "ci_lo": 0.2271,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_ChronosWithRegressor[bolt_small]_q0.4",
+        "category": "AG",
+        "n_high45": 5,
+        "n_high50": 0,
+        "day_after_high_mean": 0.23,
+        "day_after_high_n": 5,
+        "hit_rate": 0.2426,
+        "ci_lo": 0.229,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_DeepAR_q0.2",
+        "category": "AG",
+        "n_high45": 5,
+        "n_high50": 0,
+        "day_after_high_mean": 0.23,
+        "day_after_high_n": 5,
+        "hit_rate": 0.2471,
+        "ci_lo": 0.2328,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_WeightedEnsemble_q0.8",
+        "category": "AG",
+        "n_high45": 4,
+        "n_high50": 3,
+        "day_after_high_mean": 0.25,
+        "day_after_high_n": 4,
+        "hit_rate": 0.25,
+        "ci_lo": 0.2361,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_Chronos2_q0.8",
+        "category": "AG",
+        "n_high45": 4,
+        "n_high50": 1,
+        "day_after_high_mean": 0.3125,
+        "day_after_high_n": 4,
+        "hit_rate": 0.2632,
+        "ci_lo": 0.2487,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_DirectTabular_q0.2",
+        "category": "AG",
+        "n_high45": 4,
+        "n_high50": 1,
+        "day_after_high_mean": 0.2875,
+        "day_after_high_n": 4,
+        "hit_rate": 0.25,
+        "ci_lo": 0.2358,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "xLSTM_h256_w40",
+        "category": "xLSTM",
+        "n_high45": 4,
+        "n_high50": 1,
+        "day_after_high_mean": 0.2625,
+        "day_after_high_n": 4,
+        "hit_rate": 0.2875,
+        "ci_lo": 0.2571,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_Chronos2SmallFineTuned_q0.3",
+        "category": "AG",
+        "n_high45": 4,
+        "n_high50": 1,
+        "day_after_high_mean": 0.225,
+        "day_after_high_n": 4,
+        "hit_rate": 0.249,
+        "ci_lo": 0.2364,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_WeightedEnsemble_q0.3",
+        "category": "AG",
+        "n_high45": 4,
+        "n_high50": 1,
+        "day_after_high_mean": 0.2,
+        "day_after_high_n": 4,
+        "hit_rate": 0.2445,
+        "ci_lo": 0.2303,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_Chronos2SmallFineTuned_q0.1",
+        "category": "AG",
+        "n_high45": 4,
+        "n_high50": 0,
+        "day_after_high_mean": 0.3,
+        "day_after_high_n": 4,
+        "hit_rate": 0.2591,
+        "ci_lo": 0.2454,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_RecursiveTabular_q0.4",
+        "category": "AG",
+        "n_high45": 4,
+        "n_high50": 0,
+        "day_after_high_mean": 0.3,
+        "day_after_high_n": 4,
+        "hit_rate": 0.2445,
+        "ci_lo": 0.2323,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_ChronosWithRegressor[bolt_small]_q0.5",
+        "category": "AG",
+        "n_high45": 4,
+        "n_high50": 0,
+        "day_after_high_mean": 0.275,
+        "day_after_high_n": 4,
+        "hit_rate": 0.2532,
+        "ci_lo": 0.2403,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_ChronosWithRegressor[bolt_small]_qmean",
+        "category": "AG",
+        "n_high45": 4,
+        "n_high50": 0,
+        "day_after_high_mean": 0.275,
+        "day_after_high_n": 4,
+        "hit_rate": 0.2532,
+        "ci_lo": 0.2403,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_DeepAR_q0.6",
+        "category": "AG",
+        "n_high45": 4,
+        "n_high50": 0,
+        "day_after_high_mean": 0.25,
+        "day_after_high_n": 4,
+        "hit_rate": 0.2497,
+        "ci_lo": 0.238,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_TemporalFusionTransformer_q0.1",
+        "category": "AG",
+        "n_high45": 4,
+        "n_high50": 0,
+        "day_after_high_mean": 0.25,
+        "day_after_high_n": 4,
+        "hit_rate": 0.238,
+        "ci_lo": 0.225,
+        "n_days": 154,
+        "label": "ignore"
+      },
+      {
+        "method": "AG_WeightedEnsemble_q0.2",
+        "category": "AG",
+        "n_high45": 4,
+        "n_high50": 0,
+        "day_after_high_mean": 0.2375,
+        "day_after_high_n": 4,
+        "hit_rate": 0.2429,
+        "ci_lo": 0.2306,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_Chronos2_q0.6",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 2,
+        "day_after_high_mean": 0.2667,
+        "day_after_high_n": 3,
+        "hit_rate": 0.26,
+        "ci_lo": 0.2461,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_Chronos2_q0.1",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 2,
+        "day_after_high_mean": 0.25,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2374,
+        "ci_lo": 0.2245,
+        "n_days": 155,
+        "label": "ignore"
+      },
+      {
+        "method": "AG_Chronos2SmallFineTuned_q0.9",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 2,
+        "day_after_high_mean": 0.2167,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2532,
+        "ci_lo": 0.2406,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_WeightedEnsemble_q0.9",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 2,
+        "day_after_high_mean": 0.2167,
+        "day_after_high_n": 3,
+        "hit_rate": 0.231,
+        "ci_lo": 0.2168,
+        "n_days": 155,
+        "label": "ignore"
+      },
+      {
+        "method": "AG_DeepAR_qmean",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 1,
+        "day_after_high_mean": 0.3333,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2536,
+        "ci_lo": 0.2403,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_ChronosWithRegressor[bolt_small]_q0.7",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 1,
+        "day_after_high_mean": 0.2667,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2468,
+        "ci_lo": 0.2358,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_WeightedEnsemble_q0.6",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 1,
+        "day_after_high_mean": 0.2667,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2552,
+        "ci_lo": 0.2429,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_WeightedEnsemble_q0.4",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 1,
+        "day_after_high_mean": 0.2333,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2581,
+        "ci_lo": 0.2461,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_DirectTabular_q0.5",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 1,
+        "day_after_high_mean": 0.2167,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2519,
+        "ci_lo": 0.2384,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_DirectTabular_qmean",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 1,
+        "day_after_high_mean": 0.2167,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2519,
+        "ci_lo": 0.2384,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "xLSTM_h64_w60",
+        "category": "xLSTM",
+        "n_high45": 3,
+        "n_high50": 1,
+        "day_after_high_mean": 0.2167,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2768,
+        "ci_lo": 0.2339,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_DeepAR_q0.7",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 1,
+        "day_after_high_mean": 0.1667,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2386,
+        "ci_lo": 0.2253,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "xLSTM_cov_h64_w12cov",
+        "category": "xLSTM",
+        "n_high45": 3,
+        "n_high50": 1,
+        "day_after_high_mean": 0.1667,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2518,
+        "ci_lo": 0.2107,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_Chronos2SmallFineTuned_q0.6",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 0,
+        "day_after_high_mean": 0.35,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2471,
+        "ci_lo": 0.2347,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_ChronosWithRegressor[bolt_small]_q0.2",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 0,
+        "day_after_high_mean": 0.35,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2516,
+        "ci_lo": 0.2394,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_TemporalFusionTransformer_q0.8",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 0,
+        "day_after_high_mean": 0.3333,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2474,
+        "ci_lo": 0.2334,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_TemporalFusionTransformer_q0.3",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 0,
+        "day_after_high_mean": 0.3,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2419,
+        "ci_lo": 0.2286,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_DeepAR_q0.3",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 0,
+        "day_after_high_mean": 0.2667,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2513,
+        "ci_lo": 0.2373,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_RecursiveTabular_q0.3",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 0,
+        "day_after_high_mean": 0.2667,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2361,
+        "ci_lo": 0.2223,
+        "n_days": 155,
+        "label": "ignore"
+      },
+      {
+        "method": "AG_TemporalFusionTransformer_q0.4",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 0,
+        "day_after_high_mean": 0.2667,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2617,
+        "ci_lo": 0.2493,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_DirectTabular_q0.4",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 0,
+        "day_after_high_mean": 0.25,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2487,
+        "ci_lo": 0.2348,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_DeepAR_q0.4",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 0,
+        "day_after_high_mean": 0.2333,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2412,
+        "ci_lo": 0.2279,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_SeasonalNaive_q0.1",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 0,
+        "day_after_high_mean": 0.2167,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2058,
+        "ci_lo": 0.1923,
+        "n_days": 155,
+        "label": "ignore"
+      },
+      {
+        "method": "xLSTM_h64_w7",
+        "category": "xLSTM",
+        "n_high45": 3,
+        "n_high50": 0,
+        "day_after_high_mean": 0.2167,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2804,
+        "ci_lo": 0.2392,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_WeightedEnsemble_q0.1",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 0,
+        "day_after_high_mean": 0.2,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2435,
+        "ci_lo": 0.2306,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "LSTM_cov_h256_w15",
+        "category": "LSTM",
+        "n_high45": 3,
+        "n_high50": 0,
+        "day_after_high_mean": 0.1667,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2768,
+        "ci_lo": 0.2375,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_Chronos2SmallFineTuned_q0.4",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 0,
+        "day_after_high_mean": 0.15,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2468,
+        "ci_lo": 0.2341,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_Chronos2SmallFineTuned_q0.2",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 0,
+        "day_after_high_mean": 0.1333,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2471,
+        "ci_lo": 0.2338,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "xLSTM_h128_w15",
+        "category": "xLSTM",
+        "n_high45": 2,
+        "n_high50": 2,
+        "day_after_high_mean": 0.325,
+        "day_after_high_n": 2,
+        "hit_rate": 0.275,
+        "ci_lo": 0.2446,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_Chronos2_q0.7",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 2,
+        "day_after_high_mean": 0.3,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2477,
+        "ci_lo": 0.2342,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "LSTM_cov_h128_w5",
+        "category": "LSTM",
+        "n_high45": 2,
+        "n_high50": 1,
+        "day_after_high_mean": 0.3,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2804,
+        "ci_lo": 0.2446,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_DirectTabular_q0.7",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 1,
+        "day_after_high_mean": 0.25,
+        "day_after_high_n": 2,
+        "hit_rate": 0.241,
+        "ci_lo": 0.2293,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "LSTM_h64_w20",
+        "category": "LSTM",
+        "n_high45": 2,
+        "n_high50": 1,
+        "day_after_high_mean": 0.25,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2571,
+        "ci_lo": 0.2161,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "xLSTM_cov_h64_w20cov",
+        "category": "xLSTM",
+        "n_high45": 2,
+        "n_high50": 1,
+        "day_after_high_mean": 0.25,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2464,
+        "ci_lo": 0.2071,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "xLSTM_h128_w60",
+        "category": "xLSTM",
+        "n_high45": 2,
+        "n_high50": 1,
+        "day_after_high_mean": 0.25,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2679,
+        "ci_lo": 0.2304,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "xLSTM_h256_w20",
+        "category": "xLSTM",
+        "n_high45": 2,
+        "n_high50": 1,
+        "day_after_high_mean": 0.25,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2554,
+        "ci_lo": 0.2232,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "LSTM_cov_h192_w40",
+        "category": "LSTM",
+        "n_high45": 2,
+        "n_high50": 1,
+        "day_after_high_mean": 0.225,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2732,
+        "ci_lo": 0.2357,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_RecursiveTabular_q0.5",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 1,
+        "day_after_high_mean": 0.2,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2451,
+        "ci_lo": 0.2317,
+        "n_days": 153,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_RecursiveTabular_qmean",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 1,
+        "day_after_high_mean": 0.2,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2451,
+        "ci_lo": 0.2317,
+        "n_days": 153,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_WeightedEnsemble_qmean",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 1,
+        "day_after_high_mean": 0.2,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2481,
+        "ci_lo": 0.2345,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_DeepAR_q0.8",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 1,
+        "day_after_high_mean": 0.175,
+        "day_after_high_n": 2,
+        "hit_rate": 0.249,
+        "ci_lo": 0.236,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_SeasonalNaive_q0.6",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 1,
+        "day_after_high_mean": 0.175,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2381,
+        "ci_lo": 0.2258,
+        "n_days": 155,
+        "label": "ignore"
+      },
+      {
+        "method": "AG_WeightedEnsemble_q0.5",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 1,
+        "day_after_high_mean": 0.175,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2494,
+        "ci_lo": 0.2358,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_RecursiveTabular_q0.7",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 1,
+        "day_after_high_mean": 0.15,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2319,
+        "ci_lo": 0.22,
+        "n_days": 155,
+        "label": "ignore"
+      },
+      {
+        "method": "LSTM_cov_h256_w5",
+        "category": "LSTM",
+        "n_high45": 2,
+        "n_high50": 1,
+        "day_after_high_mean": 0.15,
+        "day_after_high_n": 2,
+        "hit_rate": 0.275,
+        "ci_lo": 0.2393,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "LSTM_h64_w7",
+        "category": "LSTM",
+        "n_high45": 2,
+        "n_high50": 1,
+        "day_after_high_mean": 0.15,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2857,
+        "ci_lo": 0.2554,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_Chronos2_q0.9",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 1,
+        "day_after_high_mean": 0.125,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2445,
+        "ci_lo": 0.2316,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "LSTM_cov_h192_w30",
+        "category": "LSTM",
+        "n_high45": 2,
+        "n_high50": 1,
+        "day_after_high_mean": 0.1,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2607,
+        "ci_lo": 0.2232,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_DeepAR_q0.1",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.325,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2594,
+        "ci_lo": 0.2474,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "xLSTM_h256_w5",
+        "category": "xLSTM",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.325,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2482,
+        "ci_lo": 0.216,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_WeightedEnsemble_q0.7",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.275,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2448,
+        "ci_lo": 0.2319,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_Chronos2SmallFineTuned_q0.8",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.25,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2597,
+        "ci_lo": 0.2455,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_Chronos2_q0.3",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.25,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2545,
+        "ci_lo": 0.24,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_ChronosWithRegressor[bolt_small]_q0.6",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.25,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2497,
+        "ci_lo": 0.2365,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_DirectTabular_q0.8",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.25,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2332,
+        "ci_lo": 0.2206,
+        "n_days": 155,
+        "label": "ignore"
+      },
+      {
+        "method": "AG_RecursiveTabular_q0.8",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.25,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2319,
+        "ci_lo": 0.2184,
+        "n_days": 155,
+        "label": "ignore"
+      },
+      {
+        "method": "xLSTM_h128_w20",
+        "category": "xLSTM",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.25,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2732,
+        "ci_lo": 0.2375,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_Chronos2_q0.2",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.225,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2423,
+        "ci_lo": 0.2297,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_TemporalFusionTransformer_q0.2",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.225,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2419,
+        "ci_lo": 0.2289,
+        "n_days": 154,
+        "label": "spiky"
+      },
+      {
+        "method": "LSTM_h128_w30",
+        "category": "LSTM",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.225,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2759,
+        "ci_lo": 0.2448,
+        "n_days": 29,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_Chronos2_q0.4",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.2,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2623,
+        "ci_lo": 0.2487,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_Chronos2_q0.5",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.2,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2394,
+        "ci_lo": 0.2265,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_Chronos2_qmean",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.2,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2394,
+        "ci_lo": 0.2265,
+        "n_days": 155,
+        "label": "spiky"
+      },
+      {
+        "method": "xLSTM_cov_h64_w7cov",
+        "category": "xLSTM",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.2,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2446,
+        "ci_lo": 0.2107,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "LSTM_cov_h128_w50",
+        "category": "LSTM",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.175,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2607,
+        "ci_lo": 0.2232,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "LSTM_cov_h128_w60",
+        "category": "LSTM",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.175,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2679,
+        "ci_lo": 0.2321,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "LSTM_cov_h192_w8",
+        "category": "LSTM",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.175,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2768,
+        "ci_lo": 0.2446,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "LSTM_cov_h256_w30",
+        "category": "LSTM",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.15,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2554,
+        "ci_lo": 0.2214,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_AutoETS_q0.3",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.125,
+        "day_after_high_n": 2,
+        "hit_rate": 0.25,
+        "ci_lo": 0.2125,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_DynamicOptimizedTheta_q0.3",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.125,
+        "day_after_high_n": 2,
+        "hit_rate": 0.25,
+        "ci_lo": 0.2125,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "LSTM_cov_h64_w10",
+        "category": "LSTM",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.125,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2607,
+        "ci_lo": 0.2268,
+        "n_days": 28,
+        "label": "spiky"
+      },
+      {
+        "method": "LSTM_h64_w60",
+        "category": "LSTM",
+        "n_high45": 2,
+        "n_high50": 0,
+        "day_after_high_mean": 0.125,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2603,
+        "ci_lo": 0.2276,
+        "n_days": 29,
+        "label": "spiky"
+      }
+    ],
+    "ignore_list": [
+      {
+        "method": "E97_ranked_seeds",
+        "category": "E97",
+        "hit_rate": 0.0,
+        "n_days": 28,
+        "ci_hi": 0.0,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "AG_SeasonalNaive_q0.1",
+        "category": "AG",
+        "hit_rate": 0.2058,
+        "n_days": 155,
+        "ci_hi": 0.22,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "AG_AutoETS_q0.9",
+        "category": "AG",
+        "hit_rate": 0.2071,
+        "n_days": 28,
+        "ci_hi": 0.2429,
+        "reason": "长期低命中 20.7% < 基线 (n=28, CI上界 24.3% ≤ 25%)"
+      },
+      {
+        "method": "AG_DynamicOptimizedTheta_q0.9",
+        "category": "AG",
+        "hit_rate": 0.2071,
+        "n_days": 28,
+        "ci_hi": 0.2429,
+        "reason": "长期低命中 20.7% < 基线 (n=28, CI上界 24.3% ≤ 25%)"
+      },
+      {
+        "method": "AG_SeasonalNaive_q0.9",
+        "category": "AG",
+        "hit_rate": 0.211,
+        "n_days": 155,
+        "ci_hi": 0.2229,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "AG_DirectTabular_q0.9",
+        "category": "AG",
+        "hit_rate": 0.2155,
+        "n_days": 155,
+        "ci_hi": 0.2274,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "AG_RecursiveTabular_q0.1",
+        "category": "AG",
+        "hit_rate": 0.2181,
+        "n_days": 155,
+        "ci_hi": 0.23,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "DensityOpt_sparse_npts_only_20",
+        "category": "DensityOpt",
+        "hit_rate": 0.2196,
+        "n_days": 28,
+        "ci_hi": 0.2464,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "Sparse_NPTS_s40",
+        "category": "Sparse",
+        "hit_rate": 0.2196,
+        "n_days": 28,
+        "ci_hi": 0.25,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "DensityOpt_sparse_npts_only_25",
+        "category": "DensityOpt",
+        "hit_rate": 0.221,
+        "n_days": 28,
+        "ci_hi": 0.2471,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "Sparse_NPTS_s20",
+        "category": "Sparse",
+        "hit_rate": 0.2214,
+        "n_days": 28,
+        "ci_hi": 0.2482,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "AG_DeepAR_q0.9",
+        "category": "AG",
+        "hit_rate": 0.2224,
+        "n_days": 154,
+        "ci_hi": 0.2354,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "AG_RecursiveTabular_q0.9",
+        "category": "AG",
+        "hit_rate": 0.2226,
+        "n_days": 155,
+        "ci_hi": 0.2345,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "AG_SeasonalNaive_q0.2",
+        "category": "AG",
+        "hit_rate": 0.2242,
+        "n_days": 155,
+        "ci_hi": 0.2387,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "xLSTM_cov_h64_w30cov",
+        "category": "xLSTM",
+        "hit_rate": 0.225,
+        "n_days": 28,
+        "ci_hi": 0.2482,
+        "reason": "长期低命中 22.5% < 基线 (n=28, CI上界 24.8% ≤ 25%)"
+      },
+      {
+        "method": "AG_RecursiveTabular_q0.2",
+        "category": "AG",
+        "hit_rate": 0.2258,
+        "n_days": 155,
+        "ci_hi": 0.2384,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "AG_SeasonalNaive_q0.8",
+        "category": "AG",
+        "hit_rate": 0.2261,
+        "n_days": 155,
+        "ci_hi": 0.2397,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "xLSTM_h128_w12",
+        "category": "xLSTM",
+        "hit_rate": 0.2268,
+        "n_days": 28,
+        "ci_hi": 0.2464,
+        "reason": "长期低命中 22.7% < 基线 (n=28, CI上界 24.6% ≤ 25%)"
+      },
+      {
+        "method": "AG_WeightedEnsemble_q0.9",
+        "category": "AG",
+        "hit_rate": 0.231,
+        "n_days": 155,
+        "ci_hi": 0.2448,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "AG_RecursiveTabular_q0.7",
+        "category": "AG",
+        "hit_rate": 0.2319,
+        "n_days": 155,
+        "ci_hi": 0.2442,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "AG_RecursiveTabular_q0.8",
+        "category": "AG",
+        "hit_rate": 0.2319,
+        "n_days": 155,
+        "ci_hi": 0.2458,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "AG_SeasonalNaive_q0.7",
+        "category": "AG",
+        "hit_rate": 0.2319,
+        "n_days": 155,
+        "ci_hi": 0.2455,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "AG_DirectTabular_q0.8",
+        "category": "AG",
+        "hit_rate": 0.2332,
+        "n_days": 155,
+        "ci_hi": 0.2468,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "AG_RecursiveTabular_q0.6",
+        "category": "AG",
+        "hit_rate": 0.2335,
+        "n_days": 155,
+        "ci_hi": 0.2445,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "DensityOpt_recency_d095_pure_20",
+        "category": "DensityOpt",
+        "hit_rate": 0.2357,
+        "n_days": 28,
+        "ci_hi": 0.2625,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "Sparse_Theta_s40",
+        "category": "Sparse",
+        "hit_rate": 0.2357,
+        "n_days": 28,
+        "ci_hi": 0.2643,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "AG_RecursiveTabular_q0.3",
+        "category": "AG",
+        "hit_rate": 0.2361,
+        "n_days": 155,
+        "ci_hi": 0.2494,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "AG_TemporalFusionTransformer_q0.7",
+        "category": "AG",
+        "hit_rate": 0.237,
+        "n_days": 154,
+        "ci_hi": 0.2484,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "AG_Chronos2_q0.1",
+        "category": "AG",
+        "hit_rate": 0.2374,
+        "n_days": 155,
+        "ci_hi": 0.25,
+        "reason": "长期低命中 23.7% < 基线 (n=155, CI上界 25.0% ≤ 25%)"
+      },
+      {
+        "method": "AG_TemporalFusionTransformer_q0.1",
+        "category": "AG",
+        "hit_rate": 0.238,
+        "n_days": 154,
+        "ci_hi": 0.25,
+        "reason": "长期低命中 23.8% < 基线 (n=154, CI上界 25.0% ≤ 25%)"
+      },
+      {
+        "method": "AG_SeasonalNaive_q0.6",
+        "category": "AG",
+        "hit_rate": 0.2381,
+        "n_days": 155,
+        "ci_hi": 0.2497,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "DensityOpt_lstm_freq_sel25_a05",
+        "category": "DensityOpt",
+        "hit_rate": 0.24,
+        "n_days": 28,
+        "ci_hi": 0.2629,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "DensityOpt_lstm_freq_sel25_a10",
+        "category": "DensityOpt",
+        "hit_rate": 0.24,
+        "n_days": 28,
+        "ci_hi": 0.2629,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "Sparse_ETS_s20",
+        "category": "Sparse",
+        "hit_rate": 0.2411,
+        "n_days": 28,
+        "ci_hi": 0.2768,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "Sparse_Theta_s20",
+        "category": "Sparse",
+        "hit_rate": 0.2411,
+        "n_days": 28,
+        "ci_hi": 0.2768,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "DensityOpt_nf_deepar_only_20",
+        "category": "DensityOpt",
+        "hit_rate": 0.2429,
+        "n_days": 28,
+        "ci_hi": 0.2696,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "NF_DeepAR_Bernoulli",
+        "category": "NF",
+        "hit_rate": 0.2429,
+        "n_days": 28,
+        "ci_hi": 0.2696,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "Sparse_Theta_s10",
+        "category": "Sparse",
+        "hit_rate": 0.2429,
+        "n_days": 28,
+        "ci_hi": 0.2768,
+        "reason": "dead (机制退化/统计性低于随机)"
+      },
+      {
+        "method": "DensityOpt_recency_d080_pure_20",
+        "category": "DensityOpt",
+        "hit_rate": 0.2464,
+        "n_days": 28,
+        "ci_hi": 0.2786,
+        "reason": "dead (机制退化/统计性低于随机)"
+      }
+    ]
+  },
+  "windowed_high_hit_tracking": {
+    "windows": [
+      {
+        "label": "近1周",
+        "n": 7
+      },
+      {
+        "label": "近10天",
+        "n": 10
+      },
+      {
+        "label": "近半月",
+        "n": 15
+      },
+      {
+        "label": "近1月",
+        "n": 30
+      }
+    ],
+    "thresholds": [
+      {
+        "label": "50+",
+        "value": 0.5
+      },
+      {
+        "label": "45+",
+        "value": 0.45
+      },
+      {
+        "label": "40+",
+        "value": 0.4
+      }
+    ],
+    "min_occurrences": 2,
+    "week_label": "近1周",
+    "pooled_day_after_high_mean": 0.2342,
+    "pooled_day_after_high_n": 1477,
+    "n_tracked": 246,
+    "n_weekly": 40,
+    "tracked": [
+      {
+        "method": "xLSTM_h128_w15",
+        "category": "xLSTM",
+        "hit_rate": 0.275,
+        "ci_lo": 0.2446,
+        "n_days": 28,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.3,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.29,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.27,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.275,
+            "counts": {
+              "50+": 2,
+              "45+": 2,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.3,
+          "rate_long": 0.275,
+          "delta": 0.025,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "xLSTM_h256_w40",
+        "category": "xLSTM",
+        "hit_rate": 0.2875,
+        "ci_lo": 0.2571,
+        "n_days": 28,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.35,
+            "counts": {
+              "50+": 0,
+              "45+": 2,
+              "40+": 2
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.325,
+            "counts": {
+              "50+": 0,
+              "45+": 2,
+              "40+": 2
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.3033,
+            "counts": {
+              "50+": 0,
+              "45+": 3,
+              "40+": 3
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.2875,
+            "counts": {
+              "50+": 1,
+              "45+": 4,
+              "40+": 5
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.35,
+          "rate_long": 0.2875,
+          "delta": 0.0625,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "xLSTM_h64_w60",
+        "category": "xLSTM",
+        "hit_rate": 0.2768,
+        "ci_lo": 0.2339,
+        "n_days": 28,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2571,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.26,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2733,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 3
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.2768,
+            "counts": {
+              "50+": 1,
+              "45+": 3,
+              "40+": 6
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2571,
+          "rate_long": 0.2768,
+          "delta": -0.0196,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "xLSTM_cov_h64_w12cov",
+        "category": "xLSTM",
+        "hit_rate": 0.2518,
+        "ci_lo": 0.2107,
+        "n_days": 28,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2143,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.23,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.24,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.2518,
+            "counts": {
+              "50+": 1,
+              "45+": 3,
+              "40+": 4
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2143,
+          "rate_long": 0.2518,
+          "delta": -0.0375,
+          "direction": "📉",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "LSTM_h64_w20",
+        "category": "LSTM",
+        "hit_rate": 0.2571,
+        "ci_lo": 0.2161,
+        "n_days": 28,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2357,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 2
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.245,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 3
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2633,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 3
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.2571,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 5
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2357,
+          "rate_long": 0.2571,
+          "delta": -0.0214,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "LSTM_cov_h192_w40",
+        "category": "LSTM",
+        "hit_rate": 0.2732,
+        "ci_lo": 0.2357,
+        "n_days": 28,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.3071,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 2
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.29,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 2
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.3067,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 3
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.2732,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 4
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.3071,
+          "rate_long": 0.2732,
+          "delta": 0.0339,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "LSTM_h64_w7",
+        "category": "LSTM",
+        "hit_rate": 0.2857,
+        "ci_lo": 0.2554,
+        "n_days": 28,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2929,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.305,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 4
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2967,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 4
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.2857,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 4
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2929,
+          "rate_long": 0.2857,
+          "delta": 0.0071,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "xLSTM_h128_w60",
+        "category": "xLSTM",
+        "hit_rate": 0.2679,
+        "ci_lo": 0.2304,
+        "n_days": 28,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2286,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.275,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.28,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 3
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.2679,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 4
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2286,
+          "rate_long": 0.2679,
+          "delta": -0.0393,
+          "direction": "📉",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "xLSTM_cov_h64_w20cov",
+        "category": "xLSTM",
+        "hit_rate": 0.2464,
+        "ci_lo": 0.2071,
+        "n_days": 28,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.3,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 2
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.3,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 3
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2733,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 3
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.2464,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 3
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.3,
+          "rate_long": 0.2464,
+          "delta": 0.0536,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "LSTM_cov_h128_w5",
+        "category": "LSTM",
+        "hit_rate": 0.2804,
+        "ci_lo": 0.2446,
+        "n_days": 28,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2857,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.27,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2833,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.2804,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 3
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2857,
+          "rate_long": 0.2804,
+          "delta": 0.0054,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_DeepAR_qmean",
+        "category": "AG",
+        "hit_rate": 0.2536,
+        "ci_lo": 0.2403,
+        "n_days": 154,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2643,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.24,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2333,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近1月": {
+            "n": 30,
+            "mean_rate": 0.2533,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 3
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2643,
+          "rate_long": 0.2533,
+          "delta": 0.011,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_DeepAR_q0.7",
+        "category": "AG",
+        "hit_rate": 0.2386,
+        "ci_lo": 0.2253,
+        "n_days": 154,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2429,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.26,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2433,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          },
+          "近1月": {
+            "n": 30,
+            "mean_rate": 0.225,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 3
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2429,
+          "rate_long": 0.225,
+          "delta": 0.0179,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "LSTM_cov_h192_w30",
+        "category": "LSTM",
+        "hit_rate": 0.2607,
+        "ci_lo": 0.2232,
+        "n_days": 28,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2214,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.25,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 2
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.26,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 2
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.2607,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 3
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2214,
+          "rate_long": 0.2607,
+          "delta": -0.0393,
+          "direction": "📉",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "LSTM_cov_h256_w5",
+        "category": "LSTM",
+        "hit_rate": 0.275,
+        "ci_lo": 0.2393,
+        "n_days": 28,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2643,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.26,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2667,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.275,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2643,
+          "rate_long": 0.275,
+          "delta": -0.0107,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "xLSTM_h256_w20",
+        "category": "xLSTM",
+        "hit_rate": 0.2554,
+        "ci_lo": 0.2232,
+        "n_days": 28,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.25,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.26,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.25,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.2554,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.25,
+          "rate_long": 0.2554,
+          "delta": -0.0054,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_TemporalFusionTransformer_q0.6",
+        "category": "AG",
+        "hit_rate": 0.2562,
+        "ci_lo": 0.2429,
+        "n_days": 154,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2429,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.245,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.26,
+            "counts": {
+              "50+": 0,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近1月": {
+            "n": 30,
+            "mean_rate": 0.2517,
+            "counts": {
+              "50+": 1,
+              "45+": 2,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2429,
+          "rate_long": 0.2517,
+          "delta": -0.0088,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "LSTM_h192_w15",
+        "category": "LSTM",
+        "hit_rate": 0.2732,
+        "ci_lo": 0.2375,
+        "n_days": 28,
+        "label": "normal",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2643,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.275,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 2
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2967,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 4
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.2732,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 6
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2643,
+          "rate_long": 0.2732,
+          "delta": -0.0089,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "LSTM_cov_h128_w40",
+        "category": "LSTM",
+        "hit_rate": 0.275,
+        "ci_lo": 0.2357,
+        "n_days": 28,
+        "label": "normal",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2429,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 2
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.245,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 2
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2633,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 3
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.275,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 4
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2429,
+          "rate_long": 0.275,
+          "delta": -0.0321,
+          "direction": "📉",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "xLSTM_h128_w40",
+        "category": "xLSTM",
+        "hit_rate": 0.2518,
+        "ci_lo": 0.2196,
+        "n_days": 28,
+        "label": "normal",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2929,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.255,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2567,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.2518,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 3
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2929,
+          "rate_long": 0.2518,
+          "delta": 0.0411,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "LSTM_cov_h128_w12",
+        "category": "LSTM",
+        "hit_rate": 0.2607,
+        "ci_lo": 0.2286,
+        "n_days": 28,
+        "label": "normal",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.25,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.25,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2567,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.2607,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 3
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.25,
+          "rate_long": 0.2607,
+          "delta": -0.0107,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "DensityOpt_nf_all_vote_20",
+        "category": "DensityOpt",
+        "hit_rate": 0.2607,
+        "ci_lo": 0.2268,
+        "n_days": 28,
+        "label": "normal",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2857,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.275,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2733,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.2607,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2857,
+          "rate_long": 0.2607,
+          "delta": 0.025,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "LSTM_h64_w10",
+        "category": "LSTM",
+        "hit_rate": 0.2655,
+        "ci_lo": 0.2328,
+        "n_days": 29,
+        "label": "normal",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2857,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.285,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2767,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近1月": {
+            "n": 29,
+            "mean_rate": 0.2655,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2857,
+          "rate_long": 0.2655,
+          "delta": 0.0202,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "DensityOpt_recency_top5_K14_20",
+        "category": "DensityOpt",
+        "hit_rate": 0.2554,
+        "ci_lo": 0.2196,
+        "n_days": 28,
+        "label": "normal",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2786,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.265,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2667,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.2554,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2786,
+          "rate_long": 0.2554,
+          "delta": 0.0232,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "DensityOpt_lstm_staple_b1_sel14_overdue2_16",
+        "category": "DensityOpt",
+        "hit_rate": 0.2545,
+        "ci_lo": 0.2209,
+        "n_days": 28,
+        "label": "normal",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2768,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.2625,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2292,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.2545,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2768,
+          "rate_long": 0.2545,
+          "delta": 0.0223,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "DensityOpt_ag_lstm_core14_ag3_ov3_20",
+        "category": "DensityOpt",
+        "hit_rate": 0.2518,
+        "ci_lo": 0.2196,
+        "n_days": 28,
+        "label": "normal",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2714,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.26,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.23,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.2518,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2714,
+          "rate_long": 0.2518,
+          "delta": 0.0196,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "DensityOpt_cov3_sel17_20",
+        "category": "DensityOpt",
+        "hit_rate": 0.2536,
+        "ci_lo": 0.2214,
+        "n_days": 28,
+        "label": "normal",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2714,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.26,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2333,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.2536,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2714,
+          "rate_long": 0.2536,
+          "delta": 0.0179,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "AG_WeightedEnsemble_q0.8",
+        "category": "AG",
+        "hit_rate": 0.25,
+        "ci_lo": 0.2361,
+        "n_days": 155,
+        "label": "spiky",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2643,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.255,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.2433,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近1月": {
+            "n": 30,
+            "mean_rate": 0.25,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2643,
+          "rate_long": 0.25,
+          "delta": 0.0143,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "xLSTM_h256_w50",
+        "category": "xLSTM",
+        "hit_rate": 0.2357,
+        "ci_lo": 0.2018,
+        "n_days": 28,
+        "label": "normal",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2643,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.26,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.24,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.2357,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2643,
+          "rate_long": 0.2357,
+          "delta": 0.0286,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "LSTM_cov_h256_w8",
+        "category": "LSTM",
+        "hit_rate": 0.2518,
+        "ci_lo": 0.2179,
+        "n_days": 28,
+        "label": "normal",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2571,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.255,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 1
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.27,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.2518,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2571,
+          "rate_long": 0.2518,
+          "delta": 0.0054,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      },
+      {
+        "method": "LSTM_h128_w50",
+        "category": "LSTM",
+        "hit_rate": 0.2554,
+        "ci_lo": 0.225,
+        "n_days": 28,
+        "label": "normal",
+        "windows": {
+          "近1周": {
+            "n": 7,
+            "mean_rate": 0.2357,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近10天": {
+            "n": 10,
+            "mean_rate": 0.235,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 0
+            }
+          },
+          "近半月": {
+            "n": 15,
+            "mean_rate": 0.25,
+            "counts": {
+              "50+": 0,
+              "45+": 0,
+              "40+": 1
+            }
+          },
+          "近1月": {
+            "n": 28,
+            "mean_rate": 0.2554,
+            "counts": {
+              "50+": 1,
+              "45+": 1,
+              "40+": 2
+            }
+          }
+        },
+        "trend": {
+          "rate_short": 0.2357,
+          "rate_long": 0.2554,
+          "delta": -0.0196,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        }
+      }
+    ],
+    "weekly_high_hitters": [
+      {
+        "method": "xLSTM_cov_h64_w20cov",
+        "category": "xLSTM",
+        "counts_7d": {
+          "50+": 1,
+          "45+": 2,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.3,
+          "rate_long": 0.2464,
+          "delta": 0.0536,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        },
+        "label": "spiky"
+      },
+      {
+        "method": "LSTM_cov_h192_w40",
+        "category": "LSTM",
+        "counts_7d": {
+          "50+": 1,
+          "45+": 2,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.3071,
+          "rate_long": 0.2732,
+          "delta": 0.0339,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        },
+        "label": "spiky"
+      },
+      {
+        "method": "LSTM_h64_w20",
+        "category": "LSTM",
+        "counts_7d": {
+          "50+": 1,
+          "45+": 2,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.2357,
+          "rate_long": 0.2571,
+          "delta": -0.0214,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        },
+        "label": "spiky"
+      },
+      {
+        "method": "DensityOpt_recency_top5_K14_20",
+        "category": "DensityOpt",
+        "counts_7d": {
+          "50+": 1,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.2786,
+          "rate_long": 0.2554,
+          "delta": 0.0232,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "LSTM_h64_w7",
+        "category": "LSTM",
+        "counts_7d": {
+          "50+": 1,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.2929,
+          "rate_long": 0.2857,
+          "delta": 0.0071,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        },
+        "label": "spiky"
+      },
+      {
+        "method": "xLSTM_h256_w40",
+        "category": "xLSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 2,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.35,
+          "rate_long": 0.2875,
+          "delta": 0.0625,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        },
+        "label": "spiky"
+      },
+      {
+        "method": "xLSTM_h256_w5",
+        "category": "xLSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 2,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.2786,
+          "rate_long": 0.2482,
+          "delta": 0.0304,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        },
+        "label": "spiky"
+      },
+      {
+        "method": "LSTM_cov_h256_w15",
+        "category": "LSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 3
+        },
+        "trend": {
+          "rate_short": 0.3,
+          "rate_long": 0.2768,
+          "delta": 0.0232,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        },
+        "label": "spiky"
+      },
+      {
+        "method": "xLSTM_h64_w7",
+        "category": "xLSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 3
+        },
+        "trend": {
+          "rate_short": 0.2929,
+          "rate_long": 0.2804,
+          "delta": 0.0125,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        },
+        "label": "spiky"
+      },
+      {
+        "method": "AG_Chronos2_q0.1",
+        "category": "AG",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.3071,
+          "rate_long": 0.245,
+          "delta": 0.0621,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        },
+        "label": "ignore"
+      },
+      {
+        "method": "xLSTM_cov_h256_w30cov",
+        "category": "xLSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.3071,
+          "rate_long": 0.2589,
+          "delta": 0.0482,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "xLSTM_h64_w5",
+        "category": "xLSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.3357,
+          "rate_long": 0.2875,
+          "delta": 0.0482,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "AG_ChronosWithRegressor[bolt_small]_q0.9",
+        "category": "AG",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.2857,
+          "rate_long": 0.24,
+          "delta": 0.0457,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        },
+        "label": "spiky"
+      },
+      {
+        "method": "AG_ChronosWithRegressor[bolt_small]_q0.2",
+        "category": "AG",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.3,
+          "rate_long": 0.255,
+          "delta": 0.045,
+          "direction": "📈",
+          "short": 7,
+          "long": 30
+        },
+        "label": "spiky"
+      },
+      {
+        "method": "xLSTM_cov_h256_w12cov",
+        "category": "xLSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.2857,
+          "rate_long": 0.2589,
+          "delta": 0.0268,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "LSTM_h128_w10",
+        "category": "LSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.2857,
+          "rate_long": 0.2603,
+          "delta": 0.0254,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "LSTM_h128_w20",
+        "category": "LSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.2929,
+          "rate_long": 0.2679,
+          "delta": 0.025,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "xLSTM_cov_h96_w40cov",
+        "category": "xLSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.2714,
+          "rate_long": 0.2482,
+          "delta": 0.0232,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "LSTM_cov_h64_w20",
+        "category": "LSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.2786,
+          "rate_long": 0.2696,
+          "delta": 0.0089,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      },
+      {
+        "method": "LSTM_cov_h64_w8",
+        "category": "LSTM",
+        "counts_7d": {
+          "50+": 0,
+          "45+": 1,
+          "40+": 2
+        },
+        "trend": {
+          "rate_short": 0.2643,
+          "rate_long": 0.2571,
+          "delta": 0.0071,
+          "direction": "→",
+          "short": 7,
+          "long": 30
+        },
+        "label": "normal"
+      }
+    ]
+  }
+}
