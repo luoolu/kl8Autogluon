@@ -76,6 +76,21 @@ def _fifty_frequency(hits_seq: list[tuple]) -> dict:
     }
 
 
+def _since_series(seq: list[tuple], draws_since_last: int | None) -> list[dict]:
+    """Per-period hit series for the N draws since the last 50+ (oldest→newest).
+
+    ``N == draws_since_last`` (e.g. '距上次50+ 5期前' → the last 5 draws). Empty
+    when the most recent draw was itself a 50+ (``draws_since_last == 0``) or no
+    50+ ever occurred (``None``)."""
+    if not draws_since_last:
+        return []
+    tail = seq[-draws_since_last:]
+    return [
+        {"date": d, "hits": h, "rate": round(h / 20, 4), "is45": h >= HIGH_HITS}
+        for d, h in tail
+    ]
+
+
 def build_multi_50_tracking(
     per_day: dict,
     dates: list[str],
@@ -109,6 +124,7 @@ def build_multi_50_tracking(
                 "base_rate_50": freq["base_rate_50"],
                 "avg_gap_days": freq["avg_gap_days"],
                 "draws_since_last": freq["draws_since_last"],
+                "since_series": _since_series(seq, freq["draws_since_last"]),
                 "windows": windowed_high_counts(seq, windows),
                 "trend": recent_trend(seq),
                 "next_period_50_prob": fwd,
@@ -145,8 +161,51 @@ def _gap_str(e: dict) -> str:
     return f"约{g:.0f}天/次" if g else "—"
 
 
+def _since_str(e: dict) -> str:
+    """'距上次50+' for a recommendation title — draws since the method last cleared 50%.
+
+    0 means the most recent draw was itself a 50+ (just hit); None means it has
+    never cleared 50% in the tracked history."""
+    since = e.get("draws_since_last")
+    if since is None:
+        return "距上次50+ —"
+    if since == 0:
+        return "距上次50+ 0期前(昨日刚中)"
+    return f"距上次50+ {since}期前"
+
+
 def _trend_cell(tr: dict) -> str:
     return f"{tr.get('arrow', '→')} {tr.get('rate_short', 0):.0%}"
+
+
+def _since_series_line(e: dict) -> str | None:
+    """Render the per-period hit series since the last 50+, with a simple trend.
+
+    e.g. '距上次50+ 5期每日命中: 3 → 7 → 4 → 6 → 2/20 (均6.4, 趋势📉)'. Pure
+    description; the next-draw probability is unchanged (i.i.d., 0.47%)."""
+    series = e.get("since_series") or []
+    n = len(series)
+    if n == 0:
+        return None
+    cells = []
+    for s in series:
+        mark = "🔥" if s["is45"] else ""
+        cells.append(f"{s['hits']}{mark}")
+    seq_str = " → ".join(cells)
+    hits = [s["hits"] for s in series]
+    mean = sum(hits) / n
+    # trend over the window: compare first vs second half (newest matters)
+    if n >= 2:
+        half = n // 2
+        early = sum(hits[:half]) / half if half else hits[0]
+        late = sum(hits[n - half :]) / half if half else hits[-1]
+        arrow = "📈" if late - early >= 1 else "📉" if late - early <= -1 else "→"
+    else:
+        arrow = "→"
+    return (
+        f"- 距上次50+ {n}期每日命中(个/20): **{seq_str}** "
+        f"(均{mean:.1f}, 趋势{arrow}; 🔥=该期≥9/20)"
+    )
 
 
 def render_md(block: dict) -> str:
@@ -178,10 +237,13 @@ def render_md(block: dict) -> str:
                 ", ".join(str(n) for n in e["pool"]) if e["pool"] else "(今日无池)"
             )
             md.append(
-                f"**{i}. {e['method']}** ({e['category']}) — 历史 "
+                f"**{i}. {e['method']}** ({e['category']}) — **{_since_str(e)}** — 历史 "
                 f"**{e['n50']}×50+** / {e['n45']}×45+ over {e['n_days']}天 "
                 f"(频率 {_gap_str(e)}), 近况 {_trend_cell(e['trend'])}"
             )
+            since_line = _since_series_line(e)
+            if since_line:
+                md.append(since_line)
             md.append(f"- 池(20号): `{pool_str}`")
         md.append("")
     else:

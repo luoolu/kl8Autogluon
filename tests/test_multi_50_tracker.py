@@ -111,6 +111,56 @@ def test_render_md_headers_and_honesty():
     assert m50.render_md(block) == md
 
 
+def test_recommended_shows_draws_since_last_50():
+    # A clears 50+ at idx 0 and 1, then 2 non-hits -> draws_since_last == 2
+    per_day, dates = make_panel({"A": [10, 10, 2, 2]})
+    today = {"A": pool_with_hits(7)}
+    block = m50.build_multi_50_tracking(per_day, dates, today_pools=today, min_50=2)
+    assert block["recommended"][0]["draws_since_last"] == 2
+    md = m50.render_md(block)
+    # the recommendation title line must surface the gap-since-last-50+
+    assert "距上次50+" in md
+    assert "2期前" in md
+
+
+def test_since_last_daily_series_tracks_n_periods():
+    # 50+ at idx 0 and 1, then hits [3, 7, 4, 6, 2] -> draws_since_last == 5
+    per_day, dates = make_panel({"A": [10, 10, 3, 7, 4, 6, 2]})
+    today = {"A": pool_with_hits(7)}
+    block = m50.build_multi_50_tracking(per_day, dates, today_pools=today, min_50=2)
+    e = block["recommended"][0]
+    assert e["draws_since_last"] == 5
+    # the per-period hit series since the last 50+ (most recent last)
+    series = [s["hits"] for s in e["since_series"]]
+    assert series == [3, 7, 4, 6, 2]
+
+
+def test_since_last_daily_series_empty_when_just_hit():
+    # last draw is itself a 50+ -> nothing since
+    per_day, dates = make_panel({"A": [10, 2, 10]})
+    today = {"A": pool_with_hits(7)}
+    block = m50.build_multi_50_tracking(per_day, dates, today_pools=today, min_50=2)
+    e = block["recommended"][0]
+    assert e["draws_since_last"] == 0
+    assert e["since_series"] == []
+
+
+def test_render_md_shows_since_series_and_trend():
+    per_day, dates = make_panel({"A": [10, 10, 3, 7, 4, 6, 9]})
+    today = {"A": pool_with_hits(7)}
+    block = m50.build_multi_50_tracking(per_day, dates, today_pools=today, min_50=2)
+    md = m50.render_md(block)
+    assert "距上次50+ 5期" in md  # series header references the N periods
+    # each period's hit count appears in a sparkline/sequence line
+    assert "9/20" in md or "命中" in md
+
+
+def test_recommended_since_str_handles_just_hit_and_never():
+    assert m50._since_str({"draws_since_last": 0}) == "距上次50+ 0期前(昨日刚中)"
+    assert m50._since_str({"draws_since_last": 5}) == "距上次50+ 5期前"
+    assert m50._since_str({"draws_since_last": None}) == "距上次50+ —"
+
+
 def test_render_md_empty_safe():
     per_day, dates = make_panel({"C": [3, 3, 3]})  # nobody clears 50+ twice
     block = m50.build_multi_50_tracking(per_day, dates, min_50=2)
