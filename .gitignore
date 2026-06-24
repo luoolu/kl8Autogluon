@@ -65,18 +65,12 @@ Forecasted/kl8_w1_backtest/20*/
 Forecasted/dlt/20*/
 Forecasted/ssq/20*/
 
-# kl8 daily snapshots: publish human-readable .md reports + a few small JSON
-# summaries online (auto-committed by run_daily.py); keep heavy artifacts
-# (model weights, the 2.3MB lstm_density_optimizer.json, png, csv) out of git.
-Forecasted/kl8/20*/*
-!Forecasted/kl8/20*/*.md
-!Forecasted/kl8/20*/daily_report.json
-!Forecasted/kl8/20*/method_stats.json
-!Forecasted/kl8/20*/trend_recommendation.json
-!Forecasted/kl8/20*/multi_50_tracker.json
-# ...but ALL_METHODS_PREDICTIONS.md is a heavy dump (historical backfills ~3MB
-# each); re-ignore it (overrides the *.md rule above) — regenerable, not for online.
-Forecasted/kl8/20*/ALL_METHODS_PREDICTIONS.md
+# kl8 daily snapshots: publish the ENTIRE day's report folder to GitHub so it
+# can be browsed online (auto-committed by run_daily.py). Per user (2026-06-24):
+# every file under each date dir is pushed EXCEPT the heavy, regenerable
+# AutoGluon model-weights dir `ag_models/` (also covered by the **/ag_models/
+# rule above; kept explicit here to document the daily-folder policy).
+Forecasted/kl8/20*/ag_models/
 
 # Experiment result artifacts (large; re-runnable)
 experiments/*_results/
