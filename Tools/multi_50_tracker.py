@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from datetime import date
 from pathlib import Path
 
@@ -52,6 +53,8 @@ from method_trend_picker import (
 # 1-week / 2-week / 3-week / 1-month, as trailing draw counts (issue axis, E95).
 WINDOWS_50 = (("一周内", 7), ("两周内", 14), ("三周内", 21), ("一个月内", 30))
 MIN_50 = 2  # "多次" = cleared 50% at least this many times historically
+CYCLE_DUE_RATIO = 0.5  # only recommend after at least half the average 50+ gap
+SINCE_SERIES_DISPLAY_MAX = 30
 
 
 def _fifty_frequency(hits_seq: list[tuple]) -> dict:
@@ -73,6 +76,38 @@ def _fifty_frequency(hits_seq: list[tuple]) -> dict:
         "base_rate_50": round(n50 / n, 4) if n else 0.0,
         "avg_gap_days": avg_gap,
         "draws_since_last": draws_since_last,
+    }
+
+
+def _cycle_readiness(freq: dict, min_due_ratio: float = CYCLE_DUE_RATIO) -> dict:
+    """Cycle gate for recommendations, derived from the method's own 50+ cadence."""
+    since = freq.get("draws_since_last")
+    avg_gap = freq.get("avg_gap_days")
+    if since is None or not avg_gap:
+        return {
+            "cycle_due_score": 0.0,
+            "cycle_due_threshold": None,
+            "cycle_status": "周期未知",
+            "is_cycle_due": False,
+        }
+
+    threshold = max(1, math.ceil(avg_gap * min_due_ratio))
+    score = since / avg_gap
+    if since == 0:
+        status = "刚50+冷却"
+        is_due = False
+    elif since < threshold:
+        status = "未到周期"
+        is_due = False
+    else:
+        status = "周期到位"
+        is_due = True
+
+    return {
+        "cycle_due_score": round(score, 4),
+        "cycle_due_threshold": threshold,
+        "cycle_status": status,
+        "is_cycle_due": is_due,
     }
 
 
@@ -114,6 +149,7 @@ def build_multi_50_tracking(
         if freq["n50"] < min_50:
             continue
         pool = sorted(today_pools.get(m, set()))
+        cycle = _cycle_readiness(freq)
         methods.append(
             {
                 "method": m,
@@ -130,6 +166,7 @@ def build_multi_50_tracking(
                 "next_period_50_prob": fwd,
                 "has_today": m in today_pools,
                 "pool": pool,
+                **cycle,
             }
         )
 
@@ -141,10 +178,20 @@ def build_multi_50_tracking(
             e["method"],
         )
     )
-    recommended = [e for e in methods if e["has_today"]][:5]
+    recommended = sorted(
+        (e for e in methods if e["has_today"] and e["is_cycle_due"]),
+        key=lambda e: (
+            -e["cycle_due_score"],
+            -e["base_rate_50"],
+            -e["n50"],
+            e["avg_gap_days"] if e["avg_gap_days"] is not None else 1e9,
+            e["method"],
+        ),
+    )[:5]
     return {
         "windows": [{"label": label, "n": w} for label, w in windows],
         "min_50": min_50,
+        "cycle_due_ratio": CYCLE_DUE_RATIO,
         "next_period_50_prob": fwd,
         "next_period_45_prob": round(next_period_high_prob(hi=HIGH_HITS), 6),
         "n_tracked": len(methods),
@@ -178,15 +225,27 @@ def _trend_cell(tr: dict) -> str:
     return f"{tr.get('arrow', '→')} {tr.get('rate_short', 0):.0%}"
 
 
+def _cycle_str(e: dict) -> str:
+    status = e.get("cycle_status", "周期未知")
+    threshold = e.get("cycle_due_threshold")
+    score = e.get("cycle_due_score", 0.0)
+    if threshold is None:
+        return status
+    return f"{status} {score:.0%}/≥{threshold}期"
+
+
 def _since_series_line(e: dict) -> str | None:
     """Render the per-period hit series since the last 50+, with a simple trend.
 
     e.g. '距上次50+ 5期每日命中: 3 → 7 → 4 → 6 → 2/20 (均6.4, 趋势📉)'. Pure
     description; the next-draw probability is unchanged (i.i.d., 0.47%)."""
-    series = e.get("since_series") or []
-    n = len(series)
-    if n == 0:
+    full_series = e.get("since_series") or []
+    n_total = len(full_series)
+    if n_total == 0:
         return None
+    omitted = max(0, n_total - SINCE_SERIES_DISPLAY_MAX)
+    series = full_series[-SINCE_SERIES_DISPLAY_MAX:]
+    n = len(series)
     cells = []
     for s in series:
         mark = "🔥" if s["is45"] else ""
@@ -202,8 +261,9 @@ def _since_series_line(e: dict) -> str | None:
         arrow = "📈" if late - early >= 1 else "📉" if late - early <= -1 else "→"
     else:
         arrow = "→"
+    scope = f"最近{n}期, 前{omitted}期略" if omitted else f"{n}期"
     return (
-        f"- 距上次50+ {n}期每日命中(个/20): **{seq_str}** "
+        f"- 距上次50+ {n_total}期每日命中({scope}, 个/20): **{seq_str}** "
         f"(均{mean:.1f}, 趋势{arrow}; 🔥=该期≥9/20)"
     )
 
@@ -214,13 +274,15 @@ def render_md(block: dict) -> str:
     min_50 = block.get("min_50", MIN_50)
     n_tracked = block.get("n_tracked", 0)
     windows = block.get("windows", [])
+    cycle_due_ratio = block.get("cycle_due_ratio", CYCLE_DUE_RATIO)
     win_labels = [w["label"] for w in windows]
 
     md: list[str] = [
         "# 多次 50%+ 命中方法追踪 (E114) — 全方法\n",
         f"> 跟踪**所有方法**中历史上 **≥{min_50} 次** 清过 **50%+ (≥10/20)** 的方法, "
         "给出近 **1周/2周/3周/1月** 的 50+/45+ 命中次数、频率(平均多久一次 50+)、"
-        "近况趋势, 以及**下期 50%+ 概率**, 按概率从高到低排列。\n",
+        "近况趋势, 以及**下期 50%+ 概率**。今日推荐只取**周期到位**的方法: "
+        f"距上次 50+ 至少达到其历史平均 50+ 间隔的 {cycle_due_ratio:.0%}。\n",
         f"> ⚠️ **诚实声明**: KL8 每号≈i.i.d. Bernoulli(0.25)。任意 size-20 池**下期**"
         f"清 50% 的概率 = **{p50:.2%}** (超几何 P(≥10/20)), 清 45% = "
         f"**{block.get('next_period_45_prob', 0):.2%}** — 这是**常数**, 对所有方法相同, "
@@ -230,7 +292,9 @@ def render_md(block: dict) -> str:
     ]
 
     rec = block.get("recommended", [])
-    md.append(f"## 🎯 今日推荐 (历史 50+ 频率最高、且今日有池, 共 {len(rec)} 个)\n")
+    md.append(
+        f"## 🎯 今日推荐 (周期到位、今日有池, 按周期进度+历史频率排序, 共 {len(rec)} 个)\n"
+    )
     if rec:
         for i, e in enumerate(rec, 1):
             pool_str = (
@@ -239,7 +303,7 @@ def render_md(block: dict) -> str:
             md.append(
                 f"**{i}. {e['method']}** ({e['category']}) — **{_since_str(e)}** — 历史 "
                 f"**{e['n50']}×50+** / {e['n45']}×45+ over {e['n_days']}天 "
-                f"(频率 {_gap_str(e)}), 近况 {_trend_cell(e['trend'])}"
+                f"(频率 {_gap_str(e)}), 周期 **{_cycle_str(e)}**, 近况 {_trend_cell(e['trend'])}"
             )
             since_line = _since_series_line(e)
             if since_line:
@@ -247,17 +311,19 @@ def render_md(block: dict) -> str:
             md.append(f"- 池(20号): `{pool_str}`")
         md.append("")
     else:
-        md.append("(今日无多次-50+ 方法带可用号池)\n")
+        md.append("(今日无多次-50+ 方法同时满足“今日有池 + 周期到位”)\n")
 
-    md.append(f"## 📋 全部多次 50%+ 方法 (共 {n_tracked} 个, 按历史 50+ 频率降序)\n")
+    md.append(
+        f"## 📋 全部多次 50%+ 方法 (共 {n_tracked} 个, 按历史 50+ 频率降序)\n"
+    )
     if not block.get("methods"):
         md.append(f"(暂无方法历史上 ≥{min_50} 次清过 50%)\n")
         return "\n".join(md)
 
-    head = "| # | 方法 | 类别 | 历史50+/天数 | 50+频率 | 频率(平均) | 距上次 | "
+    head = "| # | 方法 | 类别 | 历史50+/天数 | 50+频率 | 频率(平均) | 距上次 | 周期状态 | "
     head += " | ".join(f"{lab}50+" for lab in win_labels)
     head += " | 近况 | 下期50%概率 |"
-    sep = "|---|------|------|------|------:|------|------:|"
+    sep = "|---|------|------|------|------:|------|------:|------|"
     sep += "|".join([":---:"] * len(win_labels))
     sep += "|------|------:|"
     md.append(head)
@@ -269,7 +335,7 @@ def render_md(block: dict) -> str:
         md.append(
             f"| {i} | {e['method'][:36]} | {e['category']} | "
             f"{e['n50']}/{e['n_days']} | {e['base_rate_50']:.1%} | "
-            f"{_gap_str(e)} | {since_str} | {win_cells} | "
+            f"{_gap_str(e)} | {since_str} | {_cycle_str(e)} | {win_cells} | "
             f"{_trend_cell(e['trend'])} | {e['next_period_50_prob']:.2%} |"
         )
     md.append(

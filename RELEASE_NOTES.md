@@ -2,6 +2,49 @@
 
 ---
 
+### v6.27.0 — MULTI_50_TRACKER 周期门槛与冷却推荐 (2026-06-27)
+
+**核心修复**: `MULTI_50_TRACKER.md` 的“今日推荐”不再只按历史 50%+ 频率取前几名；新增**周期到位**门槛，避免把“昨天刚 50%+”的方法隔天继续推荐。
+
+#### 背景与根因
+- 旧逻辑在 `build_multi_50_tracking()` 中按历史 50%+ 频率排序后，直接取今日有池的方法进入推荐。
+- 这会让 `draws_since_last == 0` 的方法进入推荐区；例如 2026-06-27 报告中，`AG_AutoETS_q0.3`、`AG_DynamicOptimizedTheta_q0.3` 属于“昨日刚中”，但仍被列为今日推荐。
+- 这种推荐和报告自己的诚实声明冲突：历史多次 50%+ 和近期热度不提高下期 50%+ 概率，刚中后的隔日追热尤其没有依据。
+
+#### 改进
+- 新增周期门槛: `draws_since_last / avg_gap_days >= 50%` 才算**周期到位**。
+- 新增结构化字段: `cycle_due_score`、`cycle_due_threshold`、`cycle_status`、`is_cycle_due`。
+- “今日推荐”现在只选 `今日有池 + 周期到位` 的方法，并按**周期进度优先、历史 50%+ 频率次之**排序。
+- “刚 50%+ 冷却”和“未到周期”的方法仍保留在全量追踪表，便于诊断，但不进入今日推荐。
+- 推荐区的“距上次 50%+ 每日命中”长序列只展示最近 30 期，并标明前面省略期数，避免报告被长历史刷屏。
+- 已重生成 `Forecasted/kl8/2026-06-27/MULTI_50_TRACKER.md` 和 `multi_50_tracker.json`。
+
+#### 2026-06-27 结果
+- 今日推荐已排除昨日刚中的:
+  - `AG_AutoETS_q0.3`
+  - `AG_DynamicOptimizedTheta_q0.3`
+  - `AG_SeasonalNaive_q0.4`
+- 新推荐均为 `cycle_status == "周期到位"`，且无 `draws_since_last == 0`。
+
+#### 质量
+- 新增回归测试覆盖:
+  - 昨日刚 50%+ 的方法不进入今日推荐。
+  - 未到周期的方法不进入今日推荐。
+  - 长“距上次 50%+”序列在 Markdown 中裁剪到最近 30 期。
+- 发布前全量测试发现 E109 两分位组合测试随 119 天数据出现 2 个边缘名义阳性；已将断言改为“无实质性 edge（CI 下界超过基线 1pp）”，避免 4k+ 多重比较中的微小漂移误报。
+- 验证:
+  - `pytest tests/test_multi_50_tracker.py -q` → 16 passed
+  - `ruff check Tools/multi_50_tracker.py tests/test_multi_50_tracker.py` → passed
+  - 干净提交态 `pytest -q` → 500 passed, 2 skipped
+  - 额外脚本断言 2026-06-27 推荐全为周期到位，且刚 50%+ 方法均被排除。
+
+#### 备注
+- 本次 release 提交 MULTI_50_TRACKER 周期门槛、E109 测试维护、版本号和 release notes。
+- 工作区中已有的抓取守卫、日报退出码和 `random_combine.py` 草稿未纳入本次发布。
+- 内部包版本 `pyproject.toml` / `uv.lock` 4.46.0 → **4.47.0**。
+
+---
+
 ### v6.15.0 — E54 变长高概率号码 + E55 xLSTM 集成 (2026-04-22)
 
 **核心新增**: 两项独立研究, 共接入 154 个跨族 predictor 的 tail-focused 变长选号池.

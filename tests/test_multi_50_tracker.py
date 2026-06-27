@@ -123,6 +123,27 @@ def test_recommended_shows_draws_since_last_50():
     assert "2期前" in md
 
 
+def test_recommendation_requires_cycle_due_and_excludes_just_hit():
+    per_day, dates = make_panel(
+        {
+            "JUST_HIT": [10, 10],  # highest frequency, but last draw just cleared 50+
+            "DUE": [10, 10, 2, 2],  # lower frequency, but past its average 50+ gap
+            "TOO_EARLY": [10, 2, 2, 2, 2, 10, 2],
+        }
+    )
+    today = {m: pool_with_hits(7) for m in ("JUST_HIT", "DUE", "TOO_EARLY")}
+
+    block = m50.build_multi_50_tracking(per_day, dates, today_pools=today, min_50=2)
+
+    recommended = [e["method"] for e in block["recommended"]]
+    assert recommended == ["DUE"]
+    assert block["recommended"][0]["cycle_status"] == "周期到位"
+
+    entries = {e["method"]: e for e in block["methods"]}
+    assert entries["JUST_HIT"]["cycle_status"] == "刚50+冷却"
+    assert entries["TOO_EARLY"]["cycle_status"] == "未到周期"
+
+
 def test_since_last_daily_series_tracks_n_periods():
     # 50+ at idx 0 and 1, then hits [3, 7, 4, 6, 2] -> draws_since_last == 5
     per_day, dates = make_panel({"A": [10, 10, 3, 7, 4, 6, 2]})
@@ -140,7 +161,7 @@ def test_since_last_daily_series_empty_when_just_hit():
     per_day, dates = make_panel({"A": [10, 2, 10]})
     today = {"A": pool_with_hits(7)}
     block = m50.build_multi_50_tracking(per_day, dates, today_pools=today, min_50=2)
-    e = block["recommended"][0]
+    e = block["methods"][0]
     assert e["draws_since_last"] == 0
     assert e["since_series"] == []
 
@@ -153,6 +174,21 @@ def test_render_md_shows_since_series_and_trend():
     assert "距上次50+ 5期" in md  # series header references the N periods
     # each period's hit count appears in a sparkline/sequence line
     assert "9/20" in md or "命中" in md
+
+
+def test_since_series_line_truncates_long_history_for_readability():
+    e = {
+        "since_series": [
+            {"date": f"2026-01-{i + 1:02d}", "hits": i % 10, "is45": False}
+            for i in range(35)
+        ]
+    }
+
+    line = m50._since_series_line(e)
+
+    assert "距上次50+ 35期" in line
+    assert "最近30期" in line
+    assert "前5期略" in line
 
 
 def test_recommended_since_str_handles_just_hit_and_never():
