@@ -1,0 +1,9231 @@
+{
+  "date": "2026-06-30",
+  "windows": [
+    {
+      "label": "一周内",
+      "n": 7
+    },
+    {
+      "label": "两周内",
+      "n": 14
+    },
+    {
+      "label": "三周内",
+      "n": 21
+    },
+    {
+      "label": "一个月内",
+      "n": 30
+    }
+  ],
+  "min_50": 2,
+  "cycle_due_ratio": 0.5,
+  "next_period_50_prob": 0.004743,
+  "next_period_45_prob": 0.021024,
+  "n_tracked": 21,
+  "methods": [
+    {
+      "method": "AG_AutoETS_q0.3",
+      "category": "AG",
+      "n50": 3,
+      "n45": 8,
+      "n_days": 41,
+      "base_rate_50": 0.0732,
+      "avg_gap_days": 13.7,
+      "draws_since_last": 1,
+      "since_series": [
+        {
+          "date": "2026-06-29",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 3,
+          "n50": 2
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 5,
+          "n50": 3
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 5,
+          "n50": 3
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 7,
+          "n50": 3
+        }
+      },
+      "trend": {
+        "arrow": "📈",
+        "rate_short": 0.3643,
+        "rate_long": 0.2833,
+        "delta": 0.081
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        1,
+        2,
+        5,
+        6,
+        13,
+        17,
+        18,
+        20,
+        21,
+        22,
+        24,
+        30,
+        32,
+        33,
+        38,
+        40,
+        46,
+        49,
+        55,
+        64
+      ],
+      "cycle_due_score": 0.073,
+      "cycle_due_threshold": 7,
+      "cycle_status": "未到周期",
+      "is_cycle_due": false
+    },
+    {
+      "method": "AG_DynamicOptimizedTheta_q0.3",
+      "category": "AG",
+      "n50": 3,
+      "n45": 8,
+      "n_days": 41,
+      "base_rate_50": 0.0732,
+      "avg_gap_days": 13.7,
+      "draws_since_last": 1,
+      "since_series": [
+        {
+          "date": "2026-06-29",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 3,
+          "n50": 2
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 5,
+          "n50": 3
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 5,
+          "n50": 3
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 7,
+          "n50": 3
+        }
+      },
+      "trend": {
+        "arrow": "📈",
+        "rate_short": 0.3643,
+        "rate_long": 0.2833,
+        "delta": 0.081
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        1,
+        2,
+        5,
+        6,
+        13,
+        17,
+        18,
+        20,
+        21,
+        22,
+        24,
+        30,
+        32,
+        33,
+        38,
+        40,
+        46,
+        49,
+        55,
+        64
+      ],
+      "cycle_due_score": 0.073,
+      "cycle_due_threshold": 7,
+      "cycle_status": "未到周期",
+      "is_cycle_due": false
+    },
+    {
+      "method": "xLSTM_h128_w15",
+      "category": "xLSTM",
+      "n50": 3,
+      "n45": 3,
+      "n_days": 41,
+      "base_rate_50": 0.0732,
+      "avg_gap_days": 13.7,
+      "draws_since_last": 4,
+      "since_series": [
+        {
+          "date": "2026-06-26",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-27",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 1,
+          "n50": 1
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 1,
+          "n50": 1
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 2,
+          "n50": 2
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 3,
+          "n50": 3
+        }
+      },
+      "trend": {
+        "arrow": "→",
+        "rate_short": 0.3143,
+        "rate_long": 0.285,
+        "delta": 0.0293
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        5,
+        6,
+        14,
+        23,
+        24,
+        25,
+        27,
+        31,
+        35,
+        39,
+        43,
+        47,
+        50,
+        52,
+        53,
+        59,
+        71,
+        74,
+        76,
+        78
+      ],
+      "cycle_due_score": 0.292,
+      "cycle_due_threshold": 7,
+      "cycle_status": "未到周期",
+      "is_cycle_due": false
+    },
+    {
+      "method": "xLSTM_cov_h64_w12cov",
+      "category": "xLSTM",
+      "n50": 2,
+      "n45": 4,
+      "n_days": 41,
+      "base_rate_50": 0.0488,
+      "avg_gap_days": 20.5,
+      "draws_since_last": 11,
+      "since_series": [
+        {
+          "date": "2026-06-19",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-20",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-21",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-22",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-23",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-24",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-25",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-26",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-27",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 0,
+          "n50": 0
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 1,
+          "n50": 1
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 1,
+          "n50": 1
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 2,
+          "n50": 2
+        }
+      },
+      "trend": {
+        "arrow": "→",
+        "rate_short": 0.25,
+        "rate_long": 0.26,
+        "delta": -0.01
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        12,
+        27,
+        30,
+        32,
+        34,
+        35,
+        39,
+        41,
+        44,
+        45,
+        47,
+        51,
+        52,
+        53,
+        56,
+        57,
+        61,
+        63,
+        64,
+        78
+      ],
+      "cycle_due_score": 0.5366,
+      "cycle_due_threshold": 11,
+      "cycle_status": "周期到位",
+      "is_cycle_due": true
+    },
+    {
+      "method": "xLSTM_h64_w7",
+      "category": "xLSTM",
+      "n50": 2,
+      "n45": 6,
+      "n_days": 41,
+      "base_rate_50": 0.0488,
+      "avg_gap_days": 20.5,
+      "draws_since_last": 9,
+      "since_series": [
+        {
+          "date": "2026-06-21",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-22",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-23",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-06-24",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-25",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-26",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-27",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 1,
+          "n50": 0
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 3,
+          "n50": 2
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 5,
+          "n50": 2
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 6,
+          "n50": 2
+        }
+      },
+      "trend": {
+        "arrow": "📉",
+        "rate_short": 0.2429,
+        "rate_long": 0.2833,
+        "delta": -0.0405
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        1,
+        5,
+        8,
+        17,
+        26,
+        27,
+        30,
+        31,
+        32,
+        35,
+        43,
+        51,
+        53,
+        54,
+        56,
+        71,
+        72,
+        73,
+        77,
+        80
+      ],
+      "cycle_due_score": 0.439,
+      "cycle_due_threshold": 11,
+      "cycle_status": "未到周期",
+      "is_cycle_due": false
+    },
+    {
+      "method": "AG_DirectTabular_q0.1",
+      "category": "AG",
+      "n50": 3,
+      "n45": 8,
+      "n_days": 168,
+      "base_rate_50": 0.0179,
+      "avg_gap_days": 56.0,
+      "draws_since_last": 53,
+      "since_series": [
+        {
+          "date": "2026-03-22",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-23",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-24",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-25",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-26",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-27",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-03",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-04-04",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-04-05",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-04-10",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-11",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-04-12",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-20",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-05-21",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-22",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-05-23",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-05-24",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-25",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-26",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-05-27",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-28",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-29",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-05-30",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-31",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-01",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-02",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-03",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-04",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-05",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-06",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-07",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-08",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-09",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-10",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-11",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-12",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-13",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-14",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-06-15",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-16",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-17",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-18",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-19",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-20",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-21",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-06-22",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-23",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-24",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-25",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-26",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-27",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 0,
+          "n50": 0
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 1,
+          "n50": 0
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 2,
+          "n50": 0
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 2,
+          "n50": 0
+        }
+      },
+      "trend": {
+        "arrow": "→",
+        "rate_short": 0.2357,
+        "rate_long": 0.2367,
+        "delta": -0.001
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        1,
+        3,
+        6,
+        8,
+        13,
+        16,
+        17,
+        23,
+        26,
+        27,
+        32,
+        36,
+        38,
+        40,
+        45,
+        47,
+        51,
+        56,
+        58,
+        65
+      ],
+      "cycle_due_score": 0.9464,
+      "cycle_due_threshold": 28,
+      "cycle_status": "周期到位",
+      "is_cycle_due": true
+    },
+    {
+      "method": "AG_DirectTabular_q0.2",
+      "category": "AG",
+      "n50": 3,
+      "n45": 6,
+      "n_days": 168,
+      "base_rate_50": 0.0179,
+      "avg_gap_days": 56.0,
+      "draws_since_last": 7,
+      "since_series": [
+        {
+          "date": "2026-06-23",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-24",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-25",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-26",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-27",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 0,
+          "n50": 0
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 2,
+          "n50": 2
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 2,
+          "n50": 2
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 2,
+          "n50": 2
+        }
+      },
+      "trend": {
+        "arrow": "📈",
+        "rate_short": 0.3071,
+        "rate_long": 0.2683,
+        "delta": 0.0388
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        2,
+        5,
+        8,
+        11,
+        16,
+        18,
+        21,
+        24,
+        29,
+        31,
+        35,
+        39,
+        41,
+        44,
+        47,
+        51,
+        55,
+        59,
+        61,
+        67
+      ],
+      "cycle_due_score": 0.125,
+      "cycle_due_threshold": 28,
+      "cycle_status": "未到周期",
+      "is_cycle_due": false
+    },
+    {
+      "method": "AG_WeightedEnsemble_q0.8",
+      "category": "AG",
+      "n50": 3,
+      "n45": 6,
+      "n_days": 168,
+      "base_rate_50": 0.0179,
+      "avg_gap_days": 56.0,
+      "draws_since_last": 32,
+      "since_series": [
+        {
+          "date": "2026-05-29",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-05-30",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-05-31",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-01",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-02",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-03",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-04",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-05",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-06",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-07",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-08",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-09",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-10",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-11",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-12",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-13",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-14",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-15",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-16",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-17",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-18",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-06-19",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-20",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-21",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-22",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-23",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-24",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-25",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-26",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-27",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 0,
+          "n50": 0
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 1,
+          "n50": 0
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 1,
+          "n50": 0
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 1,
+          "n50": 0
+        }
+      },
+      "trend": {
+        "arrow": "📉",
+        "rate_short": 0.1929,
+        "rate_long": 0.245,
+        "delta": -0.0521
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        5,
+        7,
+        12,
+        16,
+        22,
+        26,
+        27,
+        30,
+        31,
+        33,
+        36,
+        41,
+        44,
+        45,
+        50,
+        52,
+        57,
+        59,
+        64,
+        70
+      ],
+      "cycle_due_score": 0.5714,
+      "cycle_due_threshold": 28,
+      "cycle_status": "周期到位",
+      "is_cycle_due": true
+    },
+    {
+      "method": "AG_Chronos2SmallFineTuned_q0.9",
+      "category": "AG",
+      "n50": 2,
+      "n45": 3,
+      "n_days": 167,
+      "base_rate_50": 0.012,
+      "avg_gap_days": 83.5,
+      "draws_since_last": 46,
+      "since_series": [
+        {
+          "date": "2026-04-04",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-04-05",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-04-10",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-04-11",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-04-12",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-20",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-21",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-05-22",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-23",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-05-24",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-25",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-05-26",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-27",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-28",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-29",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-30",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-31",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-01",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-02",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-03",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-04",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-05",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-06",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-07",
+          "hits": 0,
+          "rate": 0.0,
+          "is45": false
+        },
+        {
+          "date": "2026-06-08",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-09",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-10",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-11",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-12",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-13",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-14",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-15",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-16",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-17",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-18",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-19",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-20",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-21",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-22",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-23",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-24",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-25",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-26",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-27",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 0,
+          "n50": 0
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 0,
+          "n50": 0
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 0,
+          "n50": 0
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 0,
+          "n50": 0
+        }
+      },
+      "trend": {
+        "arrow": "→",
+        "rate_short": 0.2286,
+        "rate_long": 0.23,
+        "delta": -0.0014
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        8,
+        13,
+        19,
+        24,
+        28,
+        32,
+        37,
+        41,
+        45,
+        49,
+        53,
+        57,
+        60,
+        63,
+        66,
+        70,
+        73,
+        75,
+        78,
+        80
+      ],
+      "cycle_due_score": 0.5509,
+      "cycle_due_threshold": 42,
+      "cycle_status": "周期到位",
+      "is_cycle_due": true
+    },
+    {
+      "method": "AG_TemporalFusionTransformer_q0.5",
+      "category": "AG",
+      "n50": 2,
+      "n45": 6,
+      "n_days": 167,
+      "base_rate_50": 0.012,
+      "avg_gap_days": 83.5,
+      "draws_since_last": 90,
+      "since_series": [
+        {
+          "date": "2026-02-02",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-02-03",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-04",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-05",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-02-06",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-02-07",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-02-08",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-02-09",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-02-10",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-11",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-02-12",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-02-13",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-02-24",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-02-25",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-26",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-02-27",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-28",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-01",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-02",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-03",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-04",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-05",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-06",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-07",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-08",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-09",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-10",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-11",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-03-12",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-03-13",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-14",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-15",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-17",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-18",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-19",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-20",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-21",
+          "hits": 1,
+          "rate": 0.05,
+          "is45": false
+        },
+        {
+          "date": "2026-03-22",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-23",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-24",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-25",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-03-26",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-27",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-04-03",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-04-04",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-05",
+          "hits": 1,
+          "rate": 0.05,
+          "is45": false
+        },
+        {
+          "date": "2026-04-10",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-11",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-12",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-20",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-05-21",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-22",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-23",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-05-24",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-25",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-05-26",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-05-27",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-28",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-05-29",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-30",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-31",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-01",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-02",
+          "hits": 1,
+          "rate": 0.05,
+          "is45": false
+        },
+        {
+          "date": "2026-06-03",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-04",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-05",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-06",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-07",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-08",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-09",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-10",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-11",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-12",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-13",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-14",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-15",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-16",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-17",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-18",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-06-19",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-20",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-21",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-22",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-23",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-24",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-25",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-26",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-27",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 0,
+          "n50": 0
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 1,
+          "n50": 0
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 1,
+          "n50": 0
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 1,
+          "n50": 0
+        }
+      },
+      "trend": {
+        "arrow": "📉",
+        "rate_short": 0.1929,
+        "rate_long": 0.2367,
+        "delta": -0.0438
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        3,
+        7,
+        11,
+        14,
+        18,
+        22,
+        26,
+        30,
+        34,
+        38,
+        41,
+        45,
+        49,
+        53,
+        56,
+        60,
+        64,
+        68,
+        73,
+        76
+      ],
+      "cycle_due_score": 1.0778,
+      "cycle_due_threshold": 42,
+      "cycle_status": "周期到位",
+      "is_cycle_due": true
+    },
+    {
+      "method": "AG_TemporalFusionTransformer_q0.9",
+      "category": "AG",
+      "n50": 2,
+      "n45": 5,
+      "n_days": 167,
+      "base_rate_50": 0.012,
+      "avg_gap_days": 83.5,
+      "draws_since_last": 78,
+      "since_series": [
+        {
+          "date": "2026-02-24",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-02-25",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-02-26",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-27",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-02-28",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-01",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-02",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-03",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-03-04",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-05",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-06",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-07",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-08",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-09",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-10",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-11",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-03-12",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-13",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-14",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-15",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-17",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-18",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-19",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-20",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-21",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-22",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-23",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-24",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-25",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-03-26",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-27",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-04-03",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-04-04",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-05",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-04-10",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-04-11",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-04-12",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-20",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-21",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-05-22",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-05-23",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-24",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-25",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-26",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-05-27",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-28",
+          "hits": 1,
+          "rate": 0.05,
+          "is45": false
+        },
+        {
+          "date": "2026-05-29",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-05-30",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-31",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-01",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-02",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-03",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-04",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-05",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-06",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-07",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-08",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-09",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-10",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-11",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-12",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-13",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-14",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-15",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-16",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-17",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-18",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-19",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-20",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-21",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-22",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-23",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-24",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-25",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-26",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-27",
+          "hits": 1,
+          "rate": 0.05,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 0,
+          "n50": 0
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 0,
+          "n50": 0
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 0,
+          "n50": 0
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 0,
+          "n50": 0
+        }
+      },
+      "trend": {
+        "arrow": "→",
+        "rate_short": 0.2143,
+        "rate_long": 0.2433,
+        "delta": -0.029
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        7,
+        13,
+        19,
+        22,
+        26,
+        30,
+        34,
+        38,
+        44,
+        47,
+        51,
+        54,
+        58,
+        63,
+        65,
+        69,
+        72,
+        75,
+        79,
+        80
+      ],
+      "cycle_due_score": 0.9341,
+      "cycle_due_threshold": 42,
+      "cycle_status": "周期到位",
+      "is_cycle_due": true
+    },
+    {
+      "method": "AG_TemporalFusionTransformer_qmean",
+      "category": "AG",
+      "n50": 2,
+      "n45": 6,
+      "n_days": 167,
+      "base_rate_50": 0.012,
+      "avg_gap_days": 83.5,
+      "draws_since_last": 90,
+      "since_series": [
+        {
+          "date": "2026-02-02",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-02-03",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-04",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-05",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-02-06",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-02-07",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-02-08",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-02-09",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-02-10",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-11",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-02-12",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-02-13",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-02-24",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-02-25",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-26",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-02-27",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-28",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-01",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-02",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-03",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-04",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-05",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-06",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-07",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-08",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-09",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-10",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-11",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-03-12",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-03-13",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-14",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-15",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-17",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-18",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-19",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-20",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-21",
+          "hits": 1,
+          "rate": 0.05,
+          "is45": false
+        },
+        {
+          "date": "2026-03-22",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-23",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-24",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-25",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-03-26",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-27",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-04-03",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-04-04",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-05",
+          "hits": 1,
+          "rate": 0.05,
+          "is45": false
+        },
+        {
+          "date": "2026-04-10",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-11",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-12",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-20",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-05-21",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-22",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-23",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-05-24",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-25",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-05-26",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-05-27",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-28",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-05-29",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-30",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-31",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-01",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-02",
+          "hits": 1,
+          "rate": 0.05,
+          "is45": false
+        },
+        {
+          "date": "2026-06-03",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-04",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-05",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-06",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-07",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-08",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-09",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-10",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-11",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-12",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-13",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-14",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-15",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-16",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-17",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-18",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-06-19",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-20",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-21",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-22",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-23",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-24",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-25",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-26",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-27",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 0,
+          "n50": 0
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 1,
+          "n50": 0
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 1,
+          "n50": 0
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 1,
+          "n50": 0
+        }
+      },
+      "trend": {
+        "arrow": "📉",
+        "rate_short": 0.1929,
+        "rate_long": 0.2367,
+        "delta": -0.0438
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        3,
+        7,
+        11,
+        14,
+        18,
+        22,
+        26,
+        30,
+        34,
+        38,
+        41,
+        45,
+        49,
+        53,
+        56,
+        60,
+        64,
+        68,
+        73,
+        76
+      ],
+      "cycle_due_score": 1.0778,
+      "cycle_due_threshold": 42,
+      "cycle_status": "周期到位",
+      "is_cycle_due": true
+    },
+    {
+      "method": "AG_Chronos2_q0.1",
+      "category": "AG",
+      "n50": 2,
+      "n45": 3,
+      "n_days": 168,
+      "base_rate_50": 0.0119,
+      "avg_gap_days": 84.0,
+      "draws_since_last": 54,
+      "since_series": [
+        {
+          "date": "2026-03-21",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-22",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-23",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-24",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-25",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-26",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-27",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-04-03",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-04-04",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-04-05",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-04-10",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-04-11",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-04-12",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-20",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-21",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-22",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-23",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-05-24",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-25",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-26",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-27",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-28",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-29",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-30",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-05-31",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-01",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-02",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-03",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-04",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-05",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-06",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-07",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-08",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-09",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-10",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-11",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-06-12",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-13",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-14",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-15",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-16",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-17",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-18",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-19",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-20",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-21",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-22",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-23",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-24",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-25",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-26",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-27",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 0,
+          "n50": 0
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 0,
+          "n50": 0
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 1,
+          "n50": 0
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 1,
+          "n50": 0
+        }
+      },
+      "trend": {
+        "arrow": "→",
+        "rate_short": 0.2571,
+        "rate_long": 0.255,
+        "delta": 0.0021
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        1,
+        3,
+        6,
+        9,
+        12,
+        15,
+        18,
+        22,
+        25,
+        29,
+        33,
+        37,
+        41,
+        45,
+        49,
+        53,
+        57,
+        61,
+        65,
+        71
+      ],
+      "cycle_due_score": 0.6429,
+      "cycle_due_threshold": 42,
+      "cycle_status": "周期到位",
+      "is_cycle_due": true
+    },
+    {
+      "method": "AG_Chronos2_q0.6",
+      "category": "AG",
+      "n50": 2,
+      "n45": 3,
+      "n_days": 168,
+      "base_rate_50": 0.0119,
+      "avg_gap_days": 84.0,
+      "draws_since_last": 80,
+      "since_series": [
+        {
+          "date": "2026-02-12",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-02-13",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-02-24",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-02-25",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-02-26",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-02-27",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-28",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-01",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-02",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-03",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-04",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-05",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-03-06",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-07",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-08",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-09",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-10",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-11",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-12",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-13",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-14",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-03-15",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-17",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-18",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-19",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-20",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-03-21",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-22",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-23",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-24",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-25",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-26",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-27",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-03",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-04",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-04-05",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-10",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-04-11",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-12",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-20",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-21",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-22",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-23",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-24",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-25",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-26",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-27",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-28",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-29",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-05-30",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-31",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-01",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-02",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-03",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-04",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-05",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-06",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-07",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-08",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-09",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-10",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-11",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-12",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-13",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-14",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-15",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-16",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-17",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-18",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-19",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-20",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-21",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-22",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-23",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-24",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-25",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-26",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-27",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 0,
+          "n50": 0
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 0,
+          "n50": 0
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 0,
+          "n50": 0
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 0,
+          "n50": 0
+        }
+      },
+      "trend": {
+        "arrow": "→",
+        "rate_short": 0.2286,
+        "rate_long": 0.2367,
+        "delta": -0.0081
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        3,
+        8,
+        12,
+        16,
+        20,
+        25,
+        29,
+        32,
+        36,
+        41,
+        45,
+        49,
+        53,
+        56,
+        60,
+        64,
+        68,
+        71,
+        75,
+        79
+      ],
+      "cycle_due_score": 0.9524,
+      "cycle_due_threshold": 42,
+      "cycle_status": "周期到位",
+      "is_cycle_due": true
+    },
+    {
+      "method": "AG_Chronos2_q0.7",
+      "category": "AG",
+      "n50": 2,
+      "n45": 4,
+      "n_days": 168,
+      "base_rate_50": 0.0119,
+      "avg_gap_days": 84.0,
+      "draws_since_last": 44,
+      "since_series": [
+        {
+          "date": "2026-04-10",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-04-11",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-04-12",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-20",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-21",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-05-22",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-23",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-05-24",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-25",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-05-26",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-27",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-05-28",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-05-29",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-30",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-05-31",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-01",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-02",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-03",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-04",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-05",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-06",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-07",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-08",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-09",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-10",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-11",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-12",
+          "hits": 1,
+          "rate": 0.05,
+          "is45": false
+        },
+        {
+          "date": "2026-06-13",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-14",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-15",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-16",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-17",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-18",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-19",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-20",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-21",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-22",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-06-23",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-06-24",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-25",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-26",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-27",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 1,
+          "n50": 0
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 2,
+          "n50": 0
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 2,
+          "n50": 0
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 2,
+          "n50": 0
+        }
+      },
+      "trend": {
+        "arrow": "→",
+        "rate_short": 0.2786,
+        "rate_long": 0.265,
+        "delta": 0.0136
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        4,
+        9,
+        13,
+        18,
+        22,
+        26,
+        30,
+        34,
+        38,
+        43,
+        47,
+        51,
+        54,
+        58,
+        62,
+        65,
+        69,
+        72,
+        76,
+        79
+      ],
+      "cycle_due_score": 0.5238,
+      "cycle_due_threshold": 42,
+      "cycle_status": "周期到位",
+      "is_cycle_due": true
+    },
+    {
+      "method": "AG_ChronosWithRegressor[bolt_small]_q0.7",
+      "category": "AG",
+      "n50": 2,
+      "n45": 4,
+      "n_days": 168,
+      "base_rate_50": 0.0119,
+      "avg_gap_days": 84.0,
+      "draws_since_last": 6,
+      "since_series": [
+        {
+          "date": "2026-06-24",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-25",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-26",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-27",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 1,
+          "n50": 1
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 1,
+          "n50": 1
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 1,
+          "n50": 1
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 1,
+          "n50": 1
+        }
+      },
+      "trend": {
+        "arrow": "📈",
+        "rate_short": 0.3071,
+        "rate_long": 0.2533,
+        "delta": 0.0538
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        4,
+        8,
+        12,
+        16,
+        21,
+        25,
+        29,
+        33,
+        38,
+        41,
+        46,
+        49,
+        53,
+        57,
+        61,
+        65,
+        68,
+        71,
+        75,
+        78
+      ],
+      "cycle_due_score": 0.0714,
+      "cycle_due_threshold": 42,
+      "cycle_status": "未到周期",
+      "is_cycle_due": false
+    },
+    {
+      "method": "AG_RecursiveTabular_q0.4",
+      "category": "AG",
+      "n50": 2,
+      "n45": 4,
+      "n_days": 168,
+      "base_rate_50": 0.0119,
+      "avg_gap_days": 84.0,
+      "draws_since_last": 81,
+      "since_series": [
+        {
+          "date": "2026-02-11",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-02-12",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-13",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-24",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-02-25",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-02-26",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-02-27",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-02-28",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-01",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-02",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-03",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-04",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-05",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-06",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-07",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-08",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-09",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-10",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-11",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-12",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-13",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-14",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-15",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-17",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-03-18",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-19",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-20",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-21",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-22",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-23",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-24",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-25",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-26",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-27",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-04-03",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-04",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-04-05",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-04-10",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-04-11",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-12",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-20",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-21",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-22",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-05-23",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-05-24",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-25",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-26",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-27",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-05-28",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-05-29",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-30",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-31",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-01",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-02",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-03",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-04",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-05",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-06",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-07",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-08",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-09",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-10",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-11",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-12",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-13",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-14",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-15",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-16",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-17",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-18",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-19",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-20",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-21",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-22",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-23",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-24",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-25",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-26",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-27",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 0,
+          "n50": 0
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 0,
+          "n50": 0
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 0,
+          "n50": 0
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 0,
+          "n50": 0
+        }
+      },
+      "trend": {
+        "arrow": "→",
+        "rate_short": 0.2643,
+        "rate_long": 0.255,
+        "delta": 0.0093
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        2,
+        5,
+        7,
+        11,
+        17,
+        21,
+        22,
+        24,
+        27,
+        28,
+        33,
+        35,
+        37,
+        39,
+        46,
+        50,
+        54,
+        56,
+        59,
+        69
+      ],
+      "cycle_due_score": 0.9643,
+      "cycle_due_threshold": 42,
+      "cycle_status": "周期到位",
+      "is_cycle_due": true
+    },
+    {
+      "method": "AG_SeasonalNaive_q0.2",
+      "category": "AG",
+      "n50": 2,
+      "n45": 5,
+      "n_days": 168,
+      "base_rate_50": 0.0119,
+      "avg_gap_days": 84.0,
+      "draws_since_last": 77,
+      "since_series": [
+        {
+          "date": "2026-02-25",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-02-26",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-02-27",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-02-28",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-03-01",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-02",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-03",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-04",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-05",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-06",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-07",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-08",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-09",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-10",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-11",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-12",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-13",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-14",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-15",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-03-17",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-18",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-19",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-20",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-21",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-03-22",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-03-23",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-24",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-25",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-26",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-27",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-03",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-04-04",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-04-05",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-04-10",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-04-11",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-04-12",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-20",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-05-21",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-05-22",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-23",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-24",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-05-25",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-05-26",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-05-27",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-05-28",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-29",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-30",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-31",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-01",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-02",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-03",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-04",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-05",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-06",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-07",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-08",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-09",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-10",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-11",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-12",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-13",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-14",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-15",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-16",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-17",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-18",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-19",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-20",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-21",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-22",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-23",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-24",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-25",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-26",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-27",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 0,
+          "n50": 0
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 0,
+          "n50": 0
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 0,
+          "n50": 0
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 0,
+          "n50": 0
+        }
+      },
+      "trend": {
+        "arrow": "→",
+        "rate_short": 0.2643,
+        "rate_long": 0.2717,
+        "delta": -0.0074
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        1,
+        2,
+        3,
+        4,
+        8,
+        11,
+        12,
+        14,
+        15,
+        16,
+        18,
+        24,
+        26,
+        27,
+        33,
+        35,
+        42,
+        45,
+        52,
+        61
+      ],
+      "cycle_due_score": 0.9167,
+      "cycle_due_threshold": 42,
+      "cycle_status": "周期到位",
+      "is_cycle_due": true
+    },
+    {
+      "method": "AG_SeasonalNaive_q0.3",
+      "category": "AG",
+      "n50": 2,
+      "n45": 4,
+      "n_days": 168,
+      "base_rate_50": 0.0119,
+      "avg_gap_days": 84.0,
+      "draws_since_last": 0,
+      "since_series": [],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 1,
+          "n50": 1
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 1,
+          "n50": 1
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 2,
+          "n50": 1
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 2,
+          "n50": 1
+        }
+      },
+      "trend": {
+        "arrow": "→",
+        "rate_short": 0.2857,
+        "rate_long": 0.265,
+        "delta": 0.0207
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        1,
+        2,
+        3,
+        5,
+        11,
+        15,
+        16,
+        17,
+        18,
+        19,
+        21,
+        27,
+        30,
+        31,
+        36,
+        38,
+        45,
+        47,
+        54,
+        63
+      ],
+      "cycle_due_score": 0.0,
+      "cycle_due_threshold": 42,
+      "cycle_status": "刚50+冷却",
+      "is_cycle_due": false
+    },
+    {
+      "method": "AG_SeasonalNaive_q0.4",
+      "category": "AG",
+      "n50": 2,
+      "n45": 10,
+      "n_days": 168,
+      "base_rate_50": 0.0119,
+      "avg_gap_days": 84.0,
+      "draws_since_last": 3,
+      "since_series": [
+        {
+          "date": "2026-06-27",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 1,
+          "n50": 1
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 2,
+          "n50": 1
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 2,
+          "n50": 1
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 3,
+          "n50": 1
+        }
+      },
+      "trend": {
+        "arrow": "📈",
+        "rate_short": 0.3143,
+        "rate_long": 0.2617,
+        "delta": 0.0526
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        1,
+        2,
+        5,
+        7,
+        14,
+        17,
+        18,
+        20,
+        21,
+        22,
+        24,
+        30,
+        32,
+        33,
+        39,
+        41,
+        47,
+        49,
+        55,
+        64
+      ],
+      "cycle_due_score": 0.0357,
+      "cycle_due_threshold": 42,
+      "cycle_status": "未到周期",
+      "is_cycle_due": false
+    },
+    {
+      "method": "AG_WeightedEnsemble_q0.9",
+      "category": "AG",
+      "n50": 2,
+      "n45": 3,
+      "n_days": 168,
+      "base_rate_50": 0.0119,
+      "avg_gap_days": 84.0,
+      "draws_since_last": 78,
+      "since_series": [
+        {
+          "date": "2026-02-24",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-02-25",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-02-26",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-02-27",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-02-28",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-01",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-02",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-03-03",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-03-04",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-05",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-06",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-07",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-08",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-09",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-10",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-11",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-12",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-13",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-14",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-15",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-17",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-18",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-19",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-20",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-21",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-03-22",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-23",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-24",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-25",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-26",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-27",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-04-03",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-04-04",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-05",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-04-10",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-04-11",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-04-12",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-20",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-21",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-22",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-05-23",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-24",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-25",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-05-26",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-27",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-28",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-29",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-30",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-31",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-01",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-02",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-03",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-04",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-05",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-06",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-07",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-08",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-09",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-10",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-11",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-12",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-13",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-14",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-15",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-16",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-17",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-18",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-19",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-20",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-21",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-22",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-23",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-24",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-25",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-26",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-27",
+          "hits": 1,
+          "rate": 0.05,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 0,
+          "n50": 0
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 0,
+          "n50": 0
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 0,
+          "n50": 0
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 0,
+          "n50": 0
+        }
+      },
+      "trend": {
+        "arrow": "→",
+        "rate_short": 0.2214,
+        "rate_long": 0.2167,
+        "delta": 0.0048
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        6,
+        9,
+        15,
+        19,
+        25,
+        29,
+        31,
+        33,
+        35,
+        36,
+        40,
+        45,
+        47,
+        49,
+        53,
+        55,
+        60,
+        62,
+        67,
+        72
+      ],
+      "cycle_due_score": 0.9286,
+      "cycle_due_threshold": 42,
+      "cycle_status": "周期到位",
+      "is_cycle_due": true
+    }
+  ],
+  "recommended": [
+    {
+      "method": "AG_TemporalFusionTransformer_q0.5",
+      "category": "AG",
+      "n50": 2,
+      "n45": 6,
+      "n_days": 167,
+      "base_rate_50": 0.012,
+      "avg_gap_days": 83.5,
+      "draws_since_last": 90,
+      "since_series": [
+        {
+          "date": "2026-02-02",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-02-03",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-04",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-05",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-02-06",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-02-07",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-02-08",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-02-09",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-02-10",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-11",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-02-12",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-02-13",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-02-24",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-02-25",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-26",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-02-27",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-28",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-01",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-02",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-03",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-04",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-05",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-06",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-07",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-08",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-09",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-10",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-11",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-03-12",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-03-13",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-14",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-15",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-17",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-18",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-19",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-20",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-21",
+          "hits": 1,
+          "rate": 0.05,
+          "is45": false
+        },
+        {
+          "date": "2026-03-22",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-23",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-24",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-25",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-03-26",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-27",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-04-03",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-04-04",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-05",
+          "hits": 1,
+          "rate": 0.05,
+          "is45": false
+        },
+        {
+          "date": "2026-04-10",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-11",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-12",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-20",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-05-21",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-22",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-23",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-05-24",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-25",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-05-26",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-05-27",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-28",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-05-29",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-30",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-31",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-01",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-02",
+          "hits": 1,
+          "rate": 0.05,
+          "is45": false
+        },
+        {
+          "date": "2026-06-03",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-04",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-05",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-06",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-07",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-08",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-09",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-10",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-11",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-12",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-13",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-14",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-15",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-16",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-17",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-18",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-06-19",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-20",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-21",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-22",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-23",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-24",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-25",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-26",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-27",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 0,
+          "n50": 0
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 1,
+          "n50": 0
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 1,
+          "n50": 0
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 1,
+          "n50": 0
+        }
+      },
+      "trend": {
+        "arrow": "📉",
+        "rate_short": 0.1929,
+        "rate_long": 0.2367,
+        "delta": -0.0438
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        3,
+        7,
+        11,
+        14,
+        18,
+        22,
+        26,
+        30,
+        34,
+        38,
+        41,
+        45,
+        49,
+        53,
+        56,
+        60,
+        64,
+        68,
+        73,
+        76
+      ],
+      "cycle_due_score": 1.0778,
+      "cycle_due_threshold": 42,
+      "cycle_status": "周期到位",
+      "is_cycle_due": true
+    },
+    {
+      "method": "AG_TemporalFusionTransformer_qmean",
+      "category": "AG",
+      "n50": 2,
+      "n45": 6,
+      "n_days": 167,
+      "base_rate_50": 0.012,
+      "avg_gap_days": 83.5,
+      "draws_since_last": 90,
+      "since_series": [
+        {
+          "date": "2026-02-02",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-02-03",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-04",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-05",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-02-06",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-02-07",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-02-08",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-02-09",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-02-10",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-11",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-02-12",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-02-13",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-02-24",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-02-25",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-26",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-02-27",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-28",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-01",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-02",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-03",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-04",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-05",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-06",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-07",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-08",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-09",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-10",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-11",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-03-12",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-03-13",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-14",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-15",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-17",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-18",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-19",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-20",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-21",
+          "hits": 1,
+          "rate": 0.05,
+          "is45": false
+        },
+        {
+          "date": "2026-03-22",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-23",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-24",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-25",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-03-26",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-27",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-04-03",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-04-04",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-05",
+          "hits": 1,
+          "rate": 0.05,
+          "is45": false
+        },
+        {
+          "date": "2026-04-10",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-11",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-12",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-20",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-05-21",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-22",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-23",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-05-24",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-25",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-05-26",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-05-27",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-28",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-05-29",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-30",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-31",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-01",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-02",
+          "hits": 1,
+          "rate": 0.05,
+          "is45": false
+        },
+        {
+          "date": "2026-06-03",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-04",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-05",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-06",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-07",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-08",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-09",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-10",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-11",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-12",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-13",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-14",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-15",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-16",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-17",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-18",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-06-19",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-20",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-21",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-22",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-23",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-24",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-25",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-26",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-27",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 0,
+          "n50": 0
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 1,
+          "n50": 0
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 1,
+          "n50": 0
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 1,
+          "n50": 0
+        }
+      },
+      "trend": {
+        "arrow": "📉",
+        "rate_short": 0.1929,
+        "rate_long": 0.2367,
+        "delta": -0.0438
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        3,
+        7,
+        11,
+        14,
+        18,
+        22,
+        26,
+        30,
+        34,
+        38,
+        41,
+        45,
+        49,
+        53,
+        56,
+        60,
+        64,
+        68,
+        73,
+        76
+      ],
+      "cycle_due_score": 1.0778,
+      "cycle_due_threshold": 42,
+      "cycle_status": "周期到位",
+      "is_cycle_due": true
+    },
+    {
+      "method": "AG_RecursiveTabular_q0.4",
+      "category": "AG",
+      "n50": 2,
+      "n45": 4,
+      "n_days": 168,
+      "base_rate_50": 0.0119,
+      "avg_gap_days": 84.0,
+      "draws_since_last": 81,
+      "since_series": [
+        {
+          "date": "2026-02-11",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-02-12",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-13",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-24",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-02-25",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-02-26",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-02-27",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-02-28",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-01",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-02",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-03",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-04",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-05",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-06",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-07",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-08",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-09",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-10",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-11",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-12",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-13",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-14",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-15",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-17",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-03-18",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-19",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-20",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-21",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-22",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-23",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-24",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-25",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-26",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-27",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-04-03",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-04",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-04-05",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-04-10",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-04-11",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-12",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-20",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-21",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-22",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-05-23",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-05-24",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-25",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-26",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-27",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-05-28",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-05-29",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-30",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-31",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-01",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-02",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-03",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-04",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-05",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-06",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-07",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-08",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-09",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-10",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-11",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-12",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-13",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-14",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-15",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-16",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-17",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-18",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-19",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-20",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-21",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-22",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-23",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-24",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-25",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-26",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-27",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 0,
+          "n50": 0
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 0,
+          "n50": 0
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 0,
+          "n50": 0
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 0,
+          "n50": 0
+        }
+      },
+      "trend": {
+        "arrow": "→",
+        "rate_short": 0.2643,
+        "rate_long": 0.255,
+        "delta": 0.0093
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        2,
+        5,
+        7,
+        11,
+        17,
+        21,
+        22,
+        24,
+        27,
+        28,
+        33,
+        35,
+        37,
+        39,
+        46,
+        50,
+        54,
+        56,
+        59,
+        69
+      ],
+      "cycle_due_score": 0.9643,
+      "cycle_due_threshold": 42,
+      "cycle_status": "周期到位",
+      "is_cycle_due": true
+    },
+    {
+      "method": "AG_Chronos2_q0.6",
+      "category": "AG",
+      "n50": 2,
+      "n45": 3,
+      "n_days": 168,
+      "base_rate_50": 0.0119,
+      "avg_gap_days": 84.0,
+      "draws_since_last": 80,
+      "since_series": [
+        {
+          "date": "2026-02-12",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-02-13",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-02-24",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-02-25",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-02-26",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-02-27",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-02-28",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-01",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-02",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-03",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-04",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-05",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-03-06",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-07",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-08",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-09",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-10",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-11",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-12",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-13",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-14",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-03-15",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-17",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-18",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-19",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-20",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-03-21",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-22",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-23",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-03-24",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-03-25",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-26",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-27",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-03",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-04",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-04-05",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-10",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-04-11",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-12",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-20",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-21",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-22",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-23",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-24",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-25",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-26",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-27",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-28",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-29",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-05-30",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-05-31",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-01",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-02",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-03",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-04",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-05",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-06",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-07",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-08",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-09",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-10",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-11",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-06-12",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-13",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-14",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-15",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-16",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-17",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-18",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-19",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-20",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-21",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-22",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-23",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-24",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-25",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-26",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-27",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 0,
+          "n50": 0
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 0,
+          "n50": 0
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 0,
+          "n50": 0
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 0,
+          "n50": 0
+        }
+      },
+      "trend": {
+        "arrow": "→",
+        "rate_short": 0.2286,
+        "rate_long": 0.2367,
+        "delta": -0.0081
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        3,
+        8,
+        12,
+        16,
+        20,
+        25,
+        29,
+        32,
+        36,
+        41,
+        45,
+        49,
+        53,
+        56,
+        60,
+        64,
+        68,
+        71,
+        75,
+        79
+      ],
+      "cycle_due_score": 0.9524,
+      "cycle_due_threshold": 42,
+      "cycle_status": "周期到位",
+      "is_cycle_due": true
+    },
+    {
+      "method": "AG_DirectTabular_q0.1",
+      "category": "AG",
+      "n50": 3,
+      "n45": 8,
+      "n_days": 168,
+      "base_rate_50": 0.0179,
+      "avg_gap_days": 56.0,
+      "draws_since_last": 53,
+      "since_series": [
+        {
+          "date": "2026-03-22",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-03-23",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-24",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-03-25",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-26",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-03-27",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-03",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-04-04",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-04-05",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-04-10",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-04-11",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-04-12",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-20",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-05-21",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-05-22",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-05-23",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-05-24",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-25",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-26",
+          "hits": 8,
+          "rate": 0.4,
+          "is45": false
+        },
+        {
+          "date": "2026-05-27",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-05-28",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-29",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-05-30",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-05-31",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-01",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-02",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-03",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-04",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-05",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-06",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-07",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-08",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-09",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-10",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-11",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-12",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-13",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        },
+        {
+          "date": "2026-06-14",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-06-15",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-16",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-17",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-18",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-19",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-20",
+          "hits": 2,
+          "rate": 0.1,
+          "is45": false
+        },
+        {
+          "date": "2026-06-21",
+          "hits": 9,
+          "rate": 0.45,
+          "is45": true
+        },
+        {
+          "date": "2026-06-22",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-23",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-24",
+          "hits": 3,
+          "rate": 0.15,
+          "is45": false
+        },
+        {
+          "date": "2026-06-25",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-26",
+          "hits": 4,
+          "rate": 0.2,
+          "is45": false
+        },
+        {
+          "date": "2026-06-27",
+          "hits": 7,
+          "rate": 0.35,
+          "is45": false
+        },
+        {
+          "date": "2026-06-28",
+          "hits": 6,
+          "rate": 0.3,
+          "is45": false
+        },
+        {
+          "date": "2026-06-29",
+          "hits": 5,
+          "rate": 0.25,
+          "is45": false
+        }
+      ],
+      "windows": {
+        "一周内": {
+          "n": 7,
+          "n45": 0,
+          "n50": 0
+        },
+        "两周内": {
+          "n": 14,
+          "n45": 1,
+          "n50": 0
+        },
+        "三周内": {
+          "n": 21,
+          "n45": 2,
+          "n50": 0
+        },
+        "一个月内": {
+          "n": 30,
+          "n45": 2,
+          "n50": 0
+        }
+      },
+      "trend": {
+        "arrow": "→",
+        "rate_short": 0.2357,
+        "rate_long": 0.2367,
+        "delta": -0.001
+      },
+      "next_period_50_prob": 0.004743,
+      "has_today": true,
+      "pool": [
+        1,
+        3,
+        6,
+        8,
+        13,
+        16,
+        17,
+        23,
+        26,
+        27,
+        32,
+        36,
+        38,
+        40,
+        45,
+        47,
+        51,
+        56,
+        58,
+        65
+      ],
+      "cycle_due_score": 0.9464,
+      "cycle_due_threshold": 28,
+      "cycle_status": "周期到位",
+      "is_cycle_due": true
+    }
+  ]
+}
