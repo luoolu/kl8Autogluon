@@ -54,3 +54,15 @@ def test_no_publish_flag_is_wired():
         text = fh.read()
     assert "--no-publish" in text  # users / cron can opt out
     assert "args.no_publish" in text  # and it actually gates the publish call
+
+
+def test_kl8_daily_pipeline_runs_multi_50_tracker():
+    src = (R.__file__ or "").rstrip("c")  # .pyc -> .py guard
+    with open(src, encoding="utf-8") as fh:
+        text = fh.read()
+
+    trend_pos = text.index("method_trend_picker.py")
+    multi50_pos = text.index("multi_50_tracker.py")
+    optimal_pos = text.index("optimal_picker.py")
+    assert trend_pos < multi50_pos < optimal_pos
+    assert "MULTI_50_TRACKER.md" in text

@@ -84,6 +84,50 @@ def run_step(description, cmd, cwd=None):
     return True
 
 
+def _run_with_retry(description, cmd, attempts=3, delay=60, run_fn=None, sleep_fn=None):
+    """运行一个步骤, 失败时按 delay 秒重试 (用于抓取等可能遇到瞬时网络抖动的步骤).
+
+    成功立即返回 True; 全部 attempts 次都失败返回 False.
+    run_fn / sleep_fn 可注入以便测试。
+    """
+    run_fn = run_fn or run_step
+    sleep_fn = sleep_fn or time.sleep
+    for attempt in range(1, attempts + 1):
+        if run_fn(description, cmd):
+            return True
+        if attempt < attempts:
+            log(
+                f"{description} 第 {attempt}/{attempts} 次失败, {delay}s 后重试", "WARN"
+            )
+            sleep_fn(delay)
+    return False
+
+
+def _data_advanced(before, after):
+    """抓取后数据是否真的前进了一期 (最新开奖日期变新).
+
+    before/after 为 'YYYY-MM-DD' 字符串或 None。ISO 日期可直接按字典序比较。
+    """
+    if not after:
+        return False
+    if not before:
+        return True
+    return after > before
+
+
+def _data_fresh_for_target(data_date, draw_days=None, target_date=None, today=None):
+    """最新数据是否足够支撑目标预测日期.
+
+    KL8 每天开奖: 2026-06-30 的开奖数据支撑 2026-07-01 的预测。
+    若 2026-07-01 早上仍只有 2026-06-29 数据, 只能支撑 2026-06-30,
+    应继续等待上游更新, 而不是重跑昨天报表。
+    """
+    if not data_date:
+        return False
+    expected = target_date or today or datetime.now().strftime("%Y-%m-%d")
+    return get_forecast_date(data_date, draw_days) >= expected
+
+
 def get_latest_data_date(data_file):
     """从数据文件获取最新开奖日期"""
     import subprocess
@@ -203,8 +247,38 @@ def run_pipeline(lottery_type, args):
             "--lottery",
             lottery_type,
         ]
-        if not run_step(f"抓取{config['name']}数据", fetch_cmd):
-            log(f"{config['name']}数据抓取失败", "ERROR")
+
+        def fetch_step_with_freshness(description, cmd):
+            if not run_step(description, cmd):
+                return False
+            date_after = get_latest_data_date(data_file) if data_file.exists() else None
+            if _data_fresh_for_target(
+                date_after,
+                config["draw_days"],
+                target_date=args.date,
+            ):
+                return True
+            forecast_after = (
+                get_forecast_date(date_after, config["draw_days"])
+                if date_after
+                else "未知"
+            )
+            expected = args.date or datetime.now().strftime("%Y-%m-%d")
+            log(
+                f"数据仍未支撑目标日期: 最新开奖 {date_after}, "
+                f"可预测 {forecast_after}, 目标 {expected}",
+                "WARN",
+            )
+            return False
+
+        if not _run_with_retry(
+            f"抓取{config['name']}数据",
+            fetch_cmd,
+            attempts=args.fetch_attempts,
+            delay=args.fetch_delay,
+            run_fn=fetch_step_with_freshness,
+        ):
+            log(f"{config['name']}数据抓取失败或未更新到目标日期 (已重试)", "ERROR")
             return False
     else:
         log("跳过数据抓取", "SKIP")
@@ -661,7 +735,23 @@ def main():
         action="store_true",
         help="跳过流水线后自动 commit+push kl8 报表到 GitHub (默认开启)",
     )
+    parser.add_argument(
+        "--fetch-attempts",
+        type=int,
+        default=3,
+        help="抓取失败或数据未更新时的最多尝试次数 (默认: 3)",
+    )
+    parser.add_argument(
+        "--fetch-delay",
+        type=int,
+        default=60,
+        help="抓取重试间隔秒数 (默认: 60)",
+    )
     args = parser.parse_args()
+    if args.fetch_attempts < 1:
+        parser.error("--fetch-attempts must be >= 1")
+    if args.fetch_delay < 0:
+        parser.error("--fetch-delay must be >= 0")
 
     if args.lottery == "all":
         targets = ["kl8", "dlt", "ssq"]
@@ -692,6 +782,7 @@ def main():
         else:
             log("跳过自动发布: 找不到 kl8 最新预测目录", "WARN")
 
+    # 退出码反映流水线结果, 让 cron 日志 / 监控能侦测到失败 (而非永远 exit 0)。
     if not all(results.values()):
         sys.exit(1)
 
