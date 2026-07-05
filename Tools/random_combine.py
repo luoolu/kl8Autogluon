@@ -14,9 +14,9 @@ def generate_more_random_groups(
     numbers_per_group: int,
     seed: Optional[int] = None,
     *,
-    candidates: int = 2500,     # 每组随机候选数量（越大越“不同”，但越不“纯随机”）
-    top_k: int = 25,            # 从前K个高分候选里再随机挑（越大越随机）
-    temperature: float = 1.2,   # 越大越随机；越小越贪心
+    candidates: int = 2500,  # 每组随机候选数量（越大越“不同”，但越不“纯随机”）
+    top_k: int = 25,  # 从前K个高分候选里再随机挑（越大越随机）
+    temperature: float = 1.2,  # 越大越随机；越小越贪心
 ) -> List[List[int]]:
     """
     只保留：
@@ -37,21 +37,21 @@ def generate_more_random_groups(
     groups: List[List[int]] = []
     prev_sets: List[Set[int]] = []
     used_union: Set[int] = set()
-    seen: set[frozenset[int]] = set()       # 已选组的指纹，保证不重复
+    seen: set[frozenset[int]] = set()  # 已选组的指纹，保证不重复
 
     # 理论最大组合数
     max_possible = math.comb(U, N)
 
     for g in range(group_count):
         if len(seen) >= max_possible:
-            break                           # 所有组合已穷尽
+            break  # 所有组合已穷尽
 
         progress = g / (group_count - 1) if group_count > 1 else 0.0
 
         # 前期更强调"新数字"和"更不同"，后期逐步放松，让它更随机
-        w_new = 6.0 * (1.0 - progress)          # 新数字权重：前强后弱
-        w_min = 3.5 * (1.0 - progress) + 0.4    # 最小距离权重：前强后弱但不为0
-        w_avg = 0.8                              # 平均距离权重：适中即可
+        w_new = 6.0 * (1.0 - progress)  # 新数字权重：前强后弱
+        w_min = 3.5 * (1.0 - progress) + 0.4  # 最小距离权重：前强后弱但不为0
+        w_avg = 0.8  # 平均距离权重：适中即可
 
         # 前期多抽样，确保前几组尽量不同；后期少抽样，让随机性更明显
         M = max(200, int(candidates * (1.0 - 0.65 * progress)))
@@ -61,7 +61,7 @@ def generate_more_random_groups(
             cand = rng.sample(pool, N)
             cand_key = frozenset(cand)
             if cand_key in seen:
-                continue                    # 跳过已生成的重复组
+                continue  # 跳过已生成的重复组
 
             cand_set = set(cand)
 
@@ -76,7 +76,12 @@ def generate_more_random_groups(
             new_cnt = len(cand_set - used_union)
 
             # 分数越大越好；加入少量噪声避免过于"机械最优"
-            score = (w_new * new_cnt) + (w_min * min_d) + (w_avg * avg_d) + (rng.random() * 0.35)
+            score = (
+                (w_new * new_cnt)
+                + (w_min * min_d)
+                + (w_avg * avg_d)
+                + (rng.random() * 0.35)
+            )
 
             scored.append((score, sorted(cand), cand_key))
 
@@ -101,7 +106,7 @@ def generate_more_random_groups(
             scored.append((score, sorted(cand), cand_key))
 
         if not scored:
-            break                           # 实在找不到不重复的组了
+            break  # 实在找不到不重复的组了
 
         scored.sort(key=lambda x: x[0], reverse=True)
 
@@ -136,17 +141,32 @@ def generate_more_random_groups(
 # ===== 示例：直接用你的 numbers / 组数 / 每组个数 =====
 if __name__ == "__main__":
     numbers = [
-        4,8,11,15,19,23,27,31,34,35,39,46,50,54,55,58,68,69,73,74,77,79,
-        4, 8, 11, 15, 19, 23, 27, 31, 34, 35, 39, 46, 50, 54, 55, 58, 68, 69, 73, 74, 77, 79,
-        4, 8, 15, 19, 23, 27, 31, 34, 35, 39, 50, 54, 55, 58, 68, 69, 73, 74, 77, 79,
-        4, 5, 8, 11, 15, 19, 23, 25, 27, 31, 35, 38, 39, 43, 46, 50, 54, 58, 68, 69, 73, 77,
-        4, 7, 11, 15, 19, 23, 27, 34, 35, 42, 46, 50, 54, 55, 58, 61, 68, 69, 73, 74, 77, 79,
-        1, 1, 7, 8, 12, 13, 18, 19, 26, 30, 32, 34, 35, 49, 56, 60, 61, 65, 68, 77,
-        1, 1, 7, 8, 12, 13, 18, 19, 26, 30, 32, 34, 35, 49, 56, 60, 61, 65, 68, 77
-
-
+        # AG_DirectTabular_q0.1
+        # 1, 3, 7, 8, 12, 14, 17, 22, 24, 27, 31, 36, 37, 39, 47, 48, 54, 58, 61, 68
+        # AG_RecursiveTabular_q0.4
+        # 1, 5, 9, 12, 13, 26, 27, 34, 36, 39, 45, 51, 59, 62, 63, 68, 70, 73, 75, 77
+        5,
+        12,
+        15,
+        16,
+        24,
+        25,
+        36,
+        39,
+        41,
+        43,
+        50,
+        53,
+        57,
+        63,
+        67,
+        68,
+        74,
+        76,
+        79,
+        80,
     ]
-    group_count = 20
+    group_count = 10
     numbers_per_group = 10
     seed = 2026
 

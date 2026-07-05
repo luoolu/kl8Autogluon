@@ -1,5 +1,63 @@
 # Changelog
 
+## [4.50.0] - 2026-07-05
+
+### 抓取韧性 + 数据新鲜度守卫 (每日管线可靠性)
+
+修复"清晨网络抖动/上游未更新时静默重跑昨日报表"的根因链 (2026-06-20 发现):
+
+**`Tools/fetch_lottery_data.py`**:
+- 失败传播契约: `fetch_data` 返回 `None` / `fetch_lottery` 返回 `False` 时 `main()` 现在以非零退出码退出 — 此前总是 exit 0, `run_daily.py` 误以为抓取成功, 用陈旧数据静默重生成前一天的报表。
+- 顺带统一为 ruff 双引号风格。
+
+**`Tools/run_daily.py`**:
+- 新增 `_run_with_retry(attempts, delay)`: 抓取步骤失败或数据未更新时自动重试 (默认 3 次 / 间隔 60s), CLI 暴露 `--fetch-attempts` / `--fetch-delay`。
+- 新增 `_data_advanced` / `_data_fresh_for_target` 守卫: 抓取"成功"但最新开奖日期未前进、或最新数据不足以支撑目标预测日期时, 大声 WARN 并继续重试, 不再静默降级。
+- 守卫函数均为纯函数/依赖注入, 便于无 I/O 测试。
+
+**测试 (新增 2 个文件, 全量 528 passed / 2 skipped)**:
+- `tests/test_fetch_lottery_exit_code.py`: 抓取失败必须以非零退出码浮出。
+- `tests/test_run_daily_fetch_guard.py`: 重试逻辑与陈旧数据守卫的纯函数契约。
+
+**杂项**: `Tools/random_combine.py` 示例号码池清理 (`__main__` 演示块); `AGENTS.md` 新增 (与 CLAUDE.md 同步的 agent 指南); 2026-07-05 报表随 4.49.0/4.50.0 代码重新生成。
+
+## [4.49.0] - 2026-07-04
+
+### E115 — 模型数据处理/训练严谨性修复 (train-only 标准化)
+
+全面审查 kl8 各模型的数据处理、训练、微调、后处理环节后落地的修复:
+
+**核心问题 (数据处理泄漏)**:
+- `Tools/lstm_predictor.py` / `Tools/xlstm_predictor.py` 此前用 `StandardScaler.fit_transform` 在**全历史**上拟合列均值/方差, 而早停 (early stopping) 用的验证段正是历史尾部 — 验证段的统计量泄漏进了每个训练输入。对 0/1 occupancy 列影响很小 (均值≈0.25 十分稳定), 但诚实契约应是 train-only 统计。
+- 修复: 新增 `Tools/predictor_utils.py::scale_train_only(arr, val_fraction, min_train=10)` — 与 `split_train_val` 相同的尾部切分语义, 只用前段训练切片拟合均值/方差, 再变换全数组; 零方差列除以 1.0, `min_train` 保底 10 行训练数据。LSTM/xLSTM (含协变量分支) 全部改用它, 移除 sklearn `StandardScaler` 依赖。
+
+**审查确认无问题的环节 (记录在案)**:
+- AG 主管线 (`kl8Forecasting/kl8_forecasting.py`): known/past covariates 划分正确 (E95/v3.0), `_clamp_kl8` 后处理已把出界分位钳到 [1,80]。
+- sparse 统计管线 (`Tools/sparse_stat_predictor.py`): EWM 平滑目标是因果的 (仅用过去), 与 E90 的退化修复一致。
+- NF 管线 (`Tools/neural_forecast_predictor.py`): 外生特征 (lag1/cum_freq/last_gap) 均严格由 t 之前的开奖构造。
+
+**测试 (新增 4 例, 全量 528 passed / 2 skipped)**:
+- `tests/test_predictor_utils.py`: `scale_train_only` 的 train-only 统计契约 (尾部大偏移不得污染统计) + `min_train` 保底。
+- `tests/test_neural_forecast_predictor.py`: NF 外生特征因果性锁定 — 翻转 t 期开奖不得改变 t 期任何外生特征值; lag1/cum_freq/last_gap 逐值契约。
+
+## [4.48.0] - 2026-07-03
+
+### 仓库规范化 + 实验严谨性修复 + MULTI_50_TRACKER 推荐质量提升
+
+**实验严谨性 (E109 契约修复)**:
+- 修复 `tests/test_e109_quantile_combo.py` 失败: `AutoETS_q0.3` / `DynamicOptimizedTheta_q0.3` (仅 44 天历史、两者池完全相同=单一观察) 的全样本 CI_lo 漂到 25.44%。诊断为多重比较假阳性 (106 个分位数下预期 ≈2.7 个假阳性) + 分半检验失败 (H1 CI_lo 21.9% ≤ 25%, "edge" 全部集中在 H2, 与 E104 杀掉 overdue 信号同一签名)。
+- 单分位契约现与组合契约对齐: 只在稳定历史 (≥60 天) 上断言无实质优势 (CI_lo > 26%); 新增 `test_short_history_nominal_edges_fail_split_half` — 若未来某个短历史名义优势竟通过分半检验, 测试会大声失败提示深入调查, 而不是被静默过滤。
+- `experiments/e109_quantile_combo/E109_FINDINGS.md` 追加 2026-07-03 附录 (append-only), 记录诊断与契约硬化; 原结论不变: 0 个稳定分位/组合打败 25% i.i.d. 基线。
+
+**MULTI_50_TRACKER 推荐质量 (E114 增强)**:
+- 新增可靠性门槛 `MIN_RELIABLE_DAYS=60`: 今日推荐排序先取可靠历史 (≥60 天) 的方法, 短历史高频方法 (同一多重比较陷阱) 排在其后并带 `⚠样本不足` 标注。
+- 新增 `cycle_due_consensus`: 被 ≥2 个不同池的周期到位方法同时选中的号码, 按共识数降序 (MD 显示前 20, 完整列表在 JSON), 作为缩票时的无害裁剪顺序 — 明确声明共识只是覆盖重叠, 每号下期概率仍是 25%。
+- 修正推荐区每日命中序列的标记不一致: 🔥 现在严格表示 ≥10/20 (50+), ▲ 表示 ≥9/20 (45+), 与全表一致 (此前 🔥 错误标在 9/20 上)。
+- 测试: `tests/test_multi_50_tracker.py` 新增 4 个用例 (可靠性排序、共识号码、无重叠空共识、▲/🔥 区分), 24 个全部通过。
+
+**仓库规范化**:
+- CHANGELOG 版本恢复与 `pyproject.toml` 同步 (4.45.1 → 4.48.0 补记)。
+
 ## [4.45.1] - 2026-05-05
 
 ### E96 follow-up — first live run results

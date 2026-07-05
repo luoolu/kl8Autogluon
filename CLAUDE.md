@@ -29,8 +29,8 @@ Python: **3.11.4** (venv at `.venv/`). pytest and ruff are pre-installed.
 | `kl8Forecasting/kl8_forecasting.py` | AutoGluon TimeSeries training (vectorized `pd.melt`) |
 | `Tools/accuracy_first_engine.py` | Production engine that assembles the daily report |
 | `Tools/run_daily.py` | Daily runner: fetch → train → report → health → day-comparison |
-| `Tools/*.py` | 49 predictor / pool / SOTA scripts (LSTM, xLSTM, sparse, NF, hybrid, etc.) |
-| `tests/` | pytest suite (22 files); run before commits |
+| `Tools/*.py` | 63 predictor / pool / SOTA scripts (LSTM, xLSTM, sparse, NF, hybrid, etc.) |
+| `tests/` | pytest suite (42 files); run before commits |
 | `experiments/` | Research artifacts (mostly gitignored); E# series tracked in MEMORY |
 | `Forecasted/` | Per-lottery daily snapshots (gitignored under date dirs) |
 | `Data/` | Source draw data |
