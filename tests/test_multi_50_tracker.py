@@ -144,6 +144,143 @@ def test_recommendation_requires_cycle_due_and_excludes_just_hit():
     assert entries["TOO_EARLY"]["cycle_status"] == "未到周期"
 
 
+def test_render_md_appends_cycle_due_current_pools_only():
+    per_day, dates = make_panel(
+        {
+            "JUST_HIT": [10, 10],
+            "DUE": [10, 10, 2, 2],
+            "DUE2": [10, 2, 10, 2, 2],
+            "TOO_EARLY": [10, 2, 2, 2, 2, 10, 2],
+        }
+    )
+    today = {
+        "JUST_HIT": pool_with_hits(7),
+        "DUE": pool_with_hits(7),
+        "DUE2": pool_with_hits(8),
+        "TOO_EARLY": pool_with_hits(7),
+    }
+    block = m50.build_multi_50_tracking(per_day, dates, today_pools=today, min_50=2)
+
+    md = m50.render_md(block)
+
+    assert "## 🔎 周期到位方法当期号码池" in md
+    assert md.rfind("## 🔎 周期到位方法当期号码池") > md.rfind("不能事前兑现")
+    appendix = md.split("## 🔎 周期到位方法当期号码池", 1)[1]
+    assert "| 1 | DUE |" in appendix
+    assert "| 2 | DUE2 |" in appendix
+    assert "`1, 2, 3, 4, 5, 6, 7," in appendix
+    assert "JUST_HIT" not in appendix
+    assert "TOO_EARLY" not in appendix
+
+
+def test_recommendations_dedupe_identical_current_pools():
+    per_day, dates = make_panel(
+        {
+            "SAME_A": [10, 10, 2, 2],
+            "SAME_B": [10, 10, 2, 2],
+        }
+    )
+    same_pool = pool_with_hits(7)
+    today = {"SAME_A": same_pool, "SAME_B": same_pool}
+
+    block = m50.build_multi_50_tracking(per_day, dates, today_pools=today, min_50=2)
+
+    assert [e["method"] for e in block["recommended"]] == ["SAME_A"]
+    assert block["recommended"][0]["equivalent_methods"] == ["SAME_B"]
+    assert [e["method"] for e in block["cycle_due_current_pools"]] == ["SAME_A"]
+
+
+def test_all_methods_table_shows_hit_tracking_and_current_pool():
+    per_day, dates = make_panel({"FAST": [10, 10, 3, 7, 4, 6, 2]})
+    today = {"FAST": pool_with_hits(7)}
+
+    block = m50.build_multi_50_tracking(per_day, dates, today_pools=today, min_50=2)
+    entry = block["methods"][0]
+    md = m50.render_md(block)
+
+    assert [s["hits"] for s in entry["hit_series"]] == [10, 10, 3, 7, 4, 6, 2]
+    assert "| 每期命中跟踪 | 当期号码池 |" in md
+    assert "10🔥 → 10🔥 → 3 → 7 → 4 → 6 → 2" in md
+    assert "`1, 2, 3, 4, 5, 6, 7," in md
+
+
+def test_short_history_recommendations_rank_after_reliable_ones():
+    # RELIABLE: 62 days, cycle due (score ~0.97). SHORT: 22 days, higher cycle
+    # score (~1.82) but a noisier frequency estimate — reliability must win.
+    reliable = [10] + [2] * 29 + [10] + [2] * 30
+    short = [10, 10] + [2] * 20
+    per_day, dates = make_panel({"RELIABLE": reliable, "SHORT": short})
+    today = {"RELIABLE": pool_with_hits(7), "SHORT": pool_with_hits(8)}
+
+    block = m50.build_multi_50_tracking(per_day, dates, today_pools=today, min_50=2)
+
+    entries = {e["method"]: e for e in block["methods"]}
+    assert entries["RELIABLE"]["is_reliable"] is True
+    assert entries["SHORT"]["is_reliable"] is False
+    # both are cycle-due, but the reliable-history method is recommended first
+    assert [e["method"] for e in block["recommended"]] == ["RELIABLE", "SHORT"]
+
+    md = m50.render_md(block)
+    assert "样本不足" in md  # short-history caveat surfaces in the report
+
+
+def test_cycle_due_consensus_numbers_listed():
+    per_day, dates = make_panel(
+        {
+            "DUE": [10, 10, 2, 2],
+            "DUE2": [10, 2, 10, 2, 2],
+        }
+    )
+    today = {"DUE": set(range(1, 21)), "DUE2": set(range(11, 31))}
+
+    block = m50.build_multi_50_tracking(per_day, dates, today_pools=today, min_50=2)
+
+    consensus = block["cycle_due_consensus"]
+    assert consensus, "overlapping cycle-due pools must yield consensus numbers"
+    assert all(c["count"] >= 2 for c in consensus)
+    assert [c["number"] for c in consensus] == list(range(11, 21))
+
+    md = m50.render_md(block)
+    assert "共识号码" in md
+    assert "25%" in md  # honesty note: consensus is coverage, not an edge
+
+
+def test_cycle_due_consensus_empty_when_no_overlap():
+    per_day, dates = make_panel({"DUE": [10, 10, 2, 2]})
+    today = {"DUE": set(range(1, 21))}
+
+    block = m50.build_multi_50_tracking(per_day, dates, today_pools=today, min_50=2)
+
+    assert block["cycle_due_consensus"] == []
+
+
+def test_since_series_line_marks_45_and_50_distinctly():
+    e = {
+        "since_series": [
+            {"hits": 9, "is45": True, "is50": False},
+            {"hits": 10, "is45": True, "is50": True},
+            {"hits": 4, "is45": False, "is50": False},
+        ]
+    }
+
+    line = m50._since_series_line(e)
+
+    assert "9▲" in line
+    assert "10🔥" in line
+    assert "🔥=该期≥10/20" in line
+    assert "▲=≥9/20" in line
+
+
+def test_all_tracked_methods_are_returned_by_default():
+    method_hits = {f"M{i:02d}": [10, 10, 2, 2] for i in range(45)}
+    per_day, dates = make_panel(method_hits)
+
+    block = m50.build_multi_50_tracking(per_day, dates, min_50=2)
+
+    assert block["n_tracked"] == 45
+    assert len(block["methods"]) == 45
+
+
 def test_since_last_daily_series_tracks_n_periods():
     # 50+ at idx 0 and 1, then hits [3, 7, 4, 6, 2] -> draws_since_last == 5
     per_day, dates = make_panel({"A": [10, 10, 3, 7, 4, 6, 2]})

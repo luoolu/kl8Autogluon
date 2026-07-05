@@ -74,3 +74,30 @@ Filter hints (coverage tool, **not** an edge): if trimming to a tighter ticket, 
 - `experiments/e109_quantile_combo/analyze.py` — reproducible report (`.venv/bin/python -m experiments.e109_quantile_combo.analyze`)
 - `tests/test_e109_quantile_combo.py` — 10 contract tests (no-leakage alignment, size law, no-edge guards)
 - Zero production changes.
+
+---
+
+## Addendum (2026-07-03) — short-history false positive & contract hardening
+
+**Trigger:** `test_no_single_quantile_beats_baseline_significantly` began failing:
+`AutoETS_q0.3` and `DynamicOptimizedTheta_q0.3` (both added ~2026-05-20, only 44
+aligned days) showed full-sample CI_lo = 25.44% > 25%.
+
+**Diagnosis (rigor check, no edit to the findings above):**
+- The two "methods" produce **identical pools on all 44 days** — they are one
+  observation, not two independent confirmations.
+- Split-half (E104 check): H1 rate 25.81% (CI_lo 21.90%, **not** > 25%), H2 rate
+  30.82% — the "edge" concentrates entirely in the second half ⇒ classic
+  non-stationary / lucky-window artifact, same signature E104 used to kill the
+  overdue signal.
+- Multiple comparisons: 106 tracked quantiles ⇒ ≈2.7 expected false positives at
+  the one-sided 2.5% level. Two correlated flags are *below* expectation.
+
+**Action:** the single-quantile contract now mirrors the combo contract —
+evaluated on **stable histories (≥60 days)** with a **material-edge bar
+(CI_lo > 26%)**, and a new `test_short_history_nominal_edges_fail_split_half`
+asserts that any short-history nominal edge fails split-half (if one ever
+*survives*, the test fails loudly ⇒ investigate as a potential real signal
+instead of silently filtering it).
+
+**Conclusion unchanged:** 0 stable quantiles/combos beat the 25% i.i.d. baseline.

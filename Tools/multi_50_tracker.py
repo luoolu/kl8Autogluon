@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+from collections import Counter
 from datetime import date
 from pathlib import Path
 
@@ -54,7 +55,11 @@ from method_trend_picker import (
 WINDOWS_50 = (("一周内", 7), ("两周内", 14), ("三周内", 21), ("一个月内", 30))
 MIN_50 = 2  # "多次" = cleared 50% at least this many times historically
 CYCLE_DUE_RATIO = 0.5  # only recommend after at least half the average 50+ gap
+MIN_RELIABLE_DAYS = 60  # below this, the 50+ frequency estimate is noise-dominated
+CONSENSUS_MIN_COUNT = 2  # a number is "consensus" when >=2 cycle-due pools carry it
+CONSENSUS_DISPLAY_MAX = 20  # keep the MD list scannable; full list stays in JSON
 SINCE_SERIES_DISPLAY_MAX = 30
+SHORT_CYCLE_HIT_TRACK_MAX = 60
 
 
 def _fifty_frequency(hits_seq: list[tuple]) -> dict:
@@ -111,6 +116,40 @@ def _cycle_readiness(freq: dict, min_due_ratio: float = CYCLE_DUE_RATIO) -> dict
     }
 
 
+def _cycle_due_pool_summary(e: dict) -> dict:
+    """Compact JSON row for methods whose current pool is cycle-due."""
+    return {
+        "method": e["method"],
+        "equivalent_methods": e.get("equivalent_methods", []),
+        "category": e["category"],
+        "is_reliable": e.get("is_reliable", True),
+        "n50": e["n50"],
+        "base_rate_50": e["base_rate_50"],
+        "avg_gap_days": e["avg_gap_days"],
+        "draws_since_last": e["draws_since_last"],
+        "cycle_due_score": e["cycle_due_score"],
+        "cycle_due_threshold": e["cycle_due_threshold"],
+        "cycle_status": e["cycle_status"],
+        "is_cycle_due": e["is_cycle_due"],
+        "has_today": e["has_today"],
+        "pool": e["pool"],
+    }
+
+
+def _hit_series(seq: list[tuple]) -> list[dict]:
+    """Full per-draw hit-count history for long-term daily tracking."""
+    return [
+        {
+            "date": d,
+            "hits": h,
+            "rate": round(h / 20, 4),
+            "is45": h >= HIGH_HITS,
+            "is50": h >= VERY_HIGH_HITS,
+        }
+        for d, h in seq
+    ]
+
+
 def _since_series(seq: list[tuple], draws_since_last: int | None) -> list[dict]:
     """Per-period hit series for the N draws since the last 50+ (oldest→newest).
 
@@ -121,9 +160,54 @@ def _since_series(seq: list[tuple], draws_since_last: int | None) -> list[dict]:
         return []
     tail = seq[-draws_since_last:]
     return [
-        {"date": d, "hits": h, "rate": round(h / 20, 4), "is45": h >= HIGH_HITS}
+        {
+            "date": d,
+            "hits": h,
+            "rate": round(h / 20, 4),
+            "is45": h >= HIGH_HITS,
+            "is50": h >= VERY_HIGH_HITS,
+        }
         for d, h in tail
     ]
+
+
+def _cycle_due_consensus(
+    entries: list[dict], min_count: int = CONSENSUS_MIN_COUNT
+) -> list[dict]:
+    """Numbers shared by >=``min_count`` distinct cycle-due pools (deduped input).
+
+    Pure coverage overlap — per-number forward probability stays 25% (i.i.d.);
+    consensus only says "several independent-looking methods drew the same
+    number today", which is useful for trimming a ticket, not an edge."""
+    counts: Counter[int] = Counter()
+    for e in entries:
+        for n in set(e.get("pool") or []):
+            counts[n] += 1
+    return [
+        {"number": n, "count": c}
+        for n, c in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+        if c >= min_count
+    ]
+
+
+def _dedupe_by_current_pool(entries: list[dict]) -> list[dict]:
+    """Collapse recommendation entries with identical current pools.
+
+    The tracker still keeps each method in the full table; this only prevents
+    duplicate recommendations/appendix rows when two method labels produce the
+    exact same 20-number pool for the target date.
+    """
+    deduped: list[dict] = []
+    seen: dict[tuple[int, ...], dict] = {}
+    for entry in entries:
+        key = tuple(entry.get("pool") or [])
+        if key in seen:
+            seen[key]["equivalent_methods"].append(entry["method"])
+            continue
+        row = {**entry, "equivalent_methods": []}
+        seen[key] = row
+        deduped.append(row)
+    return deduped
 
 
 def build_multi_50_tracking(
@@ -132,7 +216,7 @@ def build_multi_50_tracking(
     today_pools: dict[str, set[int]] | None = None,
     min_50: int = MIN_50,
     windows: tuple = WINDOWS_50,
-    max_methods: int = 40,
+    max_methods: int | None = None,
 ) -> dict:
     """Across all methods, collect those with ≥``min_50`` historical 50+ days.
 
@@ -154,12 +238,14 @@ def build_multi_50_tracking(
             {
                 "method": m,
                 "category": _category_of(m),
+                "is_reliable": freq["n_days"] >= MIN_RELIABLE_DAYS,
                 "n50": freq["n50"],
                 "n45": freq["n45"],
                 "n_days": freq["n_days"],
                 "base_rate_50": freq["base_rate_50"],
                 "avg_gap_days": freq["avg_gap_days"],
                 "draws_since_last": freq["draws_since_last"],
+                "hit_series": _hit_series(seq),
                 "since_series": _since_series(seq, freq["draws_since_last"]),
                 "windows": windowed_high_counts(seq, windows),
                 "trend": recent_trend(seq),
@@ -178,16 +264,25 @@ def build_multi_50_tracking(
             e["method"],
         )
     )
-    recommended = sorted(
-        (e for e in methods if e["has_today"] and e["is_cycle_due"]),
-        key=lambda e: (
-            -e["cycle_due_score"],
-            -e["base_rate_50"],
-            -e["n50"],
-            e["avg_gap_days"] if e["avg_gap_days"] is not None else 1e9,
-            e["method"],
-        ),
-    )[:5]
+    # Reliable history first (>=MIN_RELIABLE_DAYS): a 2×50+ streak over 3 weeks
+    # is far noisier than the same count over 5 months, so short-history
+    # methods must not crowd out well-measured ones (E109 multiple-comparison
+    # lesson: with ~100 tracked pools, a few short samples always look hot).
+    cycle_due_current_entries = _dedupe_by_current_pool(
+        sorted(
+            (e for e in methods if e["has_today"] and e["is_cycle_due"]),
+            key=lambda e: (
+                not e["is_reliable"],
+                -e["cycle_due_score"],
+                -e["base_rate_50"],
+                -e["n50"],
+                e["avg_gap_days"] if e["avg_gap_days"] is not None else 1e9,
+                e["method"],
+            ),
+        )
+    )
+    recommended = cycle_due_current_entries[:5]
+    visible_methods = methods if max_methods is None else methods[:max_methods]
     return {
         "windows": [{"label": label, "n": w} for label, w in windows],
         "min_50": min_50,
@@ -195,8 +290,12 @@ def build_multi_50_tracking(
         "next_period_50_prob": fwd,
         "next_period_45_prob": round(next_period_high_prob(hi=HIGH_HITS), 6),
         "n_tracked": len(methods),
-        "methods": methods[:max_methods],
+        "methods": visible_methods,
         "recommended": recommended,
+        "cycle_due_current_pools": [
+            _cycle_due_pool_summary(e) for e in cycle_due_current_entries
+        ],
+        "cycle_due_consensus": _cycle_due_consensus(cycle_due_current_entries),
     }
 
 
@@ -248,7 +347,7 @@ def _since_series_line(e: dict) -> str | None:
     n = len(series)
     cells = []
     for s in series:
-        mark = "🔥" if s["is45"] else ""
+        mark = "🔥" if s.get("is50") else "▲" if s.get("is45") else ""
         cells.append(f"{s['hits']}{mark}")
     seq_str = " → ".join(cells)
     hits = [s["hits"] for s in series]
@@ -264,7 +363,61 @@ def _since_series_line(e: dict) -> str | None:
     scope = f"最近{n}期, 前{omitted}期略" if omitted else f"{n}期"
     return (
         f"- 距上次50+ {n_total}期每日命中({scope}, 个/20): **{seq_str}** "
-        f"(均{mean:.1f}, 趋势{arrow}; 🔥=该期≥9/20)"
+        f"(均{mean:.1f}, 趋势{arrow}; 🔥=该期≥10/20, ▲=≥9/20)"
+    )
+
+
+def _hit_track_cell(e: dict) -> str:
+    """Compact table cell for per-draw hit-count tracking."""
+    full_series = e.get("hit_series") or []
+    if not full_series:
+        return "—"
+    avg_gap = e.get("avg_gap_days")
+    max_display = (
+        SHORT_CYCLE_HIT_TRACK_MAX
+        if avg_gap is not None and avg_gap <= 20
+        else SINCE_SERIES_DISPLAY_MAX
+    )
+    omitted = max(0, len(full_series) - max_display)
+    series = full_series[-max_display:]
+    cells = []
+    for s in series:
+        if s.get("is50"):
+            cells.append(f"{s['hits']}🔥")
+        elif s.get("is45"):
+            cells.append(f"{s['hits']}▲")
+        else:
+            cells.append(str(s["hits"]))
+    scope = f"近{len(series)}/共{len(full_series)}期"
+    if omitted:
+        scope += f"(前{omitted}期略)"
+    return f"{scope}: " + " → ".join(cells)
+
+
+def _pool_cell(e: dict) -> str:
+    pool = e.get("pool") or []
+    if not pool:
+        return "—"
+    return "`" + ", ".join(str(n) for n in pool) + "`"
+
+
+def _cycle_due_current_pool_rows(block: dict) -> list[dict]:
+    rows = block.get("cycle_due_current_pools")
+    if rows is not None:
+        return rows
+    return sorted(
+        (
+            e
+            for e in block.get("methods", [])
+            if e.get("has_today") and e.get("is_cycle_due")
+        ),
+        key=lambda e: (
+            -e.get("cycle_due_score", 0.0),
+            -e.get("base_rate_50", 0.0),
+            -e.get("n50", 0),
+            e.get("avg_gap_days") if e.get("avg_gap_days") is not None else 1e9,
+            e.get("method", ""),
+        ),
     )
 
 
@@ -293,39 +446,43 @@ def render_md(block: dict) -> str:
 
     rec = block.get("recommended", [])
     md.append(
-        f"## 🎯 今日推荐 (周期到位、今日有池, 按周期进度+历史频率排序, 共 {len(rec)} 个)\n"
+        f"## 🎯 今日推荐 (周期到位、今日有号码池, 可靠历史(≥{MIN_RELIABLE_DAYS}天)优先, "
+        f"再按周期进度+历史频率排序, 共 {len(rec)} 个)\n"
     )
     if rec:
         for i, e in enumerate(rec, 1):
             pool_str = (
                 ", ".join(str(n) for n in e["pool"]) if e["pool"] else "(今日无池)"
             )
+            reliab = "" if e.get("is_reliable", True) else " ⚠样本不足"
             md.append(
                 f"**{i}. {e['method']}** ({e['category']}) — **{_since_str(e)}** — 历史 "
-                f"**{e['n50']}×50+** / {e['n45']}×45+ over {e['n_days']}天 "
+                f"**{e['n50']}×50+** / {e['n45']}×45+ over {e['n_days']}天{reliab} "
                 f"(频率 {_gap_str(e)}), 周期 **{_cycle_str(e)}**, 近况 {_trend_cell(e['trend'])}"
             )
+            if e.get("equivalent_methods"):
+                md.append(f"- 同池合并: `{', '.join(e['equivalent_methods'])}`")
             since_line = _since_series_line(e)
             if since_line:
                 md.append(since_line)
             md.append(f"- 池(20号): `{pool_str}`")
         md.append("")
     else:
-        md.append("(今日无多次-50+ 方法同时满足“今日有池 + 周期到位”)\n")
+        md.append("(今日无多次-50+ 方法同时满足“今日有号码池 + 周期到位”)\n")
 
-    md.append(
-        f"## 📋 全部多次 50%+ 方法 (共 {n_tracked} 个, 按历史 50+ 频率降序)\n"
-    )
+    md.append(f"## 📋 全部多次 50%+ 方法 (共 {n_tracked} 个, 按历史 50+ 频率降序)\n")
     if not block.get("methods"):
         md.append(f"(暂无方法历史上 ≥{min_50} 次清过 50%)\n")
         return "\n".join(md)
 
-    head = "| # | 方法 | 类别 | 历史50+/天数 | 50+频率 | 频率(平均) | 距上次 | 周期状态 | "
+    head = (
+        "| # | 方法 | 类别 | 历史50+/天数 | 50+频率 | 频率(平均) | 距上次 | 周期状态 | "
+    )
     head += " | ".join(f"{lab}50+" for lab in win_labels)
-    head += " | 近况 | 下期50%概率 |"
+    head += " | 近况 | 下期50%概率 | 每期命中跟踪 | 当期号码池 |"
     sep = "|---|------|------|------|------:|------|------:|------|"
     sep += "|".join([":---:"] * len(win_labels))
-    sep += "|------|------:|"
+    sep += "|------|------:|------|------|"
     md.append(head)
     md.append(sep)
     for i, e in enumerate(block["methods"], 1):
@@ -336,7 +493,8 @@ def render_md(block: dict) -> str:
             f"| {i} | {e['method'][:36]} | {e['category']} | "
             f"{e['n50']}/{e['n_days']} | {e['base_rate_50']:.1%} | "
             f"{_gap_str(e)} | {since_str} | {_cycle_str(e)} | {win_cells} | "
-            f"{_trend_cell(e['trend'])} | {e['next_period_50_prob']:.2%} |"
+            f"{_trend_cell(e['trend'])} | {e['next_period_50_prob']:.2%} | "
+            f"{_hit_track_cell(e)} | {_pool_cell(e)} |"
         )
     md.append(
         f"\n> ‘50+频率’ = 历史 50+ 天数 ÷ 总天数 (描述性, 排序键)。‘下期50%概率’ 对所有方法"
@@ -344,6 +502,46 @@ def render_md(block: dict) -> str:
         "不能事前兑现为更高的中奖概率。想提高**单日命中率**的唯一诚实杠杆是缩小池 (方差更大), "
         "想提高**命中数**的唯一杠杆是扩大池 (size 定律) — 见 TREND_RECOMMENDATION.md。\n"
     )
+    md.append("## 🔎 周期到位方法当期号码池\n")
+    due_rows = _cycle_due_current_pool_rows(block)
+    if due_rows:
+        md.append(
+            "> 仅列出当前期有号码池且周期到位的方法，便于观察；不是额外概率承诺。\n"
+        )
+        md.append("| # | 方法 | 类别 | 距上次 | 周期 | 当期号码池 |")
+        md.append("|---|------|------|------:|------|------|")
+        for i, e in enumerate(due_rows, 1):
+            pool_str = (
+                ", ".join(str(n) for n in e["pool"]) if e.get("pool") else "(今日无池)"
+            )
+            md.append(
+                f"| {i} | {e['method'][:36]} | {e['category']} | {_since_str(e)} | "
+                f"{_cycle_str(e)} | `{pool_str}` |"
+            )
+            if e.get("equivalent_methods"):
+                md.append(
+                    f"|   | ↳ 同池合并: {', '.join(e['equivalent_methods'])[:60]} |  |  |  |  |"
+                )
+        md.append("")
+    else:
+        md.append("(当前期暂无“今日有号码池 + 周期到位”的方法)\n")
+
+    consensus = block.get("cycle_due_consensus") or []
+    if consensus:
+        md.append("## 🤝 周期到位方法共识号码\n")
+        md.append(
+            f"> 被 ≥{CONSENSUS_MIN_COUNT} 个**不同池**的周期到位方法同时选中的号码 "
+            "(同池合并只计一次)。仅为**覆盖重叠**的描述: 每个号码下期命中概率仍是 25% "
+            "(i.i.d.), 共识不加成; 若要从多个池缩成一张小票, 用共识数降序是无害的裁剪顺序。\n"
+        )
+        top = consensus[:CONSENSUS_DISPLAY_MAX]
+        cells = [f"**{c['number']}**×{c['count']}" for c in top]
+        more = (
+            f" (仅显示前 {len(top)}/{len(consensus)} 个, 完整列表见 JSON)"
+            if len(consensus) > len(top)
+            else ""
+        )
+        md.append(f"- 共识号码 (号×池数, 池数降序){more}: " + ", ".join(cells) + "\n")
     return "\n".join(md)
 
 
