@@ -8,12 +8,12 @@ The fast tests cover only:
   * CSV / markdown writer schemas
   * Output extractor handles missing-column fallback
 """
+
 from __future__ import annotations
 
 import csv
 import importlib.util
 import os
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -27,7 +27,9 @@ PRED_PATH = REPO_ROOT / "Tools" / "neural_forecast_predictor.py"
 
 @pytest.fixture(scope="module")
 def nf_module():
-    spec = importlib.util.spec_from_file_location("neural_forecast_predictor", PRED_PATH)
+    spec = importlib.util.spec_from_file_location(
+        "neural_forecast_predictor", PRED_PATH
+    )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -55,6 +57,43 @@ def test_long_dataframe_uses_issue_numbers_as_time(nf_module):
     df = nf_module._build_long_dataframe(binary, time_index=issues)
     assert df["ds"].dtype.kind in {"i", "u"}
     assert df[df["unique_id"] == "num_001"]["ds"].tolist() == issues
+
+
+def test_exog_features_are_causal_no_current_draw_leakage(nf_module):
+    """E115 rigor lock: every exogenous column at time t must be computable
+    from draws strictly BEFORE t (lag1/cum_freq) or from the gap since the
+    previous appearance (last_gap). Flipping the outcome at time t must not
+    change any exog value at time t."""
+    rng = np.random.default_rng(7)
+    T = 60
+    binary = np.zeros((T, 80), dtype=np.int32)
+    for t in range(T):
+        binary[t, rng.choice(80, size=20, replace=False)] = 1
+
+    df_a, exog_cols = nf_module._build_long_dataframe_with_exog(binary)
+
+    # Flip the LAST row completely — features at the last timestamp must not move.
+    flipped = binary.copy()
+    flipped[-1] = 1 - flipped[-1]
+    df_b, _ = nf_module._build_long_dataframe_with_exog(flipped)
+
+    last_ds = df_a["ds"].max()
+    a_last = df_a[df_a["ds"] == last_ds].set_index("unique_id")[exog_cols]
+    b_last = df_b[df_b["ds"] == last_ds].set_index("unique_id")[exog_cols]
+    pd.testing.assert_frame_equal(a_last, b_last)
+
+
+def test_exog_lag1_and_cum_freq_track_prior_draws_only(nf_module):
+    binary = np.zeros((5, 80), dtype=np.int32)
+    binary[1, 0] = 1  # number 1 drawn at t=1 only
+    df, _ = nf_module._build_long_dataframe_with_exog(binary)
+    s = df[df["unique_id"] == "num_001"].sort_values("ds")
+    assert s["lag1"].tolist() == [0.0, 0.0, 1.0, 0.0, 0.0]
+    # cum_freq_7 at t counts appearances strictly before t
+    assert s["cum_freq_7"].tolist() == [0.0, 0.0, 1.0, 1.0, 1.0]
+    # last_gap: 30 (never seen) until first appearance registers
+    assert s["last_gap"].tolist()[:2] == [30.0, 30.0]
+    assert s["last_gap"].tolist()[2:] == [1.0, 2.0, 3.0]
 
 
 def test_filter_persistence_echo_models_drops_last_draw_copy(nf_module):
@@ -116,7 +155,7 @@ def test_extract_scores_handles_nan(nf_module):
 def test_write_nf_predictions_csv_matches_sparse_schema(tmp_path, nf_module):
     scores = {
         "DeepAR_Bernoulli": {n: float(81 - n) for n in range(1, 81)},
-        "NHITS_MAE":        {n: float(n) for n in range(1, 81)},
+        "NHITS_MAE": {n: float(n) for n in range(1, 81)},
     }
     out = nf_module.write_nf_predictions_csv(tmp_path, scores)
     assert out.exists()
@@ -143,7 +182,7 @@ def test_write_nf_scores_csv_has_80_number_cols(tmp_path, nf_module):
 def test_markdown_includes_consensus_and_preview_warning(tmp_path, nf_module):
     scores = {
         "DeepAR_Bernoulli": {n: float(n in {2, 6, 12, 13}) for n in range(1, 81)},
-        "NHITS_MAE":        {n: float(n in {2, 6, 24, 27}) for n in range(1, 81)},
+        "NHITS_MAE": {n: float(n in {2, 6, 24, 27}) for n in range(1, 81)},
     }
     md = nf_module.write_nf_markdown(tmp_path, "2026-05-02", scores, n_draws_used=1500)
     text = md.read_text(encoding="utf-8")

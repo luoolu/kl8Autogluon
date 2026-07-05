@@ -112,6 +112,38 @@ def split_train_val(
     return X_tr, y_tr, X_val, y_val
 
 
+def scale_train_only(
+    arr: np.ndarray, val_fraction: float, min_train: int = 10
+) -> np.ndarray:
+    """Column-standardize ``arr`` using statistics from the leading train slice only.
+
+    E115 rigor fix: the pre-E115 predictors ran ``StandardScaler.fit_transform``
+    over the FULL history, so the validation tail (used by early stopping)
+    leaked its column means/stds into the training inputs. The effect on 0/1
+    occupancy columns is tiny, but the honest contract is train-only statistics.
+
+    The tail exclusion mirrors :func:`split_train_val` semantics: the last
+    ``val_fraction`` rows are excluded from the fit (keeping at least
+    ``min_train`` rows), and the WHOLE array is transformed with those
+    train-only statistics. Zero-variance columns divide by 1.0.
+
+    Note: :func:`split_train_val` sizes its validation tail on the number of
+    WINDOWS (``T - window_size``), while this fit excludes
+    ``round(T * val_fraction)`` raw rows — always >= the window count, so every
+    validation TARGET row is guaranteed to be outside the scaling fit
+    (conservative in the safe direction).
+    """
+    arr = np.asarray(arr, dtype=float)
+    n = arr.shape[0]
+    n_val = max(1, int(round(n * val_fraction)))
+    n_val = min(n_val, max(0, n - min_train))
+    train = arr[: n - n_val] if n_val > 0 else arr
+    mean = train.mean(axis=0)
+    std = train.std(axis=0)
+    std = np.where(std < 1e-12, 1.0, std)
+    return (arr - mean) / std
+
+
 def train_with_early_stopping(
     model: torch.nn.Module,
     X: torch.Tensor,

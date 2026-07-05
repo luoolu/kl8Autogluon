@@ -41,7 +41,6 @@ import torch
 import torch.nn as nn
 from dacite import from_dict
 from omegaconf import OmegaConf
-from sklearn.preprocessing import StandardScaler
 
 from xlstm import xLSTMBlockStack, xLSTMBlockStackConfig
 
@@ -54,6 +53,7 @@ from Tools.predictor_utils import (
     ensemble_predict,
     nums_to_occupancy,
     occupancy_to_nums,
+    scale_train_only,
     set_seed,
     train_with_early_stopping,
 )
@@ -187,16 +187,16 @@ def _continuous_prediction(
 
     occ = nums_to_occupancy(nums, n_pool=80)  # (T, 80) raw 0/1 (BCE targets)
 
-    scaler = StandardScaler()
-    scaled_occ = scaler.fit_transform(occ)
+    # E115: standardize with TRAIN-slice statistics only — a full-history fit
+    # leaks the validation tail's column means/stds into every training input.
+    scaled_occ = scale_train_only(occ, training.val_fraction)
 
     if covariates is not None:
         if covariates.shape[0] != nums.shape[0]:
             raise ValueError(
                 f"covariates shape {covariates.shape} does not match nums {nums.shape}"
             )
-        cov_scaler = StandardScaler()
-        scaled_cov = cov_scaler.fit_transform(covariates)
+        scaled_cov = scale_train_only(covariates, training.val_fraction)
         scaled_in = np.concatenate([scaled_occ, scaled_cov], axis=1)
     else:
         scaled_in = scaled_occ

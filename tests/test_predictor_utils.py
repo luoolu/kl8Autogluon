@@ -1,4 +1,5 @@
 """Unit tests for shared LSTM/xLSTM training utilities (E58)."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -56,15 +57,21 @@ def test_cosine_warmup_lr_shape() -> None:
     mod = _load()
 
     # Warmup ramp: 0→1 over first `warmup` steps.
-    assert mod.cosine_warmup_lr(0, total=60, warmup=3, base_lr=1e-3) == pytest.approx(1 / 3)
-    assert mod.cosine_warmup_lr(2, total=60, warmup=3, base_lr=1e-3) == pytest.approx(1.0)
+    assert mod.cosine_warmup_lr(0, total=60, warmup=3, base_lr=1e-3) == pytest.approx(
+        1 / 3
+    )
+    assert mod.cosine_warmup_lr(2, total=60, warmup=3, base_lr=1e-3) == pytest.approx(
+        1.0
+    )
 
     # Cosine decay: at halfway past warmup we expect roughly 0.5.
     mid = mod.cosine_warmup_lr(step=3 + 28, total=60, warmup=3, base_lr=1e-3)
     assert 0.4 < mid < 0.6
 
     # Floor at min_lr_frac.
-    end = mod.cosine_warmup_lr(step=60, total=60, warmup=3, base_lr=1e-3, min_lr_frac=0.1)
+    end = mod.cosine_warmup_lr(
+        step=60, total=60, warmup=3, base_lr=1e-3, min_lr_frac=0.1
+    )
     assert end == pytest.approx(0.1, abs=1e-6)
 
 
@@ -98,6 +105,43 @@ def test_split_train_val_keeps_at_least_10_train() -> None:
     assert len(X_tr) >= 10, "must always keep at least 10 training rows"
 
 
+def test_scale_train_only_uses_train_slice_statistics() -> None:
+    """E115: scaling statistics must come from the leading train slice only."""
+    mod = _load()
+
+    # 100 rows; the tail 10 rows (val slice at val_fraction=0.1) carry a huge
+    # shift that must NOT contaminate the scaling statistics.
+    arr = np.zeros((100, 2))
+    arr[:90, 0] = np.linspace(0.0, 1.0, 90)
+    arr[90:, 0] = 100.0
+    arr[:, 1] = 5.0  # zero-variance column
+
+    scaled = mod.scale_train_only(arr, val_fraction=0.1)
+
+    train_mean = arr[:90, 0].mean()
+    train_std = arr[:90, 0].std()
+    # Train rows standardized by train stats → mean≈0, std≈1 on the train slice.
+    assert abs(scaled[:90, 0].mean()) < 1e-9
+    assert abs(scaled[:90, 0].std() - 1.0) < 1e-9
+    # Val rows are transformed with the SAME train stats (huge z-scores).
+    expected_tail = (100.0 - train_mean) / train_std
+    assert np.allclose(scaled[90:, 0], expected_tail)
+    # Zero-variance column: no divide-by-zero, stays finite.
+    assert np.all(np.isfinite(scaled[:, 1]))
+
+
+def test_scale_train_only_keeps_min_train_rows() -> None:
+    mod = _load()
+
+    arr = np.arange(12, dtype=float).reshape(-1, 1)
+    # val_fraction=0.9 would leave 1 train row; min_train=10 must cap it.
+    scaled = mod.scale_train_only(arr, val_fraction=0.9, min_train=10)
+
+    train = arr[:10, 0]
+    expected = (arr[:, 0] - train.mean()) / train.std()
+    assert np.allclose(scaled[:, 0], expected)
+
+
 def test_train_with_early_stopping_converges_and_stops() -> None:
     """On a noisy regression task the loop must (a) improve val loss, (b) restore
     the best-val checkpoint, and (c) early-stop once val loss plateaus."""
@@ -113,12 +157,22 @@ def test_train_with_early_stopping_converges_and_stops() -> None:
 
     model = nn.Linear(2, 1)
     cfg = mod.TrainingConfig(
-        epochs=200, batch_size=32, base_lr=1e-1, weight_decay=0.0,
-        grad_clip=1.0, val_fraction=0.2, patience=5, min_epochs=10, warmup_epochs=2,
+        epochs=200,
+        batch_size=32,
+        base_lr=1e-1,
+        weight_decay=0.0,
+        grad_clip=1.0,
+        val_fraction=0.2,
+        patience=5,
+        min_epochs=10,
+        warmup_epochs=2,
     )
 
     info = mod.train_with_early_stopping(
-        model, X, y, cfg=cfg,
+        model,
+        X,
+        y,
+        cfg=cfg,
         optimizer_factory=lambda params: torch.optim.SGD(params, lr=cfg.base_lr),
         device=torch.device("cpu"),
     )
@@ -144,12 +198,22 @@ def test_train_with_early_stopping_recovers_best_checkpoint() -> None:
 
     model = nn.Linear(1, 1)
     cfg = mod.TrainingConfig(
-        epochs=50, batch_size=16, base_lr=5e-1, weight_decay=0.0,
-        grad_clip=1.0, val_fraction=0.3, patience=5, min_epochs=5, warmup_epochs=1,
+        epochs=50,
+        batch_size=16,
+        base_lr=5e-1,
+        weight_decay=0.0,
+        grad_clip=1.0,
+        val_fraction=0.3,
+        patience=5,
+        min_epochs=5,
+        warmup_epochs=1,
     )
 
     info = mod.train_with_early_stopping(
-        model, X, y, cfg=cfg,
+        model,
+        X,
+        y,
+        cfg=cfg,
         optimizer_factory=lambda params: torch.optim.SGD(params, lr=cfg.base_lr),
         device=torch.device("cpu"),
     )
