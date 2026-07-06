@@ -1,5 +1,26 @@
 # Changelog
 
+## [4.51.0] - 2026-07-06
+
+### E115 — 高密度去相关多池组合器 (提升 50%+ 命中频率的诚实杠杆)
+
+用户诉求 (paperswithcode 最新时序方向): 提升 50+ 命中频率和推荐质量 — 池子小, 命中密度高于 50% 甚至 60%。E112 之后又严格测了两款顶级时序基础模型 (Moirai 2.0 / Sundial), 均无优势 (第 16、17 次确认号码 i.i.d.), 不进生产。i.i.d. 确认下, 唯一能诚实提升 "观测到 50+/60+" 频率的杠杆是组合学方差, 而非预测力。
+
+**`Tools/high_density_pools.py` (新增, 进生产)**:
+- 构造 **N 个两两不相交的 size-12 小池** (默认 5 个), 号码按当日全方法投票热度 round-robin 分发 (i.i.d. 下成分无 edge, 热度仅作确定性且可复现的排序依据)。
+- 精确超几何概率 (整数组合数, 无 scipy): 单池 P(≥50%) = **4.04%** (size-20 仅 0.47%), N 池不相交 → P(当日至少一池 ≥50%) = 1-(1-p)^N ≈ **18.61%** (单个 size-20 池的 ~39 倍); 60% 尾概率同步报告。
+- 输出 `Forecasted/kl8/<date>/HIGH_DENSITY_POOLS.md` + `high_density_pools.json`, 已接入 `run_daily.py` (kl8 only)。
+
+**`experiments/e115_new_foundation_models/` (研究, 结果隔离 gitignore)**:
+- Moirai-2.0-R-small (GIFT-Eval MASE #1 级, 多变量) 与 Sundial-base-128m (生成式 flow-matching) 各 100 期无泄漏 walk-forward, 沿用 E112 harness 与 issue-axis 数据 (E95); 两者均无优势, 结论写入 `results/ANALYSIS.md`。
+
+**测试 (新增 1 文件, 全量 536 passed / 2 skipped)**:
+- `tests/test_high_density_pools.py`: 闭式超几何 vs 暴力枚举、池不相交性、round-robin 分发、80 号码上限、报表块诚实性等 8 项契约。
+
+**诚实底线**: 期望命中率恒为 25%, 本次提升的是 **观测到 50+/60+ 的频率** (方差杠杆), 非 EV; KL8 长期返奖率 ~71%, 任何 EV>71% 的暗示都是错的。生成式 TSFM 同样无法从公平开奖提取信号, 基础模型评测线就此收束。
+
+**杂项**: 2026-07-06 报表补齐 HIGH_DENSITY_POOLS (05:27 那次早于接入); `.gitignore` 隔离 e115 venv 与 scores json。
+
 ## [4.50.0] - 2026-07-05
 
 ### 抓取韧性 + 数据新鲜度守卫 (每日管线可靠性)

@@ -609,6 +609,24 @@ def run_pipeline(lottery_type, args):
         except Exception as e:
             log(f"⚠️ 多次50+追踪生成失败: {e}")
 
+    # 高密度去相关多池 (E115, kl8 only): N 个两两不相交的小池, 用组合学方差杠杆
+    # 提升"当日至少一池 ≥50%/60%"的观测频率 (i.i.d. 下唯一诚实的 50+ 频率杠杆)。
+    if lottery_type == "kl8":
+        try:
+            _sp.run(
+                [
+                    sys.executable,
+                    str(TOOLS_DIR / "high_density_pools.py"),
+                    "--date",
+                    target_date,
+                ],
+                check=True,
+                cwd=str(PROJECT_ROOT),
+            )
+            log(f"高密度多池:    {pred_dir / 'HIGH_DENSITY_POOLS.md'}")
+        except Exception as e:
+            log(f"⚠️ 高密度多池生成失败: {e}")
+
     # 最优选号器结论 (kl8 only): 读 method_stats.json (top∪reliable) 按 CI 下界
     # 加冕各目标的最优 picker，写 OPTIMAL_PICKER.md + 在报告顶部加紧凑横幅。
     # 先于 E101 诚实头版运行，使 E101 头版保持最顶、本横幅紧随其下 (标记不同,互不覆盖)。
