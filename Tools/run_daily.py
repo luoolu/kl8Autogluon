@@ -627,6 +627,24 @@ def run_pipeline(lottery_type, args):
         except Exception as e:
             log(f"⚠️ 高密度多池生成失败: {e}")
 
+    # 最高置信号核 (E116, kl8 only): 全方法投票最多且不与昨日重复的 top-k 号 (描述性),
+    # 附每号票数/冷热/遗漏 + 诚实声明 (逐号恒 25%; 175 天无泄漏无一规律 CI 下界 > 25%)。
+    if lottery_type == "kl8":
+        try:
+            _sp.run(
+                [
+                    sys.executable,
+                    str(TOOLS_DIR / "confidence_core.py"),
+                    "--date",
+                    target_date,
+                ],
+                check=True,
+                cwd=str(PROJECT_ROOT),
+            )
+            log(f"最高置信号核:  {pred_dir / 'CONFIDENCE_CORE.md'}")
+        except Exception as e:
+            log(f"⚠️ 最高置信号核生成失败: {e}")
+
     # 最优选号器结论 (kl8 only): 读 method_stats.json (top∪reliable) 按 CI 下界
     # 加冕各目标的最优 picker，写 OPTIMAL_PICKER.md + 在报告顶部加紧凑横幅。
     # 先于 E101 诚实头版运行，使 E101 头版保持最顶、本横幅紧随其下 (标记不同,互不覆盖)。

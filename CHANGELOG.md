@@ -1,5 +1,30 @@
 # Changelog
 
+## [4.52.0] - 2026-07-07
+
+### E116 — WE 开奖号可复原性深研 (Part4 不可能) + 彩票规律置信核 (Part2) + 选号可选择性 (Part1/3)
+
+用户 2026-07-07 四问: (1) 检查/优化 HIGH_DENSITY_POOLS 与 MULTI_50_TRACKER; (2) 从 ALL_METHODS_PREDICTIONS 用彩票规律提取"最高置信号(命中率70+)"; (3) 进一步优化 MULTI_50_TRACKER 便于选号; (4) 从 predictions.csv 的 WeightedEnsemble 找出当天 10 个开奖号是否不可能, 深度探索。
+
+**Part 4 (`experiments/e116_we_recovery/`, 研究)**: 129 天无泄漏 + 全史组合学。WE 每分位是**排序位置的阶统计梯子**非每号概率。
+- 单分位 size-20 池 mean overlap 4.77–5.18 ≈ 5.0 (=0.25×20 null), 史上单日 max 12/20;
+- 9 分位并集 mean size 77/80 (近全集), 命中率恰 **0.2500** → 覆盖开奖号是**平凡覆盖**非排序力;
+- 从 WE 精挑 10 号 (共识核) mean **2.55/10** (率 25.5% CI[23.2,28.0] 含 25%), 史上 max 仅 **6/10**, P(锁全 10)=0 观测 vs null **1.12e-7** (≈1/891 万, 1999 期期望 0.0002 天)。
+- **结论: 锁定当天 10 个开奖号数学上不可能** (第 18 次确认 i.i.d.); 结果写入 `E116_FINDINGS.md`。
+
+**Part 2 (`Tools/confidence_core.py`, 进生产)**: 175 天无泄漏检验彩票规律作为过滤器 — plain_vote / drop_yesterday / warm_band × k∈{5,8,10} **全部 beats_baseline=False** (最强 drop_yesterday k=5 仅 27.1% CI[24.25,30.13] 含 25%)。据此落地**描述性诚实看板** `CONFIDENCE_CORE.md`: 当日全方法投票最高且不与昨日重复的 top-10 置信核, 附每号票数/冷热/遗漏 + 诚实声明 (逐号恒 25%, 不承诺 70+)。接入 `run_daily.py` (kl8 only)。
+
+**Part 1/3 (可选择性优化, 进生产)**:
+- `high_density_pools.py` 新增 **🎛️ 选择指南表** (`size_tradeoff`): 池大小 20/16/12/10/8 × 不相交 N 池 → 单池/组合 P(≥50%/60%)+期望命中+需买号数, 让用户在方差 vs 期望命中数 vs 成本间**知情选择** (size-8×5池 P(any≥50%)=41.7%, 期望命中仅 2.0)。
+- `multi_50_tracker.py` 新增 **🧭 选号参考导航** footer, 串联 HIGH_DENSITY_POOLS + CONFIDENCE_CORE, 共同诚实底线 (期望恒 25%, 提升的是观测频率非 EV)。
+
+**测试 (新增 2 文件 + 扩充 1, 全量 558 passed / 2 skipped)**:
+- `tests/test_e116_we_recovery.py` (10): 超几何归一/size 定律/锁 10 号 1.12e-7/clamp/共识确定性;
+- `tests/test_confidence_core.py` (9): 去昨日选择/确定性/25% 恒定/锁全 null/CI 覆盖 25%/渲染诚实;
+- `tests/test_high_density_pools.py` (+4): size_tradeoff 单调性/号码宇宙封顶/闭式 P(any)/选择指南渲染。
+
+**诚实底线**: KL8 每号 i.i.d. Bernoulli(0.25); "70+ 命中率的最高置信号"与"从 WE 锁定 10 开奖号"事前均不可兑现; 唯一诚实杠杆是组合学 (缩池→方差, 扩池→期望命中数), 非 EV。KL8 长期返奖 ~71%, 任何 EV>71% 暗示都是错的。
+
 ## [4.51.0] - 2026-07-06
 
 ### E115 — 高密度去相关多池组合器 (提升 50%+ 命中频率的诚实杠杆)

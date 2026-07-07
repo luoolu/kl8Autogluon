@@ -117,3 +117,42 @@ def test_render_md_mentions_key_numbers():
     assert "2026-07-06" in md
     for p in block["pools"]:
         assert p["name"] in md
+
+
+# --------------------------------------------------------------------------- #
+# Size tradeoff (user-facing selection guide) — Part 1/3
+# --------------------------------------------------------------------------- #
+def test_size_tradeoff_smaller_pool_higher_tail_lower_expected():
+    rows = hdp.size_tradeoff(sizes=(20, 12, 8), n_pools=5)
+    by_size = {r["pool_size"]: r for r in rows}
+    # smaller pool → higher single-pool P(>=50%), lower expected hits
+    assert by_size[8]["p_single_50"] > by_size[12]["p_single_50"]
+    assert by_size[12]["p_single_50"] > by_size[20]["p_single_50"]
+    assert by_size[8]["expected_hits"] < by_size[20]["expected_hits"]
+    # expected hits = 0.25 * size
+    for s, r in by_size.items():
+        assert abs(r["expected_hits"] - 0.25 * s) < 1e-9
+
+
+def test_size_tradeoff_caps_pools_at_universe():
+    # size-20 can host at most 80 // 20 = 4 disjoint pools, not 5
+    rows = hdp.size_tradeoff(sizes=(20,), n_pools=5)
+    row = rows[0]
+    assert row["max_pools"] == 4
+    assert row["n_pools"] == 4
+    assert row["total_numbers"] == 80  # 4 * 20
+
+
+def test_size_tradeoff_p_any_matches_closed_form():
+    rows = hdp.size_tradeoff(sizes=(12,), n_pools=5)
+    row = rows[0]
+    p1 = hdp.p_rate_ge(12, 0.5)
+    assert abs(row["p_any_50"] - (1 - (1 - p1) ** 5)) < 1e-9
+
+
+def test_render_md_includes_selection_guide():
+    votes = make_votes()
+    block = hdp.build_block(votes, n_pools=5, pool_size=12)
+    md = hdp.render_md(block, "2026-07-06")
+    assert "选择指南" in md
+    assert "需买号数" in md
