@@ -1,4 +1,5 @@
 """Tests for Tools/yesterday_hit_report.py."""
+
 from __future__ import annotations
 
 import importlib.util
@@ -75,6 +76,90 @@ def test_low_hit_day_falls_back_to_top_5() -> None:
     # Strategies beyond top-5 should NOT appear
     # (top-5 by rate: strategy_0..strategy_4)
     assert "strategy_7" not in md  # bottom
+
+
+def test_top_intersection_section_ranks_numbers_by_votes() -> None:
+    """E119 task 2: the recap must surface the intersection numbers of the
+    top high-hit methods and validate them against the actual draw."""
+    mod = _load()
+    import json as _json
+
+    actual = set(range(1, 21))
+    preds = [
+        # three top methods (distinct pools) overlapping on 1..15
+        {
+            "method": "A",
+            "category": "X",
+            "size": 20,
+            "numbers": list(range(1, 16)) + [21, 22, 23, 24, 25],
+        },
+        {
+            "method": "B",
+            "category": "X",
+            "size": 20,
+            "numbers": list(range(1, 16)) + [31, 32, 33, 34, 35],
+        },
+        {
+            "method": "C",
+            "category": "Y",
+            "size": 20,
+            "numbers": list(range(1, 16)) + [41, 42, 43, 44, 45],
+        },
+        # low hitter — must not be part of the top intersection
+        {"method": "LOW", "category": "Z", "size": 20, "numbers": list(range(61, 81))},
+    ]
+    import tempfile
+    from pathlib import Path as _P
+
+    with tempfile.TemporaryDirectory() as tmp:
+        ydir = _P(tmp)
+        (ydir / "ALL_METHODS_PREDICTIONS.json").write_text(
+            _json.dumps({"predictions": preds}), encoding="utf-8"
+        )
+        md = mod._top_methods_intersection_section(ydir, actual, top_n=3)
+
+    assert "高命中方法交集号码" in md
+    assert "×3" in md  # 1..15 carried by all three top pools
+    assert "LOW" not in md
+    # intersection validation: all 15 consensus numbers actually hit
+    assert "15/15" in md
+    # honesty note: intersection is descriptive, forward per-number prob 25%
+    assert "25%" in md
+
+
+def test_top_intersection_section_dedupes_identical_pools() -> None:
+    mod = _load()
+    import json as _json
+    import tempfile
+    from pathlib import Path as _P
+
+    actual = set(range(1, 21))
+    pool = list(range(1, 21))
+    preds = [
+        {"method": "A", "category": "X", "size": 20, "numbers": pool},
+        {"method": "B", "category": "X", "size": 20, "numbers": pool},
+        {"method": "C", "category": "Y", "size": 20, "numbers": list(range(6, 26))},
+    ]
+    with tempfile.TemporaryDirectory() as tmp:
+        ydir = _P(tmp)
+        (ydir / "ALL_METHODS_PREDICTIONS.json").write_text(
+            _json.dumps({"predictions": preds}), encoding="utf-8"
+        )
+        md = mod._top_methods_intersection_section(ydir, actual, top_n=3)
+
+    # A and B share a pool -> one vote; overlap 6..20 gets ×2, never ×3
+    assert "×2" in md
+    assert "×3" not in md
+
+
+def test_top_intersection_section_empty_safe() -> None:
+    mod = _load()
+    import tempfile
+    from pathlib import Path as _P
+
+    with tempfile.TemporaryDirectory() as tmp:
+        md = mod._top_methods_intersection_section(_P(tmp), set(range(1, 21)))
+    assert md == ""
 
 
 def test_low_hit_day_skips_multi_group_methods_in_fallback() -> None:

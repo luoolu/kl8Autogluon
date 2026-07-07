@@ -11,6 +11,7 @@ import argparse
 import csv
 import json
 import sys
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -672,14 +673,16 @@ def _all_methods_top_hits_section(yesterday_dir: Path, actual: set[int]) -> str:
             continue
         hits = nums & actual
         rate = len(hits) / size
-        scored.append({
-            "method": pred["method"],
-            "category": pred.get("category", ""),
-            "size": size,
-            "hits": len(hits),
-            "rate": rate,
-            "hit_numbers": sorted(hits),
-        })
+        scored.append(
+            {
+                "method": pred["method"],
+                "category": pred.get("category", ""),
+                "size": size,
+                "hits": len(hits),
+                "rate": rate,
+                "hit_numbers": sorted(hits),
+            }
+        )
 
     if not scored:
         return ""
@@ -698,7 +701,7 @@ def _all_methods_top_hits_section(yesterday_dir: Path, actual: set[int]) -> str:
     for i, s in enumerate(scored[:20]):
         hit_str = ",".join(str(n) for n in s["hit_numbers"])
         lines.append(
-            f"| {i+1} | {s['method'][:45]} | {s['category']} | {s['size']} | "
+            f"| {i + 1} | {s['method'][:45]} | {s['category']} | {s['size']} | "
             f"{s['hits']} | **{s['rate']:.1%}** | {hit_str} |"
         )
 
@@ -712,7 +715,9 @@ def _all_methods_top_hits_section(yesterday_dir: Path, actual: set[int]) -> str:
         if cat in seen_cats:
             continue
         seen_cats.add(cat)
-        lines.append(f"- **{cat}**: {s['method'][:45]} — {s['rate']:.1%} ({s['hits']}/{s['size']})")
+        lines.append(
+            f"- **{cat}**: {s['method'][:45]} — {s['rate']:.1%} ({s['hits']}/{s['size']})"
+        )
 
     # 低命中警告
     bottom3 = scored[-3:]
@@ -720,8 +725,108 @@ def _all_methods_top_hits_section(yesterday_dir: Path, actual: set[int]) -> str:
     lines.append("### 当日最低命中 (考虑排除)")
     lines.append("")
     for s in bottom3:
-        lines.append(f"- {s['method'][:45]} — {s['rate']:.1%} ({s['hits']}/{s['size']})")
+        lines.append(
+            f"- {s['method'][:45]} — {s['rate']:.1%} ({s['hits']}/{s['size']})"
+        )
 
+    lines.append("")
+    return "\n".join(lines)
+
+
+def _top_methods_intersection_section(
+    yesterday_dir: Path, actual: set, top_n: int = 10
+) -> str:
+    """E119 task 2 — intersection numbers of yesterday's top high-hit methods.
+
+    Takes the ``top_n`` highest hit-rate methods (identical pools deduped to a
+    single vote), votes their numbers, and shows the numbers carried by ≥2
+    distinct pools — the "high-density intersection" — together with how many
+    of them actually hit. Lets the user see, in retrospect, how good the
+    intersection of high-hit methods was, and thus judge the same construction
+    published forward-looking in TODAY_TOP_INTERSECTION.md.
+    """
+    json_path = yesterday_dir / "ALL_METHODS_PREDICTIONS.json"
+    if not json_path.exists():
+        return ""
+    try:
+        data = json.loads(json_path.read_text(encoding="utf-8"))
+    except Exception:
+        return ""
+
+    scored = []
+    for pred in data.get("predictions", []):
+        nums = frozenset(pred["numbers"])
+        size = pred["size"]
+        if size == 0:
+            continue
+        scored.append(
+            {
+                "method": pred["method"],
+                "pool": nums,
+                "size": size,
+                "hits": len(nums & actual),
+                "rate": len(nums & actual) / size,
+            }
+        )
+    if not scored:
+        return ""
+
+    scored.sort(key=lambda x: (-x["rate"], -x["hits"], x["method"]))
+
+    # dedupe identical pools — one vote per distinct pool
+    top: list[dict] = []
+    seen: dict[frozenset, dict] = {}
+    for s in scored:
+        if len(top) >= top_n:
+            break
+        if s["pool"] in seen:
+            seen[s["pool"]]["equivalent"].append(s["method"])
+            continue
+        row = {**s, "equivalent": []}
+        seen[s["pool"]] = row
+        top.append(row)
+
+    counts: Counter = Counter()
+    for t in top:
+        for n in t["pool"]:
+            counts[n] += 1
+    consensus = [
+        (n, c)
+        for n, c in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+        if c >= 2
+    ]
+    if not consensus:
+        return ""
+
+    hit_consensus = [(n, c) for n, c in consensus if n in actual]
+    lines = [
+        "",
+        "---",
+        "",
+        f"## \U0001f91d 高命中方法交集号码 (昨日 Top-{len(top)} 不同池)",
+        "",
+        f"> 昨日命中率最高的 {len(top)} 个不同池 (同池合并只计一票) "
+        "中被 ≥2 个池同时选中的号码 — 即理想的高密度交集号。"
+        "✅=实际命中。前瞻同构版见今日 TODAY_TOP_INTERSECTION.md。"
+        "⚠️ 交集为事后描述; 逐号下期命中概率仍恒 25% (i.i.d.)。",
+        "",
+    ]
+    cells = []
+    for n, c in consensus[:25]:
+        mark = "✅" if n in actual else ""
+        cells.append(f"**{n}**×{c}{mark}")
+    lines.append("- 交集号码 (号×池数, 票数降序): " + ", ".join(cells))
+    lines.append(
+        f"- 交集命中验证: **{len(hit_consensus)}/{len(consensus)}** "
+        f"({len(hit_consensus) / len(consensus):.0%}) 个交集号实际开出"
+    )
+    top3 = [(n, c) for n, c in consensus if c >= 3]
+    if top3:
+        hit3 = sum(1 for n, _ in top3 if n in actual)
+        lines.append(
+            f"- 其中 ≥3 票的高共识号: {len(top3)} 个, 命中 {hit3} 个"
+            f" ({hit3 / len(top3):.0%})"
+        )
     lines.append("")
     return "\n".join(lines)
 
@@ -759,6 +864,7 @@ def run(today: str) -> int:
     md = render_markdown(yesterday, actual, stats)
     md += render_extra_tiers(yesterday_dir, actual)
     md += _all_methods_top_hits_section(yesterday_dir, actual)
+    md += _top_methods_intersection_section(yesterday_dir, actual)
     out_path.write_text(md, encoding="utf-8")
     print(f"[yesterday_hit_report] wrote {out_path}  ({len(stats)} methods)")
     return 0

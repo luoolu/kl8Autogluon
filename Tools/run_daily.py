@@ -609,6 +609,24 @@ def run_pipeline(lottery_type, args):
         except Exception as e:
             log(f"⚠️ 多次50+追踪生成失败: {e}")
 
+    # 当日最高命中方法 × 交集号码 (E119, kl8 only): 昨日 Top-K 高命中方法 + 多次50+
+    # 短周期雷达方法的今日池, 同池合并后逐号投票, 输出高密度交集号推荐。
+    if lottery_type == "kl8":
+        try:
+            _sp.run(
+                [
+                    sys.executable,
+                    str(TOOLS_DIR / "daily_top_intersection.py"),
+                    "--date",
+                    target_date,
+                ],
+                check=True,
+                cwd=str(PROJECT_ROOT),
+            )
+            log(f"高命中交集号:  {pred_dir / 'TODAY_TOP_INTERSECTION.md'}")
+        except Exception as e:
+            log(f"⚠️ 高命中交集号生成失败: {e}")
+
     # 高密度去相关多池 (E115, kl8 only): N 个两两不相交的小池, 用组合学方差杠杆
     # 提升"当日至少一池 ≥50%/60%"的观测频率 (i.i.d. 下唯一诚实的 50+ 频率杠杆)。
     if lottery_type == "kl8":

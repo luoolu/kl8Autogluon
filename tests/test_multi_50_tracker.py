@@ -334,6 +334,64 @@ def test_recommended_since_str_handles_just_hit_and_never():
     assert m50._since_str({"draws_since_last": None}) == "距上次50+ —"
 
 
+# --------------------------------------------------------------------------- #
+# E119 — short-cycle radar: catch the 10+ day of frequent-50+ methods early    #
+# --------------------------------------------------------------------------- #
+def test_short_cycle_radar_selects_frequent_50_methods_only():
+    # FAST: avg gap 8 days (radar); SLOW: avg gap 60 days (not radar)
+    fast = ([10] + [2] * 7) * 2
+    slow = [10] + [2] * 59 + [10] + [2] * 60
+    per_day, dates = make_panel({"FAST": fast, "SLOW": slow})
+    block = m50.build_multi_50_tracking(per_day, dates, min_50=2)
+    radar = [e["method"] for e in block["short_cycle_radar"]]
+    assert "FAST" in radar
+    assert "SLOW" not in radar
+
+
+def test_short_cycle_radar_ranked_by_cycle_progress():
+    # both radar-eligible (gap 8); DUE is 7 draws past, FRESH just hit
+    due = [10] + [2] * 6 + [10] + [2] * 7
+    fresh = [10] + [2] * 6 + [2, 10]
+    per_day, dates = make_panel({"DUE": due, "FRESH": fresh})
+    block = m50.build_multi_50_tracking(per_day, dates, min_50=2)
+    radar = block["short_cycle_radar"]
+    assert [e["method"] for e in radar] == ["DUE", "FRESH"]
+    assert radar[0]["radar_alert"] in ("🎯", "⚡")
+    assert radar[1]["radar_alert"] == "❄️"
+
+
+def test_short_cycle_radar_imminent_alert_near_threshold():
+    # avg gap 10, threshold ceil(10*0.5)=5; since=4 -> ⚡ imminent (within 2)
+    seq = [10] + [2] * 9 + [10] + [2] * 4
+    per_day, dates = make_panel({"SOON": seq})
+    block = m50.build_multi_50_tracking(per_day, dates, min_50=2)
+    e = block["short_cycle_radar"][0]
+    assert e["draws_since_last"] == 4
+    assert e["radar_alert"] == "⚡"
+
+
+def test_render_md_radar_section_present_with_pools():
+    fast = ([10] + [2] * 7) * 2
+    per_day, dates = make_panel({"FAST": fast})
+    today = {"FAST": pool_with_hits(7)}
+    block = m50.build_multi_50_tracking(per_day, dates, today_pools=today, min_50=2)
+    md = m50.render_md(block)
+    assert "短周期高频雷达" in md
+    idx_radar = md.find("短周期高频雷达")
+    idx_all = md.find("全部多次 50%+ 方法")
+    assert 0 < idx_radar < idx_all  # radar sits above the big table
+    assert "FAST" in md[idx_radar:idx_all]
+
+
+def test_render_md_radar_section_empty_safe():
+    slow = [10] + [2] * 59 + [10] + [2] * 60
+    per_day, dates = make_panel({"SLOW": slow})
+    block = m50.build_multi_50_tracking(per_day, dates, min_50=2)
+    md = m50.render_md(block)
+    assert "短周期高频雷达" in md  # section header always present
+    assert isinstance(md, str) and len(md) > 0
+
+
 def test_render_md_empty_safe():
     per_day, dates = make_panel({"C": [3, 3, 3]})  # nobody clears 50+ twice
     block = m50.build_multi_50_tracking(per_day, dates, min_50=2)

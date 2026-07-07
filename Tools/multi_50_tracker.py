@@ -57,6 +57,8 @@ MIN_50 = 2  # "多次" = cleared 50% at least this many times historically
 CYCLE_DUE_RATIO = 0.5  # only recommend after at least half the average 50+ gap
 MIN_RELIABLE_DAYS = 60  # below this, the 50+ frequency estimate is noise-dominated
 CONSENSUS_MIN_COUNT = 2  # a number is "consensus" when >=2 cycle-due pools carry it
+RADAR_MAX_GAP = 20  # E119 radar: avg 50+ gap ≤ this many draws = "short cycle"
+RADAR_IMMINENT_SPAN = 2  # ±draws around the cycle threshold that count as ⚡ imminent
 CONSENSUS_DISPLAY_MAX = 20  # keep the MD list scannable; full list stays in JSON
 SINCE_SERIES_DISPLAY_MAX = 30
 SHORT_CYCLE_HIT_TRACK_MAX = 60
@@ -210,6 +212,47 @@ def _dedupe_by_current_pool(entries: list[dict]) -> list[dict]:
     return deduped
 
 
+def _radar_alert(e: dict, span: int = RADAR_IMMINENT_SPAN) -> str:
+    """Timeliness alert for short-cycle multi-50+ methods (E119, task 1).
+
+    🎯 = well past its average 50+ cycle (watch every draw); ⚡ = the cycle
+    threshold is imminent / just reached (within ±``span`` draws); ❄️ = just
+    hit or still early in the cycle. Descriptive cadence only — the forward
+    i.i.d. probability stays 0.47% per draw."""
+    since = e.get("draws_since_last")
+    threshold = e.get("cycle_due_threshold")
+    if since is None or threshold is None or since == 0:
+        return "❄️"
+    if since >= threshold + span:
+        return "🎯"
+    if since >= threshold - span:
+        return "⚡"
+    return "❄️"
+
+
+def _short_cycle_radar(
+    methods: list[dict], max_gap: float = RADAR_MAX_GAP
+) -> list[dict]:
+    """Short-cycle high-frequency subset, ranked by cycle progress descending.
+
+    These are the methods that historically clear 50%+ every ≤``max_gap``
+    draws — the ones whose NEXT 10+ day is most likely to fall inside a short
+    watching window, so the user can catch it in time."""
+    radar = [
+        {**e, "radar_alert": _radar_alert(e)}
+        for e in methods
+        if e.get("avg_gap_days") is not None and e["avg_gap_days"] <= max_gap
+    ]
+    radar.sort(
+        key=lambda e: (
+            -e.get("cycle_due_score", 0.0),
+            -e.get("base_rate_50", 0.0),
+            e["method"],
+        )
+    )
+    return radar
+
+
 def build_multi_50_tracking(
     per_day: dict,
     dates: list[str],
@@ -284,6 +327,8 @@ def build_multi_50_tracking(
     recommended = cycle_due_current_entries[:5]
     visible_methods = methods if max_methods is None else methods[:max_methods]
     return {
+        "radar_max_gap": RADAR_MAX_GAP,
+        "short_cycle_radar": _short_cycle_radar(methods),
         "windows": [{"label": label, "n": w} for label, w in windows],
         "min_50": min_50,
         "cycle_due_ratio": CYCLE_DUE_RATIO,
@@ -351,7 +396,7 @@ def _since_series_line(e: dict) -> str | None:
         cells.append(f"{s['hits']}{mark}")
     seq_str = " → ".join(cells)
     hits = [s["hits"] for s in series]
-    mean = sum(hits) / n
+    mean = sum(hits) / n if n else 0.0
     # trend over the window: compare first vs second half (newest matters)
     if n >= 2:
         half = n // 2
@@ -469,6 +514,35 @@ def render_md(block: dict) -> str:
         md.append("")
     else:
         md.append("(今日无多次-50+ 方法同时满足“今日有号码池 + 周期到位”)\n")
+
+    radar = block.get("short_cycle_radar") or []
+    radar_gap = block.get("radar_max_gap", RADAR_MAX_GAP)
+    md.append(
+        f"## 📡 短周期高频雷达 (平均 ≤{radar_gap}期 一次 50+, 按周期进度排序, "
+        f"共 {len(radar)} 个)\n"
+    )
+    md.append(
+        "> **及时捕捉 10+ 命中日**: 这些方法历史上每 ≤"
+        f"{radar_gap} 期就清一次 50%+, 是短观察窗内最可能再次出现 10+ 的方法。"
+        "🎯=已明显超过平均周期(每期都值得盯) · ⚡=周期临界(即将/刚到位) · "
+        "❄️=刚中过或周期尚早。节奏为**描述性**统计, 单期前瞻概率仍恒 0.47%。\n"
+    )
+    if radar:
+        md.append(
+            "| 预警 | 方法 | 类别 | 50+频率 | 距上次 | 周期 | 近况 | 当期号码池 |"
+        )
+        md.append("|:---:|------|------|------|------:|------|------|------|")
+        for e in radar:
+            since = e.get("draws_since_last")
+            since_str = f"{since}期前" if since is not None else "—"
+            md.append(
+                f"| {e['radar_alert']} | {e['method'][:36]} | {e['category']} | "
+                f"{e['n50']}×/{e['n_days']}天 ({_gap_str(e)}) | {since_str} | "
+                f"{_cycle_str(e)} | {_trend_cell(e['trend'])} | {_pool_cell(e)} |"
+            )
+        md.append("")
+    else:
+        md.append(f"(暂无平均 ≤{radar_gap}期 一次 50+ 的短周期方法)\n")
 
     md.append(f"## 📋 全部多次 50%+ 方法 (共 {n_tracked} 个, 按历史 50+ 频率降序)\n")
     if not block.get("methods"):
