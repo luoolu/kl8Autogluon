@@ -1,0 +1,810 @@
+{
+  "date": "2026-07-08",
+  "yesterday": "2026-07-07",
+  "top_k": 8,
+  "radar_max_gap": 20,
+  "core_min_votes": 2,
+  "n_candidates": 11,
+  "n_pools": 9,
+  "methods": [
+    {
+      "method": "AG_Chronos2SmallFineTuned_q0.3",
+      "category": "AG",
+      "source": "昨日Top",
+      "yesterday_hits": 9,
+      "yesterday_size": 20,
+      "yesterday_rate": 0.45,
+      "n50": null,
+      "avg_gap_days": null,
+      "pool": [
+        2,
+        5,
+        8,
+        12,
+        15,
+        19,
+        23,
+        27,
+        30,
+        34,
+        38,
+        42,
+        46,
+        50,
+        54,
+        58,
+        63,
+        67,
+        71,
+        76
+      ],
+      "equivalent_methods": []
+    },
+    {
+      "method": "AG_ChronosWithRegressor[bolt_small]_q0.3",
+      "category": "AG",
+      "source": "昨日Top",
+      "yesterday_hits": 9,
+      "yesterday_size": 20,
+      "yesterday_rate": 0.45,
+      "n50": null,
+      "avg_gap_days": null,
+      "pool": [
+        2,
+        5,
+        9,
+        13,
+        16,
+        20,
+        23,
+        27,
+        31,
+        35,
+        39,
+        43,
+        47,
+        51,
+        55,
+        59,
+        63,
+        67,
+        72,
+        77
+      ],
+      "equivalent_methods": []
+    },
+    {
+      "method": "LSTM_cov_h256_w7",
+      "category": "LSTM",
+      "source": "昨日Top",
+      "yesterday_hits": 9,
+      "yesterday_size": 20,
+      "yesterday_rate": 0.45,
+      "n50": null,
+      "avg_gap_days": null,
+      "pool": [
+        2,
+        5,
+        7,
+        9,
+        12,
+        15,
+        21,
+        27,
+        32,
+        34,
+        39,
+        50,
+        52,
+        54,
+        56,
+        59,
+        63,
+        71,
+        73,
+        77
+      ],
+      "equivalent_methods": []
+    },
+    {
+      "method": "xLSTM_h256_w5",
+      "category": "xLSTM",
+      "source": "昨日Top",
+      "yesterday_hits": 9,
+      "yesterday_size": 20,
+      "yesterday_rate": 0.45,
+      "n50": null,
+      "avg_gap_days": null,
+      "pool": [
+        1,
+        2,
+        7,
+        10,
+        11,
+        14,
+        25,
+        32,
+        36,
+        37,
+        39,
+        44,
+        46,
+        50,
+        51,
+        53,
+        54,
+        63,
+        69,
+        76
+      ],
+      "equivalent_methods": []
+    },
+    {
+      "method": "AG_AutoETS_q0.4",
+      "category": "AG",
+      "source": "昨日Top",
+      "yesterday_hits": 8,
+      "yesterday_size": 20,
+      "yesterday_rate": 0.4,
+      "n50": null,
+      "avg_gap_days": null,
+      "pool": [
+        4,
+        9,
+        11,
+        18,
+        19,
+        24,
+        25,
+        28,
+        33,
+        36,
+        42,
+        43,
+        44,
+        45,
+        48,
+        53,
+        55,
+        60,
+        71,
+        76
+      ],
+      "equivalent_methods": [
+        "AG_DynamicOptimizedTheta_q0.4"
+      ]
+    },
+    {
+      "method": "AG_Chronos2_q0.3",
+      "category": "AG",
+      "source": "昨日Top",
+      "yesterday_hits": 8,
+      "yesterday_size": 20,
+      "yesterday_rate": 0.4,
+      "n50": null,
+      "avg_gap_days": null,
+      "pool": [
+        2,
+        5,
+        8,
+        12,
+        15,
+        19,
+        23,
+        27,
+        31,
+        35,
+        38,
+        42,
+        46,
+        50,
+        54,
+        58,
+        63,
+        67,
+        71,
+        76
+      ],
+      "equivalent_methods": []
+    },
+    {
+      "method": "AG_RecursiveTabular_q0.4",
+      "category": "AG",
+      "source": "昨日Top",
+      "yesterday_hits": 8,
+      "yesterday_size": 20,
+      "yesterday_rate": 0.4,
+      "n50": null,
+      "avg_gap_days": null,
+      "pool": [
+        6,
+        9,
+        13,
+        19,
+        22,
+        26,
+        28,
+        30,
+        33,
+        36,
+        42,
+        48,
+        50,
+        51,
+        54,
+        58,
+        62,
+        66,
+        74,
+        77
+      ],
+      "equivalent_methods": []
+    },
+    {
+      "method": "AG_AutoETS_q0.3",
+      "category": "AG",
+      "source": "多次50+雷达",
+      "yesterday_hits": 4,
+      "yesterday_size": 20,
+      "yesterday_rate": 0.2,
+      "n50": 3,
+      "avg_gap_days": 16.3,
+      "pool": [
+        4,
+        8,
+        10,
+        16,
+        17,
+        23,
+        24,
+        27,
+        32,
+        35,
+        41,
+        42,
+        43,
+        44,
+        46,
+        51,
+        53,
+        59,
+        70,
+        76
+      ],
+      "equivalent_methods": [
+        "AG_DynamicOptimizedTheta_q0.3"
+      ]
+    },
+    {
+      "method": "xLSTM_h128_w15",
+      "category": "xLSTM",
+      "source": "多次50+雷达",
+      "yesterday_hits": 3,
+      "yesterday_size": 20,
+      "yesterday_rate": 0.15,
+      "n50": 3,
+      "avg_gap_days": 16.3,
+      "pool": [
+        4,
+        7,
+        9,
+        14,
+        15,
+        34,
+        39,
+        42,
+        43,
+        44,
+        52,
+        53,
+        54,
+        57,
+        58,
+        59,
+        63,
+        70,
+        73,
+        77
+      ],
+      "equivalent_methods": []
+    }
+  ],
+  "best_method": {
+    "method": "AG_Chronos2SmallFineTuned_q0.3",
+    "category": "AG",
+    "yesterday_hits": 9,
+    "yesterday_size": 20,
+    "yesterday_rate": 0.45,
+    "pool": [
+      2,
+      5,
+      8,
+      12,
+      15,
+      19,
+      23,
+      27,
+      30,
+      34,
+      38,
+      42,
+      46,
+      50,
+      54,
+      58,
+      63,
+      67,
+      71,
+      76
+    ],
+    "equivalent_methods": []
+  },
+  "votes": [
+    {
+      "number": 42,
+      "votes": 6
+    },
+    {
+      "number": 54,
+      "votes": 6
+    },
+    {
+      "number": 63,
+      "votes": 6
+    },
+    {
+      "number": 2,
+      "votes": 5
+    },
+    {
+      "number": 9,
+      "votes": 5
+    },
+    {
+      "number": 27,
+      "votes": 5
+    },
+    {
+      "number": 50,
+      "votes": 5
+    },
+    {
+      "number": 76,
+      "votes": 5
+    },
+    {
+      "number": 5,
+      "votes": 4
+    },
+    {
+      "number": 15,
+      "votes": 4
+    },
+    {
+      "number": 19,
+      "votes": 4
+    },
+    {
+      "number": 23,
+      "votes": 4
+    },
+    {
+      "number": 39,
+      "votes": 4
+    },
+    {
+      "number": 43,
+      "votes": 4
+    },
+    {
+      "number": 44,
+      "votes": 4
+    },
+    {
+      "number": 46,
+      "votes": 4
+    },
+    {
+      "number": 51,
+      "votes": 4
+    },
+    {
+      "number": 53,
+      "votes": 4
+    },
+    {
+      "number": 58,
+      "votes": 4
+    },
+    {
+      "number": 59,
+      "votes": 4
+    },
+    {
+      "number": 71,
+      "votes": 4
+    },
+    {
+      "number": 77,
+      "votes": 4
+    },
+    {
+      "number": 4,
+      "votes": 3
+    },
+    {
+      "number": 7,
+      "votes": 3
+    },
+    {
+      "number": 8,
+      "votes": 3
+    },
+    {
+      "number": 12,
+      "votes": 3
+    },
+    {
+      "number": 32,
+      "votes": 3
+    },
+    {
+      "number": 34,
+      "votes": 3
+    },
+    {
+      "number": 35,
+      "votes": 3
+    },
+    {
+      "number": 36,
+      "votes": 3
+    },
+    {
+      "number": 67,
+      "votes": 3
+    },
+    {
+      "number": 10,
+      "votes": 2
+    },
+    {
+      "number": 11,
+      "votes": 2
+    },
+    {
+      "number": 13,
+      "votes": 2
+    },
+    {
+      "number": 14,
+      "votes": 2
+    },
+    {
+      "number": 16,
+      "votes": 2
+    },
+    {
+      "number": 24,
+      "votes": 2
+    },
+    {
+      "number": 25,
+      "votes": 2
+    },
+    {
+      "number": 28,
+      "votes": 2
+    },
+    {
+      "number": 30,
+      "votes": 2
+    },
+    {
+      "number": 31,
+      "votes": 2
+    },
+    {
+      "number": 33,
+      "votes": 2
+    },
+    {
+      "number": 38,
+      "votes": 2
+    },
+    {
+      "number": 48,
+      "votes": 2
+    },
+    {
+      "number": 52,
+      "votes": 2
+    },
+    {
+      "number": 55,
+      "votes": 2
+    },
+    {
+      "number": 70,
+      "votes": 2
+    },
+    {
+      "number": 73,
+      "votes": 2
+    },
+    {
+      "number": 1,
+      "votes": 1
+    },
+    {
+      "number": 6,
+      "votes": 1
+    },
+    {
+      "number": 17,
+      "votes": 1
+    },
+    {
+      "number": 18,
+      "votes": 1
+    },
+    {
+      "number": 20,
+      "votes": 1
+    },
+    {
+      "number": 21,
+      "votes": 1
+    },
+    {
+      "number": 22,
+      "votes": 1
+    },
+    {
+      "number": 26,
+      "votes": 1
+    },
+    {
+      "number": 37,
+      "votes": 1
+    },
+    {
+      "number": 41,
+      "votes": 1
+    },
+    {
+      "number": 45,
+      "votes": 1
+    },
+    {
+      "number": 47,
+      "votes": 1
+    },
+    {
+      "number": 56,
+      "votes": 1
+    },
+    {
+      "number": 57,
+      "votes": 1
+    },
+    {
+      "number": 60,
+      "votes": 1
+    },
+    {
+      "number": 62,
+      "votes": 1
+    },
+    {
+      "number": 66,
+      "votes": 1
+    },
+    {
+      "number": 69,
+      "votes": 1
+    },
+    {
+      "number": 72,
+      "votes": 1
+    },
+    {
+      "number": 74,
+      "votes": 1
+    }
+  ],
+  "core_numbers": [
+    {
+      "number": 42,
+      "votes": 6
+    },
+    {
+      "number": 54,
+      "votes": 6
+    },
+    {
+      "number": 63,
+      "votes": 6
+    },
+    {
+      "number": 2,
+      "votes": 5
+    },
+    {
+      "number": 9,
+      "votes": 5
+    },
+    {
+      "number": 27,
+      "votes": 5
+    },
+    {
+      "number": 50,
+      "votes": 5
+    },
+    {
+      "number": 76,
+      "votes": 5
+    },
+    {
+      "number": 5,
+      "votes": 4
+    },
+    {
+      "number": 15,
+      "votes": 4
+    },
+    {
+      "number": 19,
+      "votes": 4
+    },
+    {
+      "number": 23,
+      "votes": 4
+    },
+    {
+      "number": 39,
+      "votes": 4
+    },
+    {
+      "number": 43,
+      "votes": 4
+    },
+    {
+      "number": 44,
+      "votes": 4
+    },
+    {
+      "number": 46,
+      "votes": 4
+    },
+    {
+      "number": 51,
+      "votes": 4
+    },
+    {
+      "number": 53,
+      "votes": 4
+    },
+    {
+      "number": 58,
+      "votes": 4
+    },
+    {
+      "number": 59,
+      "votes": 4
+    },
+    {
+      "number": 71,
+      "votes": 4
+    },
+    {
+      "number": 77,
+      "votes": 4
+    },
+    {
+      "number": 4,
+      "votes": 3
+    },
+    {
+      "number": 7,
+      "votes": 3
+    },
+    {
+      "number": 8,
+      "votes": 3
+    },
+    {
+      "number": 12,
+      "votes": 3
+    },
+    {
+      "number": 32,
+      "votes": 3
+    },
+    {
+      "number": 34,
+      "votes": 3
+    },
+    {
+      "number": 35,
+      "votes": 3
+    },
+    {
+      "number": 36,
+      "votes": 3
+    },
+    {
+      "number": 67,
+      "votes": 3
+    },
+    {
+      "number": 10,
+      "votes": 2
+    },
+    {
+      "number": 11,
+      "votes": 2
+    },
+    {
+      "number": 13,
+      "votes": 2
+    },
+    {
+      "number": 14,
+      "votes": 2
+    },
+    {
+      "number": 16,
+      "votes": 2
+    },
+    {
+      "number": 24,
+      "votes": 2
+    },
+    {
+      "number": 25,
+      "votes": 2
+    },
+    {
+      "number": 28,
+      "votes": 2
+    },
+    {
+      "number": 30,
+      "votes": 2
+    },
+    {
+      "number": 31,
+      "votes": 2
+    },
+    {
+      "number": 33,
+      "votes": 2
+    },
+    {
+      "number": 38,
+      "votes": 2
+    },
+    {
+      "number": 48,
+      "votes": 2
+    },
+    {
+      "number": 52,
+      "votes": 2
+    },
+    {
+      "number": 55,
+      "votes": 2
+    },
+    {
+      "number": 70,
+      "votes": 2
+    },
+    {
+      "number": 73,
+      "votes": 2
+    }
+  ]
+}
