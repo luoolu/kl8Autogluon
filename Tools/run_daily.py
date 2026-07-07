@@ -645,6 +645,24 @@ def run_pipeline(lottery_type, args):
         except Exception as e:
             log(f"⚠️ 最高置信号核生成失败: {e}")
 
+    # 选k全中方案规划 (E118, kl8 only): 选5..10 每档给当日单式推荐 (投票 top-k,
+    # drop_yesterday) + 全包池成本-概率表 (超几何) + 无泄漏历史命中分布。
+    if lottery_type == "kl8":
+        try:
+            _sp.run(
+                [
+                    sys.executable,
+                    str(TOOLS_DIR / "pick_k_planner.py"),
+                    "--date",
+                    target_date,
+                ],
+                check=True,
+                cwd=str(PROJECT_ROOT),
+            )
+            log(f"选k全中方案:   {pred_dir / 'PICK_K_PLANNER.md'}")
+        except Exception as e:
+            log(f"⚠️ 选k全中方案生成失败: {e}")
+
     # 最优选号器结论 (kl8 only): 读 method_stats.json (top∪reliable) 按 CI 下界
     # 加冕各目标的最优 picker，写 OPTIMAL_PICKER.md + 在报告顶部加紧凑横幅。
     # 先于 E101 诚实头版运行，使 E101 头版保持最顶、本横幅紧随其下 (标记不同,互不覆盖)。
