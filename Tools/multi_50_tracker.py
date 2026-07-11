@@ -62,6 +62,9 @@ RADAR_IMMINENT_SPAN = 2  # ±draws around the cycle threshold that count as ⚡ 
 CONSENSUS_DISPLAY_MAX = 20  # keep the MD list scannable; full list stays in JSON
 SINCE_SERIES_DISPLAY_MAX = 30
 SHORT_CYCLE_HIT_TRACK_MAX = 60
+COHIGH_RATE = 0.5  # E122: "共高" = 两方法当日命中率均 ≥ 50%
+COHIGH_PAIRS_DISPLAY_MAX = 5
+COHIGH_GROUPS_DISPLAY_MAX = 5  # E123: 历史总是一起高命中的方法组展示上限
 
 
 def _fifty_frequency(hits_seq: list[tuple]) -> dict:
@@ -251,6 +254,120 @@ def _short_cycle_radar(
         )
     )
     return radar
+
+
+def build_cohigh_block(
+    per_day: dict,
+    dates: list[str],
+    draws: dict,
+    today_pools: dict[str, set[int]] | None = None,
+    min_rate: float = COHIGH_RATE,
+) -> dict:
+    """E122 — 昨日共高方法对及其交集 (事后审计) + 今日事前交集.
+
+    事后: 最近一个已计分日上命中率均 ≥``min_rate`` 的不同池方法对, 其交集号
+    + 实际命中对照 — 即用户要的"两方法都命中 11 个, 交集就是那 11 个";
+    只有开奖后才能圈出 (选择条件已含命中, 密度高是构造使然)。
+    事前: 昨日 top-2 不同池方法的**今日**池交集 (早晨可执行) — E122 回放
+    177 天: 逐号 26.37% CI[23.7,29.2] 含 25% → 无超额, 仅作缩票参考。
+    E123 追加: ``persistent_groups`` — 历史上同一天一起高命中 (≥45%) 次数
+    最多的方法组及其今日池交集, 便于每天选号。"""
+    today_pools = today_pools or {}
+    scored = [d for d in dates if d in per_day and d in draws]
+    out: dict = {
+        "yesterday": None,
+        "pairs": [],
+        "n_pairs": 0,
+        "n_cohigh_methods": 0,
+        "exante": None,
+        "persistent_groups": _persistent_cohigh_groups(per_day, dates, today_pools),
+    }
+    if not scored:
+        return out
+    yd = scored[-1]
+    drawn = draws[yd]
+    out["yesterday"] = yd
+
+    # -- 事后: 昨日共高对 (同池去重, 只留第一个标签) --------------------
+    hi: list[tuple[str, frozenset[int]]] = []
+    seen_pools: set[frozenset[int]] = set()
+    for m in sorted(per_day[yd]):
+        pool, h, s = per_day[yd][m]
+        if s <= 0 or h / s < min_rate:
+            continue
+        key = frozenset(pool)
+        if key in seen_pools:
+            continue
+        seen_pools.add(key)
+        hi.append((m, key))
+    out["n_cohigh_methods"] = len(hi)
+    pairs: list[dict] = []
+    for i in range(len(hi)):
+        for j in range(i + 1, len(hi)):
+            (m1, p1), (m2, p2) = hi[i], hi[j]
+            inter = p1 & p2
+            if not inter:
+                continue
+            hit = sorted(inter & drawn)
+            pairs.append(
+                {
+                    "m1": m1,
+                    "m2": m2,
+                    "inter_size": len(inter),
+                    "inter_hits": len(hit),
+                    "inter_rate": round(len(hit) / len(inter), 4),
+                    "hit_nums": hit,
+                    "inter": sorted(inter),
+                }
+            )
+    pairs.sort(key=lambda p: (-p["inter_rate"], -p["inter_hits"], p["m1"], p["m2"]))
+    out["n_pairs"] = len(pairs)
+    out["pairs"] = pairs[:COHIGH_PAIRS_DISPLAY_MAX]
+
+    # -- 事前: 昨日 top-2 不同池方法的今日池交集 --------------------------
+    ranked: list[str] = []
+    seen2: set[frozenset[int]] = set()
+    for m in sorted(
+        (m for m, (_p, h, s) in per_day[yd].items() if s > 0),
+        key=lambda m: (-per_day[yd][m][1] / per_day[yd][m][2], m),
+    ):
+        key = frozenset(per_day[yd][m][0])
+        if key in seen2:
+            continue
+        seen2.add(key)
+        if m in today_pools:
+            ranked.append(m)
+        if len(ranked) == 2:
+            break
+    if len(ranked) == 2:
+        m1, m2 = ranked
+        inter = today_pools[m1] & today_pools[m2]
+        if inter:
+            out["exante"] = {
+                "m1": m1,
+                "m2": m2,
+                "r1": round(per_day[yd][m1][1] / per_day[yd][m1][2], 4),
+                "r2": round(per_day[yd][m2][1] / per_day[yd][m2][2], 4),
+                "inter": sorted(inter),
+            }
+    return out
+
+
+def _persistent_cohigh_groups(
+    per_day: dict,
+    dates: list[str],
+    today_pools: dict[str, set[int]],
+    max_groups: int = COHIGH_GROUPS_DISPLAY_MAX,
+) -> list[dict]:
+    """E123 — 历史上总是一起高命中的方法组及其今日池交集.
+
+    复用 daily_top_intersection.build_cohigh_groups (同一实现, 两边报表一致);
+    懒导入避免循环依赖风险。无今日池时返回空列表 (空安全)。"""
+    if not today_pools:
+        return []
+    from daily_top_intersection import build_cohigh_groups
+
+    return build_cohigh_groups(per_day, dates, today_pools, max_groups=max_groups)
 
 
 def build_multi_50_tracking(
@@ -466,6 +583,37 @@ def _cycle_due_current_pool_rows(block: dict) -> list[dict]:
     )
 
 
+def _tldr_lines(block: dict) -> list[str]:
+    """📌 今日速读 — 把用户选号最需要的三件事摆在最顶部 (E116/E119 可选择性优化):
+
+    1. 雷达预警灯汇总 (🎯/⚡ 方法名, 盯哪几个);
+    2. 共识号速览 (周期到位多池重叠最高的号, 缩小票用);
+    3. 首推方法一行。
+    全为描述性导航, 不改变任何概率。"""
+    out: list[str] = ["## 📌 今日速读\n"]
+    radar = block.get("short_cycle_radar") or []
+    watch = [e for e in radar if e.get("radar_alert") in ("🎯", "⚡")]
+    if watch:
+        names = ", ".join(f"{e['radar_alert']}{e['method'][:30]}" for e in watch[:5])
+        out.append(f"- **监控中的短周期方法** ({len(watch)} 个到位/临界): {names}")
+    else:
+        out.append("- 短周期雷达今日无 🎯/⚡ 预警 (均刚中过或周期尚早)。")
+    consensus = block.get("cycle_due_consensus") or []
+    if consensus:
+        top = consensus[:10]
+        nums = "  ".join(f"{c['number']:02d}×{c['count']}" for c in top)
+        out.append(f"- **周期到位共识号 top{len(top)}** (号×池数, 缩票参考): `{nums}`")
+    rec = block.get("recommended") or []
+    if rec:
+        e = rec[0]
+        out.append(
+            f"- **首推**: {e['method'][:40]} — {_since_str(e)}, 周期 {_cycle_str(e)}, "
+            f"近况 {_trend_cell(e['trend'])}。"
+        )
+    out.append("- 提醒: 以上均为描述性导航, 逐号/每池前瞻概率不变 (25% / 0.47%)。\n")
+    return out
+
+
 def render_md(block: dict) -> str:
     """Render the standalone MULTI_50_TRACKER.md report."""
     p50 = block.get("next_period_50_prob", 0.0)
@@ -488,6 +636,8 @@ def render_md(block: dict) -> str:
         "因此‘概率最高排前面’按**历史 50+ 频率**(描述性)排序; 短历史方法的高频率样本更小、"
         "更易是运气, 请同时看‘历史天数’。**不构成 >25% 期望命中率的承诺** (E104-E112)。\n",
     ]
+
+    md += _tldr_lines(block)
 
     rec = block.get("recommended", [])
     md.append(
@@ -543,6 +693,66 @@ def render_md(block: dict) -> str:
         md.append("")
     else:
         md.append(f"(暂无平均 ≤{radar_gap}期 一次 50+ 的短周期方法)\n")
+
+    cohigh = block.get("cohigh") or {}
+    if cohigh.get("yesterday"):
+        md.append(
+            f"## 🤝 昨日共高方法交集 (E122) — {cohigh['yesterday']} 实录 + 今日参考\n"
+        )
+        md.append(
+            "> **事后实录**: 昨日命中率均 ≥50% 的不同池方法对及其交集号 (即用户要的"
+            "‘两方法都命中 11 个 → 交集就是那 11 个’)。⚠️ 密度高是**套套逻辑**: "
+            "选择条件已包含命中, 只有开奖后才能圈出, 无法事前下注。E122 无泄漏回放 "
+            "177 天已证: 所有事前选择器 (昨日冠军对/历史共高对/周期到位对) 的交集号"
+            "逐号命中率 CI 均含 25% — **共高交集无事前超额** (第 23 次 i.i.d. 确认)。\n"
+        )
+        if cohigh.get("pairs"):
+            md.append(
+                f"昨日共高方法 {cohigh['n_cohigh_methods']} 个 (不同池), "
+                f"共高对 {cohigh['n_pairs']} 对, 展示交集密度最高的 "
+                f"{len(cohigh['pairs'])} 对:\n"
+            )
+            md.append("| 方法对 | 交集大小 | 交集命中 | 密度 | 交集号 (✅=开出) |")
+            md.append("|--------|-------:|-------:|-----:|------------------|")
+            for p in cohigh["pairs"]:
+                hit = set(p["hit_nums"])
+                nums = " ".join(
+                    f"**{n:02d}**✅" if n in hit else f"{n:02d}" for n in p["inter"]
+                )
+                md.append(
+                    f"| {p['m1'][:24]} × {p['m2'][:24]} | {p['inter_size']} | "
+                    f"{p['inter_hits']} | {p['inter_rate']:.0%} | {nums} |"
+                )
+            md.append("")
+        else:
+            md.append("昨日无共高方法对 (无两个不同池方法同日 ≥50%)。\n")
+        ex = cohigh.get("exante")
+        if ex:
+            nums = " ".join(f"{n:02d}" for n in ex["inter"])
+            md.append(
+                f"**今日事前参考** (昨日命中率 top-2 不同池方法的今日池交集, "
+                f"仅作缩票顺序): {ex['m1'][:28]} ({ex['r1']:.0%}) × "
+                f"{ex['m2'][:28]} ({ex['r2']:.0%}) → `{nums}` "
+                f"— 逐号前瞻概率仍 25% (E122: 26.37% CI 含 25%, null)。\n"
+            )
+        groups = cohigh.get("persistent_groups") or []
+        if groups:
+            md.append("### 🧲 总是一起高命中的方法组 × 今日池交集 (E123)\n")
+            md.append(
+                "> 历史上**同一天**双双 ≥45% (≥9/20) 次数最多的方法对 (同池不算两票), "
+                "给出它们**今日**池的交集号, 便于每天选择。⚠️ 共高节奏为**事后描述**; "
+                "事前交集逐号命中率仍 25% (E122 null), 只作缩票参考。\n"
+            )
+            md.append("| # | 方法对 | 历史共高 | 共高频率 | 交集大小 | 今日交集号 |")
+            md.append("|---|--------|-------:|------:|------:|------------|")
+            for i, g in enumerate(groups, 1):
+                nums = " ".join(f"{n:02d}" for n in g["inter"])
+                md.append(
+                    f"| {i} | {g['m1'][:24]} × {g['m2'][:24]} | "
+                    f"{g['n_cohigh']}×/{g['n_both']}天 | {g['cohigh_ratio']:.0%} | "
+                    f"{g['inter_size']} | `{nums}` |"
+                )
+            md.append("")
 
     md.append(f"## 📋 全部多次 50%+ 方法 (共 {n_tracked} 个, 按历史 50+ 频率降序)\n")
     if not block.get("methods"):
@@ -651,11 +861,14 @@ def generate(
     target_date: str, forecast_dir: Path = FORECAST_DIR, min_50: int = MIN_50
 ) -> dict:
     """Build from the full panel (history strictly before ``target_date``) and write."""
-    dates, per_day, _draws = load_panel(forecast_dir)
+    dates, per_day, draws = load_panel(forecast_dir)
     history = [d for d in dates if d < target_date]
     today_pools = load_today_pools(target_date, forecast_dir)
     block = build_multi_50_tracking(
         per_day, history, today_pools=today_pools, min_50=min_50
+    )
+    block["cohigh"] = build_cohigh_block(
+        per_day, history, draws, today_pools=today_pools
     )
     write_outputs(block, target_date, forecast_dir)
     return block

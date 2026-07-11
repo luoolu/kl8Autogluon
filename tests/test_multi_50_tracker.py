@@ -399,6 +399,55 @@ def test_render_md_empty_safe():
     assert isinstance(md, str) and len(md) > 0
 
 
+# --------------------------------------------------------------------------- #
+# 📌 今日速读 TL;DR (E120 — selection-oriented top summary)
+# --------------------------------------------------------------------------- #
+def test_tldr_section_present_and_top():
+    fast = ([10] + [2] * 7) * 2 + [2] * 10  # short-cycle, now past threshold
+    per_day, dates = make_panel({"FAST": fast})
+    today = {"FAST": pool_with_hits(7)}
+    block = m50.build_multi_50_tracking(per_day, dates, today_pools=today, min_50=2)
+    md = m50.render_md(block)
+    assert "今日速读" in md
+    # TL;DR sits above the recommendation section
+    assert 0 < md.find("今日速读") < md.find("🎯 今日推荐")
+
+
+def test_tldr_lists_radar_watch_methods():
+    fast = ([10] + [2] * 7) * 2 + [2] * 10
+    per_day, dates = make_panel({"FAST": fast})
+    today = {"FAST": pool_with_hits(7)}
+    block = m50.build_multi_50_tracking(per_day, dates, today_pools=today, min_50=2)
+    watch = [
+        e for e in block["short_cycle_radar"] if e.get("radar_alert") in ("🎯", "⚡")
+    ]
+    md = m50.render_md(block)
+    if watch:
+        assert "监控中的短周期方法" in md
+    else:
+        assert "无 🎯/⚡ 预警" in md
+
+
+def test_tldr_shows_consensus_numbers_when_available():
+    # two methods with different pools, both cycle-due → consensus possible
+    hits_a = [10] + [2] * 11 + [10] + [2] * 12
+    hits_b = [10] + [2] * 12 + [10] + [2] * 11
+    per_day, dates = make_panel({"A": hits_a, "B": hits_b})
+    shared = set(range(1, 11)) | set(range(30, 40))
+    today = {"A": shared, "B": set(range(1, 11)) | set(range(50, 60))}
+    block = m50.build_multi_50_tracking(per_day, dates, today_pools=today, min_50=2)
+    md = m50.render_md(block)
+    if block.get("cycle_due_consensus"):
+        assert "周期到位共识号" in md
+
+
+def test_tldr_empty_safe():
+    per_day, dates = make_panel({"C": [3, 3, 3]})
+    block = m50.build_multi_50_tracking(per_day, dates, min_50=2)
+    md = m50.render_md(block)
+    assert "今日速读" in md  # section renders even with nothing tracked
+
+
 def test_generate_writes_files(tmp_path):
     per_day, dates = make_panel({"A": [10, 10, 2], "B": [10, 2, 10]})
     date = "2026-06-15"
@@ -411,3 +460,120 @@ def test_generate_writes_files(tmp_path):
     assert loaded["date"] == date
     assert "methods" in loaded
     assert out.endswith("MULTI_50_TRACKER.md")
+
+
+# --------------------------------------------------------------------------- #
+# E122 — 昨日共高方法交集 (事后实录 + 今日事前参考)
+# --------------------------------------------------------------------------- #
+def make_draws(dates, drawn=None):
+    drawn = drawn or frozenset(range(1, 21))
+    return {d: drawn for d in dates}
+
+
+def test_cohigh_block_finds_yesterday_pairs():
+    # A and B both ≥50% yesterday with different pools → one co-high pair
+    per_day, dates = make_panel({"A": [2, 20], "B": [2, 10], "C": [2, 2]})
+    draws = make_draws(dates)
+    block = m50.build_cohigh_block(per_day, dates, draws)
+    assert block["yesterday"] == dates[-1]
+    assert block["n_pairs"] == 1
+    p = block["pairs"][0]
+    assert {p["m1"], p["m2"]} == {"A", "B"}
+    # intersection of pool_with_hits(20)=1..20 and pool_with_hits(10)=1..10,21..30
+    assert p["inter_size"] == 10
+    assert p["inter_hits"] == 10  # 1..10 all drawn
+    assert abs(p["inter_rate"] - 1.0) < 1e-9
+
+
+def test_cohigh_block_dedupes_identical_pools():
+    # identical pools (same hits) must collapse to one method → no pair
+    per_day, dates = make_panel({"A": [2, 20], "B": [2, 20]})
+    draws = make_draws(dates)
+    block = m50.build_cohigh_block(per_day, dates, draws)
+    assert block["n_cohigh_methods"] == 1
+    assert block["n_pairs"] == 0
+
+
+def test_cohigh_block_exante_top2_today_intersection():
+    per_day, dates = make_panel({"A": [2, 20], "B": [2, 10], "C": [2, 2]})
+    draws = make_draws(dates)
+    today = {
+        "A": set(range(1, 21)),
+        "B": set(range(11, 31)),
+        "C": set(range(61, 81)),
+    }
+    block = m50.build_cohigh_block(per_day, dates, draws, today_pools=today)
+    ex = block["exante"]
+    assert ex is not None
+    assert {ex["m1"], ex["m2"]} == {"A", "B"}
+    assert ex["inter"] == sorted(set(range(11, 21)))
+
+
+def test_cohigh_block_empty_safe():
+    block = m50.build_cohigh_block({}, [], {})
+    assert block["yesterday"] is None
+    assert block["pairs"] == []
+    assert block["exante"] is None
+
+
+def test_render_md_includes_cohigh_section():
+    per_day, dates = make_panel({"A": [2, 20], "B": [2, 10]})
+    draws = make_draws(dates)
+    block = m50.build_multi_50_tracking(per_day, dates, min_50=1)
+    block["cohigh"] = m50.build_cohigh_block(per_day, dates, draws)
+    md = m50.render_md(block)
+    assert "昨日共高方法交集" in md
+    assert "套套逻辑" in md  # honesty disclaimer must render
+    assert "E122" in md
+
+
+def test_render_md_no_cohigh_section_when_absent():
+    per_day, dates = make_panel({"A": [10, 10, 2]})
+    block = m50.build_multi_50_tracking(per_day, dates, min_50=2)
+    md = m50.render_md(block)
+    assert "昨日共高方法交集" not in md
+
+
+# --------------------------------------------------------------------------- #
+# E123 — 总是一起高命中的方法组 (persistent co-high groups)
+# --------------------------------------------------------------------------- #
+def _grouped_panel():
+    # A & B co-high (≥9/20) together on 3 days with different pools; C cold
+    per_day, dates = make_panel(
+        {"A": [10, 9, 2, 10], "B": [9, 10, 2, 9], "C": [2, 2, 2, 2]}
+    )
+    today = {
+        "A": set(range(1, 21)),
+        "B": set(range(11, 31)),
+        "C": set(range(41, 61)),
+    }
+    return per_day, dates, today
+
+
+def test_cohigh_block_includes_persistent_groups():
+    per_day, dates, today = _grouped_panel()
+    draws = make_draws(dates)
+    block = m50.build_cohigh_block(per_day, dates, draws, today_pools=today)
+    groups = block["persistent_groups"]
+    assert groups
+    g = groups[0]
+    assert {g["m1"], g["m2"]} == {"A", "B"}
+    assert g["n_cohigh"] == 3
+    assert g["inter"] == sorted(set(range(11, 21)))
+
+
+def test_cohigh_block_persistent_groups_empty_without_today_pools():
+    per_day, dates, _today = _grouped_panel()
+    draws = make_draws(dates)
+    block = m50.build_cohigh_block(per_day, dates, draws)
+    assert block["persistent_groups"] == []
+
+
+def test_render_md_shows_persistent_group_section():
+    per_day, dates, today = _grouped_panel()
+    draws = make_draws(dates)
+    block = m50.build_multi_50_tracking(per_day, dates, today_pools=today, min_50=1)
+    block["cohigh"] = m50.build_cohigh_block(per_day, dates, draws, today_pools=today)
+    md = m50.render_md(block)
+    assert "总是一起高命中" in md
+    assert "E123" in md

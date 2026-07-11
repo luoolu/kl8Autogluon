@@ -2,6 +2,19 @@
 
 ---
 
+### v4.57.0 — E123 总是一起高命中的方法组 × 今日池交集 (2026-07-11)
+
+**核心新增**: 用户观察到 YESTERDAY_HITS 前几位高命中方法经常成组出现 — 本版本挖掘全历史面板中"同一天双双 ≥45% (≥9/20)"次数最多的**持久共高方法组**, 把它们**今日池的交集号**同步整合到 `TODAY_TOP_INTERSECTION.md` 与 `MULTI_50_TRACKER.md`, 便于每天直接抄号。
+
+- `Tools/daily_top_intersection.py`: 新增 `cohigh_pair_counts` / `build_cohigh_groups`; 报表新增 **🧲 总是一起高命中的方法组 × 今日池交集 (E123)** 段; JSON 增 `cohigh_groups`。同池只算一票 (E119 惯例), 相同交集去重, 每方法最多进 2 组。
+- `Tools/multi_50_tracker.py`: `build_cohigh_block` 增 `persistent_groups` (复用同一实现), 🤝 段内新增同款子段。
+- 捆绑发布 E121 (进一步缩池: 8 排序策略全 null, 缩池是唯一诚实杠杆, S10/S8 实体化) 与 E122 (共高交集: 事后套套逻辑 + 三事前选择器全 null)。
+- 诚实底线: 共高节奏为事后描述, 事前交集逐号命中率 CI 含 25% (E122 null), 交集只作缩票参考; 全量 649 passed / 2 skipped。
+
+详见 `RELEASE_NOTES_v4.57.0.md`。
+
+---
+
 ### v6.27.0 — MULTI_50_TRACKER 周期门槛与冷却推荐 (2026-06-27)
 
 **核心修复**: `MULTI_50_TRACKER.md` 的“今日推荐”不再只按历史 50%+ 频率取前几名；新增**周期到位**门槛，避免把“昨天刚 50%+”的方法隔天继续推荐。

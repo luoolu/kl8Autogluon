@@ -40,9 +40,10 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 
-from method_high_hit_trend import VERY_HIGH_HITS, method_hit_history
+from method_high_hit_trend import HIGH_HITS, VERY_HIGH_HITS, method_hit_history
 from method_trend_picker import (
     FORECAST_DIR,
+    POOL_SIZE,
     _category_of,
     load_panel,
     load_today_pools,
@@ -53,6 +54,14 @@ MIN_50 = 2  # radar bar: at least this many historical 50+ days
 RADAR_MAX_GAP = 20  # radar bar: average 50+ gap ≤ this many draws (short cycle)
 CORE_MIN_VOTES = 2  # a number is "intersection" when ≥2 deduped pools carry it
 CORE_DISPLAY_MAX = 20  # keep the MD list scannable; full list stays in JSON
+
+# E123 — persistent co-high groups ("总是一起高命中" 的方法组)
+COHIGH_GROUP_HITS = (
+    HIGH_HITS  # "高命中" = ≥9/20 (45%+), same tier as YESTERDAY_HITS top
+)
+COHIGH_GROUP_MIN = 2  # a pair is "persistent" after co-highing this many days
+COHIGH_GROUP_MAX = 5  # show at most this many groups in the report
+COHIGH_METHOD_MAX = 2  # diversity cap: one method appears in at most this many groups
 
 
 def _yesterday_scores(per_day: dict, dates: list[str]) -> tuple[str | None, dict]:
@@ -85,6 +94,108 @@ def _radar_methods(per_day: dict, dates: list[str]) -> dict[str, dict]:
     return out
 
 
+def cohigh_pair_counts(
+    per_day: dict,
+    dates: list[str],
+    hi: int = COHIGH_GROUP_HITS,
+) -> dict[tuple[str, str], dict]:
+    """E123 — how often each method PAIR was high-hit on the SAME day.
+
+    A day counts for a pair only when both methods cleared ``hi`` hits with
+    DIFFERENT pools that day (identical pools are one signal, not two).
+    Returns ``{(m1, m2): {"n_cohigh", "n_both"}}`` (names sorted) where
+    ``n_both`` is the number of days both methods were scored — so callers can
+    show the co-high ratio alongside the raw count."""
+    cohigh: Counter[tuple[str, str]] = Counter()
+    scored_days: dict[str, set[int]] = {}
+    for di, d in enumerate(dates):
+        day = per_day.get(d)
+        if not day:
+            continue
+        pools = {
+            m: frozenset(pool) for m, (pool, _h, s) in day.items() if s == POOL_SIZE
+        }
+        for m in pools:
+            scored_days.setdefault(m, set()).add(di)
+        high = sorted(m for m, (_p, h, s) in day.items() if s == POOL_SIZE and h >= hi)
+        # pairs are counted only among the day's high methods — cheap even with
+        # hundreds of tracked methods (only high×high pairs, not all×all)
+        for i in range(len(high)):
+            for j in range(i + 1, len(high)):
+                m1, m2 = high[i], high[j]
+                if pools[m1] == pools[m2]:
+                    continue  # one pool under two labels is one signal, not two
+                cohigh[(m1, m2)] += 1
+    return {
+        (m1, m2): {
+            "n_cohigh": c,
+            "n_both": len(scored_days[m1] & scored_days[m2]),
+        }
+        for (m1, m2), c in cohigh.items()
+    }
+
+
+def build_cohigh_groups(
+    per_day: dict,
+    dates: list[str],
+    today_pools: dict[str, set[int]] | None = None,
+    min_cohigh: int = COHIGH_GROUP_MIN,
+    max_groups: int = COHIGH_GROUP_MAX,
+    max_per_method: int = COHIGH_METHOD_MAX,
+) -> list[dict]:
+    """E123 — the "always co-high" method groups and their TODAY intersection.
+
+    Ranks pairs by historical same-day 45%+ co-high count (then ratio), keeps
+    only pairs where BOTH methods have a (distinct) today pool with a non-empty
+    intersection — the numbers both persistently-co-high methods chose for the
+    coming draw. ``max_per_method`` caps how many groups a single method can
+    dominate (correlated families would otherwise crowd the list with
+    near-identical intersections). Descriptive only: per-number forward
+    probability stays 25%."""
+    today_pools = today_pools or {}
+    counts = cohigh_pair_counts(per_day, dates)
+    ranked = sorted(
+        ((k, v) for k, v in counts.items() if v["n_cohigh"] >= min_cohigh),
+        key=lambda kv: (
+            -kv[1]["n_cohigh"],
+            -(kv[1]["n_cohigh"] / kv[1]["n_both"]),
+            kv[0],
+        ),
+    )
+    groups: list[dict] = []
+    seen_inter: set[frozenset[int]] = set()
+    method_uses: Counter[str] = Counter()
+    for (m1, m2), v in ranked:
+        if method_uses[m1] >= max_per_method or method_uses[m2] >= max_per_method:
+            continue
+        p1, p2 = today_pools.get(m1), today_pools.get(m2)
+        if not p1 or not p2 or p1 == p2:
+            continue
+        inter = p1 & p2
+        if not inter:
+            continue
+        key = frozenset(inter)
+        if key in seen_inter:
+            continue  # identical intersection adds no new numbers
+        seen_inter.add(key)
+        method_uses[m1] += 1
+        method_uses[m2] += 1
+        groups.append(
+            {
+                "m1": m1,
+                "m2": m2,
+                "n_cohigh": v["n_cohigh"],
+                "n_both": v["n_both"],
+                "cohigh_ratio": round(v["n_cohigh"] / v["n_both"], 4),
+                "inter_size": len(inter),
+                "inter": sorted(inter),
+            }
+        )
+        if len(groups) >= max_groups:
+            break
+    return groups
+
+
 def build_top_intersection(
     per_day: dict,
     dates: list[str],
@@ -96,6 +207,7 @@ def build_top_intersection(
     today_pools = today_pools or {}
     yesterday, scores = _yesterday_scores(per_day, dates)
     radar = _radar_methods(per_day, dates)
+    cohigh_groups = build_cohigh_groups(per_day, dates, today_pools)
 
     # -- yesterday's champions, ranked by rate then raw hits ----------------
     ranked = sorted(
@@ -182,6 +294,7 @@ def build_top_intersection(
         "best_method": best,
         "votes": votes,
         "core_numbers": core,
+        "cohigh_groups": cohigh_groups,
     }
 
 
@@ -246,6 +359,28 @@ def render_md(block: dict) -> str:
         )
     else:
         md.append("(今日各候选池无 ≥2 票重叠号码)\n")
+
+    groups = block.get("cohigh_groups") or []
+    md.append("## 🧲 总是一起高命中的方法组 × 今日池交集 (E123)\n")
+    if groups:
+        md.append(
+            "> 历史上**同一天**双双 ≥45% (≥9/20) 次数最多的方法对 (同池不算两票), "
+            "给出它们**今日**池的交集号 — 即用户要的‘总是一起出现的高命中方法’的"
+            "交集整合。⚠️ 共高节奏为**事后描述**; E122 无泄漏回放已证事前交集"
+            "逐号命中率 CI 含 25% (null), 交集只作缩票参考, 不是概率加成。\n"
+        )
+        md.append("| # | 方法对 | 历史共高 | 共高频率 | 交集大小 | 今日交集号 |")
+        md.append("|---|--------|-------:|------:|------:|------------|")
+        for i, g in enumerate(groups, 1):
+            nums = " ".join(f"{n:02d}" for n in g["inter"])
+            md.append(
+                f"| {i} | {g['m1'][:26]} × {g['m2'][:26]} | "
+                f"{g['n_cohigh']}×/{g['n_both']}天 | {g['cohigh_ratio']:.0%} | "
+                f"{g['inter_size']} | `{nums}` |"
+            )
+        md.append("")
+    else:
+        md.append("(暂无历史共高 ≥2 次且今日双方有池、交集非空的方法组 — 每号仍 25%)\n")
 
     methods = block.get("methods") or []
     md.append(f"## 📋 候选方法与今日池 (去重后 {len(methods)} 个池)\n")

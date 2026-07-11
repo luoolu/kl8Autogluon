@@ -96,3 +96,69 @@ def test_render_md_is_honest_and_complete():
     assert "诚实" in md  # honesty disclaimer present
     for n in block["core"]:
         assert f"{n:02d}" in md
+
+
+# --------------------------------------------------------------------------- #
+# Regularity checkup (descriptive; user-listed lottery regularities) — E120
+# --------------------------------------------------------------------------- #
+def make_draws() -> dict:
+    """3 history days + a target day; draws are 20-number frozensets."""
+    return {
+        "2026-01-01": frozenset(range(1, 21)),
+        "2026-01-02": frozenset(range(11, 31)),
+        "2026-01-03": frozenset(range(21, 41)),
+    }
+
+
+def test_checkup_yesterday_overlap_is_zero_by_construction():
+    draws = make_draws()
+    votes = make_votes()
+    yesterday = draws["2026-01-03"]
+    block = cc.build_core(votes, yesterday, Counter(), {}, k=10)
+    chk = cc.regularity_checkup(block, draws, "2026-01-04")
+    assert chk["yesterday_overlap"] == 0  # drop_yesterday guarantees this
+
+
+def test_checkup_max_hist_overlap_bounded_by_k():
+    draws = make_draws()
+    block = cc.build_core(make_votes(), frozenset(), Counter(), {}, k=10)
+    chk = cc.regularity_checkup(block, draws, "2026-01-04")
+    assert 0 <= chk["max_hist_overlap"] <= 10
+    assert chk["n_hist_draws"] == 3
+
+
+def test_checkup_temp_mix_sums_to_k():
+    draws = make_draws()
+    hotcold = Counter({n: (3 if n <= 20 else 0) for n in range(1, 81)})
+    yesterday = frozenset()
+    block = cc.build_core(make_votes(), yesterday, hotcold, {}, k=10)
+    chk = cc.regularity_checkup(block, draws, "2026-01-04")
+    mix = chk["temp_mix"]
+    assert mix["hot"] + mix["warm"] + mix["cold"] == 10
+
+
+def test_top_pairs_counts_cooccurrence():
+    draws = {
+        "2026-01-01": frozenset({1, 2} | set(range(30, 48))),
+        "2026-01-02": frozenset({1, 2} | set(range(50, 68))),
+    }
+    pairs = cc.top_pairs_in_core(draws, "2026-01-03", [1, 2, 3])
+    assert pairs and pairs[0]["pair"] == [1, 2]
+    assert pairs[0]["count"] == 2  # 1+2 co-occurred on both days
+
+
+def test_render_md_includes_checkup_section():
+    draws = make_draws()
+    votes = make_votes()
+    block = cc.build_core(votes, draws["2026-01-03"], Counter(), {}, k=10)
+    block["regularity_checkup"] = cc.regularity_checkup(block, draws, "2026-01-04")
+    md = cc.render_md(block, "2026-01-04")
+    assert "彩票规律体检" in md
+    assert "今天≠昨天" in md
+    assert "非全热非全冷" in md
+
+
+def test_render_md_no_checkup_section_when_absent():
+    block = cc.build_core(make_votes(), frozenset(), Counter(), {}, k=10)
+    md = cc.render_md(block, "2026-01-04")
+    assert "彩票规律体检" not in md

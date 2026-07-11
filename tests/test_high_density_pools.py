@@ -156,3 +156,170 @@ def test_render_md_includes_selection_guide():
     md = hdp.render_md(block, "2026-07-06")
     assert "选择指南" in md
     assert "需买号数" in md
+
+
+# --------------------------------------------------------------------------- #
+# Replay audit (observed frequency vs theoretical probability) — E120
+# --------------------------------------------------------------------------- #
+def write_amp(dir_path, numbers_lists):
+    """Write a minimal ALL_METHODS_PREDICTIONS.json with the given pools."""
+    import json as _json
+
+    dir_path.mkdir(parents=True, exist_ok=True)
+    payload = {"predictions": [{"numbers": nums} for nums in numbers_lists]}
+    (dir_path / "ALL_METHODS_PREDICTIONS.json").write_text(_json.dumps(payload))
+
+
+def test_replay_history_counts_any50_days(tmp_path):
+    import csv as _csv
+
+    fdir = tmp_path / "kl8"
+    # two history days with votes; day1 winners overlap pool A heavily
+    write_amp(fdir / "2026-01-01", [list(range(1, 21))])
+    write_amp(fdir / "2026-01-02", [list(range(1, 21))])
+    data_csv = tmp_path / "kl8_data.csv"
+    with open(data_csv, "w", newline="") as fh:
+        w = _csv.writer(fh)
+        w.writerow(["issue", "date"] + [f"num_{i}" for i in range(1, 21)])
+        # day1 draw = 1..20 → the hottest size-12 pool hits 12/12 (≥50%)
+        w.writerow(["1", "2026-01-01"] + [str(n) for n in range(1, 21)])
+        # day2 draw = 61..80 → hottest pools miss almost entirely
+        w.writerow(["2", "2026-01-02"] + [str(n) for n in range(61, 81)])
+    rep = hdp.replay_history(
+        "2026-01-03", fdir, data_csv=data_csv, n_pools=1, pool_size=12
+    )
+    assert rep is not None
+    assert rep["n_days"] == 2
+    assert rep["n_any_50"] == 1  # only day1 clears 50%
+    assert 0.0 <= rep["obs_any_50"] <= 1.0
+
+
+def test_load_draws_dedupes_on_issue_first_wins(tmp_path):
+    import csv as _csv
+
+    data_csv = tmp_path / "kl8_data.csv"
+    with open(data_csv, "w", newline="") as fh:
+        w = _csv.writer(fh)
+        w.writerow(["issue", "date"] + [f"num_{i}" for i in range(1, 21)])
+        w.writerow(["1", "2026-01-01"] + [str(n) for n in range(1, 21)])
+        # duplicate issue with a different draw must be ignored (E95: first wins)
+        w.writerow(["1", "2026-01-01"] + [str(n) for n in range(61, 81)])
+    draws = hdp.load_draws(data_csv)
+    assert draws["2026-01-01"] == frozenset(range(1, 21))
+
+
+def test_replay_history_none_when_no_history(tmp_path):
+    data_csv = tmp_path / "kl8_data.csv"
+    data_csv.write_text("issue,date," + ",".join(f"num_{i}" for i in range(1, 21)))
+    rep = hdp.replay_history("2026-01-01", tmp_path / "kl8", data_csv=data_csv)
+    assert rep is None
+
+
+def test_replay_history_excludes_target_and_future(tmp_path):
+    import csv as _csv
+
+    fdir = tmp_path / "kl8"
+    write_amp(fdir / "2026-01-05", [list(range(1, 21))])  # target date itself
+    data_csv = tmp_path / "kl8_data.csv"
+    with open(data_csv, "w", newline="") as fh:
+        w = _csv.writer(fh)
+        w.writerow(["issue", "date"] + [f"num_{i}" for i in range(1, 21)])
+        w.writerow(["1", "2026-01-05"] + [str(n) for n in range(1, 21)])
+    # target date's own draw must NOT be replayed (no leakage)
+    rep = hdp.replay_history(
+        "2026-01-05", fdir, data_csv=data_csv, n_pools=1, pool_size=12
+    )
+    assert rep is None
+
+
+def test_render_md_includes_replay_audit_when_present():
+    votes = make_votes()
+    block = hdp.build_block(votes, n_pools=5, pool_size=12)
+    block["replay"] = {
+        "n_days": 174,
+        "n_any_50": 33,
+        "n_any_60": 1,
+        "obs_any_50": 0.1897,
+        "obs_any_60": 0.0057,
+        "mean_best_rate": 0.3567,
+    }
+    md = hdp.render_md(block, "2026-07-08")
+    assert "历史回放审计" in md
+    assert "吻合 ✅" in md  # 19.0% observed vs 18.6% theoretical → matches
+    assert "174" in md
+
+
+def test_render_md_no_replay_section_when_absent():
+    votes = make_votes()
+    block = hdp.build_block(votes, n_pools=5, pool_size=12)
+    md = hdp.render_md(block, "2026-07-08")
+    assert "历史回放审计" not in md
+
+
+# --------------------------------------------------------------------------- #
+# Shrunk pools (size-10 / size-8 materialized blocks) — E121
+# --------------------------------------------------------------------------- #
+def test_build_shrink_blocks_shapes_and_disjointness():
+    votes = make_votes()
+    blocks = hdp.build_shrink_blocks(votes, n_pools=5, sizes=(10, 8))
+    assert [b["pool_size"] for b in blocks] == [10, 8]
+    for b in blocks:
+        seen: set[int] = set()
+        assert len(b["pools"]) == 5
+        for e in b["pools"]:
+            nums = set(e["numbers"])
+            assert len(nums) == b["pool_size"]
+            assert not (nums & seen)  # pairwise disjoint within the block
+            seen |= nums
+        # exact hypergeometric tails, identical math to the main block
+        assert abs(b["p_single_50"] - hdp.p_rate_ge(b["pool_size"], 0.5)) < 1e-12
+        assert b["p_any_50"] > b["p_single_50"]
+
+
+def test_shrink_blocks_smaller_size_higher_tail():
+    votes = make_votes()
+    blocks = hdp.build_shrink_blocks(votes, n_pools=5, sizes=(10, 8))
+    by_size = {b["pool_size"]: b for b in blocks}
+    assert by_size[8]["p_single_50"] > by_size[10]["p_single_50"]
+
+
+def test_shrink_pool_names_carry_size():
+    votes = make_votes()
+    blocks = hdp.build_shrink_blocks(votes, n_pools=5, sizes=(8,))
+    names = [e["name"] for e in blocks[0]["pools"]]
+    assert names == [f"S8-{chr(65 + i)}" for i in range(5)]
+
+
+def test_render_md_includes_shrink_section_when_present():
+    votes = make_votes()
+    block = hdp.build_block(votes, n_pools=5, pool_size=12)
+    block["shrink"] = hdp.build_shrink_blocks(votes, n_pools=5, sizes=(10, 8))
+    md = hdp.render_md(block, "2026-07-09")
+    assert "进一步缩池" in md
+    assert "S10-A" in md and "S8-A" in md
+    # E121 honest verdict must be present
+    assert "E121" in md
+
+
+def test_render_md_no_shrink_section_when_absent():
+    votes = make_votes()
+    block = hdp.build_block(votes, n_pools=5, pool_size=12)
+    md = hdp.render_md(block, "2026-07-09")
+    assert "进一步缩池" not in md
+
+
+def test_shrink_blocks_render_replay_when_attached():
+    votes = make_votes()
+    block = hdp.build_block(votes, n_pools=5, pool_size=12)
+    shrink = hdp.build_shrink_blocks(votes, n_pools=5, sizes=(8,))
+    shrink[0]["replay"] = {
+        "n_days": 177,
+        "n_any_50": 85,
+        "n_any_60": 23,
+        "obs_any_50": 0.4802,
+        "obs_any_60": 0.1299,
+        "mean_best_rate": 0.4442,
+    }
+    block["shrink"] = shrink
+    md = hdp.render_md(block, "2026-07-09")
+    assert "48.02%" in md  # observed replay frequency surfaces in the report
