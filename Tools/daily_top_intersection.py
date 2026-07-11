@@ -40,7 +40,14 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 
-from method_high_hit_trend import HIGH_HITS, VERY_HIGH_HITS, method_hit_history
+from method_high_hit_trend import (
+    HIGH,
+    HIGH_HITS,
+    VERY_HIGH_HITS,
+    high_hit_frequency,
+    method_hit_history,
+    recent_trend,
+)
 from method_trend_picker import (
     FORECAST_DIR,
     POOL_SIZE,
@@ -62,6 +69,13 @@ COHIGH_GROUP_HITS = (
 COHIGH_GROUP_MIN = 2  # a pair is "persistent" after co-highing this many days
 COHIGH_GROUP_MAX = 5  # show at most this many groups in the report
 COHIGH_METHOD_MAX = 2  # diversity cap: one method appears in at most this many groups
+
+# E124 — tiered co-high blocks: 50%+ / 45%+ / 40%+ / 35%+ (hits out of 20),
+# each tier mined with MULTI-method groups (not necessarily pairwise).
+COHIGH_TIERS = ((10, 50), (9, 45), (8, 40), (7, 35))
+
+# E125 — descriptive 1-5 ⭐ recommendation strength for yesterday's champions
+STRENGTH_MAX = 5
 
 
 def _yesterday_scores(per_day: dict, dates: list[str]) -> tuple[str | None, dict]:
@@ -196,6 +210,209 @@ def build_cohigh_groups(
     return groups
 
 
+# --------------------------------------------------------------------------- #
+# E124 — tiered MULTI-method co-high groups (35+/40+/45+/50+)                  #
+# --------------------------------------------------------------------------- #
+def _tier_day_maps(per_day: dict, dates: list[str], hi: int) -> tuple[dict, dict, dict]:
+    """Per-tier day maps: which methods were ≥``hi`` on which day (with pools).
+
+    Returns ``(high_days, day_pools, scored_days)`` where ``high_days[m]`` is
+    the set of day indices method ``m`` cleared ``hi`` hits, ``day_pools[di]``
+    maps that day's high methods to their frozen pools, and ``scored_days[m]``
+    is every day ``m`` was scored (for the co-high ratio denominator)."""
+    high_days: dict[str, set[int]] = {}
+    day_pools: dict[int, dict[str, frozenset[int]]] = {}
+    scored_days: dict[str, set[int]] = {}
+    for di, d in enumerate(dates):
+        day = per_day.get(d)
+        if not day:
+            continue
+        for m, (pool, h, s) in day.items():
+            if s != POOL_SIZE:
+                continue
+            scored_days.setdefault(m, set()).add(di)
+            if h >= hi:
+                high_days.setdefault(m, set()).add(di)
+                day_pools.setdefault(di, {})[m] = frozenset(pool)
+    return high_days, day_pools, scored_days
+
+
+def _group_cohigh_days(
+    members: tuple[str, ...] | list[str],
+    high_days: dict[str, set[int]],
+    day_pools: dict[int, dict[str, frozenset[int]]],
+) -> set[int]:
+    """Days where ALL ``members`` were high with ≥2 distinct pools that day
+    (one pool under several labels is one signal, not several — E119/E123)."""
+    days = set.intersection(*(high_days[m] for m in members))
+    return {di for di in days if len({day_pools[di][m] for m in members}) >= 2}
+
+
+def build_cohigh_multi_groups(
+    per_day: dict,
+    dates: list[str],
+    today_pools: dict[str, set[int]] | None = None,
+    hi: int = COHIGH_GROUP_HITS,
+    min_cohigh: int = COHIGH_GROUP_MIN,
+    max_groups: int = COHIGH_GROUP_MAX,
+    max_per_method: int = COHIGH_METHOD_MAX,
+) -> list[dict]:
+    """E124 — MULTI-method "always co-high" groups (not necessarily pairwise).
+
+    Seeds with the pair that co-highed (both ≥``hi``/20 the same day, distinct
+    pools) most often, then greedily grows the group with further methods while
+    (a) the group's shared co-high days stay ≥``min_cohigh`` and (b) the TODAY
+    pool intersection stays non-empty. Groups whose member set is contained in
+    an already-emitted group are skipped, identical intersections dedupe, and
+    ``max_per_method`` keeps correlated families from crowding the list.
+    Descriptive only: per-number forward probability stays 25% (E122 null)."""
+    today_pools = today_pools or {}
+    high_days, day_pools, scored_days = _tier_day_maps(per_day, dates, hi)
+
+    # -- seed pairs, counted per day among that day's high methods ----------
+    pair_days: dict[tuple[str, str], set[int]] = {}
+    for di, pools in day_pools.items():
+        high = sorted(m for m in pools if today_pools.get(m))
+        for i in range(len(high)):
+            for j in range(i + 1, len(high)):
+                m1, m2 = high[i], high[j]
+                if pools[m1] == pools[m2]:
+                    continue  # one pool under two labels is one signal
+                pair_days.setdefault((m1, m2), set()).add(di)
+    ranked = sorted(
+        ((k, v) for k, v in pair_days.items() if len(v) >= min_cohigh),
+        key=lambda kv: (
+            -len(kv[1]),
+            -(len(kv[1]) / len(scored_days[kv[0][0]] & scored_days[kv[0][1]])),
+            kv[0],
+        ),
+    )
+    candidates = sorted(m for m in high_days if today_pools.get(m))
+
+    groups: list[dict] = []
+    seen_members: list[set[str]] = []
+    seen_inter: set[frozenset[int]] = set()
+    method_uses: Counter[str] = Counter()
+    for (m1, m2), seed_days in ranked:
+        if method_uses[m1] >= max_per_method or method_uses[m2] >= max_per_method:
+            continue
+        if today_pools[m1] == today_pools[m2]:
+            continue  # identical today pools — one signal, not a pair
+        inter = today_pools[m1] & today_pools[m2]
+        if not inter:
+            continue
+        members = [m1, m2]
+        days = seed_days
+        # -- greedy growth: keep the group co-high AND today-intersecting ----
+        for c in sorted(
+            (m for m in candidates if m not in members),
+            key=lambda m: (-len(high_days[m] & days), m),
+        ):
+            if len(high_days[c] & days) < min_cohigh:
+                break  # sorted by overlap — the rest can only be smaller
+            new_inter = inter & today_pools[c]
+            if not new_inter:
+                continue
+            new_days = _group_cohigh_days(members + [c], high_days, day_pools)
+            if len(new_days) < min_cohigh:
+                continue
+            members.append(c)
+            inter = new_inter
+            days = new_days
+        member_set = set(members)
+        if any(member_set <= prev for prev in seen_members):
+            continue  # already covered by a larger/equal emitted group
+        key = frozenset(inter)
+        if key in seen_inter:
+            continue  # identical intersection adds no new numbers
+        seen_members.append(member_set)
+        seen_inter.add(key)
+        for m in members:
+            method_uses[m] += 1
+        n_both = len(set.intersection(*(scored_days[m] for m in members)))
+        groups.append(
+            {
+                "methods": sorted(members),
+                "size": len(members),
+                "n_cohigh": len(days),
+                "n_both": n_both,
+                "cohigh_ratio": round(len(days) / n_both, 4) if n_both else 0.0,
+                "inter_size": len(inter),
+                "inter": sorted(inter),
+            }
+        )
+        if len(groups) >= max_groups:
+            break
+    return groups
+
+
+def build_cohigh_tiers(
+    per_day: dict,
+    dates: list[str],
+    today_pools: dict[str, set[int]] | None = None,
+    tiers: tuple = COHIGH_TIERS,
+) -> list[dict]:
+    """E124 — the 50%+/45%+/40%+/35%+ co-high blocks, highest tier first."""
+    return [
+        {
+            "min_hits": hi,
+            "min_rate_pct": pct,
+            "groups": build_cohigh_multi_groups(per_day, dates, today_pools, hi=hi),
+        }
+        for hi, pct in tiers
+    ]
+
+
+# --------------------------------------------------------------------------- #
+# E125 — per-method trend profile & 1-5 ⭐ recommendation strength             #
+# --------------------------------------------------------------------------- #
+def method_trend_profile(seq: list[tuple]) -> dict:
+    """E125 — one method's YESTERDAY_HITS trend digest over its history.
+
+    Bundles recent form (7 vs 30 draw rates, 📈/📉/→), the historical 45+
+    frequency/cadence and the 50+ count into a single dict the report can
+    summarize per candidate. DESCRIPTIVE only — form does not predict."""
+    freq = high_hit_frequency(seq)
+    return {
+        "trend": recent_trend(seq),
+        "n45": freq["n45"],
+        "n50": sum(1 for _, h in seq if h >= VERY_HIGH_HITS),
+        "n_days": freq["n_days"],
+        "base_rate": freq["base_rate"],
+        "avg_gap_days": freq["avg_gap_days"],
+        "draws_since_last": freq["draws_since_last"],
+    }
+
+
+def method_strength(entry: dict) -> tuple[int, list[str]]:
+    """E125 — descriptive 1-5 ⭐ strength for a candidate (with reasons).
+
+    +1 base, +1 yesterday ≥45%, +1 recent form rising (📈), +1 historical 45+
+    base rate ≥ the i.i.d. tail (~7.5%, i.e. clears 45% more often than chance),
+    +1 short-cycle multi-50+ radar. Communicates how many INDEPENDENT
+    descriptive signals stack on the method — NOT a probability edge: every
+    number in every pool still hits at 25% next draw (E106/E108/E122)."""
+    stars = 1
+    reasons: list[str] = []
+    r = entry.get("yesterday_rate")
+    if r is not None and r >= HIGH:
+        stars += 1
+        reasons.append("昨日≥45%")
+    prof = entry.get("profile") or {}
+    tr = prof.get("trend") or {}
+    if tr.get("arrow") == "📈":
+        stars += 1
+        reasons.append("近7期走强")
+    base = prof.get("base_rate") or 0.0
+    if base >= 0.075 and prof.get("n45", 0) >= 2:
+        stars += 1
+        reasons.append(f"45+频率{base:.0%}超基线")
+    if entry.get("n50"):
+        stars += 1
+        reasons.append("多次50+短周期")
+    return min(stars, STRENGTH_MAX), reasons
+
+
 def build_top_intersection(
     per_day: dict,
     dates: list[str],
@@ -207,7 +424,9 @@ def build_top_intersection(
     today_pools = today_pools or {}
     yesterday, scores = _yesterday_scores(per_day, dates)
     radar = _radar_methods(per_day, dates)
+    hist = method_hit_history(per_day, dates)
     cohigh_groups = build_cohigh_groups(per_day, dates, today_pools)
+    cohigh_tiers = build_cohigh_tiers(per_day, dates, today_pools)
 
     # -- yesterday's champions, ranked by rate then raw hits ----------------
     ranked = sorted(
@@ -222,7 +441,7 @@ def build_top_intersection(
     def _entry(m: str, source: str) -> dict:
         h, s, r = scores.get(m, (None, None, None))
         info = radar.get(m, {})
-        return {
+        e = {
             "method": m,
             "category": _category_of(m),
             "source": source,
@@ -232,7 +451,12 @@ def build_top_intersection(
             "n50": info.get("n50"),
             "avg_gap_days": info.get("avg_gap_days"),
             "pool": sorted(today_pools[m]),
+            "profile": method_trend_profile(hist.get(m, [])),
         }
+        stars, reasons = method_strength(e)
+        e["strength"] = stars
+        e["strength_reasons"] = reasons
+        return e
 
     for m in ranked[:top_k]:
         src = "昨日Top"
@@ -295,6 +519,7 @@ def build_top_intersection(
         "votes": votes,
         "core_numbers": core,
         "cohigh_groups": cohigh_groups,
+        "cohigh_tiers": cohigh_tiers,
     }
 
 
@@ -341,6 +566,39 @@ def render_md(block: dict) -> str:
     else:
         md.append("(昨日无可评分方法或今日无池)\n")
 
+    methods_all = block.get("methods") or []
+    md.append("## 📈 YESTERDAY_HITS 候选方法趋势总结 × 推荐强度 (E125)\n")
+    if methods_all:
+        md.append(
+            "> 把每个候选方法的历史趋势归纳成 1-5⭐ **推荐强度** (叠加几条独立描述信号: "
+            "昨日≥45% / 近7期走强📈 / 历史45+频率超 i.i.d. 基线~7.5% / 多次50+短周期雷达), "
+            "⭐越多 = 叠加的描述性信号越多, 优先参考高⭐池。⚠️ 强度是**描述性归纳**, "
+            "不是概率优势 — 逐号下期仍 25% (E106/E108)。\n"
+        )
+        ranked_strength = sorted(
+            methods_all, key=lambda e: (-e.get("strength", 1), e["method"])
+        )
+        md.append(
+            "| # | 方法 | 强度 | 近7期 | 近30期 | 趋势 | 历史45+ | 历史50+ | 信号构成 |"
+        )
+        md.append("|---|------|------|-----:|-----:|:--:|------:|------:|----------|")
+        for i, e in enumerate(ranked_strength, 1):
+            prof = e.get("profile") or {}
+            tr = prof.get("trend") or {}
+            stars = "⭐" * e.get("strength", 1)
+            reasons = ", ".join(e.get("strength_reasons") or []) or "—"
+            n45 = prof.get("n45", 0)
+            nd = prof.get("n_days", 0)
+            md.append(
+                f"| {i} | {e['method'][:34]} | {stars} | "
+                f"{tr.get('rate_short', 0):.0%} | {tr.get('rate_long', 0):.0%} | "
+                f"{tr.get('arrow', '→')} | {n45}/{nd}天 | "
+                f"{prof.get('n50', 0)}次 | {reasons} |"
+            )
+        md.append("")
+    else:
+        md.append("(无候选方法可归纳趋势)\n")
+
     core = block.get("core_numbers") or []
     md.append("## 🤝 今日交集号码 (高密度候选)\n")
     if core:
@@ -360,47 +618,62 @@ def render_md(block: dict) -> str:
     else:
         md.append("(今日各候选池无 ≥2 票重叠号码)\n")
 
-    groups = block.get("cohigh_groups") or []
-    md.append("## 🧲 总是一起高命中的方法组 × 今日池交集 (E123)\n")
-    if groups:
+    md.append("## 🧲 总是一起高命中的方法组 × 今日池交集 (E123/E124 分档)\n")
+    md.append(
+        "> 按当日命中率分四档 (50%+/45%+/40%+/35%+): 每档挖掘历史上**同一天**"
+        "全体成员都过档 (不同池才算, 同池只是一票) 次数最多的**方法组** — 组可含"
+        "**多个方法 (不一定双双)**, 在保持共高天数≥2 且今日交集非空的前提下贪心扩组; "
+        "给出组内**今日**池的交集号。⚠️ 共高节奏为**事后描述**; E122 无泄漏回放已证"
+        "事前交集逐号命中率 CI 含 25% (null), 交集只作缩票参考, 不是概率加成。\n"
+    )
+    for tier in block.get("cohigh_tiers") or []:
+        pct, hi = tier["min_rate_pct"], tier["min_hits"]
+        md.append(f"### {pct}%+ 档 (同日全组 ≥{hi}/20)\n")
+        tgroups = tier.get("groups") or []
+        if not tgroups:
+            md.append("(本档暂无共高 ≥2 次且今日交集非空的方法组 — 每号仍 25%)\n")
+            continue
         md.append(
-            "> 历史上**同一天**双双 ≥45% (≥9/20) 次数最多的方法对 (同池不算两票), "
-            "给出它们**今日**池的交集号 — 即用户要的‘总是一起出现的高命中方法’的"
-            "交集整合。⚠️ 共高节奏为**事后描述**; E122 无泄漏回放已证事前交集"
-            "逐号命中率 CI 含 25% (null), 交集只作缩票参考, 不是概率加成。\n"
+            "| # | 方法组 | 组员数 | 历史共高 | 共高频率 | 交集大小 | 今日交集号 |"
         )
-        md.append("| # | 方法对 | 历史共高 | 共高频率 | 交集大小 | 今日交集号 |")
-        md.append("|---|--------|-------:|------:|------:|------------|")
-        for i, g in enumerate(groups, 1):
+        md.append("|---|--------|-----:|-------:|------:|------:|------------|")
+        for i, g in enumerate(tgroups, 1):
+            members = g["methods"]
+            if len(members) > 4:
+                names = (
+                    " × ".join(m[:24] for m in members[:4])
+                    + f" … 等{len(members)}个方法"
+                )
+            else:
+                names = " × ".join(m[:24] for m in members)
             nums = " ".join(f"{n:02d}" for n in g["inter"])
             md.append(
-                f"| {i} | {g['m1'][:26]} × {g['m2'][:26]} | "
+                f"| {i} | {names} | {g['size']} | "
                 f"{g['n_cohigh']}×/{g['n_both']}天 | {g['cohigh_ratio']:.0%} | "
                 f"{g['inter_size']} | `{nums}` |"
             )
         md.append("")
-    else:
-        md.append("(暂无历史共高 ≥2 次且今日双方有池、交集非空的方法组 — 每号仍 25%)\n")
 
     methods = block.get("methods") or []
     md.append(f"## 📋 候选方法与今日池 (去重后 {len(methods)} 个池)\n")
     if methods:
-        md.append("| # | 方法 | 类别 | 来源 | 昨日命中 | 历史50+ | 今日池 |")
-        md.append("|---|------|------|------|------|------|------|")
+        md.append("| # | 方法 | 类别 | 来源 | 强度 | 昨日命中 | 历史50+ | 今日池 |")
+        md.append("|---|------|------|------|------|------|------|------|")
         for i, e in enumerate(methods, 1):
             n50 = (
                 f"{e['n50']}次/约{e['avg_gap_days']:.0f}天一次" if e.get("n50") else "—"
             )
             pool_str = ", ".join(str(n) for n in e["pool"])
+            stars = "⭐" * e.get("strength", 1)
             row = (
                 f"| {i} | {e['method'][:40]} | {e['category']} | {e['source']} | "
-                f"{_rate_str(e)} | {n50} | `{pool_str}` |"
+                f"{stars} | {_rate_str(e)} | {n50} | `{pool_str}` |"
             )
             md.append(row)
             if e.get("equivalent_methods"):
                 md.append(
                     f"|   | ↳ 同池合并: {', '.join(e['equivalent_methods'])[:70]} "
-                    "|  |  |  |  |  |"
+                    "|  |  |  |  |  |  |"
                 )
         md.append("")
     else:

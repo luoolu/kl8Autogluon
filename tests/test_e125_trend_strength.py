@@ -1,0 +1,124 @@
+"""E125 — tests for YESTERDAY_HITS trend digest & 1-5 ⭐ recommendation strength.
+
+User 2026-07-11 (follow-up): 总结归纳 YESTERDAY_HITS 各个方法的趋势, 使
+TODAY_TOP_INTERSECTION 具有更强的推荐力度 — 每个候选方法给出趋势画像
+(近7/30期命中率, 📈/📉/→, 历史45+/50+ 频率) 并汇成 1-5⭐ 推荐强度。
+
+Honesty: strength is a DESCRIPTIVE signal count, not a probability edge —
+per-number forward probability stays 25% (E106/E108/E122).
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "Tools"))
+
+import daily_top_intersection as dti  # noqa: E402
+
+
+def pool_with_hits(h: int) -> set[int]:
+    h = max(0, min(20, h))
+    return set(range(1, h + 1)) | set(range(21, 21 + (20 - h)))
+
+
+def make_panel(method_hits: dict[str, list[int]]):
+    n = max((len(v) for v in method_hits.values()), default=0)
+    dates = [f"2026-01-{i + 1:03d}" for i in range(n)]
+    per_day: dict = {d: {} for d in dates}
+    for mth, hits in method_hits.items():
+        for i, h in enumerate(hits):
+            per_day[dates[i]][mth] = (pool_with_hits(h), h, 20)
+    return per_day, dates
+
+
+# --------------------------------------------------------------------------- #
+# trend profile
+# --------------------------------------------------------------------------- #
+def test_method_trend_profile_summarizes_history():
+    seq = [(f"d{i}", h) for i, h in enumerate([5, 9, 10, 5, 9])]
+    prof = dti.method_trend_profile(seq)
+    assert prof["n_days"] == 5
+    assert prof["n45"] == 3  # 9, 10, 9
+    assert prof["n50"] == 1  # 10
+    assert prof["base_rate"] == round(3 / 5, 4)
+    assert prof["draws_since_last"] == 0  # last draw was a 45+
+    assert prof["trend"]["arrow"] in ("📈", "📉", "→")
+
+
+def test_method_trend_profile_empty_safe():
+    prof = dti.method_trend_profile([])
+    assert prof["n_days"] == 0 and prof["n45"] == 0 and prof["n50"] == 0
+    assert prof["trend"]["arrow"] == "→"
+
+
+# --------------------------------------------------------------------------- #
+# 1-5 ⭐ strength
+# --------------------------------------------------------------------------- #
+def test_method_strength_stacks_signals():
+    # yesterday 45+, rising form, high 45+ base rate, multi-50 radar → 5⭐
+    entry = {
+        "yesterday_rate": 0.45,
+        "n50": 3,
+        "profile": {
+            "trend": {"arrow": "📈"},
+            "base_rate": 0.2,
+            "n45": 4,
+        },
+    }
+    stars, reasons = dti.method_strength(entry)
+    assert stars == 5
+    assert len(reasons) == 4
+
+
+def test_method_strength_floor_is_one_star():
+    entry = {
+        "yesterday_rate": 0.25,
+        "n50": None,
+        "profile": {"trend": {"arrow": "📉"}, "base_rate": 0.0, "n45": 0},
+    }
+    stars, reasons = dti.method_strength(entry)
+    assert stars == 1
+    assert reasons == []
+
+
+def test_method_strength_capped_at_max():
+    entry = {
+        "yesterday_rate": 0.60,
+        "n50": 9,
+        "profile": {"trend": {"arrow": "📈"}, "base_rate": 0.5, "n45": 10},
+    }
+    stars, _ = dti.method_strength(entry)
+    assert stars == dti.STRENGTH_MAX
+
+
+# --------------------------------------------------------------------------- #
+# integration into block + render
+# --------------------------------------------------------------------------- #
+def test_block_entries_carry_profile_and_strength():
+    per_day, dates = make_panel({"A": [10, 9, 10], "B": [5, 5, 9]})
+    today = {"A": set(range(1, 21)), "B": set(range(11, 31))}
+    block = dti.build_top_intersection(per_day, dates, today, top_k=2)
+    for e in block["methods"]:
+        assert 1 <= e["strength"] <= dti.STRENGTH_MAX
+        assert "profile" in e and "trend" in e["profile"]
+    by_m = {e["method"]: e for e in block["methods"]}
+    assert by_m["A"]["strength"] > by_m["B"]["strength"]
+
+
+def test_render_md_shows_trend_summary_section():
+    per_day, dates = make_panel({"A": [10, 9, 10], "B": [5, 5, 9]})
+    today = {"A": set(range(1, 21)), "B": set(range(11, 31))}
+    block = dti.build_top_intersection(per_day, dates, today, top_k=2)
+    md = dti.render_md(block)
+    assert "趋势总结" in md
+    assert "E125" in md
+    assert "⭐" in md
+    assert "25%" in md  # honesty note stays
+
+
+def test_render_md_trend_summary_empty_safe():
+    block = dti.build_top_intersection({}, [], {}, top_k=2)
+    md = dti.render_md(block)
+    assert "趋势总结" in md and isinstance(md, str)
