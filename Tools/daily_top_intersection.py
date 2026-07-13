@@ -50,6 +50,7 @@ from method_high_hit_trend import (
 )
 from method_trend_picker import (
     FORECAST_DIR,
+    N_UNIVERSE,
     POOL_SIZE,
     _category_of,
     load_panel,
@@ -76,6 +77,14 @@ COHIGH_TIERS = ((10, 50), (9, 45), (8, 40), (7, 35))
 
 # E125 — descriptive 1-5 ⭐ recommendation strength for yesterday's champions
 STRENGTH_MAX = 5
+
+# E126 — ex-ante forecast of the YESTERDAY_HITS "最佳命中号码" column: which
+# numbers will land in TOMORROW's champion pool AND be drawn. The lift over a
+# random number is a COVERAGE effect (high-vote numbers sit in more pools, so
+# whichever pool ends up champion likely carries them) — per-number draw
+# probability stays 25% (E104-E112).
+BEST_HIT_TOP_N = 10  # predict this many numbers for tomorrow's best-hit column
+BEST_HIT_MIN_DAYS = 5  # walk-forward replay needs at least this many days
 
 
 def _yesterday_scores(per_day: dict, dates: list[str]) -> tuple[str | None, dict]:
@@ -413,11 +422,152 @@ def method_strength(entry: dict) -> tuple[int, list[str]]:
     return min(stars, STRENGTH_MAX), reasons
 
 
+def day_champion(per_day: dict, d: str, draws: dict) -> dict | None:
+    """E126 — the day's champion among CANONICAL size-20 pools (highest hits)
+    and its ACTUAL hit numbers (pool ∩ draw) — the 最佳命中号码 target, ex-post.
+
+    Scope note: restricted to size-20 pools so the target matches this report's
+    own 🏆 champion definition (apples-to-apples with the vote pools);
+    YESTERDAY_HITS' all-size Top-20 table may crown a different (e.g. size-40)
+    method on ~45% of days — that wider column is NOT the target here."""
+    day = per_day.get(d) or {}
+    draw = draws.get(d)
+    if not draw:
+        return None
+    scored = [(m, pool, h) for m, (pool, h, s) in day.items() if s == POOL_SIZE]
+    if not scored:
+        return None
+    m, pool, h = min(scored, key=lambda t: (-t[2], t[0]))
+    return {
+        "method": m,
+        "hits": h,
+        "size": POOL_SIZE,
+        "best_numbers": sorted(set(pool) & set(draw)),
+    }
+
+
+def _exante_votes_for_day(
+    per_day: dict, prev_d: str, d: str, top_k: int = TOP_K
+) -> Counter:
+    """E126 — vote counts for day ``d`` using ONLY morning-of-``d`` knowledge:
+    rank methods by their ``prev_d`` hit-rate, walk that ranking taking the
+    first ``top_k`` DISTINCT day-``d`` pools (E119 dedup), one vote per pool.
+
+    Mirrors the production 昨日Top-K vote (the dominant vote source; the radar
+    membership drifts across history so the replay sticks to the top-K core)."""
+    prev = per_day.get(prev_d) or {}
+    day = per_day.get(d) or {}
+    pools = {m: frozenset(p) for m, (p, _h, s) in day.items() if s == POOL_SIZE}
+    ranked = sorted(
+        (m for m in prev if prev[m][2] == POOL_SIZE and m in pools),
+        key=lambda m: (-prev[m][1], m),
+    )
+    seen: set[frozenset[int]] = set()
+    counts: Counter[int] = Counter()
+    for m in ranked:
+        if len(seen) >= top_k:
+            break
+        if pools[m] in seen:
+            continue
+        seen.add(pools[m])
+        for n in pools[m]:
+            counts[n] += 1
+    return counts
+
+
+def predict_best_hit_numbers(
+    votes: list[dict], top_n: int = BEST_HIT_TOP_N
+) -> list[int]:
+    """E126 — ex-ante top-N candidates for tomorrow's 最佳命中号码 column:
+    the highest-vote intersection numbers (most likely to sit inside whichever
+    pool ends up champion — coverage effect, NOT a draw-probability edge)."""
+    return [v["number"] for v in votes[:top_n]]
+
+
+def backtest_best_hit_forecast(
+    per_day: dict,
+    dates: list[str],
+    draws: dict,
+    top_k: int = TOP_K,
+    top_n: int = BEST_HIT_TOP_N,
+) -> dict | None:
+    """E126 — walk-forward (no leakage) replay of the best-hit forecast.
+
+    For every consecutive (prev, d) pair: build day-``d`` votes from the
+    prev-day top-K ranking, predict the top-``top_n`` numbers, then compare
+    against day-``d``'s ACTUAL champion best-hit set. Reports
+    - ``mean_best_hit_rate``: share of predicted numbers that landed in the
+      champion best-hit column (the target the user wants pre-called);
+    - ``mean_drawn_rate``: share of predicted numbers actually drawn — the
+      honesty check, expected ≈25% (i.i.d.);
+    - ``mean_champion_pool_rate``: share sitting in the champion's pool — the
+      coverage channel that explains any lift over ``mean_random_baseline``
+      (= |best set|/80, a random number's chance to enter the column)."""
+    n_days = 0
+    hit_sum = drawn_sum = pool_sum = base_sum = 0.0
+    for prev_d, d in zip(dates, dates[1:]):
+        champ = day_champion(per_day, d, draws)
+        if not champ:
+            continue
+        counts = _exante_votes_for_day(per_day, prev_d, d, top_k)
+        pred = [
+            n for n, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:top_n]
+        ]
+        if not pred:
+            continue
+        best = set(champ["best_numbers"])
+        draw = set(draws[d])
+        pool = set(per_day[d][champ["method"]][0])
+        n_days += 1
+        hit_sum += len(best & set(pred)) / len(pred)
+        drawn_sum += len(draw & set(pred)) / len(pred)
+        pool_sum += len(pool & set(pred)) / len(pred)
+        base_sum += len(best) / N_UNIVERSE
+    if not n_days:
+        return None
+    return {
+        "n_days": n_days,
+        "top_n": top_n,
+        "mean_best_hit_rate": round(hit_sum / n_days, 4),
+        "mean_drawn_rate": round(drawn_sum / n_days, 4),
+        "mean_champion_pool_rate": round(pool_sum / n_days, 4),
+        "mean_random_baseline": round(base_sum / n_days, 4),
+    }
+
+
+def build_best_hit_forecast(
+    per_day: dict,
+    dates: list[str],
+    draws: dict,
+    votes: list[dict],
+    top_n: int = BEST_HIT_TOP_N,
+) -> dict:
+    """E126 — assemble the 最佳命中号码提前预测 block: yesterday's ex-post
+    champion record, today's ex-ante top-N prediction (vote order) and the
+    walk-forward replay stats that ground the recommendation honestly."""
+    yesterday = dates[-1] if dates else None
+    record = day_champion(per_day, yesterday, draws) if yesterday else None
+    backtest = (
+        backtest_best_hit_forecast(per_day, dates, draws, top_n=top_n)
+        if len(dates) >= BEST_HIT_MIN_DAYS
+        else None
+    )
+    return {
+        "yesterday": yesterday,
+        "yesterday_champion": record,
+        "top_n": top_n,
+        "predicted": predict_best_hit_numbers(votes, top_n),
+        "predicted_with_votes": votes[:top_n],
+        "backtest": backtest,
+    }
+
+
 def build_top_intersection(
     per_day: dict,
     dates: list[str],
     today_pools: dict[str, set[int]] | None = None,
     top_k: int = TOP_K,
+    draws: dict | None = None,
 ) -> dict:
     """Select yesterday's top-K + short-cycle multi-50+ radar methods (with a
     today pool), dedupe identical pools, and vote their intersection numbers."""
@@ -507,6 +657,12 @@ def build_top_intersection(
                 "equivalent_methods": top["equivalent_methods"],
             }
 
+    best_hit_forecast = (
+        build_best_hit_forecast(per_day, dates, draws, votes)
+        if draws is not None
+        else None
+    )
+
     return {
         "yesterday": yesterday,
         "top_k": top_k,
@@ -518,6 +674,7 @@ def build_top_intersection(
         "best_method": best,
         "votes": votes,
         "core_numbers": core,
+        "best_hit_forecast": best_hit_forecast,
         "cohigh_groups": cohigh_groups,
         "cohigh_tiers": cohigh_tiers,
     }
@@ -618,6 +775,46 @@ def render_md(block: dict) -> str:
     else:
         md.append("(今日各候选池无 ≥2 票重叠号码)\n")
 
+    bhf = block.get("best_hit_forecast")
+    md.append("## 🎯 最佳命中号码提前预测 (E126)\n")
+    if bhf:
+        md.append(
+            f"> 目标: 提前预测 **YESTERDAY_HITS 榜首方法的「最佳命中号码」列** — 即今晚开奖后, "
+            f"命中率最高方法池内那些**真正开出**的号。预测 = 今日投票榜前 "
+            f"{bhf.get('top_n', BEST_HIT_TOP_N)} 号 (高票号被更多高表现池携带, 无论哪个池成为冠军都"
+            f"大概率包含它们 — 进榜靠**覆盖效应**)。⚠️ 逐号开出概率仍 25% "
+            "(E104-E112); 提升的只是「若开出则进最佳列」的条件覆盖, 不是开奖概率。\n"
+        )
+        champ = bhf.get("yesterday_champion")
+        if champ:
+            nums = ", ".join(f"{n:02d}" for n in champ["best_numbers"])
+            md.append(
+                f"- 昨日实录: 榜首 **{champ['method']}** 命中 "
+                f"{champ['hits']}/{champ['size']}, 最佳命中号码 `{nums}`"
+            )
+        pred = bhf.get("predicted") or []
+        if pred:
+            cells = [
+                f"**{v['number']:02d}**×{v['votes']}"
+                for v in bhf.get("predicted_with_votes") or []
+            ]
+            md.append("- 今日提前预测 (票数降序, 号×票数): " + ", ".join(cells))
+        else:
+            md.append("- 今日无投票号可供预测")
+        bt = bhf.get("backtest")
+        if bt:
+            md.append(
+                f"- 无泄漏回放 ({bt['n_days']} 天, 前{bt['top_n']}号): 预测号落入最佳命中列 "
+                f"**{bt['mean_best_hit_rate']:.1%}**/天 (随机号基线 "
+                f"{bt['mean_random_baseline']:.1%}) — 覆盖通道: 预测号处在冠军池内 "
+                f"{bt['mean_champion_pool_rate']:.1%}, 而实际开出率 "
+                f"{bt['mean_drawn_rate']:.1%} ≈ 25% 基线 (诚实验证)。\n"
+            )
+        else:
+            md.append("- 历史天数不足, 暂无回放统计\n")
+    else:
+        md.append("(无开奖数据可用, 本段略过)\n")
+
     md.append("## 🧲 总是一起高命中的方法组 × 今日池交集 (E123/E124 分档)\n")
     md.append(
         "> 按当日命中率分四档 (50%+/45%+/40%+/35%+): 每档挖掘历史上**同一天**"
@@ -706,10 +903,12 @@ def generate(
     target_date: str, forecast_dir: Path = FORECAST_DIR, top_k: int = TOP_K
 ) -> dict:
     """Build from the full panel (history strictly before ``target_date``)."""
-    dates, per_day, _draws = load_panel(forecast_dir)
+    dates, per_day, draws = load_panel(forecast_dir)
     history = [d for d in dates if d < target_date]
     today_pools = load_today_pools(target_date, forecast_dir)
-    block = build_top_intersection(per_day, history, today_pools, top_k=top_k)
+    block = build_top_intersection(
+        per_day, history, today_pools, top_k=top_k, draws=draws
+    )
     write_outputs(block, target_date, forecast_dir)
     return block
 
