@@ -1,5 +1,19 @@
 # Changelog
 
+## [4.59.0] - 2026-07-13
+
+### E126 — 最佳命中号码提前预测 (TODAY_TOP_INTERSECTION)
+
+用户 2026-07-13: 进一步研究, 目标是把 **YESTERDAY_HITS 里面的最佳命中号码提前预测**放到 **TODAY_TOP_INTERSECTION** 里面 — 即开奖前预测今晚命中率最高方法 (冠军池) 内那些**真正会开出**的号。
+
+**E126 (`Tools/daily_top_intersection.py`)**: 新增 `day_champion` (某日 size-20 池命中最高方法及其实际命中号 — 事后目标; 与 YESTERDAY_HITS 全尺寸表榜首 ~45% 天数不同, 本段锁定本报表自身 🏆 冠军定义) / `_exante_votes_for_day` (无泄漏投票重建: 只用前一日排名 + 当日早晨池, E119 同池去重) / `predict_best_hit_numbers` (事前预测 = 今日投票榜前 10 号) / `backtest_best_hit_forecast` (逐日 walk-forward 回放, 4 率: 落入最佳列/实际开出/处在冠军池/随机基线) / `build_best_hit_forecast`; `build_top_intersection` 增可选 `draws`; 报表新增 **🎯 最佳命中号码提前预测 (E126)** 段, JSON 增 `best_hit_forecast`。
+
+**2026-07-13 实测 (180 天无泄漏回放, 前 10 号)**: 预测号落入最佳命中列 **13.8%**/天 (随机号基线 11.6%); 覆盖通道: 处在冠军池内 29.7%; 实际开出率 26.2% ≈ 25% 基线 (诚实验证通过)。
+
+**测试**: 新增 `tests/test_e126_best_hit_forecast.py` (11): 冠军挑选/忽略非 size-20 池/无开奖空安全/前 N 票/同池去重与 Top-K 截断/回放率区间与 best⊆pool 不变式/无历史空安全/块携带/无 draws 时 None/渲染含 🎯+诚实声明/空安全。全量 677 passed / 2 skipped。
+
+**诚实底线**: 提升完全来自**覆盖效应** (高票号被更多高表现池携带) — 逐号开出概率仍恒 25% (E104-E112); KL8 返奖 ~71%。
+
 ## [4.58.0] - 2026-07-11
 
 ### E124+E125 — 分档多方法共高组 (35+/40+/45+/50+) + YESTERDAY_HITS 趋势总结推荐强度 (TODAY_TOP_INTERSECTION)
