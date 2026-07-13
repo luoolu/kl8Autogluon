@@ -112,15 +112,15 @@ def test_tier_40_counts_8_hit_methods_but_45_does_not():
     assert g35 and set(g35[0]["methods"]) == {"D", "E"}
 
 
-def test_build_cohigh_tiers_orders_50_to_35():
+def test_build_cohigh_tiers_orders_50_to_30():
     per_day, dates = make_panel({"A": [10, 10], "B": [9, 9]})
     today = {"A": set(range(1, 21)), "B": set(range(11, 31))}
     tiers = dti.build_cohigh_tiers(per_day, dates, today)
-    assert [t["min_hits"] for t in tiers] == [10, 9, 8, 7]
-    assert [t["min_rate_pct"] for t in tiers] == [50, 45, 40, 35]
+    assert [t["min_hits"] for t in tiers] == [10, 9, 8, 7, 6]
+    assert [t["min_rate_pct"] for t in tiers] == [50, 45, 40, 35, 30]
     by_hi = {t["min_hits"]: t["groups"] for t in tiers}
     assert by_hi[10] == []  # B never reaches 10/20
-    for hi in (9, 8, 7):  # A(10) & B(9) clear 45/40/35 together
+    for hi in (9, 8, 7, 6):  # A(10) & B(9) clear 45/40/35/30 together
         assert by_hi[hi] and set(by_hi[hi][0]["methods"]) == {"A", "B"}
 
 
@@ -132,7 +132,7 @@ def test_block_carries_cohigh_tiers():
     today = {"A": set(range(1, 21)), "B": set(range(11, 31))}
     block = dti.build_top_intersection(per_day, dates, today, top_k=2)
     tiers = block["cohigh_tiers"]
-    assert [t["min_hits"] for t in tiers] == [10, 9, 8, 7]
+    assert [t["min_hits"] for t in tiers] == [10, 9, 8, 7, 6]
     assert any(t["groups"] for t in tiers)
 
 

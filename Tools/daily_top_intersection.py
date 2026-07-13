@@ -71,9 +71,14 @@ COHIGH_GROUP_MIN = 2  # a pair is "persistent" after co-highing this many days
 COHIGH_GROUP_MAX = 5  # show at most this many groups in the report
 COHIGH_METHOD_MAX = 2  # diversity cap: one method appears in at most this many groups
 
-# E124 — tiered co-high blocks: 50%+ / 45%+ / 40%+ / 35%+ (hits out of 20),
-# each tier mined with MULTI-method groups (not necessarily pairwise).
-COHIGH_TIERS = ((10, 50), (9, 45), (8, 40), (7, 35))
+# E124/E127 — tiered co-high blocks: 50%+ / 45%+ / 40%+ / 35%+ / 30%+ (hits out
+# of 20), each tier mined with MULTI-method groups (not necessarily pairwise).
+COHIGH_TIERS = ((10, 50), (9, 45), (8, 40), (7, 35), (6, 30))
+
+# E127 — per-tier 交集号码 recent-hit trend windows (draws, most recent last)
+TIER_STAT_SHORT = 7
+TIER_STAT_LONG = 30
+TIER_TREND_EPS = 0.02  # |rate7 - rate30| below this → flat arrow
 
 # E125 — descriptive 1-5 ⭐ recommendation strength for yesterday's champions
 STRENGTH_MAX = 5
@@ -355,21 +360,80 @@ def build_cohigh_multi_groups(
     return groups
 
 
+def tier_number_hit_stats(
+    numbers: list[int] | set[int],
+    dates: list[str],
+    draws: dict | None,
+    short: int = TIER_STAT_SHORT,
+    long: int = TIER_STAT_LONG,
+) -> dict | None:
+    """E127 — recent hit count & trend of a tier's numbers against past draws.
+
+    Per drawn day the tier numbers score ``|numbers ∩ draw| / |numbers|``;
+    reports yesterday's count plus the trailing 7/30-draw means and a 📈/📉/→
+    arrow. DESCRIPTIVE only — each number still hits at 25% next draw
+    (i.i.d., E104-E112); the expected rate of ANY fixed set is 25%."""
+    nums = set(numbers)
+    if not nums or not draws:
+        return None
+    scored = [d for d in dates if d in draws]
+    if not scored:
+        return None
+    n = len(nums)
+    rates = [len(nums & draws[d]) / n for d in scored]
+    rate_s = sum(rates[-short:]) / len(rates[-short:])
+    rate_l = sum(rates[-long:]) / len(rates[-long:])
+    if rate_s > rate_l + TIER_TREND_EPS:
+        arrow = "📈"
+    elif rate_s < rate_l - TIER_TREND_EPS:
+        arrow = "📉"
+    else:
+        arrow = "→"
+    last_hits = len(nums & draws[scored[-1]])
+    return {
+        "n_numbers": n,
+        "n_days": len(scored),
+        "last_date": scored[-1],
+        "last_hits": last_hits,
+        "last_rate": round(last_hits / n, 4),
+        "rate7": round(rate_s, 4),
+        "rate30": round(rate_l, 4),
+        "arrow": arrow,
+    }
+
+
 def build_cohigh_tiers(
     per_day: dict,
     dates: list[str],
     today_pools: dict[str, set[int]] | None = None,
     tiers: tuple = COHIGH_TIERS,
+    draws: dict | None = None,
 ) -> list[dict]:
-    """E124 — the 50%+/45%+/40%+/35%+ co-high blocks, highest tier first."""
-    return [
-        {
-            "min_hits": hi,
-            "min_rate_pct": pct,
-            "groups": build_cohigh_multi_groups(per_day, dates, today_pools, hi=hi),
-        }
-        for hi, pct in tiers
-    ]
+    """E124/E127 — the 50%+/…/30%+ co-high blocks, highest tier first.
+
+    Each tier additionally carries (E127):
+    - ``tier_inter``: numbers shared by EVERY group's intersection in the tier;
+    - ``tier_union``: numbers appearing in ANY group's intersection;
+    - ``hit_stats``: recent hit count & trend of the tier's 并集号码
+      (``tier_union``) against past draws (None when the tier is empty or no
+      draws given)."""
+    out: list[dict] = []
+    for hi, pct in tiers:
+        groups = build_cohigh_multi_groups(per_day, dates, today_pools, hi=hi)
+        inters = [set(g["inter"]) for g in groups]
+        tier_inter = sorted(set.intersection(*inters)) if inters else []
+        tier_union = sorted(set.union(*inters)) if inters else []
+        out.append(
+            {
+                "min_hits": hi,
+                "min_rate_pct": pct,
+                "groups": groups,
+                "tier_inter": tier_inter,
+                "tier_union": tier_union,
+                "hit_stats": tier_number_hit_stats(tier_union, dates, draws),
+            }
+        )
+    return out
 
 
 # --------------------------------------------------------------------------- #
@@ -576,7 +640,7 @@ def build_top_intersection(
     radar = _radar_methods(per_day, dates)
     hist = method_hit_history(per_day, dates)
     cohigh_groups = build_cohigh_groups(per_day, dates, today_pools)
-    cohigh_tiers = build_cohigh_tiers(per_day, dates, today_pools)
+    cohigh_tiers = build_cohigh_tiers(per_day, dates, today_pools, draws=draws)
 
     # -- yesterday's champions, ranked by rate then raw hits ----------------
     ranked = sorted(
@@ -815,12 +879,13 @@ def render_md(block: dict) -> str:
     else:
         md.append("(无开奖数据可用, 本段略过)\n")
 
-    md.append("## 🧲 总是一起高命中的方法组 × 今日池交集 (E123/E124 分档)\n")
+    md.append("## 🧲 总是一起高命中的方法组 × 今日池交集 (E123/E124/E127 分档)\n")
     md.append(
-        "> 按当日命中率分四档 (50%+/45%+/40%+/35%+): 每档挖掘历史上**同一天**"
+        "> 按当日命中率分五档 (50%+/45%+/40%+/35%+/30%+): 每档挖掘历史上**同一天**"
         "全体成员都过档 (不同池才算, 同池只是一票) 次数最多的**方法组** — 组可含"
         "**多个方法 (不一定双双)**, 在保持共高天数≥2 且今日交集非空的前提下贪心扩组; "
-        "给出组内**今日**池的交集号。⚠️ 共高节奏为**事后描述**; E122 无泄漏回放已证"
+        "给出组内**今日**池的交集号; 每档末尾附**交集号码/并集号码** list 与其"
+        "**最近命中趋势** (E127)。⚠️ 共高节奏为**事后描述**; E122 无泄漏回放已证"
         "事前交集逐号命中率 CI 含 25% (null), 交集只作缩票参考, 不是概率加成。\n"
     )
     for tier in block.get("cohigh_tiers") or []:
@@ -850,6 +915,21 @@ def render_md(block: dict) -> str:
                 f"{g['inter_size']} | `{nums}` |"
             )
         md.append("")
+        # E127 — per-tier 交集/并集 lists + recent hit trend of the 并集号码
+        inter_str = ",".join(f"{n:02d}" for n in tier.get("tier_inter") or [])
+        union_str = ",".join(f"{n:02d}" for n in tier.get("tier_union") or [])
+        md.append(f"- 本档交集号码 [{inter_str}] (各组交集号的共同部分)")
+        md.append(f"- 本档并集号码 [{union_str}] (各组交集号的合并)")
+        st = tier.get("hit_stats")
+        if st:
+            md.append(
+                f"- 本档并集号码最近命中: 昨日({st['last_date']}) "
+                f"{st['last_hits']}/{st['n_numbers']} = {st['last_rate']:.0%}, "
+                f"近7期均 {st['rate7']:.0%}, 近30期均 {st['rate30']:.0%}, "
+                f"趋势 {st['arrow']} — 描述性统计, 逐号下期仍 25%。\n"
+            )
+        else:
+            md.append("- 本档并集号码最近命中: 无开奖历史可统计\n")
 
     methods = block.get("methods") or []
     md.append(f"## 📋 候选方法与今日池 (去重后 {len(methods)} 个池)\n")
