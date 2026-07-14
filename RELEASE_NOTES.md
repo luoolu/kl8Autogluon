@@ -2,6 +2,19 @@
 
 ---
 
+### v4.61.0 — E128 最佳命中号码权重投票预测 (TODAY_TOP_INTERSECTION 🎯 段升级) (2026-07-14)
+
+**核心新增**: 用户 2026-07-14 — YESTERDAY_HITS 里总是有几个方法有很好的命中数量, 研究策略把里面的 **"最佳命中号码" 在当天预测出来**。
+
+- 研究 (`experiments/e128_best_hit_precall/analyze.py`): 181 天无泄漏 walk-forward × 9 策略 × 2 目标口径 × top-N∈{8,10,12} — 胜者 = **全部去重池按昨日命中率加权投票** (top8 16.6% / top10 15.6%, 基线 11.6%, lift 1.43, 分半稳定); E126 现行无权 Top-8 票选 13.9-14.4% 被超越; **昨日最佳命中号原样重复 10.8-11.2% 低于基线** ("会重复" 是错觉)。
+- `Tools/daily_top_intersection.py` (E128): 新增 `weighted_pool_scores` (同池去重取最大权重, 无记录 0.25 基线) + `_exante_weighted_for_day`; `backtest_best_hit_forecast` 双轨回放 (权重主 + 无权对照); `build_best_hit_forecast` 增 `today_pools`, 预测切换为权重榜前 10 号 (JSON `predicted_weighted`), 🎯 段改 E126/E128。
+- 2026-07-14 实测 (181 天回放): E128 权重预测 **15.9%**/天落入最佳命中列 (E126 对照 13.9%, 基线 11.6%); 冠军池覆盖 34.0%; 实际开出率 27.2% ≈ 25% (诚实验证)。
+- 诚实底线: 提升是覆盖效应, 逐号开出概率恒 25% (E104-E112); 全量 695 passed / 2 skipped。
+
+详见 `RELEASE_NOTES_v4.61.0.md`。
+
+---
+
 ### v4.60.0 — E127 分档增强: 30%+ 档 + 每档交集/并集号码 list + 最近命中趋势 (TODAY_TOP_INTERSECTION) (2026-07-13)
 
 **核心新增**: 用户 2026-07-13 — TODAY_TOP_INTERSECTION 分档共高段**增加 30%+ 档**; 每档给出**交集号码和并集号码的 list[,]** 跟在每档内容后面; 并增加每档号码的**最近命中数量和趋势统计**。
