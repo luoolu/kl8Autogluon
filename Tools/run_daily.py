@@ -627,6 +627,25 @@ def run_pipeline(lottery_type, args):
         except Exception as e:
             log(f"⚠️ 高命中交集号生成失败: {e}")
 
+    # 规律×周期×趋势 综合推荐 (E129, kl8 only): 不追单日冠军, 综合各方法的历史
+    # 45+/50+ 规律、周期到位度与近期趋势合成 0-1 分, Top 池加权投票出综合推荐池,
+    # 目标为短周期高命中 (短观察窗内等到一次 ≥45%/50%), 附无泄漏回放对照 i.i.d. 基率。
+    if lottery_type == "kl8":
+        try:
+            _sp.run(
+                [
+                    sys.executable,
+                    str(TOOLS_DIR / "composite_recommender.py"),
+                    "--date",
+                    target_date,
+                ],
+                check=True,
+                cwd=str(PROJECT_ROOT),
+            )
+            log(f"综合推荐:      {pred_dir / 'COMPOSITE_RECOMMENDATION.md'}")
+        except Exception as e:
+            log(f"⚠️ 综合推荐生成失败: {e}")
+
     # 高密度去相关多池 (E115, kl8 only): N 个两两不相交的小池, 用组合学方差杠杆
     # 提升"当日至少一池 ≥50%/60%"的观测频率 (i.i.d. 下唯一诚实的 50+ 频率杠杆)。
     if lottery_type == "kl8":
