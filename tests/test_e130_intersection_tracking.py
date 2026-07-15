@@ -113,6 +113,12 @@ def test_backtest_e130_reports_per_filter_stats():
         if st is None:
             continue
         assert st["days"] >= 1
+        # 命中数量: raw hit / selected counts, consistent with pooled_rate
+        assert 0 <= st["n_hits"] <= st["n_sel"]
+        assert st["pooled_rate"] == round(st["n_hits"] / st["n_sel"], 4)
+        # 命中频率: share of replay days with ≥1 hit
+        assert 0 <= st["hit_days"] <= st["days"]
+        assert st["hit_day_rate"] == round(st["hit_days"] / st["days"], 4)
         assert 0.0 <= st["pooled_rate"] <= 1.0
         assert st["ci_lo"] <= st["pooled_rate"] <= st["ci_hi"]
 
@@ -156,6 +162,10 @@ def test_render_md_includes_e130_section():
     assert "高命中号码跟踪" in md
     assert "E130" in md
     assert "25%" in md  # honesty line present
+    # 命中数量 + 命中频率 columns replace the old 日均命中率 column
+    assert "命中数量" in md
+    assert "命中频率" in md
+    assert "日均命中率" not in md
 
 
 def test_render_md_e130_absent_block_safe():

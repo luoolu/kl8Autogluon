@@ -789,8 +789,10 @@ def backtest_e130(per_day: dict, dates: list[str], draws: dict) -> dict:
 
     For each (prev, d) day pair the filter sees only prev-day scores and
     day-``d`` pools; hits are counted against day-``d``'s actual draw.
-    Returns ``{name: {days, avg_size, pooled_rate, day_mean_rate, ci_lo,
-    ci_hi} | None}`` (Wilson 95% CI on the pooled per-number rate)."""
+    Returns ``{name: {days, avg_size, n_sel, n_hits, hit_days, hit_day_rate,
+    pooled_rate, ci_lo, ci_hi} | None}`` — 命中数量 (``n_hits``/``n_sel``) and
+    命中频率 (``hit_days``/``days``, share of replay days with ≥1 hit) instead
+    of a day-mean rate (Wilson 95% CI on the pooled per-number rate)."""
     acc: dict[str, list[tuple[int, int]]] = {name: [] for name, *_ in E130_FILTERS}
     for prev_d, d in zip(dates, dates[1:]):
         prev_raw = per_day.get(prev_d) or {}
@@ -814,12 +816,16 @@ def backtest_e130(per_day: dict, dates: list[str], draws: dict) -> dict:
             continue
         n_sel = sum(n for n, _ in recs)
         n_hit = sum(h for _, h in recs)
+        hit_days = sum(1 for _, h in recs if h > 0)
         lo, hi = _wilson_ci(n_hit, n_sel)
         out[name] = {
             "days": len(recs),
             "avg_size": round(n_sel / len(recs), 1),
+            "n_sel": n_sel,
+            "n_hits": n_hit,
+            "hit_days": hit_days,
+            "hit_day_rate": round(hit_days / len(recs), 4),
             "pooled_rate": round(n_hit / n_sel, 4),
-            "day_mean_rate": round(sum(h / n for n, h in recs) / len(recs), 4),
             "ci_lo": round(lo, 4),
             "ci_hi": round(hi, 4),
         }
@@ -1147,22 +1153,24 @@ def render_md(block: dict) -> str:
             "(E104-E112) — 本表是**描述性缩票参考**, 不是概率加成。\n"
         )
         md.append(
-            "| # | 筛选器 | 构成 | 今日号码 | 回放天数 | 平均号数 | 逐号命中率 | 日均命中率 | CI95 |"
+            "| # | 筛选器 | 构成 | 今日号码 | 回放天数 | 平均号数 | 命中数量 | 命中频率 | 逐号命中率 | CI95 |"
         )
         md.append(
-            "|---|--------|------|----------|-------:|-------:|-------:|-------:|------|"
+            "|---|--------|------|----------|-------:|-------:|-------:|-------:|-------:|------|"
         )
         for i, r in enumerate(e130.get("filters") or [], 1):
             nums = " ".join(f"{n:02d}" for n in r["today_numbers"]) or "—"
             bt = r.get("backtest")
             if bt:
                 stats_cells = (
-                    f"{bt['days']} | {bt['avg_size']} | {bt['pooled_rate']:.1%} | "
-                    f"{bt['day_mean_rate']:.1%} | "
+                    f"{bt['days']} | {bt['avg_size']} | "
+                    f"{bt['n_hits']}/{bt['n_sel']} | "
+                    f"{bt['hit_days']}/{bt['days']} = {bt['hit_day_rate']:.0%} | "
+                    f"{bt['pooled_rate']:.1%} | "
                     f"[{bt['ci_lo']:.1%},{bt['ci_hi']:.1%}]"
                 )
             else:
-                stats_cells = "— | — | — | — | —"
+                stats_cells = "— | — | — | — | — | —"
             md.append(
                 f"| {i} | {r['name']} | {r['label']} | `{nums}` | {stats_cells} |"
             )
