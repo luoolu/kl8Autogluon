@@ -2,6 +2,20 @@
 
 ---
 
+### v4.63.0 — E130 交并集筛选器高命中号码跟踪 (TODAY_TOP_INTERSECTION 🔬 段) (2026-07-15)
+
+**核心新增**: 用户 2026-07-15 — 从 YESTERDAY_HITS 研究每日所有 35+ 命中方法的关系 (两两交集号码的命中率、多方法交并集/频率筛选的号码命中情况), **把高命中的号码放到 TODAY_TOP_INTERSECTION 进行跟踪**。
+
+- 研究 (`experiments/e130_method_intersection`): 交并集空间统一为 **候选方法集 × 票数阈值 × 权重** 的 34 筛选器网格, 182 天无泄漏 walk-forward — 领先者 **topm_all5 (昨日rate Top-5 池全交集) pooled 34.4%** / topm_all4 30.4% / top8_ge6 29.4% / w_top5 27.7%; 用户直接问的「昨日 ≥35%/≥45% 两两交集」仅 25-26% ≈ 基线 (交集太大无浓缩)。审计: max-of-34 Monte-Carlo 选择效应 **p=0.067 未过 5% 线**, topm_all5 分半 42.9%→30.2% 衰减 → 描述性 (第 24 次 i.i.d. 确认)。
+- `Tools/daily_top_intersection.py` (E130): 新增 `e130_pool_rates`/`e130_select`/`backtest_e130`/`build_e130_tracking` + 报表 **🔬 段** (7 个领先筛选器的今日号码 + 各自独立无泄漏回放统计 + Wilson CI + 用法指引 + 诚实声明); JSON 增 `e130_tracking`。
+- 2026-07-15 实测: topm_all4 → `01`; topm_all3 → `01 06 09`; top8_ge6 → `12`; w_top5 → `12 53 02 73 21`。
+- 测试: 新增 `tests/test_e130_intersection_tracking.py` (11); 全量 724 passed / 2 skipped (ruff clean)。
+- 诚实底线: 交并集筛选是覆盖重叠的描述 — 逐号事前恒 25% (E104-E112), 27-34% 未过选择效应审计; KL8 返奖 ~71%。
+
+详见 `RELEASE_NOTES_v4.63.0.md`。
+
+---
+
 ### v4.62.0 — E129 规律×周期×趋势 综合每日推荐 (短周期高命中导向) (2026-07-14)
 
 **核心新增**: 用户 2026-07-14 — YESTERDAY_HITS 看总是有方法高命中, **当日推荐应综合之前各方法的规律、周期、趋势提供综合推荐; 不追求每天高命中, 追求短周期高命中**。
