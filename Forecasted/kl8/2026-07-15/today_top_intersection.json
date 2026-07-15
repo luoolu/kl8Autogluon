@@ -1247,6 +1247,132 @@
       "mean_random_baseline": 0.116
     }
   },
+  "e130_tracking": {
+    "n_grid": 34,
+    "audit_p": 0.067,
+    "filters": [
+      {
+        "name": "topm_all5",
+        "label": "昨日rate Top-5 池全交集",
+        "today_numbers": [],
+        "backtest": {
+          "days": 40,
+          "avg_size": 1.9,
+          "pooled_rate": 0.3158,
+          "day_mean_rate": 0.3769,
+          "ci_lo": 0.2223,
+          "ci_hi": 0.427
+        }
+      },
+      {
+        "name": "topm_all4",
+        "label": "昨日rate Top-4 池全交集",
+        "today_numbers": [
+          1
+        ],
+        "backtest": {
+          "days": 74,
+          "avg_size": 2.0,
+          "pooled_rate": 0.3113,
+          "day_mean_rate": 0.3419,
+          "ci_lo": 0.2429,
+          "ci_hi": 0.389
+        }
+      },
+      {
+        "name": "topm_all3",
+        "label": "昨日rate Top-3 池全交集",
+        "today_numbers": [
+          1,
+          6,
+          9
+        ],
+        "backtest": {
+          "days": 137,
+          "avg_size": 2.5,
+          "pooled_rate": 0.2957,
+          "day_mean_rate": 0.2943,
+          "ci_lo": 0.25,
+          "ci_hi": 0.3458
+        }
+      },
+      {
+        "name": "top8_ge6",
+        "label": "昨日Top-8 今日池 ≥6 票",
+        "today_numbers": [
+          12
+        ],
+        "backtest": {
+          "days": 92,
+          "avg_size": 3.1,
+          "pooled_rate": 0.2979,
+          "day_mean_rate": 0.3244,
+          "ci_lo": 0.2475,
+          "ci_hi": 0.3537
+        }
+      },
+      {
+        "name": "top8_ge5",
+        "label": "昨日Top-8 今日池 ≥5 票",
+        "today_numbers": [
+          12,
+          33,
+          73
+        ],
+        "backtest": {
+          "days": 170,
+          "avg_size": 4.5,
+          "pooled_rate": 0.2683,
+          "day_mean_rate": 0.2753,
+          "ci_lo": 0.2381,
+          "ci_hi": 0.3008
+        }
+      },
+      {
+        "name": "w_top5",
+        "label": "全池昨日命中率加权投票前 5 号",
+        "today_numbers": [
+          12,
+          53,
+          2,
+          73,
+          21
+        ],
+        "backtest": {
+          "days": 182,
+          "avg_size": 5.0,
+          "pooled_rate": 0.2769,
+          "day_mean_rate": 0.2769,
+          "ci_lo": 0.2488,
+          "ci_hi": 0.3069
+        }
+      },
+      {
+        "name": "w_top10",
+        "label": "全池昨日命中率加权投票前 10 号",
+        "today_numbers": [
+          12,
+          53,
+          2,
+          73,
+          21,
+          63,
+          9,
+          44,
+          27,
+          71
+        ],
+        "backtest": {
+          "days": 182,
+          "avg_size": 10.0,
+          "pooled_rate": 0.2698,
+          "day_mean_rate": 0.2698,
+          "ci_lo": 0.2499,
+          "ci_hi": 0.2906
+        }
+      }
+    ]
+  },
   "cohigh_groups": [
     {
       "m1": "AG_Chronos2_q0.4",

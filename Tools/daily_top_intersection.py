@@ -38,6 +38,7 @@ import argparse
 import json
 from collections import Counter
 from datetime import date
+from math import sqrt
 from pathlib import Path
 
 from method_high_hit_trend import (
@@ -99,6 +100,29 @@ BEST_HIT_MIN_DAYS = 5  # walk-forward replay needs at least this many days
 # (lift 1.44, split-half stable 17.1%/16.2%). Still a pure COVERAGE effect —
 # drawn rate stays ≈25%.
 BEST_HIT_BASE_W = 0.25  # weight for pools whose method has no prev-day score
+
+# E130 — intersection/union/frequency filter tracking. User (2026-07-15): 研究
+# 每日所有 35+ 方法的关系 — 两两交集号码的命中率、多方法交并集/票数频率筛出的
+# 号码的命中情况 — 把高命中的号码放到本报表跟踪。 experiments/
+# e130_method_intersection 把整个交并集研究空间统一成 34 个筛选器的网格
+# (候选方法集 × 票数阈值 × 权重; 两两交集的并 = ≥2 票, m 池全交集 = 全 m 票,
+# 并集 = ≥1 票) 并做 182 天无泄漏 walk-forward: 领先者 topm_all5 (昨日 rate
+# Top-5 池全交集) pooled 34.4%, topm_all4 30.4%, top8_ge6 29.4%, w_top5 27.7%
+# — 但 max-of-34 Monte-Carlo 选择效应审计 p=0.067 未过 5% 显著线, 逐号事前命中
+# 率仍视为 25% (第 24 次 i.i.d. 确认)。本块把领先筛选器的今日号码 + 回放统计
+# 实体化为**描述性跟踪** (缩票参考, 不是概率加成)。
+E130_FILTERS = (
+    ("topm_all5", "topm_all", 5, "昨日rate Top-5 池全交集"),
+    ("topm_all4", "topm_all", 4, "昨日rate Top-4 池全交集"),
+    ("topm_all3", "topm_all", 3, "昨日rate Top-3 池全交集"),
+    ("top8_ge6", "top8_ge", 6, "昨日Top-8 今日池 ≥6 票"),
+    ("top8_ge5", "top8_ge", 5, "昨日Top-8 今日池 ≥5 票"),
+    ("w_top5", "w_top", 5, "全池昨日命中率加权投票前 5 号"),
+    ("w_top10", "w_top", 10, "全池昨日命中率加权投票前 10 号"),
+)
+E130_GRID_SIZE = 34  # the replayed experiment grid these leaders were picked from
+E130_AUDIT_P = 0.067  # max-of-34 Monte-Carlo selection-effect p-value (not <0.05)
+E130_TOP8 = 8  # the top8_ge filters vote among this many best prev-day pools
 
 
 def _yesterday_scores(per_day: dict, dates: list[str]) -> tuple[str | None, dict]:
@@ -695,6 +719,156 @@ def build_best_hit_forecast(
     }
 
 
+# --------------------------------------------------------------------------- #
+# E130 — intersection/union/frequency filter tracking                          #
+# --------------------------------------------------------------------------- #
+def e130_pool_rates(
+    prev: dict, pools: dict[str, set[int] | frozenset[int]]
+) -> list[tuple[frozenset[int], float | None]]:
+    """Distinct size-20 today-pools with the best prev-day hit-rate among the
+    methods that carry them (``None`` when no method has a prev score).
+
+    ``prev`` maps method -> (hits, size, rate) as in ``_yesterday_scores``;
+    identical pools collapse to ONE entry (one pool = one signal, E114)."""
+    best: dict[frozenset[int], float | None] = {}
+    for m, p in sorted(pools.items()):
+        if len(p) != POOL_SIZE:
+            continue
+        key = frozenset(p)
+        r = prev.get(m)
+        rate = r[2] if r and r[1] == POOL_SIZE else None
+        cur = best.get(key)
+        if key not in best or (rate is not None and (cur is None or rate > cur)):
+            best[key] = rate
+    return sorted(best.items(), key=lambda kv: sorted(kv[0]))
+
+
+def e130_select(
+    kind: str, param: int, pool_rates: list[tuple[frozenset[int], float | None]]
+) -> list[int]:
+    """One E130 filter applied to today's pools (morning info only).
+
+    - ``topm_all``: FULL intersection of the ``param`` best prev-day-rate
+      pools (empty when fewer rated pools exist — no silent shrink);
+    - ``top8_ge``: numbers with ≥ ``param`` votes among the top-8 rated pools;
+    - ``w_top``: the E128 rate-weighted all-pool vote, top ``param`` numbers
+      (unrated pools weigh the 25% baseline)."""
+    if not pool_rates:
+        return []
+    if kind == "topm_all":
+        rated = sorted(
+            ((p, r) for p, r in pool_rates if r is not None), key=lambda t: -t[1]
+        )
+        if len(rated) < param:
+            return []
+        inter = set(rated[0][0])
+        for p, _r in rated[1:param]:
+            inter &= p
+        return sorted(inter)
+    if kind == "top8_ge":
+        rated = sorted(
+            ((p, r) for p, r in pool_rates if r is not None), key=lambda t: -t[1]
+        )
+        counts: Counter[int] = Counter()
+        for p, _r in rated[:E130_TOP8]:
+            counts.update(p)
+        return sorted(n for n, c in counts.items() if c >= param)
+    if kind == "w_top":
+        weights: dict[int, float] = {}
+        for p, r in pool_rates:
+            w = r if r is not None else BEST_HIT_BASE_W
+            for n in p:
+                weights[n] = weights.get(n, 0.0) + w
+        ranked = sorted(weights.items(), key=lambda kv: (-kv[1], kv[0]))
+        return [n for n, _ in ranked[:param]]
+    raise ValueError(f"unknown E130 filter kind: {kind}")
+
+
+def backtest_e130(per_day: dict, dates: list[str], draws: dict) -> dict:
+    """Walk-forward (no leakage) replay of every E130 filter over the panel.
+
+    For each (prev, d) day pair the filter sees only prev-day scores and
+    day-``d`` pools; hits are counted against day-``d``'s actual draw.
+    Returns ``{name: {days, avg_size, pooled_rate, day_mean_rate, ci_lo,
+    ci_hi} | None}`` (Wilson 95% CI on the pooled per-number rate)."""
+    acc: dict[str, list[tuple[int, int]]] = {name: [] for name, *_ in E130_FILTERS}
+    for prev_d, d in zip(dates, dates[1:]):
+        prev_raw = per_day.get(prev_d) or {}
+        day = per_day.get(d) or {}
+        draw = draws.get(d)
+        if not prev_raw or not day or draw is None:
+            continue
+        prev = {m: (h, s, h / s) for m, (_p, h, s) in prev_raw.items() if s > 0}
+        pools = {m: p for m, (p, _h, s) in day.items() if s == POOL_SIZE}
+        pr = e130_pool_rates(prev, pools)
+        if not pr:
+            continue
+        for name, kind, param, _label in E130_FILTERS:
+            sel = e130_select(kind, param, pr)
+            if sel:
+                acc[name].append((len(sel), len(set(sel) & set(draw))))
+    out: dict[str, dict | None] = {}
+    for name, recs in acc.items():
+        if not recs:
+            out[name] = None
+            continue
+        n_sel = sum(n for n, _ in recs)
+        n_hit = sum(h for _, h in recs)
+        lo, hi = _wilson_ci(n_hit, n_sel)
+        out[name] = {
+            "days": len(recs),
+            "avg_size": round(n_sel / len(recs), 1),
+            "pooled_rate": round(n_hit / n_sel, 4),
+            "day_mean_rate": round(sum(h / n for n, h in recs) / len(recs), 4),
+            "ci_lo": round(lo, 4),
+            "ci_hi": round(hi, 4),
+        }
+    return out
+
+
+def _wilson_ci(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    """Wilson 95% score interval for a binomial proportion."""
+    if n == 0:
+        return (0.0, 1.0)
+    p = k / n
+    denom = 1 + z * z / n
+    center = (p + z * z / (2 * n)) / denom
+    half = z * sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
+    return (center - half, center + half)
+
+
+def build_e130_tracking(
+    per_day: dict,
+    dates: list[str],
+    draws: dict | None,
+    today_pools: dict[str, set[int]] | None,
+) -> dict | None:
+    """E130 block: today's numbers for each leading filter + its own
+    walk-forward record — the user's "把高命中的号码放到 TODAY_TOP_INTERSECTION
+    进行跟踪". Descriptive only (audit p=0.067 → 25% stands)."""
+    today_pools = today_pools or {}
+    _yd, prev = _yesterday_scores(per_day, dates)
+    pr_today = e130_pool_rates(prev, today_pools)
+    stats = backtest_e130(per_day, dates, draws or {})
+    rows: list[dict] = []
+    for name, kind, param, label in E130_FILTERS:
+        rows.append(
+            {
+                "name": name,
+                "label": label,
+                "today_numbers": e130_select(kind, param, pr_today),
+                "backtest": stats.get(name),
+            }
+        )
+    if not any(r["today_numbers"] for r in rows) and not any(stats.values()):
+        return None
+    return {
+        "n_grid": E130_GRID_SIZE,
+        "audit_p": E130_AUDIT_P,
+        "filters": rows,
+    }
+
+
 def build_top_intersection(
     per_day: dict,
     dates: list[str],
@@ -796,6 +970,8 @@ def build_top_intersection(
         else None
     )
 
+    e130_tracking = build_e130_tracking(per_day, dates, draws, today_pools)
+
     return {
         "yesterday": yesterday,
         "top_k": top_k,
@@ -808,6 +984,7 @@ def build_top_intersection(
         "votes": votes,
         "core_numbers": core,
         "best_hit_forecast": best_hit_forecast,
+        "e130_tracking": e130_tracking,
         "cohigh_groups": cohigh_groups,
         "cohigh_tiers": cohigh_tiers,
     }
@@ -956,6 +1133,46 @@ def render_md(block: dict) -> str:
             md.append("- 历史天数不足, 暂无回放统计\n")
     else:
         md.append("(无开奖数据可用, 本段略过)\n")
+
+    e130 = block.get("e130_tracking")
+    md.append("## 🔬 交并集筛选器高命中号码跟踪 (E130)\n")
+    if e130:
+        md.append(
+            f"> 把「方法间关系」的整个交并集研究空间统一成 **{e130.get('n_grid', E130_GRID_SIZE)} "
+            "个筛选器的网格** (候选方法集 × 票数阈值 × 权重: 两两交集的并 = ≥2 票, "
+            "m 池全交集 = 全 m 票, 并集 = ≥1 票), 182 天无泄漏回放选出的**领先筛选器**"
+            "在此每日跟踪 — 今日号码 + 各自的历史逐号命中率。⚠️ **诚实声明**: 领先者"
+            f"未过 max-of-{e130.get('n_grid', E130_GRID_SIZE)} Monte-Carlo 选择效应审计 "
+            f"(p={e130.get('audit_p', E130_AUDIT_P)}), 逐号事前命中率仍视为 25% "
+            "(E104-E112) — 本表是**描述性缩票参考**, 不是概率加成。\n"
+        )
+        md.append(
+            "| # | 筛选器 | 构成 | 今日号码 | 回放天数 | 平均号数 | 逐号命中率 | 日均命中率 | CI95 |"
+        )
+        md.append(
+            "|---|--------|------|----------|-------:|-------:|-------:|-------:|------|"
+        )
+        for i, r in enumerate(e130.get("filters") or [], 1):
+            nums = " ".join(f"{n:02d}" for n in r["today_numbers"]) or "—"
+            bt = r.get("backtest")
+            if bt:
+                stats_cells = (
+                    f"{bt['days']} | {bt['avg_size']} | {bt['pooled_rate']:.1%} | "
+                    f"{bt['day_mean_rate']:.1%} | "
+                    f"[{bt['ci_lo']:.1%},{bt['ci_hi']:.1%}]"
+                )
+            else:
+                stats_cells = "— | — | — | — | —"
+            md.append(
+                f"| {i} | {r['name']} | {r['label']} | `{nums}` | {stats_cells} |"
+            )
+        md.append(
+            "\n- 用法: 想要一张极小票就看全交集类 (topm_all5/4, 平均 2 个号左右, "
+            "历史逐号 30-34% 但天数少、审计未过); 想要稳定小票就用 w_top5/w_top10 "
+            "(每天固定 5/10 个号, 历史 27%±)。两两交集 = top8_ge 类的 ≥2 票特例。\n"
+        )
+    else:
+        md.append("(无可跟踪的筛选器号码 — 今日池或历史面板不足)\n")
 
     md.append("## 🧲 总是一起高命中的方法组 × 今日池交集 (E123/E124/E127 分档)\n")
     md.append(
