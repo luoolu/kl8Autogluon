@@ -700,6 +700,25 @@ def run_pipeline(lottery_type, args):
         except Exception as e:
             log(f"⚠️ 最高置信选k生成失败: {e}")
 
+    # lstm_cov 每日变化可视化分析 (E134, kl8 only): 配置换血度 Jaccard、共识交点/
+    # 多日交集/新进/掉出、共识∩冷7 遗漏点、20 条位置曲线接线 + 热力图 PNG,
+    # 各信号无泄漏回放命中率 vs 25% 基线。观察面板, 非概率优势。
+    if lottery_type == "kl8":
+        try:
+            _sp.run(
+                [
+                    sys.executable,
+                    str(TOOLS_DIR / "lstm_cov_visual_analyzer.py"),
+                    "--date",
+                    target_date,
+                ],
+                check=True,
+                cwd=str(PROJECT_ROOT),
+            )
+            log(f"cov可视化分析: {pred_dir / 'LSTM_COV_VISUAL.md'}")
+        except Exception as e:
+            log(f"⚠️ cov可视化分析生成失败: {e}")
+
     # 选k全中方案规划 (E118, kl8 only): 选5..10 每档给当日单式推荐 (投票 top-k,
     # drop_yesterday) + 全包池成本-概率表 (超几何) + 无泄漏历史命中分布。
     if lottery_type == "kl8":
