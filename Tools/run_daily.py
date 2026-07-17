@@ -682,6 +682,24 @@ def run_pipeline(lottery_type, args):
         except Exception as e:
             log(f"⚠️ 最高置信号核生成失败: {e}")
 
+    # 每日最高置信选1..10 (E133, kl8 only): E128 率加权池投票 × 冷热/遗漏温和融合
+    # → 嵌套选1..10 推荐 + 无泄漏回放全中频率/最近命中。逐号恒 25%, 排序/缩票参考。
+    if lottery_type == "kl8":
+        try:
+            _sp.run(
+                [
+                    sys.executable,
+                    str(TOOLS_DIR / "confidence_picks.py"),
+                    "--date",
+                    target_date,
+                ],
+                check=True,
+                cwd=str(PROJECT_ROOT),
+            )
+            log(f"最高置信选k:   {pred_dir / 'CONFIDENCE_PICKS.md'}")
+        except Exception as e:
+            log(f"⚠️ 最高置信选k生成失败: {e}")
+
     # 选k全中方案规划 (E118, kl8 only): 选5..10 每档给当日单式推荐 (投票 top-k,
     # drop_yesterday) + 全包池成本-概率表 (超几何) + 无泄漏历史命中分布。
     if lottery_type == "kl8":
@@ -699,6 +717,44 @@ def run_pipeline(lottery_type, args):
             log(f"选k全中方案:   {pred_dir / 'PICK_K_PLANNER.md'}")
         except Exception as e:
             log(f"⚠️ 选k全中方案生成失败: {e}")
+
+    # 多日前瞻高密度/交集号预测 (E131, kl8 only): 全方法 45+/50+ 趋势总表 + 下期高
+    # 命中方法预判, 融合冷热/遗漏, 输出『今日 + 未来 N 期』滚动交集号/高密度号。
+    # 逐号恒 25%; N>1 为覆盖性外推 (无真实开奖), 非概率增益。
+    if lottery_type == "kl8":
+        try:
+            _sp.run(
+                [
+                    sys.executable,
+                    str(TOOLS_DIR / "multiday_forecast.py"),
+                    "--date",
+                    target_date,
+                ],
+                check=True,
+                cwd=str(PROJECT_ROOT),
+            )
+            log(f"多日前瞻预测:  {pred_dir / 'MULTIDAY_FORECAST.md'}")
+        except Exception as e:
+            log(f"⚠️ 多日前瞻预测生成失败: {e}")
+
+    # 长周期全中组规划 (E132, kl8 only): 选10/9/8、≤5 组的『时间-预算-概率』表
+    # (一周/一月/半年 time-to-hit) + 全包覆盖设计。单注全中概率固定无法保证;
+    # 组合学只能用时间/钱换累计概率, EV≈71% 长期为负。
+    if lottery_type == "kl8":
+        try:
+            _sp.run(
+                [
+                    sys.executable,
+                    str(TOOLS_DIR / "guaranteed_pick_planner.py"),
+                    "--date",
+                    target_date,
+                ],
+                check=True,
+                cwd=str(PROJECT_ROOT),
+            )
+            log(f"全中组规划:    {pred_dir / 'GUARANTEED_PICK_PLAN.md'}")
+        except Exception as e:
+            log(f"⚠️ 全中组规划生成失败: {e}")
 
     # 最优选号器结论 (kl8 only): 读 method_stats.json (top∪reliable) 按 CI 下界
     # 加冕各目标的最优 picker，写 OPTIMAL_PICKER.md + 在报告顶部加紧凑横幅。
