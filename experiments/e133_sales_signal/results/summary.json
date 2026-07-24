@@ -1,0 +1,116 @@
+{
+  "seed": 42,
+  "n_draws": 1964,
+  "n_tests": 35,
+  "n_significant_fdr5": 0,
+  "top_correlations": [
+    {
+      "feature": "weekday",
+      "target": "y_hot_share",
+      "spearman": 0.04643174830707804,
+      "perm_p": 0.04397801099450275
+    },
+    {
+      "feature": "pool_chg",
+      "target": "y_repeat",
+      "spearman": 0.043077930676844976,
+      "perm_p": 0.06496751624187906
+    },
+    {
+      "feature": "sales_z30",
+      "target": "y_zone1",
+      "spearman": 0.03407073475522664,
+      "perm_p": 0.127936031984008
+    },
+    {
+      "feature": "weekday",
+      "target": "y_sum",
+      "spearman": 0.03491409737546714,
+      "perm_p": 0.13043478260869565
+    },
+    {
+      "feature": "weekday",
+      "target": "y_zone1",
+      "spearman": -0.03083990263847123,
+      "perm_p": 0.15592203898050974
+    }
+  ],
+  "walkforward_gain": [
+    {
+      "target": "y_sum",
+      "mse_model": 7477.1909,
+      "mse_baseline": 7447.4796,
+      "gain_pct": -0.4
+    },
+    {
+      "target": "y_odd",
+      "mse_model": 3.7987,
+      "mse_baseline": 3.7687,
+      "gain_pct": -0.8
+    },
+    {
+      "target": "y_zone1",
+      "mse_model": 2.8918,
+      "mse_baseline": 2.8717,
+      "gain_pct": -0.7
+    },
+    {
+      "target": "y_repeat",
+      "mse_model": 2.8194,
+      "mse_baseline": 2.7895,
+      "gain_pct": -1.07
+    },
+    {
+      "target": "y_hot_share",
+      "mse_model": 0.0101,
+      "mse_baseline": 0.0101,
+      "gain_pct": -0.54
+    }
+  ],
+  "regime_auc": [
+    {
+      "signal": "freq30",
+      "regime": "高销售额",
+      "auc": 0.4987,
+      "n_days": 946
+    },
+    {
+      "signal": "freq30",
+      "regime": "低销售额",
+      "auc": 0.5009,
+      "n_days": 967
+    },
+    {
+      "signal": "gap",
+      "regime": "高销售额",
+      "auc": 0.4987,
+      "n_days": 946
+    },
+    {
+      "signal": "gap",
+      "regime": "低销售额",
+      "auc": 0.5012,
+      "n_days": 967
+    },
+    {
+      "signal": "hit_prev",
+      "regime": "高销售额",
+      "auc": 0.5004,
+      "n_days": 946
+    },
+    {
+      "signal": "hit_prev",
+      "regime": "低销售额",
+      "auc": 0.499,
+      "n_days": 967
+    }
+  ],
+  "regime_adaptive_test": {
+    "eval_days": 49,
+    "regime_rule_mean": 5.6327,
+    "fixed_rule_mean": 5.7959,
+    "regime_p_ge7": 0.3061,
+    "fixed_p_ge7": 0.3061,
+    "paired_t_p": 0.1459
+  }
+}
