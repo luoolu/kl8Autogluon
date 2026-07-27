@@ -67,7 +67,15 @@ PRED_BASE = PROJECT_ROOT / "Forecasted" / "kl8"
 # w={5,15} added since LSTM's 13-hit tail (04-17 h1024_w5) came from that regime.
 # E57 expansion (2026-04-24): emb {64, 96} mirror LSTM h=64 (only config with 2× ≥10);
 # windows {7, 12, 40, 50} align with LSTM short-window expansion (tail carrier).
-EMBEDDING_DIMS = [64, 96, 128, 256]  # E57: removed 512/1024 (same output, waste GPU)
+# E135 (2026-07-27) swept emb 32..512 leak-free: corr(log2 emb, hit rate) = -0.07
+# (nothing) while corr(log2 emb, score dispersion) = +0.88. Cross-scale Jaccard
+# 0.188 vs same-scale/different-seed 0.184 (delta CI [-0.010, +0.002]) — scaling
+# adds no diversity beyond a re-seed, so the grid stays small.
+# Note E135 also found xLSTM decorrelates far better than LSTM (within-family
+# Jaccard 0.19 vs 0.37), but the cause is seed sensitivity (training
+# instability), not architectural insight — useful for pool coverage (E137),
+# not evidence of skill.
+EMBEDDING_DIMS = [64, 96, 128, 256]  # E57/E135: 512/1024 add no accuracy, no diversity
 WINDOWS = [5, 7, 10, 12, 15, 20, 30, 40, 50, 60]
 NUM_BLOCKS = 2
 NUM_HEADS = 4

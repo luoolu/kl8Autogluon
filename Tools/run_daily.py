@@ -664,6 +664,26 @@ def run_pipeline(lottery_type, args):
         except Exception as e:
             log(f"⚠️ 高密度多池生成失败: {e}")
 
+    # 方法库多样性审计 (E137, kl8 only): 名义 488 个方法池实际只值 ~4.3 个
+    # 有效独立池 (平均两两 Jaccard 0.23)。报告 K_eff / 分组冗余度 / 冗余对,
+    # 并给出"互补优选 N 注"。纯度量不预测 —— 期望恒 0.25×size, 改变的只是
+    # 当日至少一池高命中的观测频率。
+    if lottery_type == "kl8":
+        try:
+            _sp.run(
+                [
+                    sys.executable,
+                    str(TOOLS_DIR / "method_diversity_audit.py"),
+                    "--date",
+                    target_date,
+                ],
+                check=True,
+                cwd=str(PROJECT_ROOT),
+            )
+            log(f"多样性审计:    {pred_dir / 'METHOD_DIVERSITY.md'}")
+        except Exception as e:
+            log(f"⚠️ 多样性审计生成失败: {e}")
+
     # 最高置信号核 (E116, kl8 only): 全方法投票最多且不与昨日重复的 top-k 号 (描述性),
     # 附每号票数/冷热/遗漏 + 诚实声明 (逐号恒 25%; 175 天无泄漏无一规律 CI 下界 > 25%)。
     if lottery_type == "kl8":

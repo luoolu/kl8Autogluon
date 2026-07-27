@@ -55,12 +55,25 @@ PRED_BASE = PROJECT_ROOT / "Forecasted" / "kl8"
 # window captures — not the old order-statistic ladder (which was identical
 # across configs). Diversity comes from window + seed variation.
 WINDOWS = [3, 5, 7, 8, 10, 12, 15, 20, 30, 40, 50, 60]
+# E135 (2026-07-27) re-tested the scale axis under the post-E103 occupancy head,
+# because E57's original reason ("same output") was only true for the old
+# order-statistic ladder. Findings over 84 leak-free configs (hidden 16..1024):
+#   * outputs are NOT identical any more — 0/332 same-window pairs matched, so
+#     E57's stated premise is obsolete;
+#   * but a seed-replicate control shows the differences are pure training
+#     noise: cross-scale Jaccard 0.366 vs same-scale/different-seed 0.355
+#     (delta CI [-0.052, +0.031], contains 0) — scaling buys no more diversity
+#     than simply re-seeding;
+#   * corr(log2 hidden, hit rate) = +0.07 (xLSTM: -0.07) i.e. nothing, while
+#     corr(log2 hidden, score dispersion) = +0.82 — bigger models are more
+#     confident without being more correct.
+# So the grid stays small: E57's conclusion holds, its reason does not.
 HIDDEN_SIZES = [
     256,
     192,
     128,
     64,
-]  # E57: removed 384-1024 (same output, waste GPU time)
+]  # E57/E135: 384-1024 add no accuracy and no diversity beyond a re-seed
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 # E58 default training discipline (lr 1e-4 kept for BiLSTM convergence stability).
