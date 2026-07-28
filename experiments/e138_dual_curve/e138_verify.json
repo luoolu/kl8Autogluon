@@ -1,0 +1,73 @@
+{
+  "ladder_permutation_test": {
+    "pool": [
+      4,
+      8,
+      12,
+      15,
+      19,
+      23,
+      27,
+      31,
+      35,
+      39,
+      42,
+      46,
+      50,
+      54,
+      58,
+      62,
+      66,
+      69,
+      73,
+      77
+    ],
+    "n_targets": 200,
+    "observed_rate": 0.2647,
+    "perm_mean_rate": 0.2499,
+    "perm_sd": 0.0052,
+    "perm_p_value": 0.0027,
+    "perm_pct_rank": 99.73,
+    "analytic_se": 0.006,
+    "analytic_z_vs_025": 2.47,
+    "beats_random_fixed_pools": true
+  },
+  "ladder_stability_test": {
+    "all_history": {
+      "n": 2019,
+      "rate": 0.2528,
+      "z_vs_025": 1.52
+    },
+    "first_half": {
+      "n": 1009,
+      "rate": 0.2502,
+      "z_vs_025": 0.09
+    },
+    "second_half": {
+      "n": 1010,
+      "rate": 0.2554,
+      "z_vs_025": 2.05
+    },
+    "last_200": {
+      "n": 200,
+      "rate": 0.2648,
+      "z_vs_025": 2.47
+    },
+    "prev_200": {
+      "n": 200,
+      "rate": 0.2457,
+      "z_vs_025": -0.71
+    }
+  },
+  "min_gap_exact_test": {
+    "n_draws": 2019,
+    "p_no_adjacent_exact": 0.001764,
+    "expected_draws_without_adjacent": 3.56,
+    "observed_draws_without_adjacent": 11,
+    "binomial_se": 1.886,
+    "z": 3.94,
+    "mean_min_gap_observed": 1.00545,
+    "mean_min_gap_theoretical": 1.0,
+    "verdict": "deviates \u2014 investigate"
+  }
+}
