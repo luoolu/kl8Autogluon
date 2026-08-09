@@ -22,6 +22,13 @@ python Tools/run_daily.py --skip-fetch --skip-train
 
 Python: **3.11.4** (venv at `.venv/`). pytest and ruff are pre-installed.
 
+**AutoGluon 1.6.1+ is required** (upgraded from 1.5.0 on 2026-08-09; 1.5 is no longer supported).
+The upgrade also moved the stack to `torch 2.13+cu130` / `numpy 2.3.5` / `transformers 5.14` /
+`gluonts 0.17` — LSTM/xLSTM/NeuralForecast were verified working via
+`python Tools/check_env_after_upgrade.py`, run that after any dependency change.
+1.6 brings `Toto2` into the default `high_quality` model set and adds the
+`MQL` / `MAEB` / `WAPEB` / `BIAS` metrics.
+
 ## Repo layout
 
 | Path | Role |
@@ -46,6 +53,8 @@ Python: **3.11.4** (venv at `.venv/`). pytest and ruff are pre-installed.
 - **Experiments are append-only.** Each E## research push lives under `experiments/` and is summarized in `memory/MEMORY.md` (auto-memory, outside repo). Do not edit prior E## entries; add a new one.
 - **Strategy promotion**: a new SOTA pool only replaces an existing one when it Pareto-dominates on `mean`, `P(≥7)`, `P(≥8)`, `P(≥10)` — see E66/E70/E76 entries for the bar.
 - **Date handling**: use `issue` (draw number) as time axis, not `date` — there are 11+ market-closed gaps (Spring Festival, National Day). See E95.
+- **Use the issue *ordinal*, never the raw issue number, as the AutoGluon timestamp.** Raw issue numbers jump at year boundaries (`2025xxx → 2026001`, up to +936); combined with `freq='ns'` AutoGluon resamples the gap into hundreds of NaN rows (2031 draws → 6210 steps, 67.3% NaN). See E140 and the regression test `test_year_boundary_does_not_inflate_axis_with_nans`.
+- **`eval_metric='SQL'` + `eval_metric_seasonal_period=1`** for all order-statistic pipelines. Not WQL (weights position 11 ~2.8× position 1), not MQL (mathematically identical to WQL), and never MAEB/WAPEB (blind to the quantile fan, and they rank the E103 degenerate ladder first). See E140.
 
 ## Workflow expectations
 

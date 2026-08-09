@@ -243,6 +243,12 @@ def run_single_forecast(
         if model_dir.exists():
             shutil.rmtree(model_dir)
 
+        # E140: Chronos2SmallFineTuned 会污染 torch matmul 精度状态, 不打补丁的话
+        # 排在它后面的 TFT / DeepAR 会静默训练失败 (见 kl8_forecasting 里的说明)
+        from kl8Forecasting.kl8_forecasting import patch_lightning_matmul_check
+
+        patch_lightning_matmul_check()
+
         predictor = TimeSeriesPredictor(
             prediction_length=1,
             path=str(model_dir),

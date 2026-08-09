@@ -1,0 +1,137 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""升级 AutoGluon 1.5.0 -> 1.6.1 后的依赖冒烟测试.
+
+这次升级连带换掉了 torch (2.9.1+cu128 -> 2.13+cu130)、transformers、gluonts,
+而 LSTM/xLSTM/NeuralForecast 整条日报管线都吃 torch。跑这个脚本确认它们没被搞坏,
+再去跑全量测试和日报。
+"""
+
+from __future__ import annotations
+
+import sys
+import traceback
+
+CHECKS: list[tuple[str, str]] = [
+    ("autogluon.timeseries", "AutoGluon TimeSeries"),
+    ("torch", "PyTorch"),
+    ("neuralforecast", "NeuralForecast (E91)"),
+    ("xlstm", "xLSTM (E55)"),
+    ("mlforecast", "MLForecast"),
+    ("statsforecast", "StatsForecast (E90 稀疏)"),
+    ("lightning", "Lightning"),
+    ("gluonts", "GluonTS"),
+    ("transformers", "Transformers"),
+    ("numpy", "NumPy"),
+    ("pandas", "Pandas"),
+]
+
+
+def main() -> int:
+    failed: list[str] = []
+    print("=== 导入与版本 ===")
+    for mod_name, label in CHECKS:
+        try:
+            # importlib 才能拿到子模块本身 (__import__("a.b") 返回的是 a)
+            import importlib
+
+            mod = importlib.import_module(mod_name)
+            ver = getattr(mod, "__version__", "?")
+            print(f"  OK   {label:28s} {mod_name}=={ver}")
+        except Exception as exc:  # noqa: BLE001
+            failed.append(mod_name)
+            print(f"  FAIL {label:28s} {mod_name}: {type(exc).__name__}: {exc}")
+
+    print("\n=== CUDA ===")
+    try:
+        import torch
+
+        print(
+            f"  torch {torch.__version__} | cuda={torch.version.cuda} | available={torch.cuda.is_available()}"
+        )
+        if torch.cuda.is_available():
+            print(
+                f"  设备数 {torch.cuda.device_count()}: {torch.cuda.get_device_name(0)}"
+            )
+            x = torch.randn(512, 512, device="cuda")
+            print(f"  GPU matmul: {(x @ x).sum().item():.2f}  -> OK")
+    except Exception:  # noqa: BLE001
+        failed.append("torch-cuda")
+        traceback.print_exc()
+
+    print("\n=== AutoGluon 指标 ===")
+    try:
+        from autogluon.timeseries.metrics import AVAILABLE_METRICS
+
+        avail = sorted(AVAILABLE_METRICS)
+        print(f"  可用: {avail}")
+        need = ["SQL", "MQL", "MAEB", "WAPEB", "BIAS"]
+        miss = [m for m in need if m not in avail]
+        if miss:
+            failed.append(f"metrics{miss}")
+            print(f"  FAIL 缺少 {miss}")
+        else:
+            print(f"  OK   1.6 新指标齐备: {need}")
+    except Exception:  # noqa: BLE001
+        failed.append("ag-metrics")
+        traceback.print_exc()
+
+    print("\n=== xLSTM 前向 (生产用法) ===")
+    try:
+        import torch
+        from xlstm import (
+            xLSTMBlockStack,
+            xLSTMBlockStackConfig,
+            mLSTMBlockConfig,
+            mLSTMLayerConfig,
+        )
+
+        cfg = xLSTMBlockStackConfig(
+            mlstm_block=mLSTMBlockConfig(mlstm=mLSTMLayerConfig(num_heads=4)),
+            context_length=16,
+            num_blocks=2,
+            embedding_dim=64,
+        )
+        stack = xLSTMBlockStack(cfg)
+        out = stack(torch.randn(2, 16, 64))
+        print(f"  OK   xLSTMBlockStack 前向输出 {tuple(out.shape)}")
+    except Exception as exc:  # noqa: BLE001
+        failed.append("xlstm-forward")
+        print(f"  FAIL xLSTM 前向: {type(exc).__name__}: {exc}")
+
+    print("\n=== NeuralForecast 端到端 (fit+predict) ===")
+    try:
+        import numpy as np
+        import pandas as pd
+        from neuralforecast import NeuralForecast
+        from neuralforecast.models import NHITS
+
+        rng = np.random.default_rng(0)
+        df = pd.DataFrame(
+            {
+                "unique_id": ["a"] * 200,
+                "ds": np.arange(200),
+                "y": rng.normal(size=200).cumsum(),
+            }
+        )
+        nf = NeuralForecast(
+            models=[NHITS(h=1, input_size=16, max_steps=2, enable_progress_bar=False)],
+            freq=1,
+        )
+        nf.fit(df, verbose=False)
+        pred = nf.predict()
+        print(f"  OK   NHITS fit+predict -> {pred.shape}")
+    except Exception as exc:  # noqa: BLE001
+        failed.append("neuralforecast-e2e")
+        print(f"  FAIL NeuralForecast: {type(exc).__name__}: {exc}")
+
+    print("\n" + "=" * 56)
+    if failed:
+        print(f"存在问题: {failed}")
+        return 1
+    print("全部通过 — LSTM/xLSTM/NeuralForecast 栈在 1.6.1 下完好")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

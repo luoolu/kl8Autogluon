@@ -12,6 +12,7 @@
 # v2.0: 加入日期协变量、聚合lag特征、结构特征
 #       优化数据准备流程，支持 known_covariates
 
+import importlib
 import json
 import os
 
@@ -298,6 +299,12 @@ def run_forecasting(
 
     # 训练模型
     print(f"\n[4/5] 训练 AutoGluon 模型 (preset: {preset})...")
+    # E140: 必须在 fit 之前打补丁, 否则 Chronos2SmallFineTuned 会把 TFT/DeepAR 训崩
+    _patched = patch_lightning_matmul_check()
+    if _patched:
+        print(
+            f"  已修补 Lightning matmul 精度检查 ({len(_patched)} 处), 保住 TFT/DeepAR"
+        )
     predictor = TimeSeriesPredictor(
         prediction_length=prediction_length,
         path=os.path.join(output_dir, "ag_models"),
@@ -407,7 +414,7 @@ def report_forecast_diagnostics(predictor, ts_data, output_dir, n_cutoffs=30):
         for k, v in diagnostics["metrics"].items():
             note = "  <- 当前优化目标" if k == "SQL" else ""
             if k == "BIAS":
-                note = "  <- 有符号诊断: >0 高估, <0 低估"
+                note = "  <- ⚠ 单窗口, 噪声主导, 勿据此下结论; 看下面的滚动 BIAS"
             print(f"  {k:6s}: {v:10.4f}{note}")
         skipped = [m for m in wanted if m not in AVAILABLE_METRICS]
         if skipped:
@@ -420,6 +427,7 @@ def report_forecast_diagnostics(predictor, ts_data, output_dir, n_cutoffs=30):
         quantile_levels = [float(q) for q in predictor.quantile_levels]
         known_names = list(predictor.known_covariates_names or [])
         hits = {q: 0 for q in quantile_levels}
+        per_cutoff_errors = []
         total = 0
         for back in range(n_cutoffs, 0, -1):
             history = ts_data.slice_by_timestep(None, -back)
@@ -428,6 +436,7 @@ def report_forecast_diagnostics(predictor, ts_data, output_dir, n_cutoffs=30):
             # 回测时这些值是已知的 (日期派生特征), 直接从 actual 里取。
             known = actual[known_names] if known_names else None
             preds = predictor.predict(history, known_covariates=known)
+            draw_errors = []
             for item_id in actual.item_ids:
                 try:
                     y = float(actual.loc[item_id]["target"].iloc[0])
@@ -435,9 +444,13 @@ def report_forecast_diagnostics(predictor, ts_data, output_dir, n_cutoffs=30):
                 except (KeyError, IndexError):
                     continue
                 total += 1
+                if "mean" in preds.columns:
+                    draw_errors.append(float(row["mean"]) - y)
                 for q in quantile_levels:
                     if y <= float(row[str(q)]):
                         hits[q] += 1
+            if draw_errors:
+                per_cutoff_errors.append(float(np.mean(draw_errors)))
         if total:
             coverage = {q: hits[q] / total for q in quantile_levels}
             diagnostics["calibration"] = {
@@ -460,6 +473,44 @@ def report_forecast_diagnostics(predictor, ts_data, output_dir, n_cutoffs=30):
                 "校准良好" if mean_abs < 0.05 else "校准偏差偏大, 号池宽度可能失真"
             )
             print(f"  平均绝对偏差 {mean_abs:.1%} -> {verdict}")
+
+            # 滚动 BIAS —— 两个陷阱都要避开:
+            # (1) 不能用 AutoGluon 的单窗口 BIAS: prediction_length=1 时 evaluate()
+            #     只有 1 个窗口, BIAS 几乎完全由"这一期开得高还是低"决定 (实测上期
+            #     和值 z=-1.18, 纯气候态预测的 BIAS 就有 +5.07), 测的是运气不是模型。
+            # (2) 也不能把 n_cutoffs x 20 个观测当独立样本: 同一期的 20 个值是同一次
+            #     开奖的顺序统计量, 高度相关 —— 那一期开得低, 20 个位置一起低。
+            #     所以按期聚类: 每期先取 20 个位置的平均误差, 再在期之间求均值与
+            #     t 区间, 有效样本量是"期数"而不是"期数 x 20"。
+            if len(per_cutoff_errors) > 1:
+                arr = np.asarray(per_cutoff_errors, dtype=float)
+                n = len(arr)
+                rolling_bias = float(arr.mean())
+                stderr = float(arr.std(ddof=1) / np.sqrt(n))
+                # t 临界值 (n-1 df); 避免引入 scipy 依赖, 小样本取保守值
+                tcrit = 2.045 if n <= 30 else 1.96
+                half = tcrit * stderr
+                significant = bool(abs(rolling_bias) > half)
+                diagnostics["rolling_bias"] = {
+                    "n_draws": n,
+                    "n_observations": total,
+                    "bias": rolling_bias,
+                    "stderr_clustered_by_draw": stderr,
+                    "ci95": [rolling_bias - half, rolling_bias + half],
+                    "significant": significant,
+                }
+                print(
+                    f"\n滚动 BIAS (按期聚类, {n} 期; 每期先平均 20 个位置): "
+                    f"{rolling_bias:+.3f} +/- {half:.3f} (95%CI)"
+                )
+                if significant:
+                    print(f"  -> 存在系统性{'高估' if rolling_bias > 0 else '低估'}")
+                else:
+                    print(
+                        "  -> 与 0 无显著差异, 无系统性偏差 "
+                        "(同期 20 个位置高度相关, 有效样本量是期数不是期数 x 20)"
+                    )
+                print("     上表 AutoGluon 的单窗口 BIAS 是噪声主导, 以此行为准")
     except Exception as e:
         print(f"  分位校准跳过: {e}")
 
@@ -470,6 +521,61 @@ def report_forecast_diagnostics(predictor, ts_data, output_dir, n_cutoffs=30):
         print(f"  Saved: {path}")
 
     return diagnostics
+
+
+def patch_lightning_matmul_check():
+    """让 Lightning 那个纯提示性的 matmul 精度检查对 RuntimeError 免疫。
+
+    问题 (E140, AutoGluon 1.6.1 + torch 2.13 下出现):
+        AutoGluon 1.6 的 high_quality 预设里有 ``Chronos2SmallFineTuned``。它微调时
+        HuggingFace ``TrainingArguments(tf32=True)`` 和 chronos2 自己的还原代码分别
+        走了**旧/新**两套 matmul 精度 API; torch>=2.13 检测到混用后, 之后任何
+        ``torch.get_float32_matmul_precision()`` 调用都会抛 RuntimeError。
+        而 gluonts 建 Lightning Trainer 时必调
+        ``lightning.fabric.accelerators.cuda._check_cuda_matmul_precision()``,
+        于是**排在 Chronos2SmallFineTuned 之后训练的 TFT 和 DeepAR 全部崩溃**。
+
+        实测对照: TFT 单独训练存活; Chronos2SmallFineTuned 训练在前则 TFT 崩溃。
+        按 E96, TFT 历史上曾占 WeightedEnsemble 的 100%, 静默丢掉它损失很大。
+
+    为什么用 shim:
+        - 升 lightning 无效: 2.6.5 与 2.5.6 该函数代码一字不差 (已比对)。
+        - 排除 Chronos2SmallFineTuned 只治标, 换个会设 tf32 的模型就复发。
+        - 该函数**唯一作用是打印一条 "你该设 matmul precision" 的建议日志**,
+          吞掉它的异常没有任何功能影响。
+
+    这是上游 (chronos-forecasting / transformers / lightning / torch) 的兼容问题,
+    不是本项目的 bug; 上游修好后可以直接删掉这个函数。
+    """
+    patched = []
+    for mod_path in (
+        "lightning.fabric.accelerators.cuda",
+        "lightning.pytorch.accelerators.cuda",
+        "lightning_fabric.accelerators.cuda",
+        "pytorch_lightning.accelerators.cuda",
+    ):
+        try:
+            module = importlib.import_module(mod_path)
+        except Exception:
+            continue
+        original = getattr(module, "_check_cuda_matmul_precision", None)
+        if original is None or getattr(original, "_kl8_patched", False):
+            continue
+
+        def make_safe(orig):
+            def safe_check(device):
+                try:
+                    return orig(device)
+                except RuntimeError:
+                    # 旧/新 matmul API 混用导致的 getter 报错 —— 仅影响提示日志
+                    return None
+
+            safe_check._kl8_patched = True
+            return safe_check
+
+        setattr(module, "_check_cuda_matmul_precision", make_safe(original))
+        patched.append(mod_path)
+    return patched
 
 
 def _clamp_kl8(value):
@@ -541,10 +647,15 @@ def save_predictions(
     preset,
     ts_data,
     future_cov=None,
+    filename="predictions.csv",
+    detailed_filename="predictions_detailed.csv",
 ):
     """
     保存预测结果为指定格式
     格式: model,preset,timestamp,quantile,number_1,...,number_20
+
+    filename / detailed_filename 可覆盖, 供 metric 对照实验写出
+    predictions_<METRIC>.csv 而不覆盖生产文件。
     """
     # 获取所有模型名称
     leaderboard = predictor.leaderboard()
@@ -658,12 +769,12 @@ def save_predictions(
     # --- 过滤结束 ---
 
     # 保存结果
-    output_file = os.path.join(output_dir, "predictions.csv")
+    output_file = os.path.join(output_dir, filename)
     result_df.to_csv(output_file, index=False)
     print(f"\n预测结果已保存到: {output_file}")
 
     # 同时保存一个更详细的版本
-    detailed_file = os.path.join(output_dir, "predictions_detailed.csv")
+    detailed_file = os.path.join(output_dir, detailed_filename)
     predictions.to_csv(detailed_file)
     print(f"详细预测结果已保存到: {detailed_file}")
 

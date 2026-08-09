@@ -18,6 +18,7 @@ import sys
 import csv
 import time
 import argparse
+import shutil
 import subprocess
 from pathlib import Path
 from datetime import datetime, timedelta
@@ -294,9 +295,23 @@ def run_pipeline(lottery_type, args):
     if not args.report_only and not args.skip_train:
         forecast_date = args.date or get_forecast_date(data_date, config["draw_days"])
         pred_dir = pred_base / forecast_date
-        if (pred_dir / "predictions.csv").exists():
-            log(f"预测文件已存在: {pred_dir / 'predictions.csv'}，跳过训练", "SKIP")
+        if (pred_dir / "predictions.csv").exists() and not args.force_train:
+            log(
+                f"预测文件已存在: {pred_dir / 'predictions.csv'}，跳过训练 "
+                f"(改了模型/指标/时间轴请加 --force-train)",
+                "SKIP",
+            )
         else:
+            if (pred_dir / "predictions.csv").exists():
+                log("--force-train: 清除旧 AG 产物后重训", "INFO")
+                for stale in (
+                    "predictions.csv",
+                    "predictions_detailed.csv",
+                    "feature_importance.csv",
+                    "forecast_diagnostics.json",
+                ):
+                    (pred_dir / stale).unlink(missing_ok=True)
+                shutil.rmtree(pred_dir / "ag_models", ignore_errors=True)
             if not run_step(
                 f"训练{config['name']}模型",
                 [sys.executable, str(config["forecast_script"])],
@@ -912,6 +927,11 @@ def main():
     )
     parser.add_argument("--skip-fetch", action="store_true", help="跳过数据抓取")
     parser.add_argument("--skip-train", action="store_true", help="跳过模型训练")
+    parser.add_argument(
+        "--force-train",
+        action="store_true",
+        help="即使 predictions.csv 已存在也强制重训 AG (改了模型/指标/时间轴后必须用)",
+    )
     parser.add_argument("--report-only", action="store_true", help="只生成报告")
     parser.add_argument(
         "--date", type=str, default=None, help="指定目标日期 (YYYY-MM-DD)"
