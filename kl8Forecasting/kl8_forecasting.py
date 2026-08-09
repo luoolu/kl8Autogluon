@@ -12,9 +12,11 @@
 # v2.0: 加入日期协变量、聚合lag特征、结构特征
 #       优化数据准备流程，支持 known_covariates
 
+import json
 import os
-import pandas as pd
+
 import numpy as np
+import pandas as pd
 from datetime import timedelta
 from autogluon.timeseries import TimeSeriesDataFrame, TimeSeriesPredictor
 
@@ -94,9 +96,27 @@ def load_and_preprocess_data(data_path):
     # 和值的lag-1差分
     df["_sum_diff"] = df["_sum"].diff().fillna(0)
 
-    # 不填充休市日期——直接用原始期号作为时间索引。
-    # AutoGluon 会把整数 timestamp 转成 datetime64[ns]，因此 predictor 显式使用 freq='ns'。
-    df["_ts_index"] = df["issue"].astype("int64")
+    # 时间轴仍然是 issue（不是 date —— 见 E95，date 轴有 11 个休市间断），
+    # 但用的是"期号序位"而不是期号原值。
+    #
+    # 期号原值跨年会跳变：2025xxx -> 2026001，实测跳幅 649/650/936（共 6 处）。
+    # predictor 声明 freq='ns'，而 AutoGluon 在 predictor.py 的
+    # `if data_freq != self.freq: df = df.convert_frequency(freq=self.freq)`
+    # 分支里会把不规则轴重采样成等间隔，于是每个跨年缺口都被补成几百行空数据：
+    # 2031 期被撑成 6210 步，67.3% 的行 target 是 NaN。
+    #
+    # 期号序位是期号的严格单调重标号：顺序与期号完全一致，但没有跨年缺口，
+    # 重采样后 0 NaN。期号原值保留在 `_issue` 列里供报表/join 使用。
+    df["_issue"] = df["issue"].astype("int64")
+    df["_ts_index"] = np.arange(len(df), dtype="int64")
+
+    issue_jumps = df["_issue"].diff().dropna()
+    n_jumps = int((issue_jumps != 1).sum())
+    if n_jumps > 0:
+        print(
+            f"  期号跨年跳变 {n_jumps} 处（最大 {int(issue_jumps.max())}），"
+            f"已用期号序位消除；时间轴 {len(df)} 步，无填充空行"
+        )
 
     # 诊断信息
     date_gaps = df["date"].diff().dt.days
@@ -105,10 +125,12 @@ def load_and_preprocess_data(data_path):
         print(
             f"  检测到 {len(big_gaps)} 个休市间隔（>2天），最大间隔 {int(big_gaps.max())} 天"
         )
-        print(f"  使用原始期号索引（不填充假数据），共 {len(df)} 期实际数据")
+        print(f"  按 issue 顺序建轴（不填充休市日期），共 {len(df)} 期实际数据")
 
     # v2.0 特征统计
-    feat_cols = [c for c in df.columns if c.startswith("_") and c not in ("_ts_index",)]
+    feat_cols = [
+        c for c in df.columns if c.startswith("_") and c not in ("_ts_index", "_issue")
+    ]
     print(f"  聚合特征: {len(feat_cols)} 个 → {feat_cols}")
 
     return df, target_cols
@@ -177,16 +199,21 @@ def prepare_known_covariates_future(df, target_cols, prediction_length=1):
     其余 9 个特征(_sum, _odd_count, _zone_1-4, _consec, _tail_entropy, _sum_diff)
     都是从开奖结果派生的, 不可能提前知道, 已改为 past_covariates。
     past_covariates 不需要提供未来值, AutoGluon 自动从训练数据中处理。
+
+    v4.0: 时间轴改为期号序位 (见 load_and_preprocess_data)，未来时间戳直接是
+    last_pos + step，不再需要用 _advance_issue 推算期号原值来当时间戳。
+    期号原值仍然推算出来，作为 `_issue` 标签保留供报表使用。
     """
     last_row = df.iloc[-1]
-    current_issue = int(last_row["_ts_index"])
+    last_pos = int(last_row["_ts_index"])
+    current_issue = int(last_row["_issue"])
     last_date = last_row["date"]
 
     records = []
     for step in range(1, prediction_length + 1):
         future_date = last_date + timedelta(days=step)
         current_issue = _advance_issue(current_issue, future_date)
-        future_ts = current_issue
+        future_ts = last_pos + step
 
         for col in target_cols:
             rec = {
@@ -275,7 +302,22 @@ def run_forecasting(
         prediction_length=prediction_length,
         path=os.path.join(output_dir, "ag_models"),
         target="target",
-        eval_metric="WQL",
+        # E140: eval_metric 从 WQL 改为 SQL。
+        #
+        # 下游号池只消费 q0.1..q0.9 这整个分位扇面，且 20 个位置各占号池 1 个槽位，
+        # 所以正确的目标是"覆盖整个扇面 + 20 个位置等权"。实测 (200 期留出):
+        #   - MQL 与 WQL 严格成比例 (比值离散度 2.2e-16)，排序完全一致
+        #     -> AG 1.6 新增的 MQL 只是 WQL 的重标定，换过去不改变任何模型选择
+        #   - MAEB / WAPEB (1.6 新增) 只看 mean 列，对扇面宽窄完全不敏感
+        #     (收窄一半 / 放大一倍 / 正确校准三者得分极差 = 0.00e+00)；
+        #     更糟的是它们把 E103 的等距梯子退化解排到第 1 名 —— 梯子天然无偏，
+        #     偏差惩罚项反而奖励它。用它们选型会把管线推向坍缩。
+        #   - 位置权重 max/min: WQL 2.81x (num_11 最重, num_1 最轻)，SQL 1.19x
+        #     -> SQL 按各位置自身的 lag-1 绝对误差归一，接近等权，贴合号池用途
+        # 详见 experiments/e140_metric_selection/。
+        eval_metric="SQL",
+        # 顺序统计量序列没有周期性，禁用季节性 (否则 SQL 的尺度 a_i 会按错误的周期算)
+        eval_metric_seasonal_period=1,
         quantile_levels=[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9],
         known_covariates_names=known_covariates_names,
         freq="ns",
@@ -313,6 +355,10 @@ def run_forecasting(
     except Exception as e:
         print(f"  feature_importance 跳过 (可能不支持): {e}")
 
+    # E140: 预测质量诊断 (多指标评分 + 分位扇面校准)
+    print("\n[5.6/5] 预测质量诊断...")
+    report_forecast_diagnostics(predictor, ts_data, output_dir)
+
     # 保存预测结果
     save_predictions(
         predictions,
@@ -330,6 +376,100 @@ def run_forecasting(
     print("=" * 60)
 
     return predictions, predictor
+
+
+def report_forecast_diagnostics(predictor, ts_data, output_dir, n_cutoffs=30):
+    """输出预测质量诊断: 多指标评分 + 分位扇面校准度。
+
+    两块内容都不参与模型选择, 只用来判断"当天这批分位预测能不能信":
+
+    1. 多指标评分。除了当前优化的 SQL, 再报 WQL/MASE/RMSSE, 以及 (AutoGluon>=1.6)
+       BIAS/MQL/MAEB/WAPEB。其中 BIAS 是有符号诊断量 (evaluate_only, 不能当
+       eval_metric), 用来盯 E103 的梯子坍缩 —— 坍缩解天然接近零偏差, 所以
+       "BIAS 极小 + SQL 变差" 同时出现就是坍缩信号。
+
+    2. 分位扇面校准。下游号池直接吃 q0.1..q0.9, 扇面偏窄会让号池系统性漏号。
+       对最近 n_cutoffs 期做滚动单步预测, 统计每个分位水平 q 的实际覆盖率
+       P(y <= q_hat)。校准良好时覆盖率应当贴近 q 本身。
+    """
+    from autogluon.timeseries.metrics import AVAILABLE_METRICS
+
+    diagnostics = {}
+
+    # --- 1. 多指标评分 ---
+    wanted = ["SQL", "WQL", "MASE", "RMSSE", "MQL", "MAEB", "WAPEB", "BIAS"]
+    metrics = [m for m in wanted if m in AVAILABLE_METRICS]
+    try:
+        scores = predictor.evaluate(ts_data, metrics=metrics)
+        # AutoGluon 统一返回 greater-is-better, 误差类指标是负值; 翻回正误差便于阅读
+        diagnostics["metrics"] = {k: float(v) for k, v in scores.items()}
+        print("\n多指标评分 (AutoGluon 返回 greater-is-better, 误差类为负):")
+        for k, v in diagnostics["metrics"].items():
+            note = "  <- 当前优化目标" if k == "SQL" else ""
+            if k == "BIAS":
+                note = "  <- 有符号诊断: >0 高估, <0 低估"
+            print(f"  {k:6s}: {v:10.4f}{note}")
+        skipped = [m for m in wanted if m not in AVAILABLE_METRICS]
+        if skipped:
+            print(f"  (本版 AutoGluon 无此指标, 已跳过: {skipped})")
+    except Exception as e:
+        print(f"  多指标评分跳过: {e}")
+
+    # --- 2. 分位扇面校准 ---
+    try:
+        quantile_levels = [float(q) for q in predictor.quantile_levels]
+        known_names = list(predictor.known_covariates_names or [])
+        hits = {q: 0 for q in quantile_levels}
+        total = 0
+        for back in range(n_cutoffs, 0, -1):
+            history = ts_data.slice_by_timestep(None, -back)
+            actual = ts_data.slice_by_timestep(-back, -back + 1 if back > 1 else None)
+            # predictor 声明了 known_covariates, predict 必须拿到目标步的取值。
+            # 回测时这些值是已知的 (日期派生特征), 直接从 actual 里取。
+            known = actual[known_names] if known_names else None
+            preds = predictor.predict(history, known_covariates=known)
+            for item_id in actual.item_ids:
+                try:
+                    y = float(actual.loc[item_id]["target"].iloc[0])
+                    row = preds.loc[item_id].iloc[0]
+                except (KeyError, IndexError):
+                    continue
+                total += 1
+                for q in quantile_levels:
+                    if y <= float(row[str(q)]):
+                        hits[q] += 1
+        if total:
+            coverage = {q: hits[q] / total for q in quantile_levels}
+            diagnostics["calibration"] = {
+                "n_observations": total,
+                "n_cutoffs": n_cutoffs,
+                "coverage": {str(q): coverage[q] for q in quantile_levels},
+            }
+            worst = max(quantile_levels, key=lambda q: abs(coverage[q] - q))
+            print(f"\n分位扇面校准 (最近 {n_cutoffs} 期滚动, {total} 个观测):")
+            print("  分位   名义    实际    偏差")
+            for q in quantile_levels:
+                delta = coverage[q] - q
+                flag = "  <-- 偏离最大" if q == worst else ""
+                print(f"  {q:<5.1f}  {q:5.1%}  {coverage[q]:5.1%}  {delta:+6.1%}{flag}")
+            mean_abs = sum(abs(coverage[q] - q) for q in quantile_levels) / len(
+                quantile_levels
+            )
+            diagnostics["calibration"]["mean_abs_deviation"] = mean_abs
+            verdict = (
+                "校准良好" if mean_abs < 0.05 else "校准偏差偏大, 号池宽度可能失真"
+            )
+            print(f"  平均绝对偏差 {mean_abs:.1%} -> {verdict}")
+    except Exception as e:
+        print(f"  分位校准跳过: {e}")
+
+    if diagnostics:
+        path = os.path.join(output_dir, "forecast_diagnostics.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(diagnostics, f, ensure_ascii=False, indent=2)
+        print(f"  Saved: {path}")
+
+    return diagnostics
 
 
 def _clamp_kl8(value):

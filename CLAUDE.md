@@ -75,7 +75,7 @@ Default policy: **meaningful change → commit; significant improvement → full
 - AutoGluon model dirs (`ag_models*`, `AutogluonModels/`) are large; never `git add` them.
 - The 0/1 Bernoulli framing collapses intermittent-demand models (Croston/ADIDA/IMAPA) to identical top-20 — see E90. NPTS and NeuralForecast variants give non-degenerate signals.
 - `lightning_logs/` and `logs/` grow fast; periodic `rm -rf` is fine but confirm first.
-- KL8 long-run return rate is ~71%; any strategy summary that implies >71% EV is wrong.
+- KL8 long-run return rate is **~57.5%**, not the ~71% previously recorded here (E139 measured it two independent ways from the `extra_*` payout columns in `Data/kl8_data.csv`; all ten "选N" games land in 56.8–58.7%). Any strategy summary implying a higher EV is wrong.
 
 ## Memory
 

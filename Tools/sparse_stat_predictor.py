@@ -27,10 +27,13 @@ Outputs (per target date):
     - ``SPARSE_PREDICTIONS.md``   — human-readable diagnostic
 
 Design notes:
-    * We use the original KL8 ``issue`` number as the model clock with ``freq="ns"``.
+    * We use the KL8 ``issue`` *ordinal* (rank of the issue) as the model clock with
+      ``freq="ns"`` — the raw issue number jumps at year boundaries and would make
+      AutoGluon resample the gap into hundreds of NaN rows (E140).
     * ``--cutoff YYYY-MM-DD`` keeps only draws strictly *before* the cutoff.
     * Single-CPU training stays under 90s per model.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -66,12 +69,12 @@ EWM_SPANS: tuple[int, ...] = (10, 20, 40)
 # of the "always copies last draw" bug). Theta/ETS produce meaningful forecasts
 # on the smoothed EWM target; NPTS provides an independent non-parametric signal.
 SPARSE_MODELS: tuple[tuple[str, str, dict], ...] = (
-    ("Theta_s10",  "Theta",  {"seasonal_period": 1}),
-    ("Theta_s20",  "Theta",  {"seasonal_period": 1}),
-    ("Theta_s40",  "Theta",  {"seasonal_period": 1}),
-    ("ETS_s20",    "ETS",    {}),
-    ("NPTS_s20",   "NPTS",   {}),
-    ("NPTS_s40",   "NPTS",   {}),
+    ("Theta_s10", "Theta", {"seasonal_period": 1}),
+    ("Theta_s20", "Theta", {"seasonal_period": 1}),
+    ("Theta_s40", "Theta", {"seasonal_period": 1}),
+    ("ETS_s20", "ETS", {}),
+    ("NPTS_s20", "NPTS", {}),
+    ("NPTS_s40", "NPTS", {}),
 )
 
 # Map model label → EWM span index (into EWM_SPANS)
@@ -153,7 +156,9 @@ def compute_ewm_targets(binary: np.ndarray, span: int) -> np.ndarray:
     return ewm
 
 
-def build_timeseries_dataframe(binary: np.ndarray, *, time_index: list[int] | None = None):
+def build_timeseries_dataframe(
+    binary: np.ndarray, *, time_index: list[int] | None = None
+):
     """Long-format frame compatible with AutoGluon.timeseries.TimeSeriesDataFrame.
 
     Returns a tuple ``(TimeSeriesDataFrame, item_ids_list)``.
@@ -213,6 +218,12 @@ def fit_predict_sparse(
     """
     from autogluon.timeseries import TimeSeriesPredictor
 
+    # E140: 时间轴用"期号序位"而非期号原值。期号跨年会跳变 (2025xxx -> 2026001,
+    # 实测最大跳幅 936)，配 freq="ns" 会让 AutoGluon 把缺口重采样成几百行 NaN
+    # (kl8 主管线实测 2031 期 -> 6210 步, 67.3% 空行)。序位是期号的严格单调重标号，
+    # 顺序不变但无缺口。期号原值仍用于输出里的 next-issue 标签。
+    time_index = list(range(len(issues)))
+
     # Pre-compute EWM targets for all needed spans
     ewm_cache: dict[int, np.ndarray] = {}
     for span in set(_MODEL_SPAN.values()):
@@ -224,7 +235,7 @@ def fit_predict_sparse(
         ewm_data = ewm_cache[span]
 
         # Build TS dataframe with EWM target
-        ts_df, _ = build_timeseries_dataframe(ewm_data, time_index=issues)
+        ts_df, _ = build_timeseries_dataframe(ewm_data, time_index=time_index)
 
         model_dir = work_dir / display_label
         if model_dir.exists():
@@ -234,7 +245,12 @@ def fit_predict_sparse(
                 prediction_length=1,
                 path=str(model_dir),
                 target="target",
-                eval_metric="WQL",
+                # E140: 与主管线统一用 SQL（按各序列自身尺度归一）。这里只取
+                # quantile_levels=[0.5]，所以 SQL≡MASE、WQL≡WAPE；且 80 条 EWM 序列
+                # 尺度高度一致（a_i 极差仅 1.17x，对比顺序统计量管线的 2.81x），
+                # 所以换指标的实际影响很小，主要是与 kl8_forecasting.py 保持一致。
+                eval_metric="SQL",
+                eval_metric_seasonal_period=1,
                 quantile_levels=[0.5],
                 freq="ns",
                 verbosity=0,
@@ -346,11 +362,15 @@ def write_sparse_markdown(
     lines: list[str] = []
     lines.append(f"# KL8 Sparse Statistical Predictions — {target_date}\n")
     lines.append(
-        f"Models: AutoGluon TimeSeries — Theta + ETS + NPTS on EWM-smoothed targets\n"
+        "Models: AutoGluon TimeSeries — Theta + ETS + NPTS on EWM-smoothed targets\n"
     )
     lines.append(f"Training rows used: {n_draws_used} draws\n\n")
-    lines.append("Time index: original KL8 issue number (`issue`) with AutoGluon `freq=ns`\n")
-    lines.append(f"EWM spans: {EWM_SPANS} (exponential smoothing of 0/1 binary occurrence)\n\n")
+    lines.append(
+        "Time index: original KL8 issue number (`issue`) with AutoGluon `freq=ns`\n"
+    )
+    lines.append(
+        f"EWM spans: {EWM_SPANS} (exponential smoothing of 0/1 binary occurrence)\n\n"
+    )
 
     # Top-20 table.
     lines.append("## Top-20 by model\n")
@@ -370,7 +390,12 @@ def write_sparse_markdown(
     n_models = len(scores_by_model) or 1
 
     lines.append("\n## Cross-model consensus\n")
-    for thresh in (n_models, max(1, n_models - 1), max(1, n_models - 2), max(1, n_models // 2)):
+    for thresh in (
+        n_models,
+        max(1, n_models - 1),
+        max(1, n_models - 2),
+        max(1, n_models // 2),
+    ):
         if thresh < 1:
             continue
         consensus = sorted(n for n, c in counts.items() if c >= thresh)
@@ -389,12 +414,14 @@ def write_sparse_markdown(
         bar = "█" * c
         lines.append(f"| {n:02d} | {c}/{n_models} {bar} |")
     lines.append("")
-    lines.append("\n> Sparse statistical models use EWM-smoothed targets (not raw 0/1) to avoid\n"
-                 "> the Croston-family degeneration of repeating the last draw.\n> "
-                 "Theta/ETS forecast the smoothed probability trend; NPTS provides\n> "
-                 "a non-parametric independent signal.\n> "
-                 "These signals are **uncorrelated by construction with LSTM/xLSTM** — "
-                 "useful for fusion & diversity testing.\n")
+    lines.append(
+        "\n> Sparse statistical models use EWM-smoothed targets (not raw 0/1) to avoid\n"
+        "> the Croston-family degeneration of repeating the last draw.\n> "
+        "Theta/ETS forecast the smoothed probability trend; NPTS provides\n> "
+        "a non-parametric independent signal.\n> "
+        "These signals are **uncorrelated by construction with LSTM/xLSTM** — "
+        "useful for fusion & diversity testing.\n"
+    )
 
     md_path = out_dir / "SPARSE_PREDICTIONS.md"
     md_path.write_text("\n".join(lines), encoding="utf-8")
@@ -430,8 +457,10 @@ def run_predictions(
 
     if target_date is None:
         pred_dirs = sorted(
-            d.name for d in PRED_BASE.iterdir()
-            if d.is_dir() and d.name.startswith("2")
+            d.name
+            for d in PRED_BASE.iterdir()
+            if d.is_dir()
+            and d.name.startswith("2")
             and (d / "predictions.csv").exists()
         )
         target_date = pred_dirs[-1] if pred_dirs else dates[-1]
@@ -476,12 +505,24 @@ def run_predictions(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="KL8 sparse statistical predictor")
-    parser.add_argument("--date", type=str, default=None,
-                        help="Target date YYYY-MM-DD (defaults to latest pred dir).")
-    parser.add_argument("--cutoff", type=str, default=None,
-                        help="Use only draws strictly before this date (defaults to --date).")
-    parser.add_argument("--time-limit", type=int, default=90,
-                        help="Per-model AG fit time budget (seconds). Default 90.")
+    parser.add_argument(
+        "--date",
+        type=str,
+        default=None,
+        help="Target date YYYY-MM-DD (defaults to latest pred dir).",
+    )
+    parser.add_argument(
+        "--cutoff",
+        type=str,
+        default=None,
+        help="Use only draws strictly before this date (defaults to --date).",
+    )
+    parser.add_argument(
+        "--time-limit",
+        type=int,
+        default=90,
+        help="Per-model AG fit time budget (seconds). Default 90.",
+    )
     args = parser.parse_args()
 
     out = run_predictions(
