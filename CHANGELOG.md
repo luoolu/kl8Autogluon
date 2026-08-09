@@ -1,5 +1,27 @@
 # Changelog
 
+## [4.67.0] - 2026-08-09
+
+### E140 — 修掉 AG 时间轴 67.3% NaN 膨胀 + eval_metric 定为 SQL (forecast_diagnostics 新报表)
+
+用户 2026-08-09: "autogluon 已经更新了，使用最新的 TimeSeries 的 Features，使用最新的**最适合该场景的 forecasting metrics**"; 追加 "整体全面更新"、"**SQL 还是老的，MAEB and WAPEB、MQL 看看**"、"**使用 issue 作为 time axis**"。
+
+**先挖出一个一直在生产里的时间轴 bug**。`kl8_forecasting.py` 把**期号原值**当时间戳且 predictor 声明 `freq='ns'`，而期号跨年会跳变 (`2025xxx → 2026001`，实测 **6 处、最大跳幅 936**)。AutoGluon 在 `predictor.py:317-319` 的 `if data_freq != self.freq: df = df.convert_frequency(freq=self.freq)` 分支把不规则轴重采样成等间隔 → **2031 期被撑成 6210 步、67.29% 的 target 是 NaN**。修复: 时间轴仍是 issue (**不是 date**, E95 结论不变) 但改用**期号序位** (`np.arange(len(df))`) —— 期号的严格单调重标号, 顺序不变、无跨年缺口; 期号原值移到 `_issue` 列。实测 NaN **0.6729 → 0.0000**。同一模式在 `kl8_forecasting.py` / `batch_backtest_expanded.py` / `sparse_stat_predictor.py` 三处, 已全修; `neural_forecast_predictor.py` 实测**不受影响** (NF 按行处理不补缺口, 已构造 936 跳变样例验证: 输入 10 行 → 内部仍 10 步), 故未改动。**这意味着 E96 之后所有 AG 侧的模型相对排名不可再引用** (方向性结论"AG≈随机"不变, 那是 i.i.d. 决定的)。
+
+**AG 1.6 的三个新指标, 实测全部不适用** (`experiments/e140_metric_selection/`, 留出最后 200 期, 6 个候选预测): ① **MQL ≡ WQL** —— WQL/MQL 比值在 6 个候选上恒定, **离散度 2.2e-16**, 排序完全一致 (WQL 分母 `Σ|y|` 与模型无关, MQL 只是重标定), **换过去不改变任何模型选择**; ② **MAEB / WAPEB 看不见分位扇面** —— 只读 `mean` 列, 对"收窄一半/正确/放大一倍"三种扇面打出**完全相同的分** (极差 0.00e+00), 而下游号池吃的是 q0.1..q0.9; ③ **更危险: MAEB/WAPEB/RMSSE 把 E103 的等距梯子排到第 1 名** —— 梯子天然无偏 (BIAS=0.0095), 偏差惩罚项反而奖励它, **用它选型会把管线推向坍缩**; ④ **BIAS** 是 `evaluate_only` (optimum=0 两侧都差) 不能当 eval_metric, 但作诊断能抓出 +3 偏移 (3.47) 与复读上期 (2.71)。
+
+**结论: eval_metric WQL → SQL** (不是 1.6 新增的, 但它才是对的)。20 个位置在号池里各占 1 槽位理应等权, 各位置对 metric 的贡献占比 max/min: **WQL 2.81x** (num_11 6.23% / num_1 2.22%) vs **SQL 1.19x** (num_20 5.48% / num_1 4.59%)。SQL 按各序列自身 lag-1 绝对误差 `a_i` 归一, 接近等权且覆盖整个分位扇面; 配 `eval_metric_seasonal_period=1` (顺序统计量无周期性)。已同步 `dlt`/`ssq`/`sparse` 三条兄弟管线 (sparse 因 `quantile_levels=[0.5]` 且 80 条 EWM 序列 a_i 极差仅 1.17x, 影响很小, 主要为一致性)。
+
+**新报表 `forecast_diagnostics.json`** (`report_forecast_diagnostics()`, 不参与模型选择): ① 多指标评分 SQL/WQL/MASE/RMSSE + (AG≥1.6) MQL/MAEB/WAPEB/**BIAS**, 版本自适应; 盯坍缩的信号 = "BIAS 极小 + SQL 变差"同时出现。② **分位扇面校准** —— 此前完全没测过的维度: 最近 30 期滚动单步, 统计每个 q 的实际覆盖率 `P(y≤q̂)`; 号池直接吃扇面, 偏窄会系统性漏号。2026-08-09 实测 600 观测**平均绝对偏差 2.4%** (下尾略欠覆盖, q0.8 超覆盖 5.0%) → 校准良好。
+
+**升级策略: 主 venv 保持 AG 1.5.0**。升 1.6.1 会连带 `torch 2.9.1+cu128 → 2.13.0+cu130`、`numpy → 2.3.5`、`transformers → 5.14`, 波及 LSTM/xLSTM/NeuralForecast 整条日报管线。1.6.1 装独立 `.venv-ag16/` 验证: **API 兼容, 现有数据准备 + predictor 参数原样可跑**, 四个新指标均可评分, 修复在 1.6 下同样生效 (NaN 0.0000); 1.6 的 `high_quality` 默认模型集新增 **Chronos2 / Chronos2SmallFineTuned / Toto2** (按 E112/E115 基础模型线对本任务已多次 NEGATIVE, 未纳入生产)。**两项修复都不依赖升级** —— SQL 在 1.5 就有, NaN bug 与版本无关。
+
+**更正 `CLAUDE.md`**: KL8 返奖率 **~57.5%** (非此前记的 ~71%) —— E139 已用两种独立方法从 `extra_*` 兑奖列实测, 10 种"选 N"玩法全落在 56.8~58.7%。
+
+**测试**: 新增回归测试 `test_year_boundary_does_not_inflate_axis_with_nans` (构造跨年数据, 断言 `freq='ns'` 重采样后 **0 NaN**)。全量 **853 passed / 2 skipped**。
+
+**诚实底线**: 本次**没有任何命中率提升**, 也不应该有 —— KL8 仍是 i.i.d. Bernoulli(0.25)。修的是**数据正确性** (67% 空行) 与**选型目标的对齐度** (等权 + 覆盖扇面), 外加一个此前缺失的**校准可观测性**。返奖 ~57.5%, 永不宣称 edge。
+
 ## [4.66.0] - 2026-07-27
 
 ### E135/E136/E137 — 多尺度 hidden size 充分测试 + 2026 最新方法 + 融合互补 (METHOD_DIVERSITY 新报告)

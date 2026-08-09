@@ -2,6 +2,22 @@
 
 ---
 
+### v4.67.0 — E140 修掉 AG 时间轴 67.3% NaN 膨胀 + eval_metric 定为 SQL (2026-08-09)
+
+**核心修复**: 跟进 AutoGluon 1.5.0 → 1.6.1 的过程中挖出一个**一直在生产里的时间轴 bug** —— 期号原值当时间戳 + `freq='ns'`, 而期号跨年跳变 (6 处, 最大 936) 被 AutoGluon 的 `convert_frequency` 补成空行: **2031 期撑成 6210 步, 67.29% 的 target 是 NaN**。改用**期号序位** (仍是 issue 轴, 非 date) 后 **NaN → 0.00%**。同一模式在 `kl8_forecasting.py` / `batch_backtest_expanded.py` / `sparse_stat_predictor.py` 三处全修; `neural_forecast_predictor.py` 实测不受影响 (NF 不补缺口) 故未动。**E96 之后所有 AG 侧的模型相对排名不可再引用**。
+
+**指标选型 (实测否掉 1.6 全部三个新指标)**: **MQL ≡ WQL** (比值离散度 2.2e-16, 排序完全一致, 只是重标定); **MAEB/WAPEB 看不见分位扇面** (收窄/正确/放大三种扇面得分极差 0.00e+00), 且**把 E103 等距梯子排到第 1 名** (梯子天然无偏, 偏差惩罚反而奖励它) → 会推向坍缩; **BIAS** 只能当诊断 (`evaluate_only`)。结论 **eval_metric = SQL**: 位置权重 max/min **WQL 2.81x vs SQL 1.19x** (20 个位置各占号池 1 槽位, 理应等权)。已同步 dlt/ssq/sparse。
+
+**新报表 `forecast_diagnostics.json`**: 多指标评分 (版本自适应, 含 BIAS) + **分位扇面校准覆盖率** —— 此前完全没测过的维度; 2026-08-09 实测 600 观测平均绝对偏差 **2.4%**, 校准良好。
+
+**升级策略**: 主 venv 保持 AG 1.5.0 (升 1.6.1 连带 torch 2.13+cu130 / numpy 2.3.5 / transformers 5.14, 波及 LSTM/xLSTM/NF 整条管线); 1.6.1 装独立 `.venv-ag16/` 验证通过 (API 兼容, 四个新指标可评分)。**两项修复都不依赖升级**。
+
+**其他**: 更正 CLAUDE.md 返奖率 **~57.5%** (非 ~71%, 见 E139)。测试 **853 passed / 2 skipped**, 新增跨年 0-NaN 回归测试。
+
+**诚实底线**: 本次**没有命中率提升**也不应该有 —— 修的是数据正确性与选型目标对齐度, 外加校准可观测性。KL8 仍是 i.i.d. Bernoulli(0.25)。
+
+---
+
 ### v4.66.0 — E135/E136/E137 多尺度 hidden size 充分测试 + 2026 最新方法 + 融合互补 (2026-07-27)
 
 **核心新增**: 用户 2026-07-27 三问 — ① paperswithcode 研究应用**最新的方法**; ② lstm/xlstm 系列**多尺度 hidden size 充分测试**; ③ 方法之间**融合、优缺点互补**。全程自主。
