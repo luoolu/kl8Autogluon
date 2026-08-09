@@ -1,5 +1,27 @@
 # Changelog
 
+## [4.68.0] - 2026-08-09
+
+### 升级 AutoGluon 1.6.1 + 修 Lightning matmul 回归 (TFT/DeepAR 静默失训) + MAEB/WAPEB/MQL 变体文件
+
+用户追问: "predictions.csv 中为啥没新版本更新的 Toto-2 模型？AutoETS 模型的 0.5 分位去哪儿了？使用最新的 MQL 了吗？"; 随后 "都更新到 v1.6.1"、"不要 1.5 旧版本了"、"单独增加 MAEB、WAPEB、MQL 的预测结果文件并更新今天的结果"。
+
+**三问的答案**: ① Toto-2 缺席是因为当时生产还是 AG **1.5.0** (Toto2 是 1.6 才有; `Chronos2` 在是因为它 1.5 就存在)。② AutoETS 的 q0.5 是被既有**复读行过滤**删的 —— AutoETS/DynamicOptimizedTheta 都 100% fallback 成 SeasonalNaive (E96), 三者 `q0.5`/`mean` 与上期开奖 **20/20 完全一致**, 其余分位只重合 4~7/20 故保留; 3 模型 × 2 行 = "过滤 6 行退化预测"。**不是 bug**。③ 没用 MQL 也不该用 —— E140 已实测 **MQL ≡ WQL** (比值离散度 2.2e-16, 排序完全一致), 生产维持 **SQL**。
+
+**升级**: 主 venv `1.5.0 → 1.6.1`, 连带 `torch 2.9.1+cu128 → 2.13.0+cu130`、`transformers 4.57 → 5.14`、`gluonts 0.16 → 0.17`、`numpy → 2.3.5`。新增 `Tools/check_env_after_upgrade.py` 冒烟测试 (NeuralForecast fit+predict / xLSTM 前向 / CUDA / 1.6 四个新指标), **全部通过**。
+
+**⚠️ 核心修复 — Lightning matmul 检查导致 TFT/DeepAR 静默失训**: AG 1.6 的 `high_quality` 新增 `Chronos2SmallFineTuned`, 它微调时 HF `TrainingArguments(tf32=True)` 与 chronos2 还原代码分别走 torch 的**旧/新**两套 matmul 精度 API; `torch>=2.13` 检测到混用后任何 `torch.get_float32_matmul_precision()` 都抛 `RuntimeError`; 而 gluonts 建 Lightning Trainer 必调 `_check_cuda_matmul_precision()` → **排其后的 TFT 与 DeepAR 全崩**, 且 **AutoGluon 只降级成一句 warning 继续跑, 报告照常产出**。对照实验: TFT 单独训练存活 / Chronos2SmallFineTuned 在前则崩 / 打补丁后两者都活。**升 lightning 无效** (2.6.5 与 2.5.6 该函数一字不差, 已比对上游源码); 删模型只治标。`patch_lightning_matmul_check()` 刻意收紧: **只吞 RuntimeError**、**幂等**、**无 lightning 也不炸**; 该函数唯一作用是打印 Tensor Cores 建议日志, 吞掉零功能影响。已接入 `kl8_forecasting`/`batch_backtest_expanded`/`metric_variant_predictions` 三入口 + `tests/test_lightning_matmul_patch.py` (4 条)。上游问题, 修好后可删。
+
+**修复的实际影响 + Toto-2 判决 NEGATIVE**: 修复前 9 模型、集成 `{SeasonalNaive .39, RecursiveTabular .36, **Toto2 .24**, DOT .01}`、WE SQL `-0.5753`; 修复后 11 模型、集成 `{**TFT .58**, SeasonalNaive .31, DeepAR .11}`、WE SQL **`-0.5510` (+4.2%)**。**Toto2 那 0.24 是 TFT 缺席造成的真空, 补齐后权重归 0**, leaderboard 排第 6 (`-0.6872`), Chronos2 第 7、Chronos2SmallFineTuned 第 8 —— **三个 1.6 基础模型全在下半区**, 与 E112/E115 一致 (**第 29 次 NEGATIVE 确认**); TFT 独占 58% 与 E96 "WE=100%TFT" 吻合。
+
+**滚动 BIAS 改按期聚类**: v4.67.0 把 `n_cutoffs × 20` 当独立样本, 但同一期的 20 个值是**同一次开奖的顺序统计量** (那期开得低, 20 个位置一起低)。改为每期先平均再求 t 区间后**标准误差了 2.9 倍**, 结论从"存在系统性高估"**翻正为"无系统性偏差"** (+0.027, 95%CI 含 0) —— 朴素算法会报假阳性。同时把 AutoGluon 的单窗口 BIAS 标注 `⚠ 噪声主导` (`prediction_length=1` 只有 1 个窗口, 实测两次运行间从 +2.449 摆到 +0.311)。
+
+**新增 `Tools/metric_variant_predictions.py`**: 用 1.6 的 MAEB/WAPEB/MQL 各训一套单独落盘 (`predictions_<METRIC>.csv` + `METRIC_VARIANTS.md` + `metric_variants.json`), **不改生产**。对照印证 E140: **MAEB 与 WAPEB 每一格 Jaccard 完全相同** (同为点预测指标, 选出同一套模型); **MQL 明显更贴近 SQL** (同为分位指标)。
+
+**`run_daily.py --force-train`**: 原逻辑见 `predictions.csv` 存在就跳过训练, 改了模型/指标/时间轴后会拿到旧结果 (本次开发实际踩到两次); 新 flag 先清 `ag_models/` 与旧产物再重训。
+
+**测试**: `857 passed / 2 skipped` (+4)。**诚实底线**: 本版依然**没有命中率提升**, 修复带来的是**数据完整性** (补回两个模型) 与**诊断正确性** (更正假阳性偏差结论)。教训: AutoGluon 把训练异常降级成 warning, 若不去数"模型数 9 而非 11", TFT 会一直缺席而无人察觉。
+
 ## [4.67.0] - 2026-08-09
 
 ### E140 — 修掉 AG 时间轴 67.3% NaN 膨胀 + eval_metric 定为 SQL (forecast_diagnostics 新报表)

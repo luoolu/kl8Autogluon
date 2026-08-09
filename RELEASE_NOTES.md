@@ -2,6 +2,24 @@
 
 ---
 
+### v4.68.0 — 升级 AutoGluon 1.6.1 + 修 Lightning matmul 回归 (TFT/DeepAR 静默失训) (2026-08-09)
+
+**核心修复**: 升级到 AG 1.6.1 后发现一个**静默回归** —— 1.6 的 `high_quality` 新增的 `Chronos2SmallFineTuned` 微调时混用了 torch 旧/新两套 matmul 精度 API, `torch>=2.13` 之后任何 `get_float32_matmul_precision()` 都抛错, 而 gluonts 建 Lightning Trainer 必调它 → **排其后的 TFT 与 DeepAR 全部训练失败**, 且 AutoGluon 只降级成一句 warning, **报告照常产出**。对照实验三连确证 (TFT 单独存活 / Chronos2SmallFineTuned 在前则崩 / 打补丁后都活)。升 lightning 无效 (2.6.5 与 2.5.6 该函数一字不差)。shim 只吞 `RuntimeError`、幂等、无 lightning 也不炸; 该函数唯一作用是打印建议日志。
+
+**影响**: 9 模型 → **11 模型**; 集成从 `{SeasonalNaive .39, RecursiveTabular .36, Toto2 .24}` 变为 `{**TFT .58**, SeasonalNaive .31, DeepAR .11}`; WeightedEnsemble SQL **−0.5753 → −0.5510 (+4.2%)**。
+
+**Toto-2 判决 NEGATIVE**: 那 0.24 权重是 **TFT 缺席造成的真空**, 补齐后**权重归 0**、leaderboard 第 6; Chronos2 第 7、Chronos2SmallFineTuned 第 8 —— 三个 1.6 基础模型全在下半区 (**第 29 次 NEGATIVE 确认**)。TFT 独占 58% 与 E96 吻合。
+
+**升级**: `torch 2.13.0+cu130` / `transformers 5.14` / `gluonts 0.17` / `numpy 2.3.5`; 新增 `Tools/check_env_after_upgrade.py` 冒烟测试 (NF/xLSTM/CUDA/新指标) 全通过。
+
+**滚动 BIAS 改按期聚类**: 同期 20 个值是同一次开奖的顺序统计量、高度相关; 改正后**标准误差 2.9 倍**, 结论从"系统性高估"**翻正为无偏差** (+0.027, CI 含 0)。
+
+**新增**: `predictions_MAEB/WAPEB/MQL.csv` + `METRIC_VARIANTS.md` 变体对照 (生产仍用 SQL); `run_daily.py --force-train`。
+
+**测试** `857 passed / 2 skipped`。**依然没有命中率提升** —— 修的是数据完整性与诊断正确性。
+
+---
+
 ### v4.67.0 — E140 修掉 AG 时间轴 67.3% NaN 膨胀 + eval_metric 定为 SQL (2026-08-09)
 
 **核心修复**: 跟进 AutoGluon 1.5.0 → 1.6.1 的过程中挖出一个**一直在生产里的时间轴 bug** —— 期号原值当时间戳 + `freq='ns'`, 而期号跨年跳变 (6 处, 最大 936) 被 AutoGluon 的 `convert_frequency` 补成空行: **2031 期撑成 6210 步, 67.29% 的 target 是 NaN**。改用**期号序位** (仍是 issue 轴, 非 date) 后 **NaN → 0.00%**。同一模式在 `kl8_forecasting.py` / `batch_backtest_expanded.py` / `sparse_stat_predictor.py` 三处全修; `neural_forecast_predictor.py` 实测不受影响 (NF 不补缺口) 故未动。**E96 之后所有 AG 侧的模型相对排名不可再引用**。
