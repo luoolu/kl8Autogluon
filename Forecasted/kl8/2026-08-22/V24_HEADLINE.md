@@ -1,0 +1,158 @@
+<!-- ELITE-HEADLINE-BEGIN -->
+# 🎯 KL8 v2.4 头版推荐 — 2026-08-22
+
+**方法**: LSTM 7-池 consensus + top5_vote20 + 多池实证回测  
+**回测**: 87 天 walk-forward (2026-05-27 ~ 2026-08-21)  
+**核心发现**: v2.3 anti-overfit 不再作为默认 (已落盘样本 n=87, mean 5.16, ≥10=0)  
+**新策略**: 不过滤, 直接 LSTM 多池硬投票, mean **5.09/20**
+
+## ⭐ 池 A — 主推 (LSTM 7-池 consensus, 20 号)
+
+```
+[02, 05, 07, 09, 12, 15, 21, 27, 34, 36, 50, 52, 53, 54, 56, 59, 63, 69, 71, 73]
+```
+
+### 各号被多少 LSTM 池推荐
+
+| 号 | 票数/7 | 来源 |
+|---:|:---:|---|
+| **02** | 7/7 | top3·v20, top5·v20, h256·or·w50·v20, h256·512·or·w15·50·v20, lstm·core15·cold5·v20, joint·lstm·xlstm·all·v20, lstm·h256w50·core15·cold5 |
+| **05** | 7/7 | top3·v20, top5·v20, h256·or·w50·v20, h256·512·or·w15·50·v20, lstm·core15·cold5·v20, joint·lstm·xlstm·all·v20, lstm·h256w50·core15·cold5 |
+| **09** | 7/7 | top3·v20, top5·v20, h256·or·w50·v20, h256·512·or·w15·50·v20, lstm·core15·cold5·v20, joint·lstm·xlstm·all·v20, lstm·h256w50·core15·cold5 |
+| **12** | 7/7 | top3·v20, top5·v20, h256·or·w50·v20, h256·512·or·w15·50·v20, lstm·core15·cold5·v20, joint·lstm·xlstm·all·v20, lstm·h256w50·core15·cold5 |
+| **15** | 7/7 | top3·v20, top5·v20, h256·or·w50·v20, h256·512·or·w15·50·v20, lstm·core15·cold5·v20, joint·lstm·xlstm·all·v20, lstm·h256w50·core15·cold5 |
+| **21** | 7/7 | top3·v20, top5·v20, h256·or·w50·v20, h256·512·or·w15·50·v20, lstm·core15·cold5·v20, joint·lstm·xlstm·all·v20, lstm·h256w50·core15·cold5 |
+| **27** | 7/7 | top3·v20, top5·v20, h256·or·w50·v20, h256·512·or·w15·50·v20, lstm·core15·cold5·v20, joint·lstm·xlstm·all·v20, lstm·h256w50·core15·cold5 |
+| **34** | 7/7 | top3·v20, top5·v20, h256·or·w50·v20, h256·512·or·w15·50·v20, lstm·core15·cold5·v20, joint·lstm·xlstm·all·v20, lstm·h256w50·core15·cold5 |
+| **50** | 7/7 | top3·v20, top5·v20, h256·or·w50·v20, h256·512·or·w15·50·v20, lstm·core15·cold5·v20, joint·lstm·xlstm·all·v20, lstm·h256w50·core15·cold5 |
+| **53** | 7/7 | top3·v20, top5·v20, h256·or·w50·v20, h256·512·or·w15·50·v20, lstm·core15·cold5·v20, joint·lstm·xlstm·all·v20, lstm·h256w50·core15·cold5 |
+| **59** | 7/7 | top3·v20, top5·v20, h256·or·w50·v20, h256·512·or·w15·50·v20, lstm·core15·cold5·v20, joint·lstm·xlstm·all·v20, lstm·h256w50·core15·cold5 |
+| **63** | 7/7 | top3·v20, top5·v20, h256·or·w50·v20, h256·512·or·w15·50·v20, lstm·core15·cold5·v20, joint·lstm·xlstm·all·v20, lstm·h256w50·core15·cold5 |
+| **69** | 7/7 | top3·v20, top5·v20, h256·or·w50·v20, h256·512·or·w15·50·v20, lstm·core15·cold5·v20, joint·lstm·xlstm·all·v20, lstm·h256w50·core15·cold5 |
+| **71** | 7/7 | top3·v20, top5·v20, h256·or·w50·v20, h256·512·or·w15·50·v20, lstm·core15·cold5·v20, joint·lstm·xlstm·all·v20, lstm·h256w50·core15·cold5 |
+| **07** | 5/7 | h256·or·w50·v20, h256·512·or·w15·50·v20, lstm·core15·cold5·v20, joint·lstm·xlstm·all·v20, lstm·h256w50·core15·cold5 |
+| **54** | 5/7 | top3·v20, top5·v20, h256·or·w50·v20, h256·512·or·w15·50·v20, joint·lstm·xlstm·all·v20 |
+| **56** | 5/7 | top3·v20, top5·v20, h256·or·w50·v20, h256·512·or·w15·50·v20, joint·lstm·xlstm·all·v20 |
+| **73** | 5/7 | top3·v20, top5·v20, h256·or·w50·v20, h256·512·or·w15·50·v20, joint·lstm·xlstm·all·v20 |
+| **36** | 4/7 | top3·v20, top5·v20, h256·or·w50·v20, h256·512·or·w15·50·v20 |
+| **52** | 3/7 | lstm·core15·cold5·v20, joint·lstm·xlstm·all·v20, lstm·h256w50·core15·cold5 |
+
+## 🛡️ 池 B — 对冲 (`top5_vote20`, 单池强基线 mean=5.08)
+
+```
+[02, 05, 09, 12, 15, 21, 27, 34, 35, 36, 50, 53, 54, 56, 59, 63, 69, 71, 73, 77]
+```
+
+## 🔒 池 C — 双池共识 A∩B (18 号)
+
+```
+[02, 05, 09, 12, 15, 21, 27, 34, 36, 50, 53, 54, 56, 59, 63, 69, 71, 73]
+```
+
+## 🌐 池 A∪B (22 号, 尾部覆盖)
+
+```
+[02, 05, 07, 09, 12, 15, 21, 27, 34, 35, 36, 50, 52, 53, 54, 56, 59, 63, 69, 71, 73, 77]
+```
+
+- **仅 A 推 (2)**: `[07, 52]`
+- **仅 B 推 (2)**: `[35, 77]`
+
+## 📊 87 天 walk-forward 回测 (2026-05-27 ~ 2026-08-21)
+
+| 池 | size | mean | ≥8 | ≥9 | ≥10 | ≥11 | ≥12 | max |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **A (LSTM 7-池 consensus)** | 20 | **5.09** | 3 | 1 | 0 | 0 | **0** | 9 |
+| **B (`top5_vote20`)** | 20 | 5.08 | 5 | 1 | 0 | 0 | 0 | 9 |
+| C (A∩B 共识) | ~18 | 4.84 | 2 | 0 | 0 | 0 | 0 | 8 |
+| **A∪B (并集)** | 22 | **5.33** | 7 | 2 | **0** | 0 | 0 | **9** |
+| ⚠️ v2.3 池 A (anti-overfit) | 20 | 5.16 | 7 | 0 | 0 | 0 | 0 | 8 |
+| 随机基线 | 20 | 5.00 | 1.4 | 0.36 | 0.08 | 0.014 | 0.0017 | — |
+
+## 🎯 命中 ≥12 的统计上限分析
+
+| 单号命中率 q | E[X] | P(X≥10) | P(X≥11) | P(X≥12) | 平均 N 天 1 次 |
+|:---:|:---:|:---:|:---:|:---:|:---:|
+| 0.250 | 5.0 | 0.0139 | 0.0039 | **0.0009** | **1069** |
+| 0.275 | 5.5 | 0.0270 | 0.0086 | **0.0023** | **433** |
+| 0.300 | 6.0 | 0.0480 | 0.0171 | **0.0051** | **195** |
+| 0.350 | 7.0 | 0.1218 | 0.0532 | **0.0196** | **51** |
+| 0.400 | 8.0 | 0.2447 | 0.1275 | **0.0565** | **18** |
+| 0.500 | 10.0 | 0.5881 | 0.4119 | **0.2517** | **4** |
+| 0.600 | 12.0 | 0.8725 | 0.7553 | **0.5956** | **2** |
+
+## 📜 支撑信号层 — Elite 策略 (历史曾 ≥50%)
+
+| 策略 | 历史最大命中 | 权重 |
+|---|---:|---:|
+| `lstm_blk3_sel15_overdue3_18` | 55.6% | 3.0 |
+| `meta_K20_decay03_20` | 55.0% | 3.0 |
+| `lstm_staple_b1_sel15_overdue5_20` | 55.0% | 3.0 |
+| `lstm_staple_b15_sel15_overdue5_20` | 55.0% | 3.0 |
+| `lstm_staple_b2_sel15_overdue5_20` | 55.0% | 3.0 |
+| `meta2_K10_top4_decay08_mean_20` | 55.0% | 3.0 |
+| `zone24_meta2_K10_top4_decay08_mean_20` | 55.0% | 3.0 |
+| `lstm_blk3_sel15_overdue5_20` | 55.0% | 3.0 |
+| `cov3_sel17_20` | 55.0% | 3.0 |
+| `lstm_blk4_sel15_overdue5_20` | 55.0% | 3.0 |
+| `lstm_blk5_sel15_overdue5_20` | 55.0% | 3.0 |
+| `lstm_staple_b3_sel15_overdue5_20` | 55.0% | 3.0 |
+| `meta_K14_decay03_20` | 55.0% | 3.0 |
+| `meta_K10_decay03_20` | 55.0% | 3.0 |
+| `zone24_meta_K14_decay03_20` | 55.0% | 3.0 |
+| `zone24_meta_K20_decay03_20` | 55.0% | 3.0 |
+| `nf_all_vote_20` | 55.0% | 3.0 |
+| `meta_K7_mean_22` | 54.5% | 2.5 |
+| `lstm_staple_b075_sel15_overdue7_22` | 54.5% | 2.5 |
+| `lstm_blk5_sel15_overdue7_22` | 54.5% | 2.5 |
+| `ag_lstm_core14_ag3_ov3_20` | 50.0% | 2.0 |
+| `lstm_staple_b1_sel14_overdue2_16` | 50.0% | 2.0 |
+| `ag_lstm_beta10_sel17_ov3_20` | 50.0% | 2.0 |
+| `lstm_staple_b1_sel17_overdue3_20` | 50.0% | 2.0 |
+| `lstm_staple_b1_sel16_overdue4_20` | 50.0% | 2.0 |
+| `ag_lstm_beta05_sel17_ov3_20` | 50.0% | 2.0 |
+| `ag_lstm_beta20_sel17_ov3_20` | 50.0% | 2.0 |
+| `ag_weighted_a03b20_sel17_ov3_20` | 50.0% | 2.0 |
+| `ag_weighted_a05b15_sel17_ov3_20` | 50.0% | 2.0 |
+| `lstm_sel15_overdue5_20` | 50.0% | 2.0 |
+| `lstm_staple_b15_sel16_overdue4_20` | 50.0% | 2.0 |
+| `lstm_staple_b15_sel17_overdue3_20` | 50.0% | 2.0 |
+| `lstm_staple_b1_sel14_overdue6_20` | 50.0% | 2.0 |
+| `meta2_K10_top10_meanScore_20` | 50.0% | 2.0 |
+| `meta_ens_K7_top3_20` | 50.0% | 2.0 |
+| `lstm_staple_b1_sel16_overdue2_18` | 50.0% | 2.0 |
+| `ag_blk3_core14_ag2_16` | 50.0% | 2.0 |
+| `lstm_blk3_sel14_overdue2_16` | 50.0% | 2.0 |
+| `ag_blk5_core15_ag4_ov3_22` | 50.0% | 2.0 |
+| `lstm_blk5_lb30_sel15_overdue7_22` | 50.0% | 2.0 |
+| `lstm_blk8_sel15_overdue7_22` | 50.0% | 2.0 |
+| `ag_w_blk3_a05b15_sel15_ov5_20` | 50.0% | 2.0 |
+| `cov2_blk3_sel13_ov2_20` | 50.0% | 2.0 |
+| `cov2_sel18_20` | 50.0% | 2.0 |
+| `cov3_blk3_sel12_ov2_20` | 50.0% | 2.0 |
+| `lstm_blk8_sel15_overdue5_20` | 50.0% | 2.0 |
+| `lstm_blk3_sel16_overdue2_18` | 50.0% | 2.0 |
+| `ag_w_blk3_a05b15_sel17_ov5_22` | 50.0% | 2.0 |
+| `cov3_blk3_sel14_ov2_22` | 50.0% | 2.0 |
+| `meta_regime_ag_20` | 50.0% | 2.0 |
+| `meta_K14_jackpot_20` | 50.0% | 2.0 |
+| `recency_top5_K14_20` | 50.0% | 2.0 |
+| `lstm_core15_nf5_20` | 50.0% | 2.0 |
+| `recency_top3_K10_20` | 50.0% | 2.0 |
+
+## 🔬 原始信号源 Top-15 (诊断)
+
+| 源 | Top-15 |
+|---|---|
+| LSTM vote | `[12, 27, 63, 53, 34, 02, 71, 09, 05, 21, 15, 73, 07, 59, 54]` |
+| xLSTM vote | `[27, 53, 05, 07, 12, 56, 34, 54, 66, 78, 09, 64, 69, 14, 30]` |
+| AG q0.5-0.8+mean | `[80, 26, 38, 74, 22, 34, 54, 59, 62, 57, 70, 79, 29, 36, 40]` |
+
+## 💡 说明
+
+- **v2.4 结论**: 默认禁用 v2.3 短窗 anti-overfit, 改用 LSTM 多池硬投票 consensus。
+- **当前实证单号命中率约 25.5%**: P(≥12) 仍只有约 0.111%, 平均约 897 天 1 次。
+- **执行建议**: 稳健单注用池 A 或池 B; 追尾部覆盖用 A∪B; 池 C 是高共识骨架但 size 较小。
+- **不做的事**: 不再把 5-7 天短窗口过滤参数作为默认头版策略。
+
+<!-- ELITE-HEADLINE-END -->
