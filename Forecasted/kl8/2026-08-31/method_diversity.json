@@ -1,0 +1,240 @@
+{
+  "n_methods": 487,
+  "n_skipped_empty": 1,
+  "k_eff": 4.318,
+  "mean_jaccard": 0.23,
+  "groups": {
+    "AutoGluon": {
+      "n": 104,
+      "mean_jaccard": 0.1529,
+      "k_eff": 6.21,
+      "union_size": 80
+    },
+    "DensityOptimizer": {
+      "n": 199,
+      "mean_jaccard": 0.4049,
+      "k_eff": 2.452,
+      "union_size": 73
+    },
+    "LSTM": {
+      "n": 48,
+      "mean_jaccard": 0.4865,
+      "k_eff": 2.011,
+      "union_size": 73
+    },
+    "LSTM_Cov": {
+      "n": 48,
+      "mean_jaccard": 0.4431,
+      "k_eff": 2.199,
+      "union_size": 74
+    },
+    "NeuralForecast": {
+      "n": 2,
+      "mean_jaccard": 0.1765,
+      "k_eff": 1.7,
+      "union_size": 34
+    },
+    "Sparse": {
+      "n": 6,
+      "mean_jaccard": 0.3937,
+      "k_eff": 2.021,
+      "union_size": 43
+    },
+    "xLSTM": {
+      "n": 40,
+      "mean_jaccard": 0.1865,
+      "k_eff": 4.835,
+      "union_size": 80
+    },
+    "xLSTM_Cov": {
+      "n": 40,
+      "mean_jaccard": 0.1813,
+      "k_eff": 4.956,
+      "union_size": 80
+    }
+  },
+  "union": {
+    "union_size": 80,
+    "numbers_bought": 80,
+    "expected_hits": 20.0,
+    "nominal_size": 10342,
+    "coverage_efficiency": 0.007735447689035003
+  },
+  "tails": {
+    "ge50": {
+      "n_pools": 487,
+      "k_eff": 4.317745312647992,
+      "mean_jaccard": 0.23002129390191559,
+      "rate": 0.5,
+      "p_single_pool": 0.004010131486768308,
+      "p_any": 0.017199900101761534,
+      "p_any_naive": 0.858822430503399
+    },
+    "ge60": {
+      "n_pools": 487,
+      "k_eff": 4.317745312647992,
+      "mean_jaccard": 0.23002129390191559,
+      "rate": 0.6,
+      "p_single_pool": 8.152787810441589e-05,
+      "p_any": 0.0003519690082699478,
+      "p_any_naive": 0.03892828995528841
+    }
+  },
+  "optimal_subset": {
+    "n_select": 5,
+    "tags": [
+      "AG_AutoETS_q0.1",
+      "AG_RecursiveTabular_q0.3",
+      "AG_DeepAR_qmean",
+      "AG_Chronos2_q0.9",
+      "AG_DirectTabular_q0.4"
+    ],
+    "tag_groups": {
+      "AG_AutoETS_q0.1": "AutoGluon",
+      "AG_RecursiveTabular_q0.3": "AutoGluon",
+      "AG_DeepAR_qmean": "AutoGluon",
+      "AG_Chronos2_q0.9": "AutoGluon",
+      "AG_DirectTabular_q0.4": "AutoGluon"
+    },
+    "groups": [
+      "AutoGluon"
+    ],
+    "k_eff": 3.763,
+    "mean_jaccard": 0.0822,
+    "union_size": 71,
+    "expected_hits": 17.75,
+    "tails": {
+      "ge50": {
+        "n_pools": 5,
+        "k_eff": 3.762919909306727,
+        "mean_jaccard": 0.08218884008357692,
+        "rate": 0.5,
+        "p_single_pool": 0.004742645552593922,
+        "p_any": 0.01772959668689522,
+        "p_any_naive": 0.02348936511580102
+      },
+      "ge60": {
+        "n_pools": 5,
+        "k_eff": 3.762919909306727,
+        "mean_jaccard": 0.08218884008357692,
+        "rate": 0.6,
+        "p_single_pool": 0.00010021049503564083,
+        "p_any": 0.0003770318676588058,
+        "p_any_naive": 0.0005009520638076248
+      }
+    },
+    "naive_tags": [
+      "DensityOpt_ag_blk3_core14_ag2_16",
+      "DensityOpt_ag_blk3_core15_ag3_18",
+      "DensityOpt_ag_blk3_core15_ag3_ov2_20",
+      "DensityOpt_ag_blk3_core15_ag5_20",
+      "DensityOpt_ag_blk3_core15_ag5_ov2_22"
+    ],
+    "naive_k_eff": 1.139,
+    "naive_union_size": 22
+  },
+  "redundant_pairs": [
+    {
+      "a": "AG_AutoETS_q0.1",
+      "b": "AG_DynamicOptimizedTheta_q0.1",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_AutoETS_q0.1",
+      "b": "AG_SeasonalNaive_q0.1",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_AutoETS_q0.2",
+      "b": "AG_DynamicOptimizedTheta_q0.2",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_AutoETS_q0.2",
+      "b": "AG_SeasonalNaive_q0.2",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_AutoETS_q0.3",
+      "b": "AG_DynamicOptimizedTheta_q0.3",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_AutoETS_q0.3",
+      "b": "AG_SeasonalNaive_q0.3",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_AutoETS_q0.4",
+      "b": "AG_DynamicOptimizedTheta_q0.4",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_AutoETS_q0.4",
+      "b": "AG_SeasonalNaive_q0.4",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_AutoETS_q0.6",
+      "b": "AG_DynamicOptimizedTheta_q0.6",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_AutoETS_q0.6",
+      "b": "AG_SeasonalNaive_q0.6",
+      "jaccard": 1.0
+    }
+  ],
+  "most_complementary_pairs": [
+    {
+      "a": "NF_DeepAR_Bernoulli",
+      "b": "Sparse_Theta_s10",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_recency_d080_pure_20",
+      "b": "NF_DeepAR_Bernoulli",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_nf_deepar_only_20",
+      "b": "Sparse_Theta_s10",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_nf_deepar_only_20",
+      "b": "DensityOpt_recency_d080_pure_20",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_meta_K7_pge8_20",
+      "b": "LSTM_h64_w7",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_meta_K7_pge8_20",
+      "b": "LSTM_h64_w50",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_meta_K7_pge8_20",
+      "b": "LSTM_h128_w7",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_meta_K7_pge8_20",
+      "b": "LSTM_cov_h64_w8",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_meta_K7_mean_20",
+      "b": "LSTM_h64_w7",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_meta_K7_mean_20",
+      "b": "LSTM_h64_w50",
+      "jaccard": 0.0
+    }
+  ]
+}
