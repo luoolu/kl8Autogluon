@@ -1,0 +1,103 @@
+{
+ "experiment": "E142",
+ "model_id": "google/timesfm-3.0-pytorch",
+ "n_targets": 100,
+ "target_issue_range": [
+  2026136,
+  2026235
+ ],
+ "baseline": 0.25,
+ "analytic_iid_mean_hits": 5.0,
+ "finetune": {
+  "ft_train_draws": 1955,
+  "ft_train_last_issue": 2026134
+ },
+ "models": {
+  "TimesFM-3.0 zero-shot (univariate)": {
+   "n_targets": 99,
+   "mean_rate": 0.2611,
+   "mean_hits": 5.222,
+   "ci_lo": 0.2449,
+   "ci_hi": 0.2773,
+   "baseline": 0.25,
+   "beats_baseline": false,
+   "max_hits": 10,
+   "min_hits": 1,
+   "days_ge10": 1,
+   "context_len": 1024
+  },
+  "TimesFM-3.0 zero-shot (multivariate)": {
+   "n_targets": 99,
+   "mean_rate": 0.2323,
+   "mean_hits": 4.646,
+   "ci_lo": 0.2177,
+   "ci_hi": 0.2475,
+   "baseline": 0.25,
+   "beats_baseline": false,
+   "max_hits": 9,
+   "min_hits": 1,
+   "days_ge10": 0,
+   "context_len": 1024
+  },
+  "TimesFM-3.0 LoRA fine-tuned (univariate)": {
+   "n_targets": 99,
+   "mean_rate": 0.246,
+   "mean_hits": 4.919,
+   "ci_lo": 0.2313,
+   "ci_hi": 0.2621,
+   "baseline": 0.25,
+   "beats_baseline": false,
+   "max_hits": 9,
+   "min_hits": 2,
+   "days_ge10": 0,
+   "context_len": 1024
+  },
+  "TimesFM-3.0 LoRA fine-tuned (multivariate)": {
+   "n_targets": 99,
+   "mean_rate": 0.2293,
+   "mean_hits": 4.586,
+   "ci_lo": 0.2136,
+   "ci_hi": 0.246,
+   "baseline": 0.25,
+   "beats_baseline": false,
+   "max_hits": 10,
+   "min_hits": 1,
+   "days_ge10": 1,
+   "context_len": 1024
+  },
+  "freq/recency-200 (naive)": {
+   "n_targets": 100,
+   "mean_rate": 0.246,
+   "mean_hits": 4.92,
+   "ci_lo": 0.229,
+   "ci_hi": 0.264,
+   "baseline": 0.25,
+   "beats_baseline": false,
+   "max_hits": 10,
+   "min_hits": 1,
+   "days_ge10": 1
+  },
+  "degenerate all-equal": {
+   "n_targets": 100,
+   "mean_rate": 0.2685,
+   "mean_hits": 5.37,
+   "ci_lo": 0.254,
+   "ci_hi": 0.2835,
+   "baseline": 0.25,
+   "beats_baseline": true,
+   "max_hits": 9,
+   "min_hits": 1,
+   "days_ge10": 0
+  }
+ },
+ "score_variance": {
+  "TimesFM-3.0 zero-shot (univariate)": 1.6e-05,
+  "TimesFM-3.0 zero-shot (multivariate)": 6.9e-05,
+  "TimesFM-3.0 LoRA fine-tuned (univariate)": 1.1e-05,
+  "TimesFM-3.0 LoRA fine-tuned (multivariate)": 6.3e-05
+ },
+ "any_variant_beats_baseline": false,
+ "controls_beating_baseline": [
+  "degenerate all-equal"
+ ]
+}

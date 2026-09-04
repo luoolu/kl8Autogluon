@@ -61,6 +61,11 @@ Forecasted/kl8_w1_backtest/20*/
 # Root autogluon scratch dir
 /AutogluonModels/
 
+# TimesFM 3.0 LoRA adapters (E142) — ~8 MB each, regenerable via
+# Tools/timesfm3_predictor.py --refresh-adapter
+timesfm3_models/
+
+
 # Per-lottery daily forecast snapshots (regenerable via run_daily.py)
 Forecasted/dlt/20*/
 Forecasted/ssq/20*/
@@ -82,6 +87,9 @@ experiments/model_diversity/
 experiments/nvw1_rebuild/
 experiments/e25b_group_scale_backtest_cfm/
 experiments/e112_foundation_models/results/
+# E142 raw per-target score banks (100×80 floats × 4 variants; re-runnable via
+# run_timesfm3.py). The verdict lives in e142_results.json + E142_RESULTS.md.
+experiments/e142_timesfm3/results/
 experiments/e115_new_foundation_models/results/*_scores.json
 experiments/e115_new_foundation_models/.venv_*
 experiments/e118_multi_lottery/e118_results/ag_*/

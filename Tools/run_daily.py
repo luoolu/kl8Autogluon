@@ -426,6 +426,21 @@ def run_pipeline(lottery_type, args):
             "100",
         ]
         run_step("E91 NeuralForecast 预测 (preview)", nf_cmd)
+        # E142: TimesFM 3.0 基础模型 (零样本 + LoRA 微调 × 单变量 + 原生多变量)
+        # → foundation_predictions.csv, 下游 generate_all_methods_summary 已接。
+        # 追踪信号流, 未进 SOTA 号池 (需 E142 预注册判定 CI 下界 > 0.25)。
+        if not getattr(args, "skip_timesfm3", False):
+            tfm3_cmd = [
+                sys.executable,
+                str(TOOLS_DIR / "timesfm3_predictor.py"),
+                "--date",
+                target_date,
+                "--cutoff",
+                target_date,
+            ]
+            run_step("E142 TimesFM 3.0 预测 (零样本 + LoRA 微调)", tfm3_cmd)
+        else:
+            log("跳过 TimesFM 3.0 预测", "SKIP")
         # 合并 LSTM+xLSTM SOTA configs (h256/512/1024 × w10/15/40/50) 到单独 CSV
         write_sota_configs_csv(target_date, config["pred_base"])
         # E67-E75: LSTM 密度优化器 (walk-forward 回测 + 今日号码池)
@@ -933,6 +948,11 @@ def main():
         help="即使 predictions.csv 已存在也强制重训 AG (改了模型/指标/时间轴后必须用)",
     )
     parser.add_argument("--report-only", action="store_true", help="只生成报告")
+    parser.add_argument(
+        "--skip-timesfm3",
+        action="store_true",
+        help="跳过 TimesFM 3.0 预测 (无 GPU / HuggingFace 不可达时使用)",
+    )
     parser.add_argument(
         "--date", type=str, default=None, help="指定目标日期 (YYYY-MM-DD)"
     )

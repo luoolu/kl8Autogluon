@@ -29,6 +29,14 @@ The upgrade also moved the stack to `torch 2.13+cu130` / `numpy 2.3.5` / `transf
 1.6 brings `Toto2` into the default `high_quality` model set and adds the
 `MQL` / `MAEB` / `WAPEB` / `BIAS` metrics.
 
+**`timesfm[torch]==3.0.1` is required** for the E142 TimesFM 3.0 stream
+(`Tools/timesfm3_predictor.py`). It installs into the main `.venv` and pulls no
+new transitive deps beyond the existing torch. The weights
+`google/timesfm-3.0-pytorch` are under `timesfm-non-commercial-license-v1.0` —
+**non-commercial, non-production use only** (the source code stays Apache-2.0).
+LoRA adapters cache under the gitignored `timesfm3_models/`; the daily step is
+skippable with `run_daily.py --skip-timesfm3` when there is no GPU / no HF access.
+
 ## Repo layout
 
 | Path | Role |
@@ -36,7 +44,7 @@ The upgrade also moved the stack to `torch 2.13+cu130` / `numpy 2.3.5` / `transf
 | `kl8Forecasting/kl8_forecasting.py` | AutoGluon TimeSeries training (vectorized `pd.melt`) |
 | `Tools/accuracy_first_engine.py` | Production engine that assembles the daily report |
 | `Tools/run_daily.py` | Daily runner: fetch → train → report → health → day-comparison |
-| `Tools/*.py` | 63 predictor / pool / SOTA scripts (LSTM, xLSTM, sparse, NF, hybrid, etc.) |
+| `Tools/*.py` | 64 predictor / pool / SOTA scripts (LSTM, xLSTM, sparse, NF, TimesFM 3.0, hybrid, etc.) |
 | `tests/` | pytest suite (42 files); run before commits |
 | `experiments/` | Research artifacts (mostly gitignored); E# series tracked in MEMORY |
 | `Forecasted/` | Per-lottery daily snapshots (gitignored under date dirs) |
