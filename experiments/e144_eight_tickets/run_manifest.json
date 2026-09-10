@@ -1,0 +1,33 @@
+{
+  "query": "KL8 综合多模型过去表现，未来30期8组选10",
+  "mode": "deep, local empirical research",
+  "as_of": "2026-09-10",
+  "scope": "fixed tickets over30 draws",
+  "assumptions": [
+    "Uniform20-of80 draws, independent over issues for theoretical probabilities",
+    "Model scores are preferences, not calibrated probabilities",
+    "No evidence-based jackpot probability premium is assigned",
+    "Historical metadata consistency is not independent per-model training-cutoff proof"
+  ],
+  "provider_config": {
+    "web": "web.run",
+    "local": "project Python venv and persisted model score banks"
+  },
+  "seed": 20260910,
+  "plan": [
+    "Audit issue/data and prediction freshness",
+    "Rescore existing top10 model performance",
+    "Use eight equal-quota preference streams with disjoint allocation",
+    "Explore one frozen30-draw window against20000 global label permutations",
+    "Compute rare-event probabilities analytically",
+    "Review, test, package"
+  ],
+  "selection_warning": "Strategy devised after historical evidence review; no untouched confirmatory holdout",
+  "review": "Independent statistical/code review: no calculation errors; metadata provenance and bootstrap assumptions disclosed",
+  "verification": {
+    "pytest": "884 passed, 3 skipped; full project tests",
+    "ruff": "all checks passed",
+    "report_validator": "passed after translating Chinese section headings in a temporary copy; narrative and bibliography unchanged",
+    "probability_review": "Independent reviewer confirmed exact inclusion-exclusion and DP; source-time wording independently checked against kl8_forecasting.py:665"
+  }
+}
