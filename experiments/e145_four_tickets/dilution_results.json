@@ -1,0 +1,115 @@
+{
+  "n_draws": 2067,
+  "issue_range": [
+    2020001,
+    2026246
+  ],
+  "n_misaligned_rows": 1,
+  "crowding": {
+    "pick10_hit10": {
+      "n_draws_with_data": 2067,
+      "n_misaligned_rows_repaired": 1,
+      "mean_winners": 0.8026124818577649,
+      "var_over_mean": 7.996313341467555,
+      "poisson_reference_var_over_mean": 1.0,
+      "max_winners": 67.0,
+      "max_consecutive_run": {
+        "pearson_r": 0.09266538455099813,
+        "descriptive_permutation_p": 0.00014999250037498125,
+        "quartile_r": [
+          0.04127777343843562,
+          0.1903009995958407,
+          0.0625317235326868,
+          0.15928238403978723
+        ],
+        "sign_stable_across_quartiles": true,
+        "bh_fdr_q": 0.0002999850007499625
+      },
+      "n_le_31": {
+        "pearson_r": 0.014296919474855953,
+        "descriptive_permutation_p": 0.5147242637868107,
+        "quartile_r": [
+          -0.10125798427860476,
+          0.12438147743090815,
+          0.08783479413367919,
+          0.014461824283597297
+        ],
+        "sign_stable_across_quartiles": false,
+        "bh_fdr_q": 0.5147242637868107
+      },
+      "top_prize_yuan": {
+        "n_draws_with_a_winner": 821,
+        "median": 5000000.0,
+        "min": 528397.0,
+        "n_below_nominal": 20,
+        "share_below_nominal": 0.024360535931790498
+      }
+    }
+  },
+  "crowding_scope_note": "Dispersion and correlations are computed only for the top tier, whose count is near-Poisson. Lower tiers carry a strong sales-growth trend, so their var/mean measures market size, not player crowding. p-values are descriptive: draws are shared across tests and the quartile sign check is the actual gate.",
+  "return_rate": {
+    "tiers": {
+      "10": {
+        "probability": 1.122118951341556e-07,
+        "nominal_prize_yuan": 5000000.0,
+        "single_ticket_mean_prize_yuan": 4983626.854862119,
+        "market_winner_weighted_mean_prize_yuan": 4716269.257986739,
+        "n_paying_draws": 821
+      },
+      "9": {
+        "probability": 6.120648825499396e-06,
+        "nominal_prize_yuan": 8000.0,
+        "single_ticket_mean_prize_yuan": 8000.0,
+        "market_winner_weighted_mean_prize_yuan": 8000.0,
+        "n_paying_draws": 2065
+      },
+      "8": {
+        "probability": 0.00013541935526417413,
+        "nominal_prize_yuan": 800.0,
+        "single_ticket_mean_prize_yuan": 790.4015481373972,
+        "market_winner_weighted_mean_prize_yuan": 789.8402933668731,
+        "n_paying_draws": 2067
+      },
+      "7": {
+        "probability": 0.0016111430985276101,
+        "nominal_prize_yuan": 80.0,
+        "single_ticket_mean_prize_yuan": 80.0,
+        "market_winner_weighted_mean_prize_yuan": 80.0,
+        "n_paying_draws": 2067
+      },
+      "6": {
+        "probability": 0.011479394577009222,
+        "nominal_prize_yuan": 5.0,
+        "single_ticket_mean_prize_yuan": 5.0,
+        "market_winner_weighted_mean_prize_yuan": 5.0,
+        "n_paying_draws": 2067
+      },
+      "5": {
+        "probability": 0.05142768770500132,
+        "nominal_prize_yuan": 3.0,
+        "single_ticket_mean_prize_yuan": 3.0,
+        "market_winner_weighted_mean_prize_yuan": 3.0,
+        "n_paying_draws": 2067
+      },
+      "0": {
+        "probability": 0.04579070078902784,
+        "nominal_prize_yuan": 2.0,
+        "single_ticket_mean_prize_yuan": 2.072568940493469,
+        "market_winner_weighted_mean_prize_yuan": 2.0841623569949594,
+        "n_paying_draws": 2067
+      }
+    },
+    "n_misaligned_rows": 1,
+    "misaligned_row_handling": "repaired_by_shift",
+    "nominal_return_rate_upper_bound": 0.5752565179732135,
+    "single_ticket_return_rate": 0.5753494703895721,
+    "market_per_ticket_return_rate": 0.5605765520311115,
+    "data_quality_note": "Data/kl8_data.csv has the whole extra_* block of 2023-12-02 (issue 2023322) shifted left by one from extra_4 on, so the ten-hit prize field is missing. Repaired here, not in the source file. Under the correct alignment the ten-hit winner count is 0, matching neighbours, so the top-tier crowding result is unaffected; the nine-hit dispersion was inflated ~17x before the repair."
+  },
+  "return_rate_sensitivity_row_dropped": {
+    "misaligned_row_handling": "dropped",
+    "nominal_return_rate_upper_bound": 0.5752565179732135,
+    "single_ticket_return_rate": 0.5753495153810613,
+    "market_per_ticket_return_rate": 0.5605773348699834
+  }
+}

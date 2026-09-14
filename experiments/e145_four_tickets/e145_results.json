@@ -1,0 +1,953 @@
+{
+  "experiment": "E145",
+  "as_of": "2026-09-14",
+  "seed": 20260914,
+  "scope": "Four fixed disjoint pick-10 tickets for the next 30 draws. Exploratory preference ordering plus one provable combinatorial optimisation (disjointness). No predictive edge is claimed.",
+  "latest_draw": {
+    "issue": 2026246,
+    "date": "2026-09-13",
+    "n_history": 2067
+  },
+  "target_issues": [
+    2026247,
+    2026276
+  ],
+  "prospective_audit_of_previous_deliveries": {
+    "E143_single_ticket": {
+      "n_out_of_sample_draws": 11,
+      "issues": [
+        2026236,
+        2026246
+      ],
+      "per_draw_best_ticket_hits": [
+        5,
+        0,
+        2,
+        2,
+        4,
+        2,
+        2,
+        3,
+        2,
+        3,
+        6
+      ],
+      "mean_ticket_hits": 2.8181818181818183,
+      "null_mean_ticket_hits": 2.5,
+      "covered_numbers": 10,
+      "mean_ticket_hits_is_structurally_fixed": false,
+      "z_of_mean_covered_hits": 0.8187203614806651,
+      "structural_note": "Covered set is a strict subset of 80; the mean is informative.",
+      "mean_best_ticket_hits": 2.8181818181818183,
+      "null_exact_mean_best_ticket_hits": 2.4999999999999996,
+      "max_ticket_hits": 6,
+      "n_jackpots": 0
+    },
+    "E144_eight_tickets": {
+      "n_out_of_sample_draws": 4,
+      "issues": [
+        2026243,
+        2026246
+      ],
+      "per_draw_best_ticket_hits": [
+        4,
+        4,
+        6,
+        5
+      ],
+      "mean_ticket_hits": 2.5,
+      "null_mean_ticket_hits": 2.5,
+      "covered_numbers": 80,
+      "mean_ticket_hits_is_structurally_fixed": true,
+      "z_of_mean_covered_hits": null,
+      "structural_note": "Tickets tile all 80 numbers, so total hits per draw is identically 20 and the mean per ticket is identically 2.5. That is an algebraic identity, not evidence about the null.",
+      "mean_best_ticket_hits": 4.75,
+      "null_exact_mean_best_ticket_hits": 4.540031464198686,
+      "max_ticket_hits": 6,
+      "n_jackpots": 0
+    }
+  },
+  "stream_agreement": {
+    "streams": [
+      "LSTM",
+      "xLSTM",
+      "LSTM_Cov",
+      "xLSTM_Cov",
+      "NeuralForecast",
+      "Sparse",
+      "AutoGluon",
+      "Frequency_30_90_365"
+    ],
+    "mean_pearson_matrix": [
+      [
+        1.0,
+        0.7232,
+        0.8904,
+        0.7174,
+        -0.0187,
+        0.3216,
+        -0.0029,
+        0.0147
+      ],
+      [
+        0.7232,
+        1.0,
+        0.7133,
+        0.7419,
+        -0.0277,
+        0.241,
+        -0.0358,
+        0.0308
+      ],
+      [
+        0.8904,
+        0.7133,
+        1.0,
+        0.7168,
+        -0.0133,
+        0.3085,
+        0.0032,
+        -0.0048
+      ],
+      [
+        0.7174,
+        0.7419,
+        0.7168,
+        1.0,
+        0.0002,
+        0.2513,
+        0.0007,
+        0.0413
+      ],
+      [
+        -0.0187,
+        -0.0277,
+        -0.0133,
+        0.0002,
+        1.0,
+        0.4409,
+        0.0777,
+        0.3125
+      ],
+      [
+        0.3216,
+        0.241,
+        0.3085,
+        0.2513,
+        0.4409,
+        1.0,
+        0.0608,
+        0.4621
+      ],
+      [
+        -0.0029,
+        -0.0358,
+        0.0032,
+        0.0007,
+        0.0777,
+        0.0608,
+        1.0,
+        -0.019
+      ],
+      [
+        0.0147,
+        0.0308,
+        -0.0048,
+        0.0413,
+        0.3125,
+        0.4621,
+        -0.019,
+        1.0
+      ]
+    ],
+    "n_days_averaged": 36,
+    "chosen_pairing": [
+      [
+        "LSTM",
+        "LSTM_Cov"
+      ],
+      [
+        "xLSTM",
+        "xLSTM_Cov"
+      ],
+      [
+        "NeuralForecast",
+        "AutoGluon"
+      ],
+      [
+        "Sparse",
+        "Frequency_30_90_365"
+      ]
+    ],
+    "pairing_within_sum": 2.172066941771487,
+    "n_perfect_matchings_searched": 105
+  },
+  "tickets": [
+    {
+      "group": 1,
+      "camp": "LSTM+LSTM_Cov",
+      "numbers": [
+        5,
+        7,
+        9,
+        12,
+        27,
+        34,
+        50,
+        53,
+        64,
+        71
+      ],
+      "shape": {
+        "max_consecutive_run": 1,
+        "n_consecutive_pairs": 0,
+        "n_le_31": 5,
+        "sum": 332,
+        "decade_counts": [
+          3,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "n_odd": 6
+      }
+    },
+    {
+      "group": 2,
+      "camp": "xLSTM+xLSTM_Cov",
+      "numbers": [
+        2,
+        15,
+        32,
+        39,
+        52,
+        54,
+        59,
+        63,
+        73,
+        77
+      ],
+      "shape": {
+        "max_consecutive_run": 1,
+        "n_consecutive_pairs": 0,
+        "n_le_31": 2,
+        "sum": 466,
+        "decade_counts": [
+          1,
+          1,
+          0,
+          2,
+          0,
+          3,
+          1,
+          2
+        ],
+        "n_odd": 6
+      }
+    },
+    {
+      "group": 3,
+      "camp": "NeuralForecast+AutoGluon",
+      "numbers": [
+        8,
+        29,
+        31,
+        44,
+        46,
+        56,
+        68,
+        76,
+        78,
+        80
+      ],
+      "shape": {
+        "max_consecutive_run": 1,
+        "n_consecutive_pairs": 0,
+        "n_le_31": 3,
+        "sum": 516,
+        "decade_counts": [
+          1,
+          0,
+          1,
+          1,
+          2,
+          1,
+          1,
+          3
+        ],
+        "n_odd": 2
+      }
+    },
+    {
+      "group": 4,
+      "camp": "Sparse+Frequency_30_90_365",
+      "numbers": [
+        3,
+        18,
+        20,
+        21,
+        28,
+        36,
+        37,
+        51,
+        55,
+        75
+      ],
+      "shape": {
+        "max_consecutive_run": 2,
+        "n_consecutive_pairs": 2,
+        "n_le_31": 5,
+        "sum": 344,
+        "decade_counts": [
+          1,
+          2,
+          2,
+          2,
+          0,
+          2,
+          0,
+          1
+        ],
+        "n_odd": 6
+      }
+    }
+  ],
+  "build_metadata": {
+    "preference_value_before": 34.45625000000001,
+    "preference_value_after": 34.290625000000006,
+    "preference_value_tolerance": 0.6891250000000002,
+    "crowding_penalty_before": 18.0,
+    "crowding_penalty_after": 7.0,
+    "crowding_repair_moves": 3
+  },
+  "source_metadata": {
+    "LSTM": {
+      "rows": 48,
+      "unique_pools": 48
+    },
+    "xLSTM": {
+      "rows": 40,
+      "unique_pools": 40
+    },
+    "LSTM_Cov": {
+      "rows": 48,
+      "unique_pools": 48
+    },
+    "xLSTM_Cov": {
+      "rows": 40,
+      "unique_pools": 40
+    },
+    "NeuralForecast": {
+      "rows": 2,
+      "unique_pools": 2
+    },
+    "Sparse": {
+      "rows": 6,
+      "unique_pools": 5
+    },
+    "AutoGluon": {
+      "rows": 104,
+      "unique_pools": 81
+    },
+    "Frequency_30_90_365": {
+      "windows": [
+        30,
+        90,
+        365
+      ],
+      "cutoff_issue": 2026246
+    }
+  },
+  "coverage": {
+    "unique_numbers": 40,
+    "max_pair_intersection": 0
+  },
+  "probabilities": {
+    "single_ticket_one_draw": 1.122118951341556e-07,
+    "single_ticket_one_draw_fraction": "1/8,911,711",
+    "four_disjoint_one_draw": 4.488475805349252e-07,
+    "four_disjoint_one_draw_fraction": "1/2,227,928",
+    "four_disjoint_30_draws": 1.3465339779509398e-05,
+    "four_disjoint_30_draws_fraction": "1/74,265",
+    "four_identical_30_draws": 3.366351376723811e-06,
+    "disjointness_gain_vs_four_identical_tickets": 3.999999999984875,
+    "disjointness_gain_vs_one_shared_number": 1.0000000002268692,
+    "disjointness_caveat": "The 4.000x figure is against buying the same ticket four times. Against any sane layout the gain is ~1e-6 relative: overlaps of 0-3 shared numbers are indistinguishable. Disjointness matters for the k=5..7 tail, not for the jackpot.",
+    "union_probability_by_pairwise_overlap": {
+      "0": 4.488475805349252e-07,
+      "1": 4.488475804330956e-07,
+      "2": 4.4884757732729125e-07,
+      "3": 4.4884751314066954e-07,
+      "4": 4.488465022013769e-07,
+      "5": 4.488335621795628e-07,
+      "6": 4.486933807360753e-07,
+      "7": 4.4737236655427774e-07,
+      "8": 4.364047728378251e-07,
+      "9": 3.607835868398134e-07,
+      "10": 1.122118951341556e-07
+    },
+    "single_ticket_exact_hits": {
+      "0": 0.04579070078902784,
+      "1": 0.17957137564324643,
+      "2": 0.2952567811057225,
+      "3": 0.2674023677938619,
+      "4": 0.14731889707161835,
+      "5": 0.05142768770500132,
+      "6": 0.011479394577009222,
+      "7": 0.0016111430985276101,
+      "8": 0.00013541935526417413,
+      "9": 6.120648825499396e-06,
+      "10": 1.122118951341556e-07
+    },
+    "four_disjoint_any_ticket_ge_one_draw": {
+      "5": 0.24740302689413496,
+      "6": 0.05270126643433032,
+      "7": 0.007009853906805288,
+      "8": 0.0005666071352173823,
+      "9": 2.4931442580098454e-05,
+      "10": 4.488475805349252e-07
+    },
+    "four_disjoint_any_ticket_ge_30_draws": {
+      "5": 0.9998019047698247,
+      "6": 0.8029353614700451,
+      "7": 0.19025520648732205,
+      "8": 0.016859295791165782,
+      "9": 0.0007476729543887341,
+      "10": 1.3465339779509398e-05
+    },
+    "exact_max_hits_null": {
+      "pmf": {
+        "0": 3.8991287754086557e-08,
+        "1": 0.0002989067858736316,
+        "2": 0.03538540257067524,
+        "3": 0.2958175949036379,
+        "4": 0.4210950298543905,
+        "5": 0.1947017604598047,
+        "6": 0.045691412527524955,
+        "7": 0.006443246771587918,
+        "8": 0.0005416756926373001,
+        "9": 2.4482594999541973e-05,
+        "10": 4.4884758054752893e-07
+      },
+      "mean": 3.9402208582928884
+    },
+    "pick10_expected_value": {
+      "expected_payout_yuan_per_2_yuan_ticket": 1.150513035946427,
+      "nominal_return_rate_upper_bound": 0.5752565179732135,
+      "note": "The advertised ladder is an upper bound: the top tier is diluted below 5,000,000 in 20 of 821 winning draws. dilution.py measures the realised range (market per winning ticket 0.5606).",
+      "prize_ladder_yuan": {
+        "10": 5000000,
+        "9": 8000,
+        "8": 800,
+        "7": 80,
+        "6": 5,
+        "5": 3,
+        "0": 2
+      },
+      "hit_pmf": {
+        "0": 0.04579070078902784,
+        "1": 0.17957137564324643,
+        "2": 0.2952567811057225,
+        "3": 0.2674023677938619,
+        "4": 0.14731889707161835,
+        "5": 0.05142768770500132,
+        "6": 0.011479394577009222,
+        "7": 0.0016111430985276101,
+        "8": 0.00013541935526417413,
+        "9": 6.120648825499396e-06,
+        "10": 1.122118951341556e-07
+      }
+    },
+    "cost_and_ev_30_draws": {
+      "tickets_bought": 120,
+      "cost_yuan": 240,
+      "expected_return_yuan_upper_bound": 138.06156431357124,
+      "expected_return_yuan_market_realised": 134.53848,
+      "expected_loss_yuan_at_least": 105.46152000000001,
+      "note": "Bounds, not a point estimate: the advertised ladder gives the upper bound and dilution.py's winner-weighted figure the lower. Either way the expectation is a loss of roughly 44% of the stake."
+    }
+  },
+  "recent_family_top10": {
+    "window": [
+      "2026-08-10",
+      "2026-09-13"
+    ],
+    "families": {
+      "LSTM": {
+        "is_zero_information_control": false,
+        "descriptive_one_sided_p": 0.2775541680621005,
+        "bh_fdr_q": 0.7430281122813334,
+        "bh_fdr_pass_005": false,
+        "n_draws": 35,
+        "mean_hits_of_10": 2.6285714285714286,
+        "descriptive_95pct_ci": [
+          2.2,
+          3.057142857142857
+        ],
+        "ci_covers_null_2_5": true,
+        "mean_first_half": 2.411764705882353,
+        "mean_second_half": 2.8333333333333335,
+        "max": 7,
+        "n_ge8": 0,
+        "n_ge10": 0
+      },
+      "xLSTM": {
+        "is_zero_information_control": false,
+        "descriptive_one_sided_p": 0.23537441882959154,
+        "bh_fdr_q": 0.7430281122813334,
+        "bh_fdr_pass_005": false,
+        "n_draws": 35,
+        "mean_hits_of_10": 2.657142857142857,
+        "descriptive_95pct_ci": [
+          2.2,
+          3.142857142857143
+        ],
+        "ci_covers_null_2_5": true,
+        "mean_first_half": 2.588235294117647,
+        "mean_second_half": 2.7222222222222223,
+        "max": 7,
+        "n_ge8": 0,
+        "n_ge10": 0
+      },
+      "LSTM_Cov": {
+        "is_zero_information_control": false,
+        "descriptive_one_sided_p": 0.3715140561406667,
+        "bh_fdr_q": 0.7430281122813334,
+        "bh_fdr_pass_005": false,
+        "n_draws": 35,
+        "mean_hits_of_10": 2.5714285714285716,
+        "descriptive_95pct_ci": [
+          2.085714285714286,
+          3.085714285714286
+        ],
+        "ci_covers_null_2_5": true,
+        "mean_first_half": 2.411764705882353,
+        "mean_second_half": 2.7222222222222223,
+        "max": 7,
+        "n_ge8": 0,
+        "n_ge10": 0
+      },
+      "xLSTM_Cov": {
+        "is_zero_information_control": false,
+        "descriptive_one_sided_p": 0.526139593626479,
+        "bh_fdr_q": 0.75162799089497,
+        "bh_fdr_pass_005": false,
+        "n_draws": 35,
+        "mean_hits_of_10": 2.4857142857142858,
+        "descriptive_95pct_ci": [
+          2.1142857142857143,
+          2.857142857142857
+        ],
+        "ci_covers_null_2_5": true,
+        "mean_first_half": 2.4705882352941178,
+        "mean_second_half": 2.5,
+        "max": 5,
+        "n_ge8": 0,
+        "n_ge10": 0
+      },
+      "NeuralForecast": {
+        "is_zero_information_control": false,
+        "descriptive_one_sided_p": 0.021044193838662774,
+        "bh_fdr_q": 0.21044193838662772,
+        "bh_fdr_pass_005": false,
+        "n_draws": 35,
+        "mean_hits_of_10": 2.942857142857143,
+        "descriptive_95pct_ci": [
+          2.4285714285714284,
+          3.4571428571428573
+        ],
+        "ci_covers_null_2_5": true,
+        "mean_first_half": 3.0588235294117645,
+        "mean_second_half": 2.8333333333333335,
+        "max": 6,
+        "n_ge8": 0,
+        "n_ge10": 0
+      },
+      "Sparse": {
+        "is_zero_information_control": false,
+        "descriptive_one_sided_p": 0.6768773106817226,
+        "bh_fdr_q": 0.8460966383521533,
+        "bh_fdr_pass_005": false,
+        "n_draws": 35,
+        "mean_hits_of_10": 2.4,
+        "descriptive_95pct_ci": [
+          1.9428571428571428,
+          2.857142857142857
+        ],
+        "ci_covers_null_2_5": true,
+        "mean_first_half": 2.7058823529411766,
+        "mean_second_half": 2.111111111111111,
+        "max": 6,
+        "n_ge8": 0,
+        "n_ge10": 0
+      },
+      "AutoGluon": {
+        "is_zero_information_control": false,
+        "descriptive_one_sided_p": 0.32312268931827737,
+        "bh_fdr_q": 0.7430281122813334,
+        "bh_fdr_pass_005": false,
+        "n_draws": 35,
+        "mean_hits_of_10": 2.6,
+        "descriptive_95pct_ci": [
+          2.257142857142857,
+          2.9714285714285715
+        ],
+        "ci_covers_null_2_5": true,
+        "mean_first_half": 2.9411764705882355,
+        "mean_second_half": 2.2777777777777777,
+        "max": 5,
+        "n_ge8": 0,
+        "n_ge10": 0
+      },
+      "Frequency_30_90_365": {
+        "is_zero_information_control": false,
+        "descriptive_one_sided_p": 0.8675054338751869,
+        "bh_fdr_q": 0.9638949265279854,
+        "bh_fdr_pass_005": false,
+        "n_draws": 35,
+        "mean_hits_of_10": 2.257142857142857,
+        "descriptive_95pct_ci": [
+          1.8857142857142857,
+          2.6285714285714286
+        ],
+        "ci_covers_null_2_5": true,
+        "mean_first_half": 2.411764705882353,
+        "mean_second_half": 2.111111111111111,
+        "max": 5,
+        "n_ge8": 0,
+        "n_ge10": 0
+      },
+      "CONTROL_degenerate_1_to_10": {
+        "is_zero_information_control": true,
+        "descriptive_one_sided_p": 0.526139593626479,
+        "bh_fdr_q": 0.75162799089497,
+        "bh_fdr_pass_005": false,
+        "n_draws": 35,
+        "mean_hits_of_10": 2.4857142857142858,
+        "descriptive_95pct_ci": [
+          2.0285714285714285,
+          2.914285714285714
+        ],
+        "ci_covers_null_2_5": true,
+        "mean_first_half": 2.764705882352941,
+        "mean_second_half": 2.2222222222222223,
+        "max": 5,
+        "n_ge8": 0,
+        "n_ge10": 0
+      },
+      "CONTROL_random": {
+        "is_zero_information_control": true,
+        "descriptive_one_sided_p": 0.9947240541004166,
+        "bh_fdr_q": 0.9947240541004166,
+        "bh_fdr_pass_005": false,
+        "n_draws": 35,
+        "mean_hits_of_10": 1.9428571428571428,
+        "descriptive_95pct_ci": [
+          1.6,
+          2.2857142857142856
+        ],
+        "ci_covers_null_2_5": false,
+        "mean_first_half": 2.0,
+        "mean_second_half": 1.8888888888888888,
+        "max": 5,
+        "n_ge8": 0,
+        "n_ge10": 0
+      }
+    },
+    "n_bh_fdr_pass_005": 0,
+    "warning": "CIs are descriptive: 35 shared draws, not independent observations, and eight families were inspected together. The BH-FDR column is the gate; the two CONTROL_ rows know nothing by construction and exist to show what noise looks like here."
+  },
+  "frozen_30_draw_replay": {
+    "cutoff_issue": 2026216,
+    "target_issues": [
+      2026217,
+      2026246
+    ],
+    "snapshot_used": "2026-08-15",
+    "grouping_days_used": [
+      "2026-08-10",
+      "2026-08-11",
+      "2026-08-12",
+      "2026-08-13",
+      "2026-08-14",
+      "2026-08-15"
+    ],
+    "grouping_pairing": [
+      [
+        "LSTM",
+        "LSTM_Cov"
+      ],
+      [
+        "xLSTM",
+        "xLSTM_Cov"
+      ],
+      [
+        "NeuralForecast",
+        "AutoGluon"
+      ],
+      [
+        "Sparse",
+        "Frequency_30_90_365"
+      ]
+    ],
+    "frozen_tickets": [
+      [
+        5,
+        9,
+        15,
+        34,
+        52,
+        56,
+        59,
+        63,
+        71,
+        73
+      ],
+      [
+        7,
+        12,
+        16,
+        27,
+        39,
+        53,
+        54,
+        61,
+        64,
+        65
+      ],
+      [
+        8,
+        21,
+        22,
+        24,
+        25,
+        29,
+        36,
+        60,
+        76,
+        80
+      ],
+      [
+        2,
+        10,
+        14,
+        19,
+        32,
+        37,
+        42,
+        45,
+        51,
+        69
+      ]
+    ],
+    "observed": {
+      "draws": 30,
+      "mean_best_ticket_hits": 3.8333333333333335,
+      "mean_ticket_hits": 2.5083333333333333,
+      "max_ticket_hits": 6,
+      "draws_any_ge": {
+        "5": 7,
+        "6": 1,
+        "7": 0,
+        "8": 0,
+        "9": 0,
+        "10": 0
+      }
+    },
+    "controls": {
+      "degenerate_blocks_1_40": {
+        "draws": 30,
+        "mean_best_ticket_hits": 4.033333333333333,
+        "mean_ticket_hits": 2.5,
+        "max_ticket_hits": 6,
+        "draws_any_ge": {
+          "5": 11,
+          "6": 1,
+          "7": 0,
+          "8": 0,
+          "9": 0,
+          "10": 0
+        },
+        "percentile_in_permutation_null": 0.75475,
+        "exact_null_mean_best_ticket_hits": 3.9402208582928884
+      },
+      "random_disjoint": {
+        "draws": 30,
+        "mean_best_ticket_hits": 3.8333333333333335,
+        "mean_ticket_hits": 2.5833333333333335,
+        "max_ticket_hits": 5,
+        "draws_any_ge": {
+          "5": 6,
+          "6": 0,
+          "7": 0,
+          "8": 0,
+          "9": 0,
+          "10": 0
+        },
+        "percentile_in_permutation_null": 0.28925,
+        "exact_null_mean_best_ticket_hits": 3.9402208582928884
+      },
+      "hot40_by_recent_30": {
+        "draws": 30,
+        "mean_best_ticket_hits": 4.2,
+        "mean_ticket_hits": 2.566666666666667,
+        "max_ticket_hits": 6,
+        "draws_any_ge": {
+          "5": 12,
+          "6": 3,
+          "7": 0,
+          "8": 0,
+          "9": 0,
+          "10": 0
+        },
+        "percentile_in_permutation_null": 0.9555,
+        "exact_null_mean_best_ticket_hits": 3.9402208582928884
+      },
+      "cold40_by_recent_30": {
+        "draws": 30,
+        "mean_best_ticket_hits": 3.7333333333333334,
+        "mean_ticket_hits": 2.433333333333333,
+        "max_ticket_hits": 5,
+        "draws_any_ge": {
+          "5": 5,
+          "6": 0,
+          "7": 0,
+          "8": 0,
+          "9": 0,
+          "10": 0
+        },
+        "percentile_in_permutation_null": 0.122,
+        "exact_null_mean_best_ticket_hits": 3.9402208582928884
+      }
+    },
+    "controls_note": "The exact max-hits null depends only on group sizes, so it applies verbatim to every control. Read the percentiles together: all five layouts sit inside one permutation band and are indistinguishable over 30 draws.",
+    "label_permutation_null": {
+      "n_permutations": 20000,
+      "mean": 3.9420766666666665,
+      "pct_2_5_97_5": [
+        3.6333333333333333,
+        4.266666666666667
+      ],
+      "descriptive_upper_tail_fraction": 0.7764611769411529,
+      "max_ticket_hits_97_5pct": 7.0
+    },
+    "exact_null_mean_best_ticket_hits": 3.9402208582928884,
+    "warning": "Overlaps the E144 replay window by 25 of 30 draws; the rule was written after seeing this era. The cutoff is the earliest post-E141-fix snapshot that still leaves a full 30-draw horizon, so it was chosen knowing where the data ends. Not a preregistered holdout, not validation."
+  },
+  "input_sha256": {
+    "Data/kl8_data.csv": "0e4baef552db5f7b5fb9343b891d400241322b0c2f2549be0d1aafac4cd5e0f6",
+    "experiments/e145_four_tickets/analyze.py": "e6104775595b3f25ae9daa5ac4a40a964d60514d395499ab9ba4b7fdaa336eb3",
+    "Forecasted/kl8/2026-08-10/daily_report.json": "840f4c5ceac4dd7e5e224292c74014f3cd2ff0618b5c615b1d066a0f31c5c473",
+    "Forecasted/kl8/2026-08-10/ALL_METHODS_PREDICTIONS.json": "ba28f4a2dce4899194b5a690ec01122bb6c9bdf713d88ac58bf6e1f9df595a2e",
+    "Forecasted/kl8/2026-08-10/predictions.csv": "e27e3f8ebd8e7b6fff77023ec8806c86b33c010633b5a8bf0f25d874289b8366",
+    "Forecasted/kl8/2026-08-11/daily_report.json": "702831d8fb54ce61830cf97f891ca193abb92d6d2610b3a7cc012880bdc53fc7",
+    "Forecasted/kl8/2026-08-11/ALL_METHODS_PREDICTIONS.json": "97983f839285df4b20beffa8e3bc9a6f8d0780c077207302b19f8ba7856207c4",
+    "Forecasted/kl8/2026-08-11/predictions.csv": "51f9149b64a39f1fce612a081fe250f925b3f2aeb6f35c09936eef2963bf858f",
+    "Forecasted/kl8/2026-08-12/daily_report.json": "6dd36d4d9a107497b92bf6ce35da2024fc17882c1da1325789b37175c77f0903",
+    "Forecasted/kl8/2026-08-12/ALL_METHODS_PREDICTIONS.json": "00b48e604c70447aa2834d7637e472cf92fcb1be50de3cc4d54085187f4cbfd2",
+    "Forecasted/kl8/2026-08-12/predictions.csv": "4bed984f95b246129c339ebf020256ad5fe28e6ab64a69227c1df84de2158feb",
+    "Forecasted/kl8/2026-08-13/daily_report.json": "581da95a79edd8074aace017d1c366ea1eeb2fee0b4b93c3a8b6fed025a428db",
+    "Forecasted/kl8/2026-08-13/ALL_METHODS_PREDICTIONS.json": "f2f79fead179cbf5b7e6f241915796cc8b27d0ae03ecab8ec2973be429440be8",
+    "Forecasted/kl8/2026-08-13/predictions.csv": "6e3ef640457a5d046ab3387b2cf71e9c5c696477fbebccbd419d7179b21d6463",
+    "Forecasted/kl8/2026-08-14/daily_report.json": "33112fcd4ec58e99c313211e76339a02ec495055babde1702ee332e7ed1c8ff4",
+    "Forecasted/kl8/2026-08-14/ALL_METHODS_PREDICTIONS.json": "40e2a3446fcd064b2299b9d7b3ee3287c4b606c7e6f6758602686918695c24c9",
+    "Forecasted/kl8/2026-08-14/predictions.csv": "49cbb08fb883b51efdd69c55c30e328f29aae3f1f1395f3147bbed6f88b525ad",
+    "Forecasted/kl8/2026-08-15/daily_report.json": "5920351da8a2006209740596652e4979d7adefb4f710ffa263cec3e4b870cbe7",
+    "Forecasted/kl8/2026-08-15/ALL_METHODS_PREDICTIONS.json": "84504d36d101fa6a24d1a2ffc1e87d3ae240529cd4ea442c2f2f107623c6eb9a",
+    "Forecasted/kl8/2026-08-15/predictions.csv": "e7ec148a01a37c06c90a7546cf9f3d10c5c10c81282789ad870978ba49150aad",
+    "Forecasted/kl8/2026-08-16/daily_report.json": "cd630f7eee782ecda1e8ba90acc8c4579d60455ce450ba80720ffc4781f33113",
+    "Forecasted/kl8/2026-08-16/ALL_METHODS_PREDICTIONS.json": "6411f34a2ac3b8a43bb893614c8528585a7348e2f4cdd96812535101c0cdaf4c",
+    "Forecasted/kl8/2026-08-16/predictions.csv": "a6f65c6a025e8df537d818dc17700c672c16e671a518f7efab4b26e6263b2f56",
+    "Forecasted/kl8/2026-08-17/daily_report.json": "a7b9daba22f476476026a02ac3d04f67bcc422f5a2dee8390f48e0ea018bb860",
+    "Forecasted/kl8/2026-08-17/ALL_METHODS_PREDICTIONS.json": "4f8c9fafc223d5634302598978eec73495974cecd1740bb6bc35d40c18171160",
+    "Forecasted/kl8/2026-08-17/predictions.csv": "67a2fd5388975d96f1ad0c5de4d053bda0a264c7b7d2062295dba3872dd426b2",
+    "Forecasted/kl8/2026-08-18/daily_report.json": "6958818b6a37665dfe6181ca68d44b435aa0e4f65fe55ea3ce69c07eed89590e",
+    "Forecasted/kl8/2026-08-18/ALL_METHODS_PREDICTIONS.json": "0801fb2cb7b0130469ee8e9fdeb2c0f87eea486cfcfc06315f2599123c2c21a0",
+    "Forecasted/kl8/2026-08-18/predictions.csv": "fb535537aa43d1c036c82bbf18e48c11172572081b53bccc83811e8cef82bd42",
+    "Forecasted/kl8/2026-08-19/daily_report.json": "a6fa5be373518c56ef65bfd122315902423ea6fc255d0e95234a9c86b5e7ce54",
+    "Forecasted/kl8/2026-08-19/ALL_METHODS_PREDICTIONS.json": "836ed0fc84eb6f41a63029499f0cc907e12ba6490774f77d28e3df48563c82f2",
+    "Forecasted/kl8/2026-08-19/predictions.csv": "0a2470dfe1c00ad03db6d5489375cc1ed7083022df2a1a2c16f145e5811b92b1",
+    "Forecasted/kl8/2026-08-20/daily_report.json": "fc06d1025c3e58ff5087fb2fd9dea84636c186ea50c53d104a7f26aa6193d9dd",
+    "Forecasted/kl8/2026-08-20/ALL_METHODS_PREDICTIONS.json": "d6e6d6bfc676a882852b95aee9a3256f2e56449ef48fa74604c8ffc5da476830",
+    "Forecasted/kl8/2026-08-20/predictions.csv": "d97ee9d5b39ec09d649eaa33a6959601c0850de382d665fe95a99e6106bb91d3",
+    "Forecasted/kl8/2026-08-21/daily_report.json": "da9cee66fed6ce5d169f303232adf08cac381b52a8affb465a85a70f1bab5569",
+    "Forecasted/kl8/2026-08-21/ALL_METHODS_PREDICTIONS.json": "09b6ce7eef019e638a206bedae981d6ec65d0355c817c0651b62f87391dc9609",
+    "Forecasted/kl8/2026-08-21/predictions.csv": "5d752d62d9a09af58467faf3ddab8bc454f192aad106f95b61b858687952f3cb",
+    "Forecasted/kl8/2026-08-22/daily_report.json": "8f89ee1fd9411525cb8b5dd1653777cdf718344b08bafc5d3c1e5ee1d192239a",
+    "Forecasted/kl8/2026-08-22/ALL_METHODS_PREDICTIONS.json": "1b03247c0654d7e2f64d318e9021369091425cdd816377aa7caaf4855b475b21",
+    "Forecasted/kl8/2026-08-22/predictions.csv": "4b399ada4cc77494c44477012d2d4ad58711ffe430ab8422b58458fd7a217ff7",
+    "Forecasted/kl8/2026-08-23/daily_report.json": "b17585f393ecb46415c2d569652e71111c85a0bfced9c3f6dc81f70c92ee0738",
+    "Forecasted/kl8/2026-08-23/ALL_METHODS_PREDICTIONS.json": "1aa71f7749e394b2b155f968b2e5f08d9e8a739934c5b332ffeb51040c696576",
+    "Forecasted/kl8/2026-08-23/predictions.csv": "b557256c1e6c444f86b9099bab1fdd6046ca8ecba5e4f44097c40e13b43611f7",
+    "Forecasted/kl8/2026-08-24/daily_report.json": "2f3d7cd7c5415b2191250857278a3abaff7cd8fcc80758e326b12c76208df4ec",
+    "Forecasted/kl8/2026-08-24/ALL_METHODS_PREDICTIONS.json": "053b599feb09e07bbfedf312b61450391d9d920dcb592799df7295a536bb7643",
+    "Forecasted/kl8/2026-08-24/predictions.csv": "1d0b7ad8c9d1c6fe0b37ed54d9e6bf1e5ac5ad30aa44b47b2b65037e3018fc6a",
+    "Forecasted/kl8/2026-08-25/daily_report.json": "2c8c53641f812039abcfbf8daff6b87f535281f66c91e1a93b8e29136a01104c",
+    "Forecasted/kl8/2026-08-25/ALL_METHODS_PREDICTIONS.json": "85c4a1fc4d73504725afc21ea994449beda443261258927539edcbe4674e8a74",
+    "Forecasted/kl8/2026-08-25/predictions.csv": "ae0501c062776320dfe0f0decb173439e8e512ccb6fbac34e9206290e435f4b0",
+    "Forecasted/kl8/2026-08-26/daily_report.json": "2c5f01e34e763516b001977946b2197e8165170e7a743273853fafe2ea726b6e",
+    "Forecasted/kl8/2026-08-26/ALL_METHODS_PREDICTIONS.json": "756b1b39d1b2195cd957ffb388c84e338d447f2c716f7a3d23498d7c099e070f",
+    "Forecasted/kl8/2026-08-26/predictions.csv": "4396253dab9695fa5cc701e7b32984e759e78fe9bd5c4a9cacb9a376612feb23",
+    "Forecasted/kl8/2026-08-27/daily_report.json": "a5a0d3eb9b765bf333bb1ae447210d6280c1137c37180e8b1a3383e6a129a4a7",
+    "Forecasted/kl8/2026-08-27/ALL_METHODS_PREDICTIONS.json": "61a4ba1031d264cd22645afb4a61d5c66e2395228bcb6843c48e73a16712c463",
+    "Forecasted/kl8/2026-08-27/predictions.csv": "6e3d77d728c9b77a8ff07d9c92f68806797a00e03b0c573b345d57c83eaf8b29",
+    "Forecasted/kl8/2026-08-28/daily_report.json": "899b5baeaaaeebfbbc3c9681f27080cf15f8116127e3dbf3e0e3dbe1ee74a99d",
+    "Forecasted/kl8/2026-08-28/ALL_METHODS_PREDICTIONS.json": "e12e512881ac68604ed38f7f0f4a15f682ef7603be190e73d038e3082f1ba660",
+    "Forecasted/kl8/2026-08-28/predictions.csv": "c97959fc14384f4daf52963c97c57705fd9b1b70c6e8e4af615dfb1493bade11",
+    "Forecasted/kl8/2026-08-29/daily_report.json": "9a031daffe35d1dcf55c6a7273c4bc7524d0572bef05f8f1627f38e22cd1f679",
+    "Forecasted/kl8/2026-08-29/ALL_METHODS_PREDICTIONS.json": "ee661969d7d4d1051bbc0acc440b2ce4400ddfd78e791ae22524f43939ee0eb7",
+    "Forecasted/kl8/2026-08-29/predictions.csv": "1dcc8a30ab41550fcaae85b4c91245673975469c4420cc86e2d49f33b360d906",
+    "Forecasted/kl8/2026-08-30/daily_report.json": "2b69cee6db9c92484dff5e5b1e64882c68ff18a409ca9fc62d9c6100cf31dc6a",
+    "Forecasted/kl8/2026-08-30/ALL_METHODS_PREDICTIONS.json": "c4c0bd0c9df72662f374231295ef3e97c55e7129cbe1182773324468dd28e3ef",
+    "Forecasted/kl8/2026-08-30/predictions.csv": "64b50aa08e2ecd0097c740676b747454924faae802b23fe8651319c14fd6bda5",
+    "Forecasted/kl8/2026-08-31/daily_report.json": "d9178a55049324583f958c18d307b4f0a93487c540b482138a0153e17fb58005",
+    "Forecasted/kl8/2026-08-31/ALL_METHODS_PREDICTIONS.json": "04d7c646ff6cbacacb490180ae9594973ac6cfd0b52f583158073137ff88e7ed",
+    "Forecasted/kl8/2026-08-31/predictions.csv": "d2b111c70bb7fbdfca20b25536fdafd6a353466ddb7d261f5c3f3fbb7aaa74a0",
+    "Forecasted/kl8/2026-09-01/daily_report.json": "cb7b1f1b9e5a661f86adda3af0dfc398c0518c66adb5ee19e0719c7bb22779a1",
+    "Forecasted/kl8/2026-09-01/ALL_METHODS_PREDICTIONS.json": "3c454f082e9295d00f068f38ac16b07ed94bf8d9afca04c6ae5f81b19154f400",
+    "Forecasted/kl8/2026-09-01/predictions.csv": "1138c24614836e1d80388790050d6dcb284717fd1260ea57deb6b7dbc46167a0",
+    "Forecasted/kl8/2026-09-02/daily_report.json": "3975b5397604c17edfe2e58b5bcdb1da670095340a6516fff3226ceb7f93e252",
+    "Forecasted/kl8/2026-09-02/ALL_METHODS_PREDICTIONS.json": "723ae63f68ca5bf04fe71df824bd0d8ab41cbddff4462a9ef407f8c19bc79f4d",
+    "Forecasted/kl8/2026-09-02/predictions.csv": "454cc1c066cfd2dbd5ae090588395a0a76b6758b69ba32b1086a6c363d03656a",
+    "Forecasted/kl8/2026-09-03/daily_report.json": "e67dc3f014af5d32994935424a66a1c9c20aef1530850c32b64c7f58fa74e2a8",
+    "Forecasted/kl8/2026-09-03/ALL_METHODS_PREDICTIONS.json": "bce9b7c359fd9338a2c8902540b26dc454e730a7fac86b057740a270d489ba69",
+    "Forecasted/kl8/2026-09-03/predictions.csv": "7d576f2cae7bc61ff657b3f35008274263dbaf0948ae5b7bf6b65293dfa0812e",
+    "Forecasted/kl8/2026-09-04/daily_report.json": "b57d696cc145c27b0cdf7ade89f2de30727de71a54cecc4c0a7173844859b844",
+    "Forecasted/kl8/2026-09-04/ALL_METHODS_PREDICTIONS.json": "6348d34ffd7f72a6cd0889f3e00172d8bab6e2bb60cd32517899cacb062b122c",
+    "Forecasted/kl8/2026-09-04/predictions.csv": "bcb4e9c357a3b9d0bf81a1875637de7e033d72b5b4ede629aeeb7e4a910d8e4a",
+    "Forecasted/kl8/2026-09-05/daily_report.json": "92cb27a28eb55cc7392795b275ab980442e942fd0526ccfe039f7bdac5e90a74",
+    "Forecasted/kl8/2026-09-05/ALL_METHODS_PREDICTIONS.json": "b56258194aba6585a3486c49448286c3368731fd28c15054860d6f38b93558cd",
+    "Forecasted/kl8/2026-09-05/predictions.csv": "67312ef7bc5d1a4ae3f2e9a4588ebc5ddcfe833503dda912e437e61ef7d89bcf",
+    "Forecasted/kl8/2026-09-06/daily_report.json": "e0d717f226d5e8793ec24923c3282644372df429f69910a20d8cb5f786ec2cf7",
+    "Forecasted/kl8/2026-09-06/ALL_METHODS_PREDICTIONS.json": "12e3e881ae43714893a61e2446876fb7fda7e6a8e9190bdd0847a6948d9c33c4",
+    "Forecasted/kl8/2026-09-06/predictions.csv": "2f65c0a9b22f611fee0c080db04c0b9ba3f2c264f4c25da0890a6e882d41fb7d",
+    "Forecasted/kl8/2026-09-07/daily_report.json": "0e3e24ff706f3defc86f0d14759f8517ad596cdb1b323a6150d9ee39abcd5721",
+    "Forecasted/kl8/2026-09-07/ALL_METHODS_PREDICTIONS.json": "a29eb29c67b283c5db63d05724e5010cc1a42ff1e1e895754ef2b3d21ebda9bd",
+    "Forecasted/kl8/2026-09-07/predictions.csv": "10643e8c7e57b717ce1488c9b7bb39c31b8160b36fa8d182e72408e3c45ced8f",
+    "Forecasted/kl8/2026-09-08/daily_report.json": "c1a9a10b6d78084e60a10787b818c06b386fa95fa85a170e2ba37c08da42b103",
+    "Forecasted/kl8/2026-09-08/ALL_METHODS_PREDICTIONS.json": "6b78d1e1e0a16128238e4712f2abb0c252be6a7d754bb2511297756d7b332ca8",
+    "Forecasted/kl8/2026-09-08/predictions.csv": "e4f961069d945e2531e3e80b9d95715a43a481c003567d2df019ba4983ffc02f",
+    "Forecasted/kl8/2026-09-09/daily_report.json": "2e74bfcbc2b83b00e2efe66d4c6e9d60a2a6f76f17eaef096bc0635c03abdb3e",
+    "Forecasted/kl8/2026-09-09/ALL_METHODS_PREDICTIONS.json": "1261dedcc30f1f2c64012a581e4239867fe299d91ec715e733ca64199d6afc07",
+    "Forecasted/kl8/2026-09-09/predictions.csv": "5f6e429c69cc41cdfc4c98d7082fe10f68e6e3bea51bb188ad77c07b8e90741c",
+    "Forecasted/kl8/2026-09-10/daily_report.json": "19a7ea7ac71e32a568a016f20b82fc3373fb63c20f4a2661042fb661e28400aa",
+    "Forecasted/kl8/2026-09-10/ALL_METHODS_PREDICTIONS.json": "06a4b78a42ba99575cef1a5ea6fb333c9db394df78078dadc41058b935f0a435",
+    "Forecasted/kl8/2026-09-10/predictions.csv": "df7bf22d3e4304e136e12659d01f909a656bdf4e2eaa0d6721a0d94c49486f21",
+    "Forecasted/kl8/2026-09-11/daily_report.json": "3ef2144e4dacef10637cd19a0e4f0c215be8186edf020136c7cd2019d21f78d3",
+    "Forecasted/kl8/2026-09-11/ALL_METHODS_PREDICTIONS.json": "2501b0ca0a57d322a3e28eecacb379a9450abe9e32fad1909f7aeaac3e7b14d4",
+    "Forecasted/kl8/2026-09-11/predictions.csv": "20755b8a521d0957a323f26bef1f14f0a2fa3bb1b40c5fc5726f7930868fcbce",
+    "Forecasted/kl8/2026-09-12/daily_report.json": "caaa1bda9423afe5f505f292391f27a5218c10106dc64cc7ef904696b21cec70",
+    "Forecasted/kl8/2026-09-12/ALL_METHODS_PREDICTIONS.json": "f77bc3e092b54295ef02fae6c5a4feff8b7e80deaafe60455479ced15e846b8c",
+    "Forecasted/kl8/2026-09-12/predictions.csv": "0843ea56e79452b64e494a2ee7696bc28dd3ac94aff74a9c571b5d47c4530934",
+    "Forecasted/kl8/2026-09-13/daily_report.json": "1159113fba7581736000d5750055883f149ee584c27cd421c512d79def383570",
+    "Forecasted/kl8/2026-09-13/ALL_METHODS_PREDICTIONS.json": "90d8ce4830cdeb33faebbb443fed9e4f2ada08bedcfcc8e1843f1ae963a021b7",
+    "Forecasted/kl8/2026-09-13/predictions.csv": "8f136fca23c52f36ad40f94d711b2ab4bec36b43f9c3a61333ea820ad86e0d59",
+    "Forecasted/kl8/2026-09-14/daily_report.json": "fadcb1ca42b521941133d972030b8652bf7e34d642c6c2f952d06804bb251e42",
+    "Forecasted/kl8/2026-09-14/ALL_METHODS_PREDICTIONS.json": "11dd37251b66312e8feadc92da6f7f921575a06d0671c7350292855f420fb4a7",
+    "Forecasted/kl8/2026-09-14/predictions.csv": "aaa93ad8138270f3db85ac5b85c28ec3ad15ccd372dbb97e2d640e01d776ae30"
+  }
+}
