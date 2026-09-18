@@ -1,9 +1,9 @@
 {
   "date": "2026-09-18",
   "eval_days": 248,
-  "total_methods": 492,
-  "active_methods": 465,
-  "pruned_count": 27,
+  "total_methods": 491,
+  "active_methods": 477,
+  "pruned_count": 14,
   "retired_count": 29,
   "retired_methods": [
     {
@@ -100,7 +100,7 @@
       "method": "AG_ChronosWithRegressor[bolt_small]_q0.1",
       "last_day": "2026-08-08",
       "days_since": 40,
-      "n_days": 208
+      "n_days": 207
     },
     {
       "method": "AG_ChronosWithRegressor[bolt_small]_q0.2",
@@ -148,7 +148,7 @@
       "method": "AG_ChronosWithRegressor[bolt_small]_q0.9",
       "last_day": "2026-08-08",
       "days_since": 40,
-      "n_days": 208
+      "n_days": 166
     },
     {
       "method": "AG_ChronosWithRegressor[bolt_small]_qmean",
@@ -212,11 +212,90 @@
       ],
       "recent_rate": 0.2429,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 4,
       "ci_lo": 0.2462,
       "ci_hi": 0.2975,
       "t": 1.71,
       "reliability": "tentative+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "AG_DynamicOptimizedTheta_q0.3",
+      "category": "AG",
+      "n_days": 110,
+      "avg_size": 20.0,
+      "avg_hits": 5.44,
+      "hit_rate": 0.2718,
+      "max_hits": 10,
+      "min_hits": 0,
+      "high_days": 28,
+      "high_rate": 0.255,
+      "trend": -0.0218,
+      "recent_hits": [
+        4,
+        6,
+        4,
+        5,
+        4,
+        7,
+        5,
+        3,
+        4,
+        5,
+        3,
+        8,
+        6,
+        6
+      ],
+      "recent_rate": 0.25,
+      "recent_window": 14,
+      "recent_expected_n": 14,
+      "last_hits": 6,
+      "ci_lo": 0.2532,
+      "ci_hi": 0.2896,
+      "t": 2.31,
+      "reliability": "reliable+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "AG_AutoETS_q0.3",
+      "category": "AG",
+      "n_days": 110,
+      "avg_size": 20.0,
+      "avg_hits": 5.41,
+      "hit_rate": 0.2705,
+      "max_hits": 10,
+      "min_hits": 0,
+      "high_days": 27,
+      "high_rate": 0.245,
+      "trend": -0.0205,
+      "recent_hits": [
+        4,
+        6,
+        4,
+        5,
+        4,
+        7,
+        5,
+        3,
+        4,
+        5,
+        3,
+        8,
+        6,
+        6
+      ],
+      "recent_rate": 0.25,
+      "recent_window": 14,
+      "recent_expected_n": 14,
+      "last_hits": 6,
+      "ci_lo": 0.2527,
+      "ci_hi": 0.2882,
+      "t": 2.2,
+      "reliability": "reliable+",
       "dead": false,
       "dead_reason": ""
     },
@@ -250,6 +329,7 @@
       ],
       "recent_rate": 0.2857,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 7,
       "ci_lo": 0.2562,
       "ci_hi": 0.2839,
@@ -288,6 +368,7 @@
       ],
       "recent_rate": 0.2429,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 5,
       "ci_lo": 0.255,
       "ci_hi": 0.2839,
@@ -326,10 +407,50 @@
       ],
       "recent_rate": 0.2714,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 5,
       "ci_lo": 0.2537,
       "ci_hi": 0.2839,
       "t": 2.54,
+      "reliability": "reliable+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "AG_DeepAR_q0.1",
+      "category": "AG",
+      "n_days": 177,
+      "avg_size": 20.0,
+      "avg_hits": 5.38,
+      "hit_rate": 0.2692,
+      "max_hits": 11,
+      "min_hits": 1,
+      "high_days": 40,
+      "high_rate": 0.226,
+      "trend": 0.0129,
+      "recent_hits": [
+        8,
+        5,
+        7,
+        5,
+        5,
+        5,
+        5,
+        9,
+        4,
+        5,
+        3,
+        9,
+        4,
+        5
+      ],
+      "recent_rate": 0.2821,
+      "recent_window": 14,
+      "recent_expected_n": 14,
+      "last_hits": 5,
+      "ci_lo": 0.2579,
+      "ci_hi": 0.2819,
+      "t": 3.02,
       "reliability": "reliable+",
       "dead": false,
       "dead_reason": ""
@@ -364,6 +485,7 @@
       ],
       "recent_rate": 0.25,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 4,
       "ci_lo": 0.2545,
       "ci_hi": 0.2826,
@@ -383,7 +505,7 @@
       "min_hits": 3,
       "high_days": 3,
       "high_rate": 0.188,
-      "trend": 0.0063,
+      "trend": 0.0062,
       "recent_hits": [
         8,
         4,
@@ -402,49 +524,12 @@
       ],
       "recent_rate": 0.275,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 4,
       "ci_lo": 0.2344,
       "ci_hi": 0.3063,
       "t": 1.03,
       "reliability": "neutral",
-      "dead": false,
-      "dead_reason": ""
-    },
-    {
-      "method": "AG_DynamicOptimizedTheta_q0.3",
-      "category": "AG",
-      "n_days": 121,
-      "avg_size": 20.0,
-      "avg_hits": 5.37,
-      "hit_rate": 0.2686,
-      "max_hits": 10,
-      "min_hits": 0,
-      "high_days": 30,
-      "high_rate": 0.248,
-      "trend": -0.0186,
-      "recent_hits": [
-        4,
-        6,
-        4,
-        5,
-        4,
-        7,
-        5,
-        3,
-        4,
-        5,
-        3,
-        8,
-        6,
-        6
-      ],
-      "recent_rate": 0.25,
-      "recent_window": 14,
-      "last_hits": 6,
-      "ci_lo": 0.2517,
-      "ci_hi": 0.2864,
-      "t": 2.04,
-      "reliability": "reliable+",
       "dead": false,
       "dead_reason": ""
     },
@@ -478,48 +563,11 @@
       ],
       "recent_rate": 0.2714,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 3,
       "ci_lo": 0.2533,
       "ci_hi": 0.2835,
       "t": 2.37,
-      "reliability": "reliable+",
-      "dead": false,
-      "dead_reason": ""
-    },
-    {
-      "method": "AG_AutoETS_q0.3",
-      "category": "AG",
-      "n_days": 121,
-      "avg_size": 20.0,
-      "avg_hits": 5.35,
-      "hit_rate": 0.2674,
-      "max_hits": 10,
-      "min_hits": 0,
-      "high_days": 29,
-      "high_rate": 0.24,
-      "trend": -0.0174,
-      "recent_hits": [
-        4,
-        6,
-        4,
-        5,
-        4,
-        7,
-        5,
-        3,
-        4,
-        5,
-        3,
-        8,
-        6,
-        6
-      ],
-      "recent_rate": 0.25,
-      "recent_window": 14,
-      "last_hits": 6,
-      "ci_lo": 0.2504,
-      "ci_hi": 0.2847,
-      "t": 1.93,
       "reliability": "reliable+",
       "dead": false,
       "dead_reason": ""
@@ -554,6 +602,7 @@
       ],
       "recent_rate": 0.2893,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 2,
       "ci_lo": 0.2537,
       "ci_hi": 0.2814,
@@ -592,6 +641,7 @@
       ],
       "recent_rate": 0.2571,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 5,
       "ci_lo": 0.2521,
       "ci_hi": 0.2827,
@@ -630,6 +680,7 @@
       ],
       "recent_rate": 0.2607,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 4,
       "ci_lo": 0.25,
       "ci_hi": 0.281,
@@ -668,6 +719,7 @@
       ],
       "recent_rate": 0.289,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 2,
       "ci_lo": 0.2521,
       "ci_hi": 0.2802,
@@ -706,6 +758,7 @@
       ],
       "recent_rate": 0.289,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 2,
       "ci_lo": 0.2521,
       "ci_hi": 0.2802,
@@ -744,6 +797,7 @@
       ],
       "recent_rate": 0.2536,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 5,
       "ci_lo": 0.2462,
       "ci_hi": 0.2863,
@@ -782,6 +836,7 @@
       ],
       "recent_rate": 0.2643,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 2,
       "ci_lo": 0.2504,
       "ci_hi": 0.2814,
@@ -820,6 +875,7 @@
       ],
       "recent_rate": 0.276,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 3,
       "ci_lo": 0.2524,
       "ci_hi": 0.2787,
@@ -858,6 +914,7 @@
       ],
       "recent_rate": 0.2536,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 1,
       "ci_lo": 0.2188,
       "ci_hi": 0.3156,
@@ -896,6 +953,7 @@
       ],
       "recent_rate": 0.2607,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 2,
       "ci_lo": 0.2517,
       "ci_hi": 0.2802,
@@ -934,6 +992,7 @@
       ],
       "recent_rate": 0.2321,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 1,
       "ci_lo": 0.2517,
       "ci_hi": 0.2806,
@@ -972,6 +1031,7 @@
       ],
       "recent_rate": 0.2929,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 2,
       "ci_lo": 0.2492,
       "ci_hi": 0.2802,
@@ -1010,6 +1070,7 @@
       ],
       "recent_rate": 0.2786,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 1,
       "ci_lo": 0.25,
       "ci_hi": 0.2814,
@@ -1048,6 +1109,7 @@
       ],
       "recent_rate": 0.2679,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 1,
       "ci_lo": 0.2496,
       "ci_hi": 0.2802,
@@ -1086,6 +1148,7 @@
       ],
       "recent_rate": 0.2857,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 2,
       "ci_lo": 0.2502,
       "ci_hi": 0.2791,
@@ -1124,6 +1187,7 @@
       ],
       "recent_rate": 0.2679,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 1,
       "ci_lo": 0.25,
       "ci_hi": 0.2785,
@@ -1162,6 +1226,7 @@
       ],
       "recent_rate": 0.2536,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 4,
       "ci_lo": 0.2463,
       "ci_hi": 0.281,
@@ -1200,49 +1265,12 @@
       ],
       "recent_rate": 0.3036,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 2,
       "ci_lo": 0.2483,
       "ci_hi": 0.2793,
       "t": 1.77,
       "reliability": "neutral",
-      "dead": false,
-      "dead_reason": ""
-    },
-    {
-      "method": "AG_DeepAR_q0.1",
-      "category": "AG",
-      "n_days": 247,
-      "avg_size": 20.0,
-      "avg_hits": 5.28,
-      "hit_rate": 0.2638,
-      "max_hits": 11,
-      "min_hits": 1,
-      "high_days": 52,
-      "high_rate": 0.211,
-      "trend": 0.0184,
-      "recent_hits": [
-        8,
-        5,
-        7,
-        5,
-        5,
-        5,
-        5,
-        9,
-        4,
-        5,
-        3,
-        9,
-        4,
-        5
-      ],
-      "recent_rate": 0.2821,
-      "recent_window": 14,
-      "last_hits": 5,
-      "ci_lo": 0.2547,
-      "ci_hi": 0.2733,
-      "t": 2.66,
-      "reliability": "reliable+",
       "dead": false,
       "dead_reason": ""
     },
@@ -1276,6 +1304,7 @@
       ],
       "recent_rate": 0.2536,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 1,
       "ci_lo": 0.2483,
       "ci_hi": 0.2781,
@@ -1314,6 +1343,7 @@
       ],
       "recent_rate": 0.2679,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 5,
       "ci_lo": 0.2536,
       "ci_hi": 0.2746,
@@ -1352,6 +1382,7 @@
       ],
       "recent_rate": 0.2714,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 6,
       "ci_lo": 0.2488,
       "ci_hi": 0.2781,
@@ -1390,6 +1421,7 @@
       ],
       "recent_rate": 0.2393,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 4,
       "ci_lo": 0.2483,
       "ci_hi": 0.2793,
@@ -1428,6 +1460,7 @@
       ],
       "recent_rate": 0.2821,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 2,
       "ci_lo": 0.2488,
       "ci_hi": 0.2781,
@@ -1466,6 +1499,7 @@
       ],
       "recent_rate": 0.275,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 2,
       "ci_lo": 0.2487,
       "ci_hi": 0.2785,
@@ -1504,6 +1538,7 @@
       ],
       "recent_rate": 0.2643,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 4,
       "ci_lo": 0.2487,
       "ci_hi": 0.2773,
@@ -1542,6 +1577,7 @@
       ],
       "recent_rate": 0.2607,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 3,
       "ci_lo": 0.2504,
       "ci_hi": 0.276,
@@ -1580,6 +1616,7 @@
       ],
       "recent_rate": 0.2786,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 3,
       "ci_lo": 0.2471,
       "ci_hi": 0.2777,
@@ -1618,6 +1655,7 @@
       ],
       "recent_rate": 0.2565,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 2,
       "ci_lo": 0.2491,
       "ci_hi": 0.2761,
@@ -1656,6 +1694,7 @@
       ],
       "recent_rate": 0.2771,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 3,
       "ci_lo": 0.2496,
       "ci_hi": 0.2754,
@@ -1694,6 +1733,7 @@
       ],
       "recent_rate": 0.2464,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 3,
       "ci_lo": 0.2496,
       "ci_hi": 0.2752,
@@ -1732,6 +1772,7 @@
       ],
       "recent_rate": 0.2429,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 4,
       "ci_lo": 0.2492,
       "ci_hi": 0.2764,
@@ -1770,6 +1811,7 @@
       ],
       "recent_rate": 0.3143,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 7,
       "ci_lo": 0.2471,
       "ci_hi": 0.2781,
@@ -1808,6 +1850,7 @@
       ],
       "recent_rate": 0.2714,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 1,
       "ci_lo": 0.2479,
       "ci_hi": 0.2766,
@@ -1846,6 +1889,7 @@
       ],
       "recent_rate": 0.28,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 3,
       "ci_lo": 0.2493,
       "ci_hi": 0.2751,
@@ -1884,6 +1928,7 @@
       ],
       "recent_rate": 0.2643,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 1,
       "ci_lo": 0.2492,
       "ci_hi": 0.276,
@@ -1922,6 +1967,7 @@
       ],
       "recent_rate": 0.2786,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 2,
       "ci_lo": 0.2467,
       "ci_hi": 0.2769,
@@ -1960,6 +2006,7 @@
       ],
       "recent_rate": 0.2643,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 2,
       "ci_lo": 0.2467,
       "ci_hi": 0.2769,
@@ -1998,6 +2045,7 @@
       ],
       "recent_rate": 0.2643,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 2,
       "ci_lo": 0.2479,
       "ci_hi": 0.2769,
@@ -2036,6 +2084,7 @@
       ],
       "recent_rate": 0.2821,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 2,
       "ci_lo": 0.2492,
       "ci_hi": 0.2746,
@@ -2074,6 +2123,7 @@
       ],
       "recent_rate": 0.2743,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 4,
       "ci_lo": 0.2493,
       "ci_hi": 0.2734,
@@ -2084,6 +2134,84 @@
     }
   ],
   "reliable_methods": [
+    {
+      "method": "AG_DynamicOptimizedTheta_q0.3",
+      "category": "AG",
+      "n_days": 110,
+      "avg_size": 20.0,
+      "avg_hits": 5.44,
+      "hit_rate": 0.2718,
+      "max_hits": 10,
+      "min_hits": 0,
+      "high_days": 28,
+      "high_rate": 0.255,
+      "trend": -0.0218,
+      "recent_hits": [
+        4,
+        6,
+        4,
+        5,
+        4,
+        7,
+        5,
+        3,
+        4,
+        5,
+        3,
+        8,
+        6,
+        6
+      ],
+      "recent_rate": 0.25,
+      "recent_window": 14,
+      "recent_expected_n": 14,
+      "last_hits": 6,
+      "ci_lo": 0.2532,
+      "ci_hi": 0.2896,
+      "t": 2.31,
+      "reliability": "reliable+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "AG_AutoETS_q0.3",
+      "category": "AG",
+      "n_days": 110,
+      "avg_size": 20.0,
+      "avg_hits": 5.41,
+      "hit_rate": 0.2705,
+      "max_hits": 10,
+      "min_hits": 0,
+      "high_days": 27,
+      "high_rate": 0.245,
+      "trend": -0.0205,
+      "recent_hits": [
+        4,
+        6,
+        4,
+        5,
+        4,
+        7,
+        5,
+        3,
+        4,
+        5,
+        3,
+        8,
+        6,
+        6
+      ],
+      "recent_rate": 0.25,
+      "recent_window": 14,
+      "recent_expected_n": 14,
+      "last_hits": 6,
+      "ci_lo": 0.2527,
+      "ci_hi": 0.2882,
+      "t": 2.2,
+      "reliability": "reliable+",
+      "dead": false,
+      "dead_reason": ""
+    },
     {
       "method": "xLSTM_h256_w30",
       "category": "xLSTM",
@@ -2114,6 +2242,7 @@
       ],
       "recent_rate": 0.2857,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 7,
       "ci_lo": 0.2562,
       "ci_hi": 0.2839,
@@ -2152,6 +2281,7 @@
       ],
       "recent_rate": 0.2429,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 5,
       "ci_lo": 0.255,
       "ci_hi": 0.2839,
@@ -2190,10 +2320,50 @@
       ],
       "recent_rate": 0.2714,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 5,
       "ci_lo": 0.2537,
       "ci_hi": 0.2839,
       "t": 2.54,
+      "reliability": "reliable+",
+      "dead": false,
+      "dead_reason": ""
+    },
+    {
+      "method": "AG_DeepAR_q0.1",
+      "category": "AG",
+      "n_days": 177,
+      "avg_size": 20.0,
+      "avg_hits": 5.38,
+      "hit_rate": 0.2692,
+      "max_hits": 11,
+      "min_hits": 1,
+      "high_days": 40,
+      "high_rate": 0.226,
+      "trend": 0.0129,
+      "recent_hits": [
+        8,
+        5,
+        7,
+        5,
+        5,
+        5,
+        5,
+        9,
+        4,
+        5,
+        3,
+        9,
+        4,
+        5
+      ],
+      "recent_rate": 0.2821,
+      "recent_window": 14,
+      "recent_expected_n": 14,
+      "last_hits": 5,
+      "ci_lo": 0.2579,
+      "ci_hi": 0.2819,
+      "t": 3.02,
       "reliability": "reliable+",
       "dead": false,
       "dead_reason": ""
@@ -2228,48 +2398,11 @@
       ],
       "recent_rate": 0.25,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 4,
       "ci_lo": 0.2545,
       "ci_hi": 0.2826,
       "t": 2.57,
-      "reliability": "reliable+",
-      "dead": false,
-      "dead_reason": ""
-    },
-    {
-      "method": "AG_DynamicOptimizedTheta_q0.3",
-      "category": "AG",
-      "n_days": 121,
-      "avg_size": 20.0,
-      "avg_hits": 5.37,
-      "hit_rate": 0.2686,
-      "max_hits": 10,
-      "min_hits": 0,
-      "high_days": 30,
-      "high_rate": 0.248,
-      "trend": -0.0186,
-      "recent_hits": [
-        4,
-        6,
-        4,
-        5,
-        4,
-        7,
-        5,
-        3,
-        4,
-        5,
-        3,
-        8,
-        6,
-        6
-      ],
-      "recent_rate": 0.25,
-      "recent_window": 14,
-      "last_hits": 6,
-      "ci_lo": 0.2517,
-      "ci_hi": 0.2864,
-      "t": 2.04,
       "reliability": "reliable+",
       "dead": false,
       "dead_reason": ""
@@ -2304,48 +2437,11 @@
       ],
       "recent_rate": 0.2714,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 3,
       "ci_lo": 0.2533,
       "ci_hi": 0.2835,
       "t": 2.37,
-      "reliability": "reliable+",
-      "dead": false,
-      "dead_reason": ""
-    },
-    {
-      "method": "AG_AutoETS_q0.3",
-      "category": "AG",
-      "n_days": 121,
-      "avg_size": 20.0,
-      "avg_hits": 5.35,
-      "hit_rate": 0.2674,
-      "max_hits": 10,
-      "min_hits": 0,
-      "high_days": 29,
-      "high_rate": 0.24,
-      "trend": -0.0174,
-      "recent_hits": [
-        4,
-        6,
-        4,
-        5,
-        4,
-        7,
-        5,
-        3,
-        4,
-        5,
-        3,
-        8,
-        6,
-        6
-      ],
-      "recent_rate": 0.25,
-      "recent_window": 14,
-      "last_hits": 6,
-      "ci_lo": 0.2504,
-      "ci_hi": 0.2847,
-      "t": 1.93,
       "reliability": "reliable+",
       "dead": false,
       "dead_reason": ""
@@ -2380,6 +2476,7 @@
       ],
       "recent_rate": 0.2893,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 2,
       "ci_lo": 0.2537,
       "ci_hi": 0.2814,
@@ -2418,6 +2515,7 @@
       ],
       "recent_rate": 0.2571,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 5,
       "ci_lo": 0.2521,
       "ci_hi": 0.2827,
@@ -2456,6 +2554,7 @@
       ],
       "recent_rate": 0.289,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 2,
       "ci_lo": 0.2521,
       "ci_hi": 0.2802,
@@ -2494,6 +2593,7 @@
       ],
       "recent_rate": 0.289,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 2,
       "ci_lo": 0.2521,
       "ci_hi": 0.2802,
@@ -2532,6 +2632,7 @@
       ],
       "recent_rate": 0.2643,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 2,
       "ci_lo": 0.2504,
       "ci_hi": 0.2814,
@@ -2570,6 +2671,7 @@
       ],
       "recent_rate": 0.276,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 3,
       "ci_lo": 0.2524,
       "ci_hi": 0.2787,
@@ -2608,6 +2710,7 @@
       ],
       "recent_rate": 0.2607,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 2,
       "ci_lo": 0.2517,
       "ci_hi": 0.2802,
@@ -2646,6 +2749,7 @@
       ],
       "recent_rate": 0.2321,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 1,
       "ci_lo": 0.2517,
       "ci_hi": 0.2806,
@@ -2684,6 +2788,7 @@
       ],
       "recent_rate": 0.2857,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 2,
       "ci_lo": 0.2502,
       "ci_hi": 0.2791,
@@ -2722,48 +2827,11 @@
       ],
       "recent_rate": 0.2679,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 1,
       "ci_lo": 0.25,
       "ci_hi": 0.2785,
       "t": 1.95,
-      "reliability": "reliable+",
-      "dead": false,
-      "dead_reason": ""
-    },
-    {
-      "method": "AG_DeepAR_q0.1",
-      "category": "AG",
-      "n_days": 247,
-      "avg_size": 20.0,
-      "avg_hits": 5.28,
-      "hit_rate": 0.2638,
-      "max_hits": 11,
-      "min_hits": 1,
-      "high_days": 52,
-      "high_rate": 0.211,
-      "trend": 0.0184,
-      "recent_hits": [
-        8,
-        5,
-        7,
-        5,
-        5,
-        5,
-        5,
-        9,
-        4,
-        5,
-        3,
-        9,
-        4,
-        5
-      ],
-      "recent_rate": 0.2821,
-      "recent_window": 14,
-      "last_hits": 5,
-      "ci_lo": 0.2547,
-      "ci_hi": 0.2733,
-      "t": 2.66,
       "reliability": "reliable+",
       "dead": false,
       "dead_reason": ""
@@ -2798,6 +2866,7 @@
       ],
       "recent_rate": 0.2679,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 5,
       "ci_lo": 0.2536,
       "ci_hi": 0.2746,
@@ -2836,6 +2905,7 @@
       ],
       "recent_rate": 0.2607,
       "recent_window": 14,
+      "recent_expected_n": 14,
       "last_hits": 3,
       "ci_lo": 0.2504,
       "ci_hi": 0.276,
@@ -2857,9 +2927,9 @@
     {
       "method": "DensityOpt_nf_deepar_only_20",
       "reliability": "dead",
-      "n_days": 121,
+      "n_days": 119,
       "hit_rate": 0.255,
-      "ci_hi": 0.2649,
+      "ci_hi": 0.2681,
       "reason": "mechanism-degenerate"
     },
     {
@@ -2927,14 +2997,6 @@
       "reason": "mechanism-degenerate"
     },
     {
-      "method": "AG_SeasonalNaive_q0.7",
-      "reliability": "dead",
-      "n_days": 248,
-      "hit_rate": 0.2383,
-      "ci_hi": 0.2478,
-      "reason": "statistically-dead (n=248, CI_hi=0.248<0.25)"
-    },
-    {
       "method": "Sparse_Theta_s20",
       "reliability": "dead",
       "n_days": 121,
@@ -2951,14 +3013,6 @@
       "reason": "mechanism-degenerate"
     },
     {
-      "method": "AG_DirectTabular_q0.8",
-      "reliability": "dead",
-      "n_days": 248,
-      "hit_rate": 0.2377,
-      "ci_hi": 0.2482,
-      "reason": "statistically-dead (n=248, CI_hi=0.248<0.25)"
-    },
-    {
       "method": "Sparse_Theta_s10",
       "reliability": "dead",
       "n_days": 121,
@@ -2972,94 +3026,6 @@
       "n_days": 121,
       "hit_rate": 0.236,
       "ci_hi": 0.25,
-      "reason": "mechanism-degenerate"
-    },
-    {
-      "method": "AG_RecursiveTabular_q0.2",
-      "reliability": "dead",
-      "n_days": 248,
-      "hit_rate": 0.2353,
-      "ci_hi": 0.2456,
-      "reason": "statistically-dead (n=248, CI_hi=0.246<0.25)"
-    },
-    {
-      "method": "AG_SeasonalNaive_q0.2",
-      "reliability": "dead",
-      "n_days": 248,
-      "hit_rate": 0.2345,
-      "ci_hi": 0.2446,
-      "reason": "statistically-dead (n=248, CI_hi=0.245<0.25)"
-    },
-    {
-      "method": "AG_SeasonalNaive_q0.8",
-      "reliability": "dead",
-      "n_days": 248,
-      "hit_rate": 0.2327,
-      "ci_hi": 0.2431,
-      "reason": "statistically-dead (n=248, CI_hi=0.243<0.25)"
-    },
-    {
-      "method": "AG_RecursiveTabular_q0.7",
-      "reliability": "dead",
-      "n_days": 248,
-      "hit_rate": 0.2315,
-      "ci_hi": 0.2421,
-      "reason": "statistically-dead (n=248, CI_hi=0.242<0.25)"
-    },
-    {
-      "method": "AG_RecursiveTabular_q0.9",
-      "reliability": "dead",
-      "n_days": 248,
-      "hit_rate": 0.2315,
-      "ci_hi": 0.2417,
-      "reason": "statistically-dead (n=248, CI_hi=0.242<0.25)"
-    },
-    {
-      "method": "AG_DirectTabular_q0.9",
-      "reliability": "dead",
-      "n_days": 248,
-      "hit_rate": 0.23,
-      "ci_hi": 0.2397,
-      "reason": "statistically-dead (n=248, CI_hi=0.240<0.25)"
-    },
-    {
-      "method": "AG_DeepAR_q0.9",
-      "reliability": "dead",
-      "n_days": 247,
-      "hit_rate": 0.2298,
-      "ci_hi": 0.2403,
-      "reason": "statistically-dead (n=247, CI_hi=0.240<0.25)"
-    },
-    {
-      "method": "AG_RecursiveTabular_q0.1",
-      "reliability": "dead",
-      "n_days": 248,
-      "hit_rate": 0.2294,
-      "ci_hi": 0.2397,
-      "reason": "statistically-dead (n=248, CI_hi=0.240<0.25)"
-    },
-    {
-      "method": "AG_SeasonalNaive_q0.9",
-      "reliability": "dead",
-      "n_days": 248,
-      "hit_rate": 0.2258,
-      "ci_hi": 0.2367,
-      "reason": "statistically-dead (n=248, CI_hi=0.237<0.25)"
-    },
-    {
-      "method": "AG_SeasonalNaive_q0.1",
-      "reliability": "dead",
-      "n_days": 248,
-      "hit_rate": 0.2208,
-      "ci_hi": 0.231,
-      "reason": "statistically-dead (n=248, CI_hi=0.231<0.25)"
-    },
-    {
-      "method": "E97_ranked_seeds",
-      "reliability": "dead",
-      "n_days": 121,
-      "hit_rate": 0.0,
-      "ci_hi": 0.0,
       "reason": "mechanism-degenerate"
     }
   ],
@@ -3208,6 +3174,40 @@
   "reversal_prefer": [],
   "today_recommended_top3": [
     {
+      "method": "AG_DeepAR_q0.1",
+      "reliability": "reliable+",
+      "n_days": 177,
+      "hit_rate": 0.2692,
+      "ci_lo": 0.2579,
+      "ci_hi": 0.2819,
+      "t": 3.02,
+      "sharpe": 0.227,
+      "avg": 0.2692,
+      "std": 0.0844,
+      "numbers": [
+        1,
+        2,
+        5,
+        6,
+        11,
+        14,
+        21,
+        25,
+        26,
+        32,
+        37,
+        38,
+        44,
+        47,
+        50,
+        57,
+        61,
+        64,
+        69,
+        73
+      ]
+    },
+    {
       "method": "xLSTM_cov_h128_w7cov",
       "reliability": "reliable+",
       "n_days": 121,
@@ -3238,40 +3238,6 @@
         64,
         69,
         71,
-        73
-      ]
-    },
-    {
-      "method": "AG_DeepAR_q0.1",
-      "reliability": "reliable+",
-      "n_days": 247,
-      "hit_rate": 0.2638,
-      "ci_lo": 0.2547,
-      "ci_hi": 0.2733,
-      "t": 2.66,
-      "sharpe": 0.2232,
-      "avg": 0.2638,
-      "std": 0.0811,
-      "numbers": [
-        1,
-        2,
-        5,
-        6,
-        11,
-        14,
-        21,
-        25,
-        26,
-        32,
-        37,
-        38,
-        44,
-        47,
-        50,
-        57,
-        61,
-        64,
-        69,
         73
       ]
     },
@@ -3482,8 +3448,8 @@
     ],
     "intersection_size": 10,
     "methods_used": [
-      "xLSTM_cov_h128_w7cov",
-      "AG_DeepAR_q0.1"
+      "AG_DeepAR_q0.1",
+      "xLSTM_cov_h128_w7cov"
     ],
     "full_union": [
       1,
@@ -3715,10 +3681,10 @@
     "baseline": 0.25,
     "high_threshold": 0.45,
     "very_high_threshold": 0.5,
-    "pooled_day_after_high_mean": 0.2522,
-    "pooled_day_after_high_n": 1261,
-    "n_high_hitters": 331,
-    "n_ignored": 28,
+    "pooled_day_after_high_mean": 0.2541,
+    "pooled_day_after_high_n": 1204,
+    "n_high_hitters": 328,
+    "n_ignored": 15,
     "high_hitters": [
       {
         "method": "AG_DirectTabular_q0.1",
@@ -3727,33 +3693,21 @@
         "n_high50": 3,
         "day_after_high_mean": 0.2727,
         "day_after_high_n": 11,
-        "hit_rate": 0.2502,
-        "ci_lo": 0.2379,
-        "n_days": 248,
+        "hit_rate": 0.2504,
+        "ci_lo": 0.2383,
+        "n_days": 235,
         "label": "spiky"
       },
       {
         "method": "AG_DynamicOptimizedTheta_q0.3",
         "category": "AG",
-        "n_high45": 10,
-        "n_high50": 4,
-        "day_after_high_mean": 0.265,
-        "day_after_high_n": 10,
-        "hit_rate": 0.2686,
-        "ci_lo": 0.2517,
-        "n_days": 121,
-        "label": "spiky"
-      },
-      {
-        "method": "AG_AutoETS_q0.3",
-        "category": "AG",
         "n_high45": 9,
         "n_high50": 4,
-        "day_after_high_mean": 0.2611,
+        "day_after_high_mean": 0.2944,
         "day_after_high_n": 9,
-        "hit_rate": 0.2674,
-        "ci_lo": 0.2504,
-        "n_days": 121,
+        "hit_rate": 0.2718,
+        "ci_lo": 0.2532,
+        "n_days": 110,
         "label": "spiky"
       },
       {
@@ -3775,9 +3729,9 @@
         "n_high50": 2,
         "day_after_high_mean": 0.2722,
         "day_after_high_n": 9,
-        "hit_rate": 0.2638,
-        "ci_lo": 0.2547,
-        "n_days": 247,
+        "hit_rate": 0.2692,
+        "ci_lo": 0.2579,
+        "n_days": 177,
         "label": "spiky"
       },
       {
@@ -3805,12 +3759,24 @@
         "label": "spiky"
       },
       {
+        "method": "AG_AutoETS_q0.3",
+        "category": "AG",
+        "n_high45": 8,
+        "n_high50": 4,
+        "day_after_high_mean": 0.2938,
+        "day_after_high_n": 8,
+        "hit_rate": 0.2705,
+        "ci_lo": 0.2527,
+        "n_days": 110,
+        "label": "spiky"
+      },
+      {
         "method": "AG_Chronos2_q0.7",
         "category": "AG",
         "n_high45": 8,
         "n_high50": 3,
-        "day_after_high_mean": 0.3063,
-        "day_after_high_n": 8,
+        "day_after_high_mean": 0.3214,
+        "day_after_high_n": 7,
         "hit_rate": 0.2502,
         "ci_lo": 0.2395,
         "n_days": 248,
@@ -3841,27 +3807,15 @@
         "label": "spiky"
       },
       {
-        "method": "AG_TemporalFusionTransformer_q0.9",
-        "category": "AG",
-        "n_high45": 8,
-        "n_high50": 2,
-        "day_after_high_mean": 0.275,
-        "day_after_high_n": 8,
-        "hit_rate": 0.2455,
-        "ci_lo": 0.2352,
-        "n_days": 247,
-        "label": "spiky"
-      },
-      {
         "method": "AG_TemporalFusionTransformer_q0.3",
         "category": "AG",
         "n_high45": 8,
         "n_high50": 2,
         "day_after_high_mean": 0.2562,
         "day_after_high_n": 8,
-        "hit_rate": 0.2445,
-        "ci_lo": 0.2336,
-        "n_days": 247,
+        "hit_rate": 0.2453,
+        "ci_lo": 0.2342,
+        "n_days": 244,
         "label": "spiky"
       },
       {
@@ -3869,8 +3823,8 @@
         "category": "AG",
         "n_high45": 8,
         "n_high50": 1,
-        "day_after_high_mean": 0.25,
-        "day_after_high_n": 8,
+        "day_after_high_mean": 0.2643,
+        "day_after_high_n": 7,
         "hit_rate": 0.2476,
         "ci_lo": 0.2364,
         "n_days": 247,
@@ -3883,9 +3837,9 @@
         "n_high50": 1,
         "day_after_high_mean": 0.25,
         "day_after_high_n": 8,
-        "hit_rate": 0.2567,
-        "ci_lo": 0.246,
-        "n_days": 248,
+        "hit_rate": 0.2569,
+        "ci_lo": 0.2468,
+        "n_days": 247,
         "label": "spiky"
       },
       {
@@ -3913,18 +3867,6 @@
         "label": "spiky"
       },
       {
-        "method": "AG_SeasonalNaive_q0.4",
-        "category": "AG",
-        "n_high45": 8,
-        "n_high50": 1,
-        "day_after_high_mean": 0.2437,
-        "day_after_high_n": 8,
-        "hit_rate": 0.2494,
-        "ci_lo": 0.2385,
-        "n_days": 248,
-        "label": "spiky"
-      },
-      {
         "method": "xLSTM_cov_h64_w12cov",
         "category": "xLSTM",
         "n_high45": 7,
@@ -3943,9 +3885,9 @@
         "n_high50": 2,
         "day_after_high_mean": 0.2143,
         "day_after_high_n": 7,
-        "hit_rate": 0.246,
-        "ci_lo": 0.2356,
-        "n_days": 247,
+        "hit_rate": 0.2461,
+        "ci_lo": 0.2352,
+        "n_days": 246,
         "label": "spiky"
       },
       {
@@ -3955,9 +3897,9 @@
         "n_high50": 2,
         "day_after_high_mean": 0.2143,
         "day_after_high_n": 7,
-        "hit_rate": 0.246,
-        "ci_lo": 0.2356,
-        "n_days": 247,
+        "hit_rate": 0.2461,
+        "ci_lo": 0.2352,
+        "n_days": 246,
         "label": "spiky"
       },
       {
@@ -3977,8 +3919,8 @@
         "category": "AG",
         "n_high45": 7,
         "n_high50": 0,
-        "day_after_high_mean": 0.2,
-        "day_after_high_n": 7,
+        "day_after_high_mean": 0.2167,
+        "day_after_high_n": 6,
         "hit_rate": 0.2502,
         "ci_lo": 0.2411,
         "n_days": 247,
@@ -4015,9 +3957,9 @@
         "n_high50": 2,
         "day_after_high_mean": 0.2333,
         "day_after_high_n": 6,
-        "hit_rate": 0.2498,
-        "ci_lo": 0.2395,
-        "n_days": 248,
+        "hit_rate": 0.2492,
+        "ci_lo": 0.2393,
+        "n_days": 244,
         "label": "spiky"
       },
       {
@@ -4033,27 +3975,15 @@
         "label": "spiky"
       },
       {
-        "method": "AG_RecursiveTabular_q0.3",
-        "category": "AG",
-        "n_high45": 6,
-        "n_high50": 1,
-        "day_after_high_mean": 0.2583,
-        "day_after_high_n": 6,
-        "hit_rate": 0.2393,
-        "ci_lo": 0.2292,
-        "n_days": 248,
-        "label": "spiky"
-      },
-      {
         "method": "AG_DirectTabular_q0.7",
         "category": "AG",
         "n_high45": 6,
         "n_high50": 1,
         "day_after_high_mean": 0.25,
         "day_after_high_n": 6,
-        "hit_rate": 0.2494,
-        "ci_lo": 0.2391,
-        "n_days": 248,
+        "hit_rate": 0.25,
+        "ci_lo": 0.2394,
+        "n_days": 188,
         "label": "spiky"
       },
       {
@@ -4063,21 +3993,9 @@
         "n_high50": 1,
         "day_after_high_mean": 0.25,
         "day_after_high_n": 6,
-        "hit_rate": 0.25,
-        "ci_lo": 0.2403,
-        "n_days": 247,
-        "label": "spiky"
-      },
-      {
-        "method": "AG_TemporalFusionTransformer_q0.1",
-        "category": "AG",
-        "n_high45": 6,
-        "n_high50": 1,
-        "day_after_high_mean": 0.2417,
-        "day_after_high_n": 6,
-        "hit_rate": 0.2405,
-        "ci_lo": 0.23,
-        "n_days": 247,
+        "hit_rate": 0.2506,
+        "ci_lo": 0.2408,
+        "n_days": 246,
         "label": "spiky"
       },
       {
@@ -4090,6 +4008,18 @@
         "hit_rate": 0.2518,
         "ci_lo": 0.2421,
         "n_days": 247,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_SeasonalNaive_q0.4",
+        "category": "AG",
+        "n_high45": 6,
+        "n_high50": 1,
+        "day_after_high_mean": 0.2333,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2576,
+        "ci_lo": 0.2446,
+        "n_days": 158,
         "label": "spiky"
       },
       {
@@ -4129,39 +4059,15 @@
         "label": "spiky"
       },
       {
-        "method": "AG_DeepAR_q0.3",
-        "category": "AG",
-        "n_high45": 6,
-        "n_high50": 0,
-        "day_after_high_mean": 0.2333,
-        "day_after_high_n": 6,
-        "hit_rate": 0.2563,
-        "ci_lo": 0.2461,
-        "n_days": 247,
-        "label": "spiky"
-      },
-      {
         "method": "AG_WeightedEnsemble_q0.2",
         "category": "AG",
         "n_high45": 6,
         "n_high50": 0,
-        "day_after_high_mean": 0.2333,
-        "day_after_high_n": 6,
-        "hit_rate": 0.2419,
-        "ci_lo": 0.2312,
-        "n_days": 248,
-        "label": "spiky"
-      },
-      {
-        "method": "AG_WeightedEnsemble_q0.7",
-        "category": "AG",
-        "n_high45": 6,
-        "n_high50": 0,
-        "day_after_high_mean": 0.2333,
-        "day_after_high_n": 6,
-        "hit_rate": 0.246,
-        "ci_lo": 0.2345,
-        "n_days": 248,
+        "day_after_high_mean": 0.24,
+        "day_after_high_n": 5,
+        "hit_rate": 0.2432,
+        "ci_lo": 0.2334,
+        "n_days": 235,
         "label": "spiky"
       },
       {
@@ -4174,6 +4080,18 @@
         "hit_rate": 0.2636,
         "ci_lo": 0.2483,
         "n_days": 121,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_DeepAR_q0.3",
+        "category": "AG",
+        "n_high45": 6,
+        "n_high50": 0,
+        "day_after_high_mean": 0.23,
+        "day_after_high_n": 5,
+        "hit_rate": 0.2553,
+        "ci_lo": 0.2449,
+        "n_days": 237,
         "label": "spiky"
       },
       {
@@ -4198,18 +4116,6 @@
         "hit_rate": 0.2632,
         "ci_lo": 0.2483,
         "n_days": 121,
-        "label": "spiky"
-      },
-      {
-        "method": "AG_WeightedEnsemble_q0.8",
-        "category": "AG",
-        "n_high45": 5,
-        "n_high50": 3,
-        "day_after_high_mean": 0.27,
-        "day_after_high_n": 5,
-        "hit_rate": 0.2496,
-        "ci_lo": 0.2369,
-        "n_days": 248,
         "label": "spiky"
       },
       {
@@ -4285,18 +4191,6 @@
         "label": "spiky"
       },
       {
-        "method": "AG_DeepAR_q0.4",
-        "category": "AG",
-        "n_high45": 5,
-        "n_high50": 2,
-        "day_after_high_mean": 0.23,
-        "day_after_high_n": 5,
-        "hit_rate": 0.2453,
-        "ci_lo": 0.2342,
-        "n_days": 247,
-        "label": "spiky"
-      },
-      {
         "method": "LSTM_cov_h128_w50",
         "category": "LSTM",
         "n_high45": 5,
@@ -4321,6 +4215,18 @@
         "label": "spiky"
       },
       {
+        "method": "AG_DeepAR_q0.4",
+        "category": "AG",
+        "n_high45": 5,
+        "n_high50": 2,
+        "day_after_high_mean": 0.2167,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2442,
+        "ci_lo": 0.2327,
+        "n_days": 234,
+        "label": "spiky"
+      },
+      {
         "method": "AG_Chronos2SmallFineTuned_q0.6",
         "category": "AG",
         "n_high45": 5,
@@ -4330,6 +4236,18 @@
         "hit_rate": 0.2455,
         "ci_lo": 0.2354,
         "n_days": 247,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_TemporalFusionTransformer_q0.1",
+        "category": "AG",
+        "n_high45": 5,
+        "n_high50": 1,
+        "day_after_high_mean": 0.2833,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2412,
+        "ci_lo": 0.2267,
+        "n_days": 148,
         "label": "spiky"
       },
       {
@@ -4354,18 +4272,6 @@
         "hit_rate": 0.2628,
         "ci_lo": 0.2504,
         "n_days": 121,
-        "label": "spiky"
-      },
-      {
-        "method": "AG_RecursiveTabular_q0.6",
-        "category": "AG",
-        "n_high45": 5,
-        "n_high50": 1,
-        "day_after_high_mean": 0.26,
-        "day_after_high_n": 5,
-        "hit_rate": 0.2417,
-        "ci_lo": 0.231,
-        "n_days": 248,
         "label": "spiky"
       },
       {
@@ -4429,18 +4335,6 @@
         "label": "spiky"
       },
       {
-        "method": "AG_SeasonalNaive_q0.9",
-        "category": "AG",
-        "n_high45": 5,
-        "n_high50": 1,
-        "day_after_high_mean": 0.21,
-        "day_after_high_n": 5,
-        "hit_rate": 0.2258,
-        "ci_lo": 0.2151,
-        "n_days": 248,
-        "label": "ignore"
-      },
-      {
         "method": "LSTM_h256_w30",
         "category": "LSTM",
         "n_high45": 5,
@@ -4477,18 +4371,6 @@
         "label": "spiky"
       },
       {
-        "method": "AG_RecursiveTabular_q0.4",
-        "category": "AG",
-        "n_high45": 5,
-        "n_high50": 0,
-        "day_after_high_mean": 0.29,
-        "day_after_high_n": 5,
-        "hit_rate": 0.2478,
-        "ci_lo": 0.2383,
-        "n_days": 248,
-        "label": "spiky"
-      },
-      {
         "method": "xLSTM_h64_w10",
         "category": "xLSTM",
         "n_high45": 5,
@@ -4501,15 +4383,15 @@
         "label": "spiky"
       },
       {
-        "method": "AG_RecursiveTabular_q0.8",
+        "method": "AG_WeightedEnsemble_q0.7",
         "category": "AG",
         "n_high45": 5,
         "n_high50": 0,
-        "day_after_high_mean": 0.27,
+        "day_after_high_mean": 0.25,
         "day_after_high_n": 5,
-        "hit_rate": 0.2399,
-        "ci_lo": 0.2298,
-        "n_days": 248,
+        "hit_rate": 0.2462,
+        "ci_lo": 0.2353,
+        "n_days": 234,
         "label": "spiky"
       },
       {
@@ -4522,18 +4404,6 @@
         "hit_rate": 0.2537,
         "ci_lo": 0.2364,
         "n_days": 121,
-        "label": "spiky"
-      },
-      {
-        "method": "AG_DeepAR_q0.2",
-        "category": "AG",
-        "n_high45": 5,
-        "n_high50": 0,
-        "day_after_high_mean": 0.23,
-        "day_after_high_n": 5,
-        "hit_rate": 0.246,
-        "ci_lo": 0.2364,
-        "n_days": 247,
         "label": "spiky"
       },
       {
@@ -4558,6 +4428,18 @@
         "hit_rate": 0.2429,
         "ci_lo": 0.2331,
         "n_days": 248,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_DeepAR_q0.2",
+        "category": "AG",
+        "n_high45": 5,
+        "n_high50": 0,
+        "day_after_high_mean": 0.2125,
+        "day_after_high_n": 4,
+        "hit_rate": 0.2471,
+        "ci_lo": 0.2374,
+        "n_days": 238,
         "label": "spiky"
       },
       {
@@ -4606,6 +4488,18 @@
         "hit_rate": 0.2554,
         "ci_lo": 0.2405,
         "n_days": 121,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_WeightedEnsemble_q0.8",
+        "category": "AG",
+        "n_high45": 4,
+        "n_high50": 2,
+        "day_after_high_mean": 0.3167,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2527,
+        "ci_lo": 0.2402,
+        "n_days": 205,
         "label": "spiky"
       },
       {
@@ -4669,18 +4563,6 @@
         "label": "spiky"
       },
       {
-        "method": "AG_WeightedEnsemble_q0.9",
-        "category": "AG",
-        "n_high45": 4,
-        "n_high50": 2,
-        "day_after_high_mean": 0.2375,
-        "day_after_high_n": 4,
-        "hit_rate": 0.2433,
-        "ci_lo": 0.2327,
-        "n_days": 248,
-        "label": "spiky"
-      },
-      {
         "method": "DensityOpt_lstm_staple_b3_sel15_overdue5_20",
         "category": "DensityOpt",
         "n_high45": 4,
@@ -4709,11 +4591,11 @@
         "category": "AG",
         "n_high45": 4,
         "n_high50": 2,
-        "day_after_high_mean": 0.225,
-        "day_after_high_n": 4,
-        "hit_rate": 0.2403,
-        "ci_lo": 0.23,
-        "n_days": 248,
+        "day_after_high_mean": 0.2333,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2398,
+        "ci_lo": 0.227,
+        "n_days": 161,
         "label": "spiky"
       },
       {
@@ -4753,6 +4635,18 @@
         "label": "spiky"
       },
       {
+        "method": "AG_DeepAR_q0.8",
+        "category": "AG",
+        "n_high45": 4,
+        "n_high50": 1,
+        "day_after_high_mean": 0.3,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2565,
+        "ci_lo": 0.2453,
+        "n_days": 169,
+        "label": "spiky"
+      },
+      {
         "method": "LSTM_cov_h256_w3",
         "category": "LSTM",
         "n_high45": 4,
@@ -4789,15 +4683,27 @@
         "label": "spiky"
       },
       {
+        "method": "AG_WeightedEnsemble_q0.4",
+        "category": "AG",
+        "n_high45": 4,
+        "n_high50": 1,
+        "day_after_high_mean": 0.2833,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2579,
+        "ci_lo": 0.2476,
+        "n_days": 247,
+        "label": "spiky"
+      },
+      {
         "method": "AG_WeightedEnsemble_q0.6",
         "category": "AG",
         "n_high45": 4,
         "n_high50": 1,
         "day_after_high_mean": 0.275,
         "day_after_high_n": 4,
-        "hit_rate": 0.2546,
-        "ci_lo": 0.2454,
-        "n_days": 248,
+        "hit_rate": 0.2557,
+        "ci_lo": 0.2459,
+        "n_days": 244,
         "label": "spiky"
       },
       {
@@ -4837,6 +4743,18 @@
         "label": "spiky"
       },
       {
+        "method": "AG_RecursiveTabular_q0.6",
+        "category": "AG",
+        "n_high45": 4,
+        "n_high50": 1,
+        "day_after_high_mean": 0.2625,
+        "day_after_high_n": 4,
+        "hit_rate": 0.25,
+        "ci_lo": 0.2363,
+        "n_days": 168,
+        "label": "spiky"
+      },
+      {
         "method": "DensityOpt_lstm_staple_b15_sel17_overdue3_20",
         "category": "DensityOpt",
         "n_high45": 4,
@@ -4861,18 +4779,6 @@
         "label": "spiky"
       },
       {
-        "method": "AG_DeepAR_q0.8",
-        "category": "AG",
-        "n_high45": 4,
-        "n_high50": 1,
-        "day_after_high_mean": 0.25,
-        "day_after_high_n": 4,
-        "hit_rate": 0.2528,
-        "ci_lo": 0.2419,
-        "n_days": 247,
-        "label": "spiky"
-      },
-      {
         "method": "DensityOpt_ag_lstm_beta20_sel17_ov3_20",
         "category": "DensityOpt",
         "n_high45": 4,
@@ -4894,18 +4800,6 @@
         "hit_rate": 0.2587,
         "ci_lo": 0.243,
         "n_days": 121,
-        "label": "spiky"
-      },
-      {
-        "method": "AG_WeightedEnsemble_q0.4",
-        "category": "AG",
-        "n_high45": 4,
-        "n_high50": 1,
-        "day_after_high_mean": 0.2375,
-        "day_after_high_n": 4,
-        "hit_rate": 0.2573,
-        "ci_lo": 0.2462,
-        "n_days": 248,
         "label": "spiky"
       },
       {
@@ -4981,18 +4875,6 @@
         "label": "spiky"
       },
       {
-        "method": "AG_DeepAR_q0.7",
-        "category": "AG",
-        "n_high45": 4,
-        "n_high50": 1,
-        "day_after_high_mean": 0.2125,
-        "day_after_high_n": 4,
-        "hit_rate": 0.2413,
-        "ci_lo": 0.2308,
-        "n_days": 247,
-        "label": "spiky"
-      },
-      {
         "method": "LSTM_cov_h256_w30",
         "category": "LSTM",
         "n_high45": 4,
@@ -5005,15 +4887,27 @@
         "label": "spiky"
       },
       {
+        "method": "AG_SeasonalNaive_q0.9",
+        "category": "AG",
+        "n_high45": 4,
+        "n_high50": 1,
+        "day_after_high_mean": 0.2,
+        "day_after_high_n": 4,
+        "hit_rate": 0.2514,
+        "ci_lo": 0.2351,
+        "n_days": 104,
+        "label": "spiky"
+      },
+      {
         "method": "AG_WeightedEnsemble_q0.5",
         "category": "AG",
         "n_high45": 4,
         "n_high50": 1,
         "day_after_high_mean": 0.2,
         "day_after_high_n": 4,
-        "hit_rate": 0.2486,
-        "ci_lo": 0.2375,
-        "n_days": 248,
+        "hit_rate": 0.2482,
+        "ci_lo": 0.2381,
+        "n_days": 247,
         "label": "spiky"
       },
       {
@@ -5053,30 +4947,6 @@
         "label": "spiky"
       },
       {
-        "method": "AG_RecursiveTabular_q0.5",
-        "category": "AG",
-        "n_high45": 4,
-        "n_high50": 1,
-        "day_after_high_mean": 0.1875,
-        "day_after_high_n": 4,
-        "hit_rate": 0.2427,
-        "ci_lo": 0.2325,
-        "n_days": 240,
-        "label": "spiky"
-      },
-      {
-        "method": "AG_RecursiveTabular_qmean",
-        "category": "AG",
-        "n_high45": 4,
-        "n_high50": 1,
-        "day_after_high_mean": 0.1875,
-        "day_after_high_n": 4,
-        "hit_rate": 0.2427,
-        "ci_lo": 0.2325,
-        "n_days": 240,
-        "label": "spiky"
-      },
-      {
         "method": "DensityOpt_ag_lstm_core16_ag2_ov2_20",
         "category": "DensityOpt",
         "n_high45": 4,
@@ -5095,9 +4965,9 @@
         "n_high50": 0,
         "day_after_high_mean": 0.3125,
         "day_after_high_n": 4,
-        "hit_rate": 0.2441,
-        "ci_lo": 0.2334,
-        "n_days": 247,
+        "hit_rate": 0.2458,
+        "ci_lo": 0.234,
+        "n_days": 228,
         "label": "spiky"
       },
       {
@@ -5155,9 +5025,9 @@
         "n_high50": 0,
         "day_after_high_mean": 0.2875,
         "day_after_high_n": 4,
-        "hit_rate": 0.2483,
-        "ci_lo": 0.2339,
-        "n_days": 121,
+        "hit_rate": 0.2495,
+        "ci_lo": 0.2327,
+        "n_days": 98,
         "label": "spiky"
       },
       {
@@ -5167,9 +5037,9 @@
         "n_high50": 0,
         "day_after_high_mean": 0.2875,
         "day_after_high_n": 4,
-        "hit_rate": 0.2492,
-        "ci_lo": 0.2347,
-        "n_days": 121,
+        "hit_rate": 0.2505,
+        "ci_lo": 0.2337,
+        "n_days": 98,
         "label": "spiky"
       },
       {
@@ -5209,6 +5079,42 @@
         "label": "spiky"
       },
       {
+        "method": "AG_DeepAR_q0.6",
+        "category": "AG",
+        "n_high45": 4,
+        "n_high50": 0,
+        "day_after_high_mean": 0.2833,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2493,
+        "ci_lo": 0.2393,
+        "n_days": 230,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_RecursiveTabular_q0.8",
+        "category": "AG",
+        "n_high45": 4,
+        "n_high50": 0,
+        "day_after_high_mean": 0.2833,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2586,
+        "ci_lo": 0.2427,
+        "n_days": 110,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_TemporalFusionTransformer_q0.9",
+        "category": "AG",
+        "n_high45": 4,
+        "n_high50": 0,
+        "day_after_high_mean": 0.275,
+        "day_after_high_n": 4,
+        "hit_rate": 0.2515,
+        "ci_lo": 0.2372,
+        "n_days": 133,
+        "label": "spiky"
+      },
+      {
         "method": "DensityOpt_recency_top7_K7_20",
         "category": "DensityOpt",
         "n_high45": 4,
@@ -5230,18 +5136,6 @@
         "hit_rate": 0.2541,
         "ci_lo": 0.2388,
         "n_days": 121,
-        "label": "spiky"
-      },
-      {
-        "method": "AG_DeepAR_q0.6",
-        "category": "AG",
-        "n_high45": 4,
-        "n_high50": 0,
-        "day_after_high_mean": 0.25,
-        "day_after_high_n": 4,
-        "hit_rate": 0.2478,
-        "ci_lo": 0.2385,
-        "n_days": 247,
         "label": "spiky"
       },
       {
@@ -5329,18 +5223,6 @@
         "label": "spiky"
       },
       {
-        "method": "AG_SeasonalNaive_q0.1",
-        "category": "AG",
-        "n_high45": 4,
-        "n_high50": 0,
-        "day_after_high_mean": 0.225,
-        "day_after_high_n": 4,
-        "hit_rate": 0.2208,
-        "ci_lo": 0.2111,
-        "n_days": 248,
-        "label": "ignore"
-      },
-      {
         "method": "LSTM_h64_w3",
         "category": "LSTM",
         "n_high45": 4,
@@ -5353,30 +5235,6 @@
         "label": "spiky"
       },
       {
-        "method": "AG_WeightedEnsemble_q0.1",
-        "category": "AG",
-        "n_high45": 4,
-        "n_high50": 0,
-        "day_after_high_mean": 0.1875,
-        "day_after_high_n": 4,
-        "hit_rate": 0.2405,
-        "ci_lo": 0.2306,
-        "n_days": 248,
-        "label": "spiky"
-      },
-      {
-        "method": "AG_Chronos2SmallFineTuned_q0.2",
-        "category": "AG",
-        "n_high45": 4,
-        "n_high50": 0,
-        "day_after_high_mean": 0.1625,
-        "day_after_high_n": 4,
-        "hit_rate": 0.2462,
-        "ci_lo": 0.2362,
-        "n_days": 247,
-        "label": "spiky"
-      },
-      {
         "method": "AG_Toto2_q0.6",
         "category": "AG",
         "n_high45": 4,
@@ -5386,6 +5244,30 @@
         "hit_rate": 0.255,
         "ci_lo": 0.2275,
         "n_days": 40,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_Chronos2SmallFineTuned_q0.2",
+        "category": "AG",
+        "n_high45": 4,
+        "n_high50": 0,
+        "day_after_high_mean": 0.15,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2462,
+        "ci_lo": 0.2362,
+        "n_days": 247,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_WeightedEnsemble_q0.1",
+        "category": "AG",
+        "n_high45": 4,
+        "n_high50": 0,
+        "day_after_high_mean": 0.15,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2404,
+        "ci_lo": 0.2283,
+        "n_days": 166,
         "label": "spiky"
       },
       {
@@ -5659,9 +5541,9 @@
         "n_high50": 2,
         "day_after_high_mean": 0.1833,
         "day_after_high_n": 3,
-        "hit_rate": 0.2508,
-        "ci_lo": 0.2401,
-        "n_days": 248,
+        "hit_rate": 0.2504,
+        "ci_lo": 0.2404,
+        "n_days": 245,
         "label": "spiky"
       },
       {
@@ -5672,8 +5554,8 @@
         "day_after_high_mean": 0.1833,
         "day_after_high_n": 3,
         "hit_rate": 0.2597,
-        "ci_lo": 0.2368,
-        "n_days": 121,
+        "ci_lo": 0.2429,
+        "n_days": 119,
         "label": "spiky"
       },
       {
@@ -5683,9 +5565,9 @@
         "n_high50": 1,
         "day_after_high_mean": 0.3333,
         "day_after_high_n": 3,
-        "hit_rate": 0.2504,
+        "hit_rate": 0.2517,
         "ci_lo": 0.2415,
-        "n_days": 247,
+        "n_days": 235,
         "label": "spiky"
       },
       {
@@ -5773,15 +5655,27 @@
         "label": "spiky"
       },
       {
+        "method": "AG_RecursiveTabular_q0.3",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 1,
+        "day_after_high_mean": 0.25,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2398,
+        "ci_lo": 0.2265,
+        "n_days": 132,
+        "label": "spiky"
+      },
+      {
         "method": "AG_WeightedEnsemble_qmean",
         "category": "AG",
         "n_high45": 3,
         "n_high50": 1,
         "day_after_high_mean": 0.25,
         "day_after_high_n": 3,
-        "hit_rate": 0.2474,
-        "ci_lo": 0.2369,
-        "n_days": 248,
+        "hit_rate": 0.2482,
+        "ci_lo": 0.2382,
+        "n_days": 245,
         "label": "spiky"
       },
       {
@@ -5929,16 +5823,16 @@
         "label": "spiky"
       },
       {
-        "method": "AG_SeasonalNaive_q0.8",
+        "method": "AG_DeepAR_q0.7",
         "category": "AG",
         "n_high45": 3,
         "n_high50": 1,
         "day_after_high_mean": 0.2167,
         "day_after_high_n": 3,
-        "hit_rate": 0.2327,
-        "ci_lo": 0.223,
-        "n_days": 248,
-        "label": "ignore"
+        "hit_rate": 0.2404,
+        "ci_lo": 0.2286,
+        "n_days": 213,
+        "label": "spiky"
       },
       {
         "method": "DensityOpt_lstm_core17_npts3_20",
@@ -5987,18 +5881,6 @@
         "ci_lo": 0.2517,
         "n_days": 121,
         "label": "spiky"
-      },
-      {
-        "method": "AG_RecursiveTabular_q0.7",
-        "category": "AG",
-        "n_high45": 3,
-        "n_high50": 1,
-        "day_after_high_mean": 0.2,
-        "day_after_high_n": 3,
-        "hit_rate": 0.2315,
-        "ci_lo": 0.2216,
-        "n_days": 248,
-        "label": "ignore"
       },
       {
         "method": "LSTM_h64_w8",
@@ -6193,6 +6075,18 @@
         "label": "spiky"
       },
       {
+        "method": "AG_RecursiveTabular_q0.4",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 0,
+        "day_after_high_mean": 0.275,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2478,
+        "ci_lo": 0.2364,
+        "n_days": 184,
+        "label": "spiky"
+      },
+      {
         "method": "DensityOpt_lstm_core17_cold5_22",
         "category": "DensityOpt",
         "n_high45": 3,
@@ -6235,10 +6129,10 @@
         "n_high50": 0,
         "day_after_high_mean": 0.2667,
         "day_after_high_n": 3,
-        "hit_rate": 0.2383,
-        "ci_lo": 0.2282,
-        "n_days": 248,
-        "label": "ignore"
+        "hit_rate": 0.2508,
+        "ci_lo": 0.2372,
+        "n_days": 125,
+        "label": "spiky"
       },
       {
         "method": "AG_TemporalFusionTransformer_q0.4",
@@ -6248,8 +6142,8 @@
         "day_after_high_mean": 0.2667,
         "day_after_high_n": 3,
         "hit_rate": 0.2559,
-        "ci_lo": 0.2457,
-        "n_days": 247,
+        "ci_lo": 0.2461,
+        "n_days": 246,
         "label": "spiky"
       },
       {
@@ -6307,10 +6201,10 @@
         "n_high50": 0,
         "day_after_high_mean": 0.25,
         "day_after_high_n": 3,
-        "hit_rate": 0.2315,
-        "ci_lo": 0.2214,
-        "n_days": 248,
-        "label": "ignore"
+        "hit_rate": 0.2471,
+        "ci_lo": 0.2314,
+        "n_days": 105,
+        "label": "spiky"
       },
       {
         "method": "LSTM_cov_h128_w8",
@@ -6445,15 +6339,39 @@
         "label": "spiky"
       },
       {
+        "method": "AG_RecursiveTabular_q0.5",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 0,
+        "day_after_high_mean": 0.2,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2403,
+        "ci_lo": 0.2292,
+        "n_days": 212,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_RecursiveTabular_qmean",
+        "category": "AG",
+        "n_high45": 3,
+        "n_high50": 0,
+        "day_after_high_mean": 0.2,
+        "day_after_high_n": 3,
+        "hit_rate": 0.2403,
+        "ci_lo": 0.2292,
+        "n_days": 212,
+        "label": "spiky"
+      },
+      {
         "method": "AG_TemporalFusionTransformer_q0.2",
         "category": "AG",
         "n_high45": 3,
         "n_high50": 0,
         "day_after_high_mean": 0.2,
         "day_after_high_n": 3,
-        "hit_rate": 0.2431,
-        "ci_lo": 0.2324,
-        "n_days": 247,
+        "hit_rate": 0.2416,
+        "ci_lo": 0.2313,
+        "n_days": 243,
         "label": "spiky"
       },
       {
@@ -6631,9 +6549,9 @@
         "n_high50": 1,
         "day_after_high_mean": 0.35,
         "day_after_high_n": 2,
-        "hit_rate": 0.2475,
-        "ci_lo": 0.2343,
-        "n_days": 121,
+        "hit_rate": 0.2495,
+        "ci_lo": 0.2358,
+        "n_days": 109,
         "label": "spiky"
       },
       {
@@ -6643,9 +6561,9 @@
         "n_high50": 1,
         "day_after_high_mean": 0.35,
         "day_after_high_n": 2,
-        "hit_rate": 0.2475,
-        "ci_lo": 0.2343,
-        "n_days": 121,
+        "hit_rate": 0.2495,
+        "ci_lo": 0.2358,
+        "n_days": 109,
         "label": "spiky"
       },
       {
@@ -6703,9 +6621,9 @@
         "n_high50": 1,
         "day_after_high_mean": 0.3,
         "day_after_high_n": 2,
-        "hit_rate": 0.2448,
-        "ci_lo": 0.2347,
-        "n_days": 248,
+        "hit_rate": 0.2525,
+        "ci_lo": 0.2381,
+        "n_days": 122,
         "label": "spiky"
       },
       {
@@ -6931,10 +6849,22 @@
         "n_high50": 1,
         "day_after_high_mean": 0.225,
         "day_after_high_n": 2,
-        "hit_rate": 0.2294,
-        "ci_lo": 0.2196,
-        "n_days": 248,
-        "label": "ignore"
+        "hit_rate": 0.2437,
+        "ci_lo": 0.2257,
+        "n_days": 103,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_RecursiveTabular_q0.7",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 1,
+        "day_after_high_mean": 0.225,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2403,
+        "ci_lo": 0.226,
+        "n_days": 129,
+        "label": "spiky"
       },
       {
         "method": "DensityOpt_meta2_K10_top10_meanScore_20",
@@ -6982,6 +6912,18 @@
         "hit_rate": 0.2551,
         "ci_lo": 0.2404,
         "n_days": 121,
+        "label": "spiky"
+      },
+      {
+        "method": "AG_SeasonalNaive_q0.8",
+        "category": "AG",
+        "n_high45": 2,
+        "n_high50": 1,
+        "day_after_high_mean": 0.2,
+        "day_after_high_n": 2,
+        "hit_rate": 0.2477,
+        "ci_lo": 0.2338,
+        "n_days": 111,
         "label": "spiky"
       },
       {
@@ -7291,22 +7233,10 @@
         "n_high50": 0,
         "day_after_high_mean": 0.25,
         "day_after_high_n": 2,
-        "hit_rate": 0.245,
-        "ci_lo": 0.2322,
-        "n_days": 121,
+        "hit_rate": 0.2457,
+        "ci_lo": 0.2321,
+        "n_days": 117,
         "label": "spiky"
-      },
-      {
-        "method": "AG_DirectTabular_q0.8",
-        "category": "AG",
-        "n_high45": 2,
-        "n_high50": 0,
-        "day_after_high_mean": 0.25,
-        "day_after_high_n": 2,
-        "hit_rate": 0.2377,
-        "ci_lo": 0.2266,
-        "n_days": 248,
-        "label": "ignore"
       },
       {
         "method": "AG_DynamicOptimizedTheta_q0.6",
@@ -7315,9 +7245,9 @@
         "n_high50": 0,
         "day_after_high_mean": 0.25,
         "day_after_high_n": 2,
-        "hit_rate": 0.2455,
-        "ci_lo": 0.2326,
-        "n_days": 121,
+        "hit_rate": 0.2462,
+        "ci_lo": 0.2329,
+        "n_days": 117,
         "label": "spiky"
       },
       {
@@ -7340,8 +7270,8 @@
         "day_after_high_mean": 0.25,
         "day_after_high_n": 2,
         "hit_rate": 0.255,
-        "ci_lo": 0.236,
-        "n_days": 121,
+        "ci_lo": 0.2416,
+        "n_days": 119,
         "label": "ignore"
       },
       {
@@ -7435,9 +7365,9 @@
         "n_high50": 0,
         "day_after_high_mean": 0.225,
         "day_after_high_n": 2,
-        "hit_rate": 0.243,
-        "ci_lo": 0.2289,
-        "n_days": 121,
+        "hit_rate": 0.2446,
+        "ci_lo": 0.2281,
+        "n_days": 112,
         "label": "spiky"
       },
       {
@@ -7447,9 +7377,9 @@
         "n_high50": 0,
         "day_after_high_mean": 0.225,
         "day_after_high_n": 2,
-        "hit_rate": 0.243,
-        "ci_lo": 0.2289,
-        "n_days": 121,
+        "hit_rate": 0.2446,
+        "ci_lo": 0.2281,
+        "n_days": 112,
         "label": "spiky"
       },
       {
@@ -7602,11 +7532,11 @@
         "n_high45": 2,
         "n_high50": 0,
         "day_after_high_mean": 0.2,
-        "day_after_high_n": 2,
-        "hit_rate": 0.2298,
-        "ci_lo": 0.2204,
-        "n_days": 247,
-        "label": "ignore"
+        "day_after_high_n": 1,
+        "hit_rate": 0.2419,
+        "ci_lo": 0.2291,
+        "n_days": 129,
+        "label": "spiky"
       },
       {
         "method": "DensityOpt_nf_all_vote_25",
@@ -7616,8 +7546,8 @@
         "day_after_high_mean": 0.2,
         "day_after_high_n": 2,
         "hit_rate": 0.2588,
-        "ci_lo": 0.2393,
-        "n_days": 121,
+        "ci_lo": 0.244,
+        "n_days": 119,
         "label": "spiky"
       },
       {
@@ -7663,9 +7593,9 @@
         "n_high50": 0,
         "day_after_high_mean": 0.175,
         "day_after_high_n": 2,
-        "hit_rate": 0.2388,
-        "ci_lo": 0.2231,
-        "n_days": 121,
+        "hit_rate": 0.245,
+        "ci_lo": 0.2297,
+        "n_days": 101,
         "label": "spiky"
       },
       {
@@ -7675,9 +7605,9 @@
         "n_high50": 0,
         "day_after_high_mean": 0.175,
         "day_after_high_n": 2,
-        "hit_rate": 0.2401,
-        "ci_lo": 0.2244,
-        "n_days": 121,
+        "hit_rate": 0.2465,
+        "ci_lo": 0.2312,
+        "n_days": 101,
         "label": "spiky"
       },
       {
@@ -7695,100 +7625,12 @@
     ],
     "ignore_list": [
       {
-        "method": "E97_ranked_seeds",
-        "category": "E97",
-        "hit_rate": 0.0,
-        "n_days": 121,
-        "ci_hi": 0.0,
-        "reason": "dead (机制退化/统计性低于随机)"
-      },
-      {
-        "method": "AG_SeasonalNaive_q0.1",
-        "category": "AG",
-        "hit_rate": 0.2208,
-        "n_days": 248,
-        "ci_hi": 0.231,
-        "reason": "dead (机制退化/统计性低于随机)"
-      },
-      {
-        "method": "AG_SeasonalNaive_q0.9",
-        "category": "AG",
-        "hit_rate": 0.2258,
-        "n_days": 248,
-        "ci_hi": 0.2367,
-        "reason": "dead (机制退化/统计性低于随机)"
-      },
-      {
-        "method": "AG_RecursiveTabular_q0.1",
-        "category": "AG",
-        "hit_rate": 0.2294,
-        "n_days": 248,
-        "ci_hi": 0.2397,
-        "reason": "dead (机制退化/统计性低于随机)"
-      },
-      {
-        "method": "AG_DeepAR_q0.9",
-        "category": "AG",
-        "hit_rate": 0.2298,
-        "n_days": 247,
-        "ci_hi": 0.2403,
-        "reason": "dead (机制退化/统计性低于随机)"
-      },
-      {
-        "method": "AG_DirectTabular_q0.9",
-        "category": "AG",
-        "hit_rate": 0.23,
-        "n_days": 248,
-        "ci_hi": 0.2397,
-        "reason": "dead (机制退化/统计性低于随机)"
-      },
-      {
-        "method": "AG_RecursiveTabular_q0.7",
-        "category": "AG",
-        "hit_rate": 0.2315,
-        "n_days": 248,
-        "ci_hi": 0.2421,
-        "reason": "dead (机制退化/统计性低于随机)"
-      },
-      {
-        "method": "AG_RecursiveTabular_q0.9",
-        "category": "AG",
-        "hit_rate": 0.2315,
-        "n_days": 248,
-        "ci_hi": 0.2417,
-        "reason": "dead (机制退化/统计性低于随机)"
-      },
-      {
-        "method": "AG_SeasonalNaive_q0.8",
-        "category": "AG",
-        "hit_rate": 0.2327,
-        "n_days": 248,
-        "ci_hi": 0.2431,
-        "reason": "dead (机制退化/统计性低于随机)"
-      },
-      {
-        "method": "AG_SeasonalNaive_q0.2",
-        "category": "AG",
-        "hit_rate": 0.2345,
-        "n_days": 248,
-        "ci_hi": 0.2446,
-        "reason": "dead (机制退化/统计性低于随机)"
-      },
-      {
         "method": "xLSTM_cov_h256_w5cov",
         "category": "xLSTM",
         "hit_rate": 0.2351,
         "n_days": 121,
         "ci_hi": 0.25,
         "reason": "长期低命中 23.5% < 基线 (n=121, CI上界 25.0% ≤ 25%)"
-      },
-      {
-        "method": "AG_RecursiveTabular_q0.2",
-        "category": "AG",
-        "hit_rate": 0.2353,
-        "n_days": 248,
-        "ci_hi": 0.2456,
-        "reason": "dead (机制退化/统计性低于随机)"
       },
       {
         "method": "DensityOpt_recency_d080_pure_20",
@@ -7807,14 +7649,6 @@
         "reason": "dead (机制退化/统计性低于随机)"
       },
       {
-        "method": "AG_DirectTabular_q0.8",
-        "category": "AG",
-        "hit_rate": 0.2377,
-        "n_days": 248,
-        "ci_hi": 0.2482,
-        "reason": "dead (机制退化/统计性低于随机)"
-      },
-      {
         "method": "Sparse_ETS_s20",
         "category": "Sparse",
         "hit_rate": 0.238,
@@ -7828,14 +7662,6 @@
         "hit_rate": 0.238,
         "n_days": 121,
         "ci_hi": 0.2529,
-        "reason": "dead (机制退化/统计性低于随机)"
-      },
-      {
-        "method": "AG_SeasonalNaive_q0.7",
-        "category": "AG",
-        "hit_rate": 0.2383,
-        "n_days": 248,
-        "ci_hi": 0.2478,
         "reason": "dead (机制退化/统计性低于随机)"
       },
       {
@@ -7906,8 +7732,8 @@
         "method": "DensityOpt_nf_deepar_only_20",
         "category": "DensityOpt",
         "hit_rate": 0.255,
-        "n_days": 121,
-        "ci_hi": 0.2649,
+        "n_days": 119,
+        "ci_hi": 0.2681,
         "reason": "dead (机制退化/统计性低于随机)"
       },
       {
@@ -7955,9 +7781,9 @@
     ],
     "min_occurrences": 2,
     "week_label": "近1周",
-    "pooled_day_after_high_mean": 0.2518,
-    "pooled_day_after_high_n": 4212,
-    "n_tracked": 274,
+    "pooled_day_after_high_mean": 0.253,
+    "pooled_day_after_high_n": 4003,
+    "n_tracked": 281,
     "n_weekly": 60,
     "tracked": [
       {
@@ -7970,6 +7796,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2786,
             "counts": {
               "50+": 1,
@@ -7979,6 +7808,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.29,
             "counts": {
               "50+": 2,
@@ -7988,6 +7820,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.27,
             "counts": {
               "50+": 2,
@@ -7997,6 +7832,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.25,
             "counts": {
               "50+": 2,
@@ -8011,19 +7849,24 @@
           "delta": 0.0286,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
         "method": "AG_DirectTabular_q0.6",
         "category": "AG",
-        "hit_rate": 0.2508,
-        "ci_lo": 0.2401,
-        "n_days": 248,
+        "hit_rate": 0.2504,
+        "ci_lo": 0.2404,
+        "n_days": 245,
         "label": "spiky",
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2786,
             "counts": {
               "50+": 0,
@@ -8033,6 +7876,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.29,
             "counts": {
               "50+": 1,
@@ -8042,6 +7888,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.29,
             "counts": {
               "50+": 2,
@@ -8051,6 +7900,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.275,
             "counts": {
               "50+": 2,
@@ -8065,7 +7917,9 @@
           "delta": 0.0036,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -8078,6 +7932,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2786,
             "counts": {
               "50+": 1,
@@ -8087,6 +7944,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.275,
             "counts": {
               "50+": 1,
@@ -8096,6 +7956,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.26,
             "counts": {
               "50+": 1,
@@ -8105,6 +7968,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.27,
             "counts": {
               "50+": 2,
@@ -8119,7 +7985,9 @@
           "delta": 0.0086,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -8132,6 +8000,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2786,
             "counts": {
               "50+": 1,
@@ -8141,6 +8012,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.285,
             "counts": {
               "50+": 1,
@@ -8150,6 +8024,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2633,
             "counts": {
               "50+": 1,
@@ -8159,6 +8036,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2633,
             "counts": {
               "50+": 2,
@@ -8173,7 +8053,9 @@
           "delta": 0.0152,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -8186,6 +8068,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2714,
             "counts": {
               "50+": 1,
@@ -8195,6 +8080,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.305,
             "counts": {
               "50+": 2,
@@ -8204,6 +8092,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.27,
             "counts": {
               "50+": 2,
@@ -8213,6 +8104,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2683,
             "counts": {
               "50+": 2,
@@ -8227,7 +8121,9 @@
           "delta": 0.0031,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -8240,6 +8136,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2571,
             "counts": {
               "50+": 0,
@@ -8249,6 +8148,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.245,
             "counts": {
               "50+": 0,
@@ -8258,6 +8160,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2567,
             "counts": {
               "50+": 0,
@@ -8267,6 +8172,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2633,
             "counts": {
               "50+": 2,
@@ -8281,7 +8189,9 @@
           "delta": -0.0062,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -8294,6 +8204,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2857,
             "counts": {
               "50+": 1,
@@ -8303,6 +8216,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.265,
             "counts": {
               "50+": 1,
@@ -8312,6 +8228,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2633,
             "counts": {
               "50+": 1,
@@ -8321,6 +8240,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2683,
             "counts": {
               "50+": 2,
@@ -8335,7 +8257,9 @@
           "delta": 0.0174,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -8348,6 +8272,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2571,
             "counts": {
               "50+": 1,
@@ -8357,6 +8284,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.275,
             "counts": {
               "50+": 1,
@@ -8366,6 +8296,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2567,
             "counts": {
               "50+": 1,
@@ -8375,6 +8308,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.26,
             "counts": {
               "50+": 2,
@@ -8389,7 +8325,9 @@
           "delta": -0.0029,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -8402,6 +8340,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2571,
             "counts": {
               "50+": 0,
@@ -8411,6 +8352,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.27,
             "counts": {
               "50+": 0,
@@ -8420,6 +8364,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.25,
             "counts": {
               "50+": 0,
@@ -8429,6 +8376,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2567,
             "counts": {
               "50+": 1,
@@ -8443,7 +8393,9 @@
           "delta": 0.0005,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -8456,6 +8408,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.3071,
             "counts": {
               "50+": 1,
@@ -8465,6 +8420,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.31,
             "counts": {
               "50+": 1,
@@ -8474,6 +8432,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.32,
             "counts": {
               "50+": 1,
@@ -8483,6 +8444,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2767,
             "counts": {
               "50+": 1,
@@ -8497,7 +8461,9 @@
           "delta": 0.0305,
           "direction": "📈",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -8510,6 +8476,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2143,
             "counts": {
               "50+": 0,
@@ -8519,6 +8488,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.23,
             "counts": {
               "50+": 0,
@@ -8528,6 +8500,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.24,
             "counts": {
               "50+": 0,
@@ -8537,6 +8512,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.255,
             "counts": {
               "50+": 1,
@@ -8551,7 +8529,9 @@
           "delta": -0.0407,
           "direction": "📉",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -8564,6 +8544,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2714,
             "counts": {
               "50+": 0,
@@ -8573,6 +8556,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.28,
             "counts": {
               "50+": 0,
@@ -8582,6 +8568,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2433,
             "counts": {
               "50+": 0,
@@ -8591,6 +8580,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.25,
             "counts": {
               "50+": 1,
@@ -8605,7 +8597,9 @@
           "delta": 0.0214,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -8618,6 +8612,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2571,
             "counts": {
               "50+": 0,
@@ -8627,6 +8624,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.255,
             "counts": {
               "50+": 0,
@@ -8636,6 +8636,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2367,
             "counts": {
               "50+": 0,
@@ -8645,6 +8648,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2533,
             "counts": {
               "50+": 1,
@@ -8659,7 +8665,9 @@
           "delta": 0.0038,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -8672,6 +8680,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2643,
             "counts": {
               "50+": 1,
@@ -8681,6 +8692,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.295,
             "counts": {
               "50+": 1,
@@ -8690,6 +8704,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2867,
             "counts": {
               "50+": 1,
@@ -8699,6 +8716,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2833,
             "counts": {
               "50+": 1,
@@ -8713,7 +8733,9 @@
           "delta": -0.019,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -8726,6 +8748,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.3,
             "counts": {
               "50+": 0,
@@ -8735,6 +8760,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.295,
             "counts": {
               "50+": 0,
@@ -8744,6 +8772,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2633,
             "counts": {
               "50+": 0,
@@ -8753,6 +8784,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2583,
             "counts": {
               "50+": 1,
@@ -8767,7 +8801,9 @@
           "delta": 0.0417,
           "direction": "📈",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -8780,6 +8816,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2929,
             "counts": {
               "50+": 0,
@@ -8789,6 +8828,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.32,
             "counts": {
               "50+": 1,
@@ -8798,6 +8840,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2833,
             "counts": {
               "50+": 1,
@@ -8807,6 +8852,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2683,
             "counts": {
               "50+": 1,
@@ -8821,7 +8869,9 @@
           "delta": 0.0245,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -8834,6 +8884,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2714,
             "counts": {
               "50+": 0,
@@ -8843,6 +8896,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.28,
             "counts": {
               "50+": 0,
@@ -8852,6 +8908,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2533,
             "counts": {
               "50+": 0,
@@ -8861,6 +8920,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2717,
             "counts": {
               "50+": 1,
@@ -8875,7 +8937,9 @@
           "delta": -0.0002,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -8888,6 +8952,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2643,
             "counts": {
               "50+": 0,
@@ -8897,6 +8964,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.245,
             "counts": {
               "50+": 0,
@@ -8906,6 +8976,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2367,
             "counts": {
               "50+": 0,
@@ -8915,6 +8988,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2567,
             "counts": {
               "50+": 1,
@@ -8929,7 +9005,9 @@
           "delta": 0.0076,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -8942,6 +9020,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.25,
             "counts": {
               "50+": 1,
@@ -8951,6 +9032,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.265,
             "counts": {
               "50+": 1,
@@ -8960,6 +9044,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2867,
             "counts": {
               "50+": 1,
@@ -8969,6 +9056,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2733,
             "counts": {
               "50+": 1,
@@ -8983,7 +9073,9 @@
           "delta": -0.0233,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -8996,6 +9088,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.3143,
             "counts": {
               "50+": 1,
@@ -9005,6 +9100,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.295,
             "counts": {
               "50+": 1,
@@ -9014,6 +9112,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2767,
             "counts": {
               "50+": 1,
@@ -9023,6 +9124,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.265,
             "counts": {
               "50+": 1,
@@ -9037,7 +9141,9 @@
           "delta": 0.0493,
           "direction": "📈",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -9050,6 +9156,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.3,
             "counts": {
               "50+": 1,
@@ -9059,6 +9168,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.3,
             "counts": {
               "50+": 1,
@@ -9068,6 +9180,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.27,
             "counts": {
               "50+": 1,
@@ -9077,6 +9192,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.265,
             "counts": {
               "50+": 1,
@@ -9091,7 +9209,9 @@
           "delta": 0.035,
           "direction": "📈",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -9104,6 +9224,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2857,
             "counts": {
               "50+": 0,
@@ -9113,6 +9236,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.27,
             "counts": {
               "50+": 0,
@@ -9122,6 +9248,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.26,
             "counts": {
               "50+": 0,
@@ -9131,6 +9260,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2517,
             "counts": {
               "50+": 1,
@@ -9145,7 +9277,9 @@
           "delta": 0.034,
           "direction": "📈",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -9158,6 +9292,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2643,
             "counts": {
               "50+": 0,
@@ -9167,6 +9304,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.29,
             "counts": {
               "50+": 0,
@@ -9176,6 +9316,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2667,
             "counts": {
               "50+": 0,
@@ -9185,6 +9328,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.27,
             "counts": {
               "50+": 1,
@@ -9199,7 +9345,9 @@
           "delta": -0.0057,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -9212,6 +9360,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2357,
             "counts": {
               "50+": 0,
@@ -9221,6 +9372,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.25,
             "counts": {
               "50+": 0,
@@ -9230,6 +9384,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2433,
             "counts": {
               "50+": 0,
@@ -9239,6 +9396,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.26,
             "counts": {
               "50+": 1,
@@ -9253,7 +9413,9 @@
           "delta": -0.0243,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -9266,6 +9428,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.3143,
             "counts": {
               "50+": 1,
@@ -9275,6 +9440,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.31,
             "counts": {
               "50+": 1,
@@ -9284,6 +9452,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2667,
             "counts": {
               "50+": 1,
@@ -9293,6 +9464,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2517,
             "counts": {
               "50+": 1,
@@ -9307,7 +9481,9 @@
           "delta": 0.0626,
           "direction": "📈",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -9320,6 +9496,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2786,
             "counts": {
               "50+": 0,
@@ -9329,6 +9508,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.275,
             "counts": {
               "50+": 0,
@@ -9338,6 +9520,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.27,
             "counts": {
               "50+": 0,
@@ -9347,6 +9532,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2667,
             "counts": {
               "50+": 1,
@@ -9361,7 +9549,9 @@
           "delta": 0.0119,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -9374,6 +9564,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2571,
             "counts": {
               "50+": 0,
@@ -9383,6 +9576,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.23,
             "counts": {
               "50+": 0,
@@ -9392,6 +9588,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2233,
             "counts": {
               "50+": 0,
@@ -9401,6 +9600,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2283,
             "counts": {
               "50+": 1,
@@ -9415,7 +9617,9 @@
           "delta": 0.0288,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -9428,6 +9632,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2571,
             "counts": {
               "50+": 0,
@@ -9437,6 +9644,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.27,
             "counts": {
               "50+": 0,
@@ -9446,6 +9656,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.3,
             "counts": {
               "50+": 1,
@@ -9455,6 +9668,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2683,
             "counts": {
               "50+": 1,
@@ -9469,7 +9685,9 @@
           "delta": -0.0112,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -9482,6 +9700,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.25,
             "counts": {
               "50+": 1,
@@ -9491,6 +9712,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.25,
             "counts": {
               "50+": 1,
@@ -9500,6 +9724,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2667,
             "counts": {
               "50+": 1,
@@ -9509,6 +9736,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2617,
             "counts": {
               "50+": 1,
@@ -9523,7 +9753,9 @@
           "delta": -0.0117,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       },
       {
@@ -9536,6 +9768,9 @@
         "windows": {
           "近1周": {
             "n": 7,
+            "expected_n": 7,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.2857,
             "counts": {
               "50+": 0,
@@ -9545,6 +9780,9 @@
           },
           "近10天": {
             "n": 10,
+            "expected_n": 10,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.29,
             "counts": {
               "50+": 0,
@@ -9554,6 +9792,9 @@
           },
           "近半月": {
             "n": 15,
+            "expected_n": 15,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.26,
             "counts": {
               "50+": 0,
@@ -9563,6 +9804,9 @@
           },
           "近1月": {
             "n": 30,
+            "expected_n": 30,
+            "missing_n": 0,
+            "coverage": 1.0,
             "mean_rate": 0.255,
             "counts": {
               "50+": 1,
@@ -9577,7 +9821,9 @@
           "delta": 0.0307,
           "direction": "📈",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         }
       }
     ],
@@ -9596,7 +9842,9 @@
           "delta": 0.0305,
           "direction": "📈",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         },
         "label": "spiky"
       },
@@ -9614,7 +9862,9 @@
           "delta": 0.0493,
           "direction": "📈",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         },
         "label": "spiky"
       },
@@ -9632,7 +9882,9 @@
           "delta": 0.0626,
           "direction": "📈",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         },
         "label": "spiky"
       },
@@ -9650,7 +9902,9 @@
           "delta": 0.0602,
           "direction": "📈",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         },
         "label": "spiky"
       },
@@ -9668,7 +9922,9 @@
           "delta": 0.0602,
           "direction": "📈",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         },
         "label": "spiky"
       },
@@ -9686,7 +9942,9 @@
           "delta": 0.0505,
           "direction": "📈",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         },
         "label": "spiky"
       },
@@ -9704,7 +9962,9 @@
           "delta": 0.0443,
           "direction": "📈",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         },
         "label": "spiky"
       },
@@ -9722,7 +9982,9 @@
           "delta": 0.0357,
           "direction": "📈",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         },
         "label": "spiky"
       },
@@ -9740,7 +10002,9 @@
           "delta": 0.035,
           "direction": "📈",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         },
         "label": "spiky"
       },
@@ -9758,7 +10022,9 @@
           "delta": 0.0086,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         },
         "label": "spiky"
       },
@@ -9776,7 +10042,9 @@
           "delta": 0.0224,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         },
         "label": "spiky"
       },
@@ -9794,7 +10062,9 @@
           "delta": 0.0217,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         },
         "label": "spiky"
       },
@@ -9812,7 +10082,9 @@
           "delta": 0.0214,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         },
         "label": "spiky"
       },
@@ -9830,7 +10102,9 @@
           "delta": 0.0169,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         },
         "label": "spiky"
       },
@@ -9848,7 +10122,9 @@
           "delta": 0.0157,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         },
         "label": "spiky"
       },
@@ -9866,7 +10142,9 @@
           "delta": 0.0119,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         },
         "label": "spiky"
       },
@@ -9884,7 +10162,9 @@
           "delta": 0.0593,
           "direction": "📈",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         },
         "label": "spiky"
       },
@@ -9902,7 +10182,9 @@
           "delta": 0.0417,
           "direction": "📈",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         },
         "label": "spiky"
       },
@@ -9920,7 +10202,9 @@
           "delta": 0.0279,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         },
         "label": "spiky"
       },
@@ -9938,7 +10222,9 @@
           "delta": 0.024,
           "direction": "→",
           "short": 7,
-          "long": 30
+          "long": 30,
+          "n_short": 7,
+          "n_long": 30
         },
         "label": "spiky"
       }

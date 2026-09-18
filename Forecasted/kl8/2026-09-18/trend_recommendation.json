@@ -8,7 +8,7 @@
   "honesty": {
     "pooled_rate": 0.2488,
     "forward_hot_next_day": "≈0.25 (hot does not predict tomorrow)",
-    "conflict": "10+ hits ⇒ size≳40 ⇒ density pinned ≈25%; 40%+ ⇒ luck. They meet only at 10/25 (P=3.7%/day).",
+    "conflict": "10+ hits and 40%+ density can coincide as tail events: P(>=10/20)≈0.474%, P(>=10/25)≈3.7% under the random baseline. Larger pools raise expected hit count, while expected density remains 25%.",
     "combination_value": "size effect only (E105); hot-union ≈ random-union density."
   },
   "trend_dashboard": [
@@ -920,16 +920,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 1
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 1
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 1
             }
@@ -944,7 +953,9 @@
             "arrow": "📈",
             "rate_short": 0.3071,
             "rate_long": 0.2767,
-            "delta": 0.0305
+            "delta": 0.0305,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -953,16 +964,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 0
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 0
             }
@@ -977,7 +997,9 @@
             "arrow": "→",
             "rate_short": 0.2857,
             "rate_long": 0.2633,
-            "delta": 0.0224
+            "delta": 0.0224,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -986,16 +1008,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 1
             }
@@ -1010,7 +1041,9 @@
             "arrow": "→",
             "rate_short": 0.2714,
             "rate_long": 0.25,
-            "delta": 0.0214
+            "delta": 0.0214,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1019,16 +1052,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             }
@@ -1043,7 +1085,9 @@
             "arrow": "→",
             "rate_short": 0.2786,
             "rate_long": 0.2617,
-            "delta": 0.0169
+            "delta": 0.0169,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1052,16 +1096,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             }
@@ -1076,7 +1129,9 @@
             "arrow": "→",
             "rate_short": 0.2786,
             "rate_long": 0.2667,
-            "delta": 0.0119
+            "delta": 0.0119,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1085,16 +1140,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 0
             }
@@ -1109,7 +1173,9 @@
             "arrow": "→",
             "rate_short": 0.3,
             "rate_long": 0.2783,
-            "delta": 0.0217
+            "delta": 0.0217,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1118,16 +1184,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             }
@@ -1142,7 +1217,9 @@
             "arrow": "→",
             "rate_short": 0.2857,
             "rate_long": 0.27,
-            "delta": 0.0157
+            "delta": 0.0157,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1151,16 +1228,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 1
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 2
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 2
             }
@@ -1175,7 +1261,9 @@
             "arrow": "→",
             "rate_short": 0.2786,
             "rate_long": 0.25,
-            "delta": 0.0286
+            "delta": 0.0286,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1184,16 +1272,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 1
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 1
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 1
             }
@@ -1208,7 +1305,9 @@
             "arrow": "📈",
             "rate_short": 0.3143,
             "rate_long": 0.2517,
-            "delta": 0.0626
+            "delta": 0.0626,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1217,16 +1316,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 1
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 1
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 1
             }
@@ -1241,7 +1349,9 @@
             "arrow": "📈",
             "rate_short": 0.3143,
             "rate_long": 0.265,
-            "delta": 0.0493
+            "delta": 0.0493,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1250,16 +1360,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 1
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 1
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 1
             }
@@ -1274,7 +1393,9 @@
             "arrow": "→",
             "rate_short": 0.25,
             "rate_long": 0.2617,
-            "delta": -0.0117
+            "delta": -0.0117,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1283,16 +1404,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 1
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 1
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 2
             }
@@ -1307,7 +1437,9 @@
             "arrow": "→",
             "rate_short": 0.2786,
             "rate_long": 0.27,
-            "delta": 0.0086
+            "delta": 0.0086,
+            "n_short": 7,
+            "n_long": 30
           }
         }
       ],
@@ -1318,16 +1450,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 1
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 1
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 1
             }
@@ -1342,7 +1483,9 @@
             "arrow": "📈",
             "rate_short": 0.3071,
             "rate_long": 0.2767,
-            "delta": 0.0305
+            "delta": 0.0305,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1351,16 +1494,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 0
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 0
             }
@@ -1375,7 +1527,9 @@
             "arrow": "→",
             "rate_short": 0.2857,
             "rate_long": 0.2633,
-            "delta": 0.0224
+            "delta": 0.0224,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1384,16 +1538,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 1
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 2
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 2
             }
@@ -1408,7 +1571,9 @@
             "arrow": "→",
             "rate_short": 0.2786,
             "rate_long": 0.25,
-            "delta": 0.0286
+            "delta": 0.0286,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1417,16 +1582,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 1
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 2
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 2
             }
@@ -1441,7 +1615,9 @@
             "arrow": "→",
             "rate_short": 0.2714,
             "rate_long": 0.2683,
-            "delta": 0.0031
+            "delta": 0.0031,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1450,16 +1626,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 0,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 2
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 2
             }
@@ -1474,7 +1659,9 @@
             "arrow": "→",
             "rate_short": 0.2786,
             "rate_long": 0.275,
-            "delta": 0.0036
+            "delta": 0.0036,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1483,16 +1670,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 0,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 1
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 1
             }
@@ -1507,7 +1703,9 @@
             "arrow": "→",
             "rate_short": 0.2571,
             "rate_long": 0.2683,
-            "delta": -0.0112
+            "delta": -0.0112,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1516,16 +1714,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 1
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 1
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 1
             }
@@ -1540,7 +1747,9 @@
             "arrow": "📈",
             "rate_short": 0.3143,
             "rate_long": 0.265,
-            "delta": 0.0493
+            "delta": 0.0493,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1549,16 +1758,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 1
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 1
             }
@@ -1573,7 +1791,9 @@
             "arrow": "→",
             "rate_short": 0.2929,
             "rate_long": 0.2683,
-            "delta": 0.0245
+            "delta": 0.0245,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1582,16 +1802,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 1
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 1
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 1
             }
@@ -1606,7 +1835,9 @@
             "arrow": "→",
             "rate_short": 0.25,
             "rate_long": 0.2733,
-            "delta": -0.0233
+            "delta": -0.0233,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1615,16 +1846,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 0,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 4,
               "n50": 0
             }
@@ -1639,7 +1879,9 @@
             "arrow": "📉",
             "rate_short": 0.2143,
             "rate_long": 0.26,
-            "delta": -0.0457
+            "delta": -0.0457,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1648,16 +1890,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 4,
               "n50": 0
             }
@@ -1672,7 +1923,9 @@
             "arrow": "→",
             "rate_short": 0.2714,
             "rate_long": 0.28,
-            "delta": -0.0086
+            "delta": -0.0086,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1681,16 +1934,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             }
@@ -1705,7 +1967,9 @@
             "arrow": "📈",
             "rate_short": 0.3,
             "rate_long": 0.255,
-            "delta": 0.045
+            "delta": 0.045,
+            "n_short": 7,
+            "n_long": 30
           }
         }
       ],
@@ -1716,16 +1980,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 0,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 4,
               "n50": 0
             }
@@ -1740,7 +2013,9 @@
             "arrow": "📉",
             "rate_short": 0.2143,
             "rate_long": 0.26,
-            "delta": -0.0457
+            "delta": -0.0457,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1749,16 +2024,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 4,
               "n50": 0
             }
@@ -1773,7 +2057,9 @@
             "arrow": "→",
             "rate_short": 0.2714,
             "rate_long": 0.28,
-            "delta": -0.0086
+            "delta": -0.0086,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1782,16 +2068,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 1
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 2
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 2
             }
@@ -1806,7 +2101,9 @@
             "arrow": "→",
             "rate_short": 0.2786,
             "rate_long": 0.25,
-            "delta": 0.0286
+            "delta": 0.0286,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1815,16 +2112,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 0
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 1
             }
@@ -1839,7 +2145,9 @@
             "arrow": "📉",
             "rate_short": 0.2143,
             "rate_long": 0.255,
-            "delta": -0.0407
+            "delta": -0.0407,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1848,16 +2156,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 1
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 1
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 1
             }
@@ -1872,7 +2189,9 @@
             "arrow": "📈",
             "rate_short": 0.3071,
             "rate_long": 0.2767,
-            "delta": 0.0305
+            "delta": 0.0305,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1881,16 +2200,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 1
             }
@@ -1905,7 +2233,9 @@
             "arrow": "→",
             "rate_short": 0.2714,
             "rate_long": 0.25,
-            "delta": 0.0214
+            "delta": 0.0214,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1914,16 +2244,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 0
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 1
             }
@@ -1938,7 +2277,9 @@
             "arrow": "→",
             "rate_short": 0.2571,
             "rate_long": 0.2533,
-            "delta": 0.0038
+            "delta": 0.0038,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1947,16 +2288,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 1
             }
@@ -1971,7 +2321,9 @@
             "arrow": "→",
             "rate_short": 0.2571,
             "rate_long": 0.2567,
-            "delta": 0.0005
+            "delta": 0.0005,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -1980,16 +2332,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 0
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 0
             }
@@ -2004,7 +2365,9 @@
             "arrow": "→",
             "rate_short": 0.2857,
             "rate_long": 0.2633,
-            "delta": 0.0224
+            "delta": 0.0224,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -2013,16 +2376,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 1,
               "n50": 0
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 0
             }
@@ -2037,7 +2409,9 @@
             "arrow": "📈",
             "rate_short": 0.3143,
             "rate_long": 0.2683,
-            "delta": 0.046
+            "delta": 0.046,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -2046,16 +2420,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 0,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 0,
               "n50": 0
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 0
             }
@@ -2070,7 +2453,9 @@
             "arrow": "→",
             "rate_short": 0.2643,
             "rate_long": 0.2617,
-            "delta": 0.0026
+            "delta": 0.0026,
+            "n_short": 7,
+            "n_long": 30
           }
         },
         {
@@ -2079,16 +2464,25 @@
           "windows": {
             "一周内": {
               "n": 7,
+              "expected_n": 7,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "两周内": {
               "n": 14,
+              "expected_n": 14,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 2,
               "n50": 0
             },
             "一个月内": {
               "n": 30,
+              "expected_n": 30,
+              "missing_n": 0,
+              "coverage": 1.0,
               "n45": 3,
               "n50": 0
             }
@@ -2103,7 +2497,9 @@
             "arrow": "→",
             "rate_short": 0.3,
             "rate_long": 0.2783,
-            "delta": 0.0217
+            "delta": 0.0217,
+            "n_short": 7,
+            "n_long": 30
           }
         }
       ]
@@ -2136,16 +2532,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               }
@@ -2160,7 +2565,9 @@
               "arrow": "→",
               "rate_short": 0.2429,
               "rate_long": 0.2383,
-              "delta": 0.0045
+              "delta": 0.0045,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.8",
             "has_today": true
@@ -2171,16 +2578,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 1,
                 "n50": 1
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 1,
                 "n50": 1
               }
@@ -2195,7 +2611,9 @@
               "arrow": "→",
               "rate_short": 0.2786,
               "rate_long": 0.26,
-              "delta": 0.0186
+              "delta": 0.0186,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.3",
             "has_today": true
@@ -2206,16 +2624,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 1,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 1,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 1,
                 "n50": 0
               }
@@ -2230,7 +2657,9 @@
               "arrow": "→",
               "rate_short": 0.2786,
               "rate_long": 0.2567,
-              "delta": 0.0219
+              "delta": 0.0219,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.2",
             "has_today": true
@@ -2241,16 +2670,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               }
@@ -2265,7 +2703,9 @@
               "arrow": "→",
               "rate_short": 0.2571,
               "rate_long": 0.25,
-              "delta": 0.0071
+              "delta": 0.0071,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.7",
             "has_today": true
@@ -2276,16 +2716,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               }
@@ -2300,7 +2749,9 @@
               "arrow": "→",
               "rate_short": 0.2,
               "rate_long": 0.22,
-              "delta": -0.02
+              "delta": -0.02,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.1",
             "has_today": true
@@ -2311,16 +2762,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               }
@@ -2335,7 +2795,9 @@
               "arrow": "→",
               "rate_short": 0.25,
               "rate_long": 0.2667,
-              "delta": -0.0167
+              "delta": -0.0167,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.9",
             "has_today": true
@@ -2346,16 +2808,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               }
@@ -2370,7 +2841,9 @@
               "arrow": "→",
               "rate_short": 0.2214,
               "rate_long": 0.245,
-              "delta": -0.0236
+              "delta": -0.0236,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.4",
             "has_today": true
@@ -2381,16 +2854,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 1,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 1,
                 "n50": 0
               }
@@ -2405,7 +2887,9 @@
               "arrow": "→",
               "rate_short": 0.2429,
               "rate_long": 0.2717,
-              "delta": -0.0288
+              "delta": -0.0288,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.5",
             "has_today": true
@@ -2416,16 +2900,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               }
@@ -2440,7 +2933,9 @@
               "arrow": "→",
               "rate_short": 0.2214,
               "rate_long": 0.24,
-              "delta": -0.0186
+              "delta": -0.0186,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.6",
             "has_today": true
@@ -2451,16 +2946,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 1,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 1,
                 "n50": 0
               }
@@ -2475,7 +2979,9 @@
               "arrow": "📉",
               "rate_short": 0.2357,
               "rate_long": 0.2667,
-              "delta": -0.031
+              "delta": -0.031,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "qmean",
             "has_today": true
@@ -2497,7 +3003,9 @@
             "arrow": "→",
             "rate_short": 0.2786,
             "rate_long": 0.2567,
-            "delta": 0.0219
+            "delta": 0.0219,
+            "n_short": 7,
+            "n_long": 30
           },
           "pool": [
             2,
@@ -2533,16 +3041,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 1,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 1,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 1,
                 "n50": 0
               }
@@ -2557,7 +3074,9 @@
               "arrow": "📈",
               "rate_short": 0.3,
               "rate_long": 0.25,
-              "delta": 0.05
+              "delta": 0.05,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.3",
             "has_today": true
@@ -2568,16 +3087,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               }
@@ -2592,7 +3120,9 @@
               "arrow": "📉",
               "rate_short": 0.2143,
               "rate_long": 0.2533,
-              "delta": -0.039
+              "delta": -0.039,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.9",
             "has_today": true
@@ -2603,16 +3133,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               }
@@ -2627,7 +3166,9 @@
               "arrow": "→",
               "rate_short": 0.2714,
               "rate_long": 0.2683,
-              "delta": 0.0031
+              "delta": 0.0031,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.5",
             "has_today": true
@@ -2638,16 +3179,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               }
@@ -2662,7 +3212,9 @@
               "arrow": "→",
               "rate_short": 0.2714,
               "rate_long": 0.2683,
-              "delta": 0.0031
+              "delta": 0.0031,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "qmean",
             "has_today": true
@@ -2673,16 +3225,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 1,
                 "n50": 0
               }
@@ -2697,7 +3258,9 @@
               "arrow": "→",
               "rate_short": 0.2357,
               "rate_long": 0.24,
-              "delta": -0.0043
+              "delta": -0.0043,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.1",
             "has_today": true
@@ -2708,16 +3271,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               }
@@ -2732,7 +3304,9 @@
               "arrow": "→",
               "rate_short": 0.2143,
               "rate_long": 0.2383,
-              "delta": -0.024
+              "delta": -0.024,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.6",
             "has_today": true
@@ -2743,16 +3317,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               }
@@ -2767,7 +3350,9 @@
               "arrow": "→",
               "rate_short": 0.2071,
               "rate_long": 0.2133,
-              "delta": -0.0062
+              "delta": -0.0062,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.8",
             "has_today": true
@@ -2778,16 +3363,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               }
@@ -2802,7 +3396,9 @@
               "arrow": "📉",
               "rate_short": 0.1857,
               "rate_long": 0.2383,
-              "delta": -0.0526
+              "delta": -0.0526,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.2",
             "has_today": true
@@ -2813,16 +3409,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               }
@@ -2832,12 +3437,14 @@
             "n_days": 247,
             "avg_gap_days": 82.3,
             "base_rate": 0.0121,
-            "draws_since_last": 198,
+            "draws_since_last": 246,
             "trend": {
               "arrow": "📉",
               "rate_short": 0.2071,
               "rate_long": 0.25,
-              "delta": -0.0429
+              "delta": -0.0429,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.4",
             "has_today": true
@@ -2848,16 +3455,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               }
@@ -2872,7 +3488,9 @@
               "arrow": "📈",
               "rate_short": 0.3143,
               "rate_long": 0.2583,
-              "delta": 0.056
+              "delta": 0.056,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.7",
             "has_today": true
@@ -2894,7 +3512,9 @@
             "arrow": "📈",
             "rate_short": 0.3143,
             "rate_long": 0.2583,
-            "delta": 0.056
+            "delta": 0.056,
+            "n_short": 7,
+            "n_long": 30
           },
           "pool": [
             6,
@@ -2930,16 +3550,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 1,
                 "n50": 0
               }
@@ -2954,7 +3583,9 @@
               "arrow": "📉",
               "rate_short": 0.2071,
               "rate_long": 0.2533,
-              "delta": -0.0462
+              "delta": -0.0462,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.1",
             "has_today": true
@@ -2965,16 +3596,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 1,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 1,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 3,
                 "n50": 0
               }
@@ -2989,7 +3629,9 @@
               "arrow": "📈",
               "rate_short": 0.3143,
               "rate_long": 0.2683,
-              "delta": 0.046
+              "delta": 0.046,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.2",
             "has_today": true
@@ -3000,16 +3642,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 3,
                 "n50": 0
               }
@@ -3024,7 +3675,9 @@
               "arrow": "→",
               "rate_short": 0.2643,
               "rate_long": 0.2617,
-              "delta": 0.0026
+              "delta": 0.0026,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.3",
             "has_today": true
@@ -3035,16 +3688,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 2,
                 "n50": 0
               }
@@ -3059,7 +3721,9 @@
               "arrow": "→",
               "rate_short": 0.2571,
               "rate_long": 0.265,
-              "delta": -0.0079
+              "delta": -0.0079,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.4",
             "has_today": true
@@ -3070,16 +3734,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               }
@@ -3094,7 +3767,9 @@
               "arrow": "📈",
               "rate_short": 0.2857,
               "rate_long": 0.2383,
-              "delta": 0.0474
+              "delta": 0.0474,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.7",
             "has_today": true
@@ -3105,16 +3780,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 1,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 1,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 1,
                 "n50": 0
               }
@@ -3129,7 +3813,9 @@
               "arrow": "📈",
               "rate_short": 0.3143,
               "rate_long": 0.2417,
-              "delta": 0.0726
+              "delta": 0.0726,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.5",
             "has_today": true
@@ -3140,16 +3826,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 1,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 1,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 1,
                 "n50": 0
               }
@@ -3164,7 +3859,9 @@
               "arrow": "📈",
               "rate_short": 0.3143,
               "rate_long": 0.2417,
-              "delta": 0.0726
+              "delta": 0.0726,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "qmean",
             "has_today": true
@@ -3175,16 +3872,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               }
@@ -3199,7 +3905,9 @@
               "arrow": "📈",
               "rate_short": 0.2857,
               "rate_long": 0.2517,
-              "delta": 0.034
+              "delta": 0.034,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.9",
             "has_today": true
@@ -3210,16 +3918,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 2,
                 "n50": 2
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 2,
                 "n50": 2
               }
@@ -3234,7 +3951,9 @@
               "arrow": "→",
               "rate_short": 0.2786,
               "rate_long": 0.275,
-              "delta": 0.0036
+              "delta": 0.0036,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.6",
             "has_today": true
@@ -3245,16 +3964,25 @@
             "windows": {
               "一周内": {
                 "n": 7,
+                "expected_n": 7,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "两周内": {
                 "n": 14,
+                "expected_n": 14,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               },
               "一个月内": {
                 "n": 30,
+                "expected_n": 30,
+                "missing_n": 0,
+                "coverage": 1.0,
                 "n45": 0,
                 "n50": 0
               }
@@ -3269,7 +3997,9 @@
               "arrow": "→",
               "rate_short": 0.2786,
               "rate_long": 0.25,
-              "delta": 0.0286
+              "delta": 0.0286,
+              "n_short": 7,
+              "n_long": 30
             },
             "quantile": "q0.8",
             "has_today": true
@@ -3291,7 +4021,9 @@
             "arrow": "📈",
             "rate_short": 0.3143,
             "rate_long": 0.2683,
-            "delta": 0.046
+            "delta": 0.046,
+            "n_short": 7,
+            "n_long": 30
           },
           "pool": [
             2,
