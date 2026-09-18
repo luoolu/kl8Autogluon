@@ -32,6 +32,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
+from method_high_hit_profile import trailing_draw_history, windowed_hit_trend
 from method_trend_picker import POOL_SIZE, _category_of, hyper_tail
 
 HIGH = 0.45  # "45+" tier
@@ -84,37 +85,48 @@ def windowed_high_counts(
     windows: tuple = WINDOWS,
     hi: int = HIGH_HITS,
     vhi: int = VERY_HIGH_HITS,
+    draw_dates: list[str] | None = None,
 ) -> dict:
     """Per trailing window, count 45+ and 50+ days. Empty-safe.
 
     Returns ``{label: {"n", "n45", "n50"}}`` where ``n`` is the window's actual
     length (< nominal when history is short)."""
-    hits = [h for _, h in hits_seq]
     out: dict = {}
     for label, w in windows:
-        seg = hits[-w:] if hits else []
+        seg = [h for _, h in trailing_draw_history(hits_seq, w, draw_dates)]
+        expected = min(w, len(draw_dates)) if draw_dates is not None else len(seg)
         out[label] = {
             "n": len(seg),
+            "expected_n": expected,
+            "missing_n": expected - len(seg),
+            "coverage": round(len(seg) / expected, 4) if expected else 0.0,
             "n45": sum(1 for h in seg if h >= hi),
             "n50": sum(1 for h in seg if h >= vhi),
         }
     return out
 
 
-def high_hit_frequency(hits_seq: list[tuple], hi: int = HIGH_HITS) -> dict:
+def high_hit_frequency(
+    hits_seq: list[tuple], hi: int = HIGH_HITS, draw_dates: list[str] | None = None
+) -> dict:
     """Overall 45+ frequency over the full history.
 
     ``avg_gap_days`` = days / 45+count (≈ "on average one 45+ every N draws");
     ``draws_since_last`` = 0 if the most recent draw was a 45+, else the count of
     draws since (None if never). Both ``None`` when there are no 45+ days."""
+    if draw_dates is not None:
+        hits_seq = trailing_draw_history(hits_seq, len(draw_dates), draw_dates)
     hits = [h for _, h in hits_seq]
     n = len(hits)
     n45 = sum(1 for h in hits if h >= hi)
     avg_gap = round(n / n45, 1) if n45 else None
     draws_since_last = None
-    for i, h in enumerate(reversed(hits)):
+    axis_indices = {d: i for i, d in enumerate(draw_dates or [])}
+    for i, (d, h) in enumerate(reversed(hits_seq)):
         if h >= hi:
-            draws_since_last = i
+            draws_since_last = (
+                len(draw_dates) - 1 - axis_indices[d] if draw_dates is not None else i
+            )
             break
     return {
         "n_days": n,
@@ -131,25 +143,22 @@ def recent_trend(
     long: int = TREND_LONG,
     eps: float = TREND_EPS,
     pool_size: int = POOL_SIZE,
+    draw_dates: list[str] | None = None,
 ) -> dict:
     """Recent form: mean rate over last ``short`` draws vs last ``long`` draws.
 
     ``arrow`` is 📈 (recently hotter than its monthly form) / 📉 / → (flat).
     DESCRIPTIVE only — recent form does not predict the next draw."""
-    rates = [h / pool_size for _, h in hits_seq]
-    if not rates:
-        return {"arrow": "→", "rate_short": 0.0, "rate_long": 0.0, "delta": 0.0}
-    s = rates[-short:]
-    long_seg = rates[-long:]
-    rs = sum(s) / len(s)
-    rl = sum(long_seg) / len(long_seg)
-    delta = rs - rl
-    arrow = "📈" if delta >= eps else "📉" if delta <= -eps else "→"
+    trend = windowed_hit_trend(
+        [(d, h, pool_size) for d, h in hits_seq], short, long, eps, draw_dates
+    )
     return {
-        "arrow": arrow,
-        "rate_short": round(rs, 4),
-        "rate_long": round(rl, 4),
-        "delta": round(delta, 4),
+        "arrow": trend["direction"],
+        "rate_short": trend["rate_short"],
+        "rate_long": trend["rate_long"],
+        "delta": trend["delta"],
+        "n_short": trend["n_short"],
+        "n_long": trend["n_long"],
     }
 
 
@@ -164,19 +173,21 @@ def next_period_high_prob(pool_size: int = POOL_SIZE, hi: int = HIGH_HITS) -> fl
 # --------------------------------------------------------------------------- #
 # Request 1 — 45+ windowed-frequency tracker (bucketed week / 2-week / month)  #
 # --------------------------------------------------------------------------- #
-def _method_entry(method: str, seq: list[tuple], windows: tuple) -> dict:
-    freq = high_hit_frequency(seq)
+def _method_entry(
+    method: str, seq: list[tuple], windows: tuple, draw_dates: list[str] | None = None
+) -> dict:
+    freq = high_hit_frequency(seq, draw_dates=draw_dates)
     return {
         "method": method,
         "category": _category_of(method),
-        "windows": windowed_high_counts(seq, windows),
+        "windows": windowed_high_counts(seq, windows, draw_dates=draw_dates),
         "n45": freq["n45"],
         "n50": sum(1 for _, h in seq if h >= VERY_HIGH_HITS),
         "n_days": freq["n_days"],
         "avg_gap_days": freq["avg_gap_days"],
         "base_rate": freq["base_rate"],
         "draws_since_last": freq["draws_since_last"],
-        "trend": recent_trend(seq),
+        "trend": recent_trend(seq, draw_dates=draw_dates),
     }
 
 
@@ -187,6 +198,7 @@ def build_high_hit_window_tracking(
     windows: tuple = WINDOWS,
     multi: int = MULTI,
     max_per_bucket: int = 12,
+    draw_dates: list[str] | None = None,
 ) -> dict:
     """Assemble the 45+ windowed-frequency block.
 
@@ -197,7 +209,8 @@ def build_high_hit_window_tracking(
     frequently within that window** (week / 2-week / month). Descriptive only."""
     hist = method_hit_history(per_day, dates)
     universe = [m for m in hist if (today_methods is None or m in today_methods)]
-    entries = [_method_entry(m, hist[m], windows) for m in universe]
+    axis = dates if draw_dates is None else draw_dates
+    entries = [_method_entry(m, hist[m], windows, axis) for m in universe]
     entries = [e for e in entries if e["n45"] > 0]
 
     buckets: dict[str, list[dict]] = {}
@@ -238,6 +251,7 @@ def build_quantile_tracking(
     today_pools: dict[str, set[int]],
     families: tuple = AG_FAMILIES,
     windows: tuple = WINDOWS,
+    draw_dates: list[str] | None = None,
 ) -> dict:
     """Per-family (WE / TFT / DirectTabular) per-quantile 45+ tracking.
 
@@ -253,7 +267,9 @@ def build_quantile_tracking(
         quantiles: list[dict] = []
         for method in sorted(m for m in hist if m.startswith(prefix)):
             seq = hist[method]
-            e = _method_entry(method, seq, windows)
+            e = _method_entry(
+                method, seq, windows, dates if draw_dates is None else draw_dates
+            )
             e["quantile"] = _quantile_label(method, prefix)
             e["has_today"] = method in today_pools
             quantiles.append(e)
@@ -269,7 +285,9 @@ def build_quantile_tracking(
         rec = max(
             playable,
             key=lambda e: (
-                e["trend"]["rate_short"],
+                e["trend"]["rate_short"]
+                if e["trend"]["rate_short"] is not None
+                else -1.0,
                 e["n45"],
                 -(e["avg_gap_days"] or 1e9),
             ),
@@ -312,12 +330,14 @@ def build_quantile_tracking(
 # Render — 45+ windowed-frequency section                                     #
 # --------------------------------------------------------------------------- #
 def _trend_cell(tr: dict) -> str:
+    if tr.get("rate_short") is None or tr.get("delta") is None:
+        return "— (窗口缺报)"
     return f"{tr.get('arrow', '→')} {tr.get('rate_short', 0):.0%}(Δ{tr.get('delta', 0):+.0%})"
 
 
 def _gap_str(e: dict) -> str:
     g = e.get("avg_gap_days")
-    return f"约{g:.0f}天/次" if g else "—"
+    return f"约{g:.0f}个已观测期/次" if g else "—"
 
 
 def render_high_hit_window_md(block: dict, top: int = 10) -> list[str]:
@@ -329,7 +349,8 @@ def render_high_hit_window_md(block: dict, top: int = 10) -> list[str]:
     md = [
         "## 🎯 45+ 命中方法追踪 — 按近1周/2周/1月最频繁 (描述性)\n",
         f"> 统计每个方法清过 **45%+ (≥9/20)** 的频率, 按**近1周(7)/近2周(14)/近1月(30)** "
-        f"内 45+ 次数分桶排名 (含 50%+=≥10/20 计数), 并给出*频率*(平均多久一次 45+) 与 "
+        f"内 45+ 次数分桶排名 (含 50%+=≥10/20 计数)。窗口按完整开奖期轴，缺报不计零、不补旧期；"
+        f"覆盖为已观测期/窗口开奖期。并给出*频率*(每多少已观测期一次 45+) 与 "
         f"*下期概率*。⚠️ **诚实**: KL8≈i.i.d. Bernoulli(0.25), 单个 size-20 池**下期** "
         f"清 45% 的概率 = **{p45:.2%}** (i.i.d. 基线), 清 50% = **{p50:.2%}** — "
         f"**不因近期热而升高** (高命中次日回落≈25%, E106/E108)。'最频繁'是历史描述, "
@@ -343,15 +364,17 @@ def render_high_hit_window_md(block: dict, top: int = 10) -> list[str]:
             md.append("(本窗口内暂无方法清过 45%)\n")
             continue
         md.append(
-            "| # | 方法 | 类别 | 本窗45+ | 本窗50+ | 历史45+/天数 | 频率(平均) | 趋势 | 下期45%概率 |"
+            "| # | 方法 | 类别 | 本窗45+ | 本窗50+ | 覆盖 | 历史45+/天数 | 频率(平均) | 趋势 | 下期45%概率 |"
         )
-        md.append("|---|------|------|------:|------:|------|------|------|------:|")
+        md.append(
+            "|---|------|------|------:|------:|------|------|------|------|------:|"
+        )
         for i, e in enumerate(rows[:top], 1):
             wc = e["windows"][label]
             multi_mark = " 🔁" if wc["n45"] >= multi else ""
             md.append(
                 f"| {i} | {e['method'][:34]}{multi_mark} | {e['category']} | "
-                f"{wc['n45']} | {wc['n50']} | {e['n45']}/{e['n_days']} | "
+                f"{wc['n45']} | {wc['n50']} | {wc['n']}/{wc.get('expected_n', wc['n'])} | {e['n45']}/{e['n_days']} | "
                 f"{_gap_str(e)} | {_trend_cell(e['trend'])} | {p45:.1%} |"
             )
         md.append("")
@@ -399,7 +422,7 @@ def render_quantile_tracking_md(block: dict, top_q: int = 10) -> list[str]:
         )
         md.append(
             f"- 🎯 **今日推荐分位**: `{rec['quantile']}` "
-            f"(近况 {rec['trend']['arrow']} {rec['trend']['rate_short']:.0%}, "
+            f"(近况 {_trend_cell(rec['trend'])}, "
             f"历史 {rec['n45']}×45+ {rec_gap})"
         )
         md.append(f"  - 池(20号): `{pool_str}`")

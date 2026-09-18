@@ -10,13 +10,11 @@ Outputs:
   Forecasted/kl8/{DATE}/LSTM_XLSTM_TRACKER.md     (tracker view)
   Forecasted/kl8/{DATE}/HIGH_HIT_CANDIDATES.md    (today's ≥8 picks with walk-forward validation)
 
-Walk-forward finding (2026-04-23, 26 days of LSTM history):
-  Single-config pick by historical ge8_rate = 5% P(≥8)  — worse than random
-  Union Top-3 LSTM      = 33% P(≥8)  (3.5× random)
-  Union Top-7 LSTM      = 57% P(≥8)  (6× random)
-  Union Top-10 LSTM     = 62% P(≥8)  (6.5× random) — recommended
-  Oracle (not achievable) = 86% P(≥8)
+Walk-forward tables are recomputed from available history. Top-k results measure
+multiple pools' daily maximum, not a single-pool probability or expected return.
+Fixed 20-number random pool: P(>=8)=7.088585%, P(>=9)=2.102405%, P(>=10)=0.474265%.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -24,6 +22,7 @@ import csv
 import json
 from collections import defaultdict
 from datetime import date as _date
+from math import comb
 from pathlib import Path
 from statistics import mean
 
@@ -70,7 +69,8 @@ def read_preds(path: Path) -> list[tuple[str, set[int]]]:
 
 def collect_history(actuals: dict[str, set[int]]) -> tuple[dict, dict]:
     dates = sorted(
-        d.name for d in FORE.iterdir()
+        d.name
+        for d in FORE.iterdir()
         if d.is_dir() and d.name.startswith("202") and d.name in actuals
     )
     lstm_day: dict[str, list[tuple[str, set[int], int]]] = {}
@@ -87,7 +87,9 @@ def collect_history(actuals: dict[str, set[int]]) -> tuple[dict, dict]:
 
 
 # ---------- stats ----------
-def config_stats(history: dict[str, list[tuple[str, set[int], int]]]) -> dict[str, dict]:
+def config_stats(
+    history: dict[str, list[tuple[str, set[int], int]]],
+) -> dict[str, dict]:
     per_cfg: dict[str, list[tuple[str, int]]] = defaultdict(list)
     for d, recs in history.items():
         for lab, _, h in recs:
@@ -173,7 +175,9 @@ def _parse_window(label: str) -> int | None:
         return None
 
 
-def pick_short_window(today_preds: list[tuple[str, set[int]]], max_w: int = 15) -> list[str]:
+def pick_short_window(
+    today_preds: list[tuple[str, set[int]]], max_w: int = 15
+) -> list[str]:
     """Return all configs with window <= max_w (tail-capture strategy for ≥10/11)."""
     out = []
     for lab, _ in today_preds:
@@ -183,24 +187,29 @@ def pick_short_window(today_preds: list[tuple[str, set[int]]], max_w: int = 15) 
     return sorted(out)
 
 
-def pick_alumni_ge10(L: dict, today_preds: list[tuple[str, set[int]]], min_count: int = 1) -> list[str]:
+def pick_alumni_ge10(
+    L: dict, today_preds: list[tuple[str, set[int]]], min_count: int = 1
+) -> list[str]:
     """Any config that has hit ≥10 at least `min_count` times historically."""
-    return sorted(lab for lab, _ in today_preds if L.get(lab, {}).get("ge10", 0) >= min_count)
+    return sorted(
+        lab for lab, _ in today_preds if L.get(lab, {}).get("ge10", 0) >= min_count
+    )
 
 
 def pick_single_group_sweet_spot(today_preds: list[tuple[str, set[int]]]) -> list[int]:
     """Return single 20-number group from h=256 OR w=50 family vote (E56b sweet spot).
 
-    Walk-forward 21 days: mean=5.52, P(≥5)=71%, P(≥6)=48%, P(≥7)=38%, P(≥8)=19%.
-    Best single-group strategy (vs random 20: mean=5.14, P(≥8)=5%).
+    Historical E56b candidate; its current forward performance needs independent validation.
     """
     from collections import Counter
+
     selected = []
     for lab, _ in today_preds:
         hsz, wsz = None, None
         try:
             h, w = lab.split("_")
-            hsz = int(h[1:]); wsz = int(w[1:])
+            hsz = int(h[1:])
+            wsz = int(w[1:])
         except Exception:
             continue
         if hsz == 256 or wsz == 50:
@@ -216,9 +225,10 @@ def pick_single_group_sweet_spot(today_preds: list[tuple[str, set[int]]]) -> lis
 def pick_single_group_fleet_vote(today_preds: list[tuple[str, set[int]]]) -> list[int]:
     """Alternate single 20-number group from ALL configs vote.
 
-    Walk-forward: mean=5.38, P(≥8)=19%. Same ≥8 as sweet-spot but fewer ≥6.
+    The historical E56b result is not a current forward-performance estimate.
     """
     from collections import Counter
+
     vote: Counter = Counter()
     for _, nums in today_preds:
         for n in nums:
@@ -261,7 +271,8 @@ def fmt_nums(ns) -> str:
 
 def build_candidate_md(
     today: str,
-    L: dict, X: dict,
+    L: dict,
+    X: dict,
     today_l: list[tuple[str, set[int]]],
     today_x: list[tuple[str, set[int]]],
     wf: dict[int, dict],
@@ -271,35 +282,44 @@ def build_candidate_md(
     today_l_map = dict(today_l)
     today_x_map = dict(today_x)
     top3 = pick_today(L, today_l, 3)
-    top5 = pick_today(L, today_l, 5)
     top7 = pick_today(L, today_l, 7)
     top10 = pick_today(L, today_l, 10)
     short_w10 = pick_short_window(today_l, 10)
-    short_w15 = pick_short_window(today_l, 15)
-    alumni = pick_alumni_ge10(L, today_l, 1)
     single_e_sweet = pick_single_group_sweet_spot(today_l)
     single_e_fleet = pick_single_group_fleet_vote(today_l)
 
     lines = [f"# 今日高命中 (≥8 / ≥10) 候选 — {today}", ""]
-    lines.append("> 基于 LSTM+xLSTM 家族 walk-forward 回测. 双目标: (A) P(≥8) 最大化 (B) 抓 ≥10 tail.")
+    lines.append(
+        "> 基于 LSTM+xLSTM 家族 walk-forward 回测. 双目标: (A) P(≥8) 最大化 (B) 抓 ≥10 tail."
+    )
     lines.append("")
 
-    lines.append("## 📊 Walk-forward 回测 (vs 随机单挑: ≥8=9.5%, ≥10=0%)")
+    random_tail = {
+        k: sum(comb(20, h) * comb(60, 20 - h) for h in range(k, 21)) / comb(80, 20)
+        for k in (8, 9, 10)
+    }
+    lines.append("## 📊 Walk-forward 回测（多组每日最大值）")
+    lines.append(
+        "固定单个 20 号池的精确随机基线："
+        f"≥8={random_tail[8]:.3%}、≥9={random_tail[9]:.3%}、≥10={random_tail[10]:.3%}。"
+        "多组最大值须与相同组数、池间重叠的随机组合比较，不能除以单池概率宣称倍数提升。"
+    )
     lines.append("")
-    lines.append("| 策略 | picks | P(≥7) | P(≥8) | P(≥9) | **P(≥10)** | **P(≥11)** | 平均 max |")
+    lines.append(
+        "| 策略 | 最大组数 | P(≥7) | P(≥8) | P(≥9) | **P(≥10)** | **P(≥11)** | 平均 max |"
+    )
     lines.append("|---|---|---|---|---|---|---|---|")
-    lines.append("| 方案 E (单组 h256+w50 投票) | 1 | 38% | **19%** | 5% | 0% | 0% | 5.52 |")
     for k in (3, 5, 7, 10):
         s = wf.get(k, {})
-        if not s:
+        if not s.get("n"):
             continue
         lines.append(
-            f"| Union Top-{k} (ge8_rate) | {k} | {s['p_ge7']:.1%} | **{s['p_ge8']:.1%}** | "
+            f"| Top-{k} 多组最大值 (ge8_rate) | {k} | {s['p_ge7']:.1%} | **{s['p_ge8']:.1%}** | "
             f"{s['p_ge9']:.1%} | {s['p_ge10']:.1%} | {s.get('p_ge11', 0):.1%} | {s['mean_max']:.2f} |"
         )
     for mw, label in [(10, "短窗 w≤10"), (15, "短窗 w≤15")]:
         s = wf_sw.get(mw, {})
-        if not s:
+        if not s.get("n"):
             continue
         pk = len([lab for lab, _ in today_l if (_parse_window(lab) or 999) <= mw])
         lines.append(
@@ -307,13 +327,20 @@ def build_candidate_md(
             f"{s['p_ge9']:.1%} | **{s['p_ge10']:.1%}** | **{s.get('p_ge11', 0):.1%}** | {s['mean_max']:.2f} |"
         )
     lines.append("")
-    lines.append("**关键发现**:")
-    lines.append("- **单 config top 挑 = 5% ≥8**, 差于随机 9.5% — config 级尾部不持续, 单挑是陷阱.")
-    lines.append("- Union Top-10 (按历史 ≥8 率) = **62% ≥8 (6.5× 随机)** + 5% ≥11 (含 `h1024_w5` 13-hit).")
-    lines.append("- 短窗 w≤10 (10 configs) = 10% ≥10 + 5% ≥11, **单独买 ≥8 率只 43%** 但 tail 效率高.")
-    lines.append("- 短窗 w≤15 (15 configs) = 62% ≥8 + 10% ≥10 + 5% ≥11 — ≥8 和 tail 双重覆盖.")
-    lines.append("- **≥10 多次命中 configs**: 仅 `h64_w40` (n=4, 2 次 ≥10) + `h1024_w5` (唯一 ≥11=13).")
-    lines.append("- **≥10 日 cluster 特征**: 04-17 有 7 个 w≤15 configs 同时 ≥10 — tail 日是 cluster 日.")
+    lines.append("**本次评估**:")
+    for k in (3, 5, 7, 10):
+        stat = wf.get(k, {})
+        if stat.get("n"):
+            lines.append(
+                f"- Top-{k}：{stat['n']} 个评估期，多组最大命中 ≥8 的频率 "
+                f"{stat['p_ge8']:.1%}；≥10 的频率 {stat['p_ge10']:.1%}。"
+            )
+    lines.append(
+        "- 各组号码可能重复或高度重叠；更多组数带来更多尝试，不能视为单池预测能力提升。"
+    )
+    lines.append(
+        "- 历史频率是样本统计；是否持续有效，需固定策略后在未参与选型的后续期独立检验。"
+    )
     lines.append("")
 
     # === ≥10 tail analysis ===
@@ -323,7 +350,9 @@ def build_candidate_md(
         [(lab, s) for lab, s in L.items() if s["ge10"] > 0],
         key=lambda kv: (-kv[1]["ge10"], -kv[1]["ge9"], -kv[1]["mean"]),
     )
-    lines.append(f"历史 {sum(s['ge10'] for _, s in ge10_cfgs)} 次 ≥10 命中分布在 {len(ge10_cfgs)} 个 configs:")
+    lines.append(
+        f"历史 {sum(s['ge10'] for _, s in ge10_cfgs)} 次 ≥10 命中分布在 {len(ge10_cfgs)} 个 configs:"
+    )
     lines.append("")
     lines.append("| config | n | mean | max | ≥8 | ≥9 | **≥10** | 最近 5 | 今日预测 |")
     lines.append("|---|---|---|---|---|---|---|---|---|")
@@ -335,9 +364,7 @@ def build_candidate_md(
             f"{s['ge9']} | **{s['ge10']}** | {s['last5']} | {in_today} |"
         )
     lines.append("")
-    lines.append("- **h64_w40** 是唯一命中 ≥10 两次的 config (但 n=4, 小样本注意).")
-    lines.append("- **h1024_w5** 唯一命中 ≥11 (13/20 on 04-17), 极稀有 outlier config.")
-    lines.append("- 历史 ≥10 日 (04-17, 04-14, 04-09, 03-27) 全部是 **短窗 cluster 同步触发** — 04-17 七个 w≤15 configs 全部 ≥10.")
+    lines.append("以上配置次数随历史数据更新；单次尾部命中不能证明后续仍有优势。")
     lines.append("")
 
     lines.append("## 🔥 今日 ≥10 尾部博弈池 (短窗 w≤10)")
@@ -355,7 +382,7 @@ def build_candidate_md(
         )
     lines.append("")
 
-    lines.append(f"## 🏆 今日 Top-10 LSTM 候选组 (历史 n=26 天)")
+    lines.append("## 🏆 今日 Top-10 LSTM 候选组（每组样本数见表）")
     lines.append("")
     lines.append("| # | config | 历史 n | 均值 | max | ≥8 率 | 号码 (20) |")
     lines.append("|---|---|---|---|---|---|---|")
@@ -371,52 +398,52 @@ def build_candidate_md(
     lines.append("")
 
     # Plan E: single 20-number group (simplest, one ticket)
-    lines.append("### 🎫 方案 E ¥2 (**单组 20 号, 一张票**): h=256+w=50 甜点融合")
+    lines.append("### 🎫 方案 E（单组号码池）: h=256+w=50 投票融合")
     lines.append(
-        "Walk-forward 21 天: 均值 **5.52**, P(≥5)=71%, P(≥6)=48%, P(≥7)=38%, **P(≥8)=19%** "
-        "(≈2× 随机 10%). 最简方案, 一张票抓 ≥8 概率近 20%."
+        "这是 E56b 留下的候选构造；本页未重新计算其单池 walk-forward 结果，"
+        "不沿用旧样本的 19% 作为今天的命中概率。20 号池是研究候选集合，不能直接等同一张 ¥2 彩票。"
     )
     lines.append("")
     lines.append(f"**号码 (20)**: `{fmt_nums(single_e_sweet)}`")
     lines.append("")
-    lines.append(f"来源: h=256 或 w=50 的 LSTM 配置集投票 (E56b 发现最强 ≥8 率甜点).")
+    lines.append("来源: h=256 或 w=50 的 LSTM 配置集投票。")
     lines.append("")
-    lines.append(f"*备选 (全 40 配置投票 S3, P≥8 同 19%, 但 ≥6 仅 29%)*: `{fmt_nums(single_e_fleet)}`")
+    lines.append(
+        f"*备选（当前全部配置投票，独立效果待验证）*: `{fmt_nums(single_e_fleet)}`"
+    )
     lines.append("")
 
     # Combined Plus plan: Top-10 ge8 union with short-w<=5 extra
     short_w5 = pick_short_window(today_l, 5)
-    plus_set = list(dict.fromkeys(list(top10) + list(short_w5)))  # preserve order dedupe
-    lines.append(
-        f"### 🥇 方案 C+ (强推 ¥{len(plus_set)*2}): Top-10 (≥8 base) ∪ 短窗 w≤5 ({len(short_w5)} 额外博 ≥10/11)"
-    )
-    lines.append(f"期望 P(≥8) ≈ {wf[10]['p_ge8']:.0%} + 独立加码 P(≥10)≈{wf_sw.get(10,{}).get('p_ge10', 0):.0%}.")
+    plus_set = list(
+        dict.fromkeys(list(top10) + list(short_w5))
+    )  # preserve order dedupe
+    lines.append(f"### 方案 C+（{len(plus_set)} 组候选）: Top-10 ∪ 短窗 w≤5")
+    lines.append("合并组合未在本页单独回测；组间相关，不能把各子方案历史频率相加。")
     for i, lab in enumerate(plus_set, 1):
         tag = " 🔥短窗" if lab in short_w5 and lab not in top10 else ""
         lines.append(f"{i}. {lab}{tag}: `{fmt_nums(today_l_map[lab])}`")
     lines.append("")
 
-    lines.append(f"### ⭐ 方案 C (¥{len(top10)*2}, P(≥8) ≈ {wf[10]['p_ge8']:.0%}): Top-10 by ≥8 率")
+    lines.append(f"### 方案 C（{len(top10)} 组候选）: Top-10 by 历史 ≥8 率")
     lines.append("")
     for i, lab in enumerate(top10, 1):
         lines.append(f"{i}. {lab}: `{fmt_nums(today_l_map[lab])}`")
     lines.append("")
 
-    lines.append(
-        f"### 🎯 方案 D (¥{len(short_w10)*2}, P(≥10) ≈ {wf_sw.get(10,{}).get('p_ge10',0):.0%}): 短窗 w≤10 tail 博弈"
-    )
+    lines.append(f"### 方案 D（{len(short_w10)} 组候选）: 短窗 w≤10")
     lines.append("")
     for i, lab in enumerate(short_w10, 1):
         lines.append(f"{i}. {lab}: `{fmt_nums(today_l_map[lab])}`")
     lines.append("")
 
-    lines.append(f"### 方案 B (¥{len(top7)*2}, P(≥8) ≈ {wf[7]['p_ge8']:.0%}): Top-7")
+    lines.append(f"### 方案 B（{len(top7)} 组候选）: Top-7")
     lines.append("")
     for i, lab in enumerate(top7, 1):
         lines.append(f"{i}. {lab}: `{fmt_nums(today_l_map[lab])}`")
     lines.append("")
 
-    lines.append(f"### 方案 A (¥{len(top3)*2}, P(≥8) ≈ {wf[3]['p_ge8']:.0%}): Top-3 保守")
+    lines.append(f"### 方案 A（{len(top3)} 组候选）: Top-3")
     lines.append("")
     for i, lab in enumerate(top3, 1):
         lines.append(f"{i}. {lab}: `{fmt_nums(today_l_map[lab])}`")
@@ -429,26 +456,36 @@ def build_candidate_md(
         lines.append("| config | n | 均值 | max | 号码 (20) |")
         lines.append("|---|---|---|---|---|")
         # pick xlstm top 3 by mean
-        xlr = sorted([(X[l]["mean"], l) for l in X if l in today_x_map], reverse=True)
+        xlr = sorted(
+            [(X[label]["mean"], label) for label in X if label in today_x_map],
+            reverse=True,
+        )
         for _, lab in xlr[:5]:
             s = X[lab]
-            lines.append(f"| {lab} | {s['n']} | {s['mean']:.2f} | {s['max']} | {fmt_nums(today_x_map[lab])} |")
+            lines.append(
+                f"| {lab} | {s['n']} | {s['mean']:.2f} | {s['max']} | {fmt_nums(today_x_map[lab])} |"
+            )
         lines.append("")
-        lines.append("*xLSTM 历史 <5 天, 暂不纳入主选. 若未来 30+ 天累积, 将启用互补加权.*")
+        lines.append(
+            "*xLSTM 历史 <5 天, 暂不纳入主选. 若未来 30+ 天累积, 将启用互补加权.*"
+        )
         lines.append("")
 
     lines.append("## ⚠️ 风险提示")
     lines.append("")
-    lines.append("- 样本 21 个 walk-forward 日, P(≥8)=62% 的 95%CI 约 [40%, 82%], 宽.")
+    lines.append(
+        "- 样本数以本次 walk-forward 表为准；策略经过历史筛选，仍需独立留出集或前瞻记录验证。"
+    )
     lines.append("- KL8 返奖率约 71%, 即便 ≥8 命中也不保证 EV>0.")
-    lines.append("- 本策略优化 **tail variance** (jackpot 频率), 不是 EV.")
+    lines.append(
+        "- 多组最大命中频率上升可能来自尝试次数增加，不代表单池命中率或收益提高。"
+    )
 
     return "\n".join(lines)
 
 
 def build_tracker_md(
-    today: str, L: dict, X: dict,
-    day_summary: dict, joint_days: list
+    today: str, L: dict, X: dict, day_summary: dict, joint_days: list
 ) -> str:
     lines = [f"# LSTM + xLSTM 家族跟踪 — {today}", ""]
 
@@ -477,7 +514,9 @@ def build_tracker_md(
 
     lines.append("## LSTM 配置排行 (按历史 ≥8 率)")
     lines.append("")
-    lines.append("| config | n | mean | max | ≥8 次 | ≥8 率 | ≥9 次 | ≥10 次 | 最近 5 |")
+    lines.append(
+        "| config | n | mean | max | ≥8 次 | ≥8 率 | ≥9 次 | ≥10 次 | 最近 5 |"
+    )
     lines.append("|---|---|---|---|---|---|---|---|---|")
     ranked = sorted(L.items(), key=lambda kv: (-kv[1]["ge8_rate"], -kv[1]["mean"]))
     for lab, s in ranked[:20]:
@@ -494,7 +533,9 @@ def build_tracker_md(
         lines.append("")
         lines.append("| config | n | mean | max | ≥8 次 | ≥8 率 |")
         lines.append("|---|---|---|---|---|---|")
-        ranked_x = sorted(X.items(), key=lambda kv: (-kv[1]["mean"], -kv[1]["ge8_rate"]))
+        ranked_x = sorted(
+            X.items(), key=lambda kv: (-kv[1]["mean"], -kv[1]["ge8_rate"])
+        )
         for lab, s in ranked_x:
             lines.append(
                 f"| {lab} | {s['n']} | {s['mean']:.2f} | {s['max']} | {s['ge8']} | {s['ge8_rate']:.1%} |"
@@ -536,8 +577,10 @@ def main() -> None:
     for d in sorted(set(list(lstm_day.keys()) + list(xlstm_day.keys()))):
         lrec = lstm_day.get(d, [])
         xrec = xlstm_day.get(d, [])
+
         def cnt(recs, k):
             return sum(1 for _, _, h in recs if h >= k)
+
         day_summary[d] = {
             "date": d,
             "lstm": [{"config": lab, "hits": h} for lab, _, h in lrec],
@@ -556,14 +599,16 @@ def main() -> None:
     for d, e in day_summary.items():
         if not e["has_xlstm"]:
             continue
-        joint_days.append({
-            "date": d,
-            "lstm_max": e["lstm_max"],
-            "xlstm_max": e["xlstm_max"],
-            "lstm_ge8": e["lstm_ge8_count"] > 0,
-            "xlstm_ge8": (e["xlstm_ge8_count"] or 0) > 0,
-            "union_ge8": e["lstm_ge8_count"] > 0 or (e["xlstm_ge8_count"] or 0) > 0,
-        })
+        joint_days.append(
+            {
+                "date": d,
+                "lstm_max": e["lstm_max"],
+                "xlstm_max": e["xlstm_max"],
+                "lstm_ge8": e["lstm_ge8_count"] > 0,
+                "xlstm_ge8": (e["xlstm_ge8_count"] or 0) > 0,
+                "union_ge8": e["lstm_ge8_count"] > 0 or (e["xlstm_ge8_count"] or 0) > 0,
+            }
+        )
 
     # Walk-forward for k=3,5,7,10
     wf = {k: walk_forward_union_topk(lstm_day, k) for k in (3, 5, 7, 10)}
@@ -608,11 +653,15 @@ def main() -> None:
     print("\n===== Walk-forward (LSTM union by ge8_rate) =====")
     for k in (3, 5, 7, 10):
         s = wf[k]
-        print(f"  Top-{k:2d}: P(≥8)={s['p_ge8']:.1%}, P(≥9)={s['p_ge9']:.1%}, P(≥10)={s['p_ge10']:.1%}, mean_max={s['mean_max']:.2f}")
+        print(
+            f"  Top-{k:2d}: P(≥8)={s['p_ge8']:.1%}, P(≥9)={s['p_ge9']:.1%}, P(≥10)={s['p_ge10']:.1%}, mean_max={s['mean_max']:.2f}"
+        )
     print("\n===== Walk-forward (short-window tail) =====")
     for w in (5, 10, 15):
         s = wf_sw[w]
-        print(f"  w≤{w:2d}: P(≥8)={s['p_ge8']:.1%}, P(≥9)={s['p_ge9']:.1%}, P(≥10)={s['p_ge10']:.1%}, P(≥11)={s.get('p_ge11', 0):.1%}")
+        print(
+            f"  w≤{w:2d}: P(≥8)={s['p_ge8']:.1%}, P(≥9)={s['p_ge9']:.1%}, P(≥10)={s['p_ge10']:.1%}, P(≥11)={s.get('p_ge11', 0):.1%}"
+        )
 
 
 if __name__ == "__main__":

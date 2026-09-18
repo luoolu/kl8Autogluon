@@ -198,7 +198,11 @@ def test_no_future_draw_is_used_for_the_recommendation():
     results = json.loads((MODULE_PATH.with_name("e145_results.json")).read_text())
     data = pd.read_csv(ROOT / "Data/kl8_data.csv")
     cutoff = results["latest_draw"]["issue"]
-    assert cutoff == int(data.issue.max())
+    # E145 is frozen; later draws appended to the CSV must not move its cutoff.
+    available = data[data["date"] < results["as_of"]].sort_values("issue")
+    assert cutoff == int(available.iloc[-1]["issue"])
+    assert results["latest_draw"]["date"] == available.iloc[-1]["date"]
+    assert results["latest_draw"]["n_history"] == len(available)
     assert results["target_issues"] == [cutoff + 1, cutoff + 30]
     replay = results["frozen_30_draw_replay"]
     assert replay["target_issues"][0] > replay["cutoff_issue"]

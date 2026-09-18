@@ -22,6 +22,27 @@ def _hist(rates, size=20):
 
 
 class TestHighHitProfile:
+    def test_next_draw_excludes_missing_prediction_but_crosses_market_closure(self):
+        axis = ["2026-02-14", "2026-02-25", "2026-02-26", "2026-02-27"]
+        history = [(axis[0], 9, 20), (axis[1], 10, 20), (axis[3], 4, 20)]
+        prof = hp.high_hit_profile(history, draw_dates=axis)
+        assert prof["day_after_high_n"] == 1
+        assert prof["day_after_high_mean"] == 0.5
+        assert hp.pooled_day_after_high([history], draw_dates=axis) == (0.5, 1)
+
+    def test_next_draw_without_observation_is_missing_not_zero(self):
+        axis = ["d1", "d2", "d3"]
+        prof = hp.high_hit_profile([("d1", 9, 20), ("d3", 2, 20)], draw_dates=axis)
+        assert prof["day_after_high_n"] == 0
+        assert prof["day_after_high_mean"] is None
+
+    def test_axis_excludes_future_observations_from_profile(self):
+        prof = hp.high_hit_profile(
+            [("d1", 9, 20), ("future", 20, 20)], draw_dates=["d1"]
+        )
+        assert prof["n_high45"] == 1
+        assert prof["day_after_high_n"] == 0
+
     def test_counts_45_and_50(self):
         # rates: 0.50, 0.45, 0.30, 0.50, 0.20  -> n45=3 (>=0.45), n50=2 (>=0.50)
         prof = hp.high_hit_profile(_hist([0.50, 0.45, 0.30, 0.50, 0.20]))
@@ -276,6 +297,42 @@ class TestWindowedHitTrend:
 
 
 class TestBuildWindowedHighHit:
+    def test_global_draw_windows_do_not_backfill_missing_predictions(self):
+        axis = [f"d{i:02}" for i in range(1, 11)]
+        history = [("d01", 10, 20), ("d02", 9, 20), ("d10", 4, 20)]
+        block = hp.build_windowed_high_hit_tracking(
+            {"A": history}, {"A": self._stat()}, draw_dates=axis
+        )
+        entry = block["tracked"][0]
+        week = entry["windows"]["近1周"]
+        assert week["counts"] == {"50+": 0, "45+": 0, "40+": 0}
+        assert week["n"] == 1
+        assert week["expected_n"] == 7
+        assert week["missing_n"] == 6
+        assert week["coverage"] == 0.1429
+        assert week["mean_rate"] == 0.2
+        assert entry["trend"]["rate_short"] == 0.2
+        assert block["weekly_high_hitters"] == []
+
+    def test_market_closed_days_do_not_consume_window_slots(self):
+        axis = ["2026-02-14", "2026-02-25", "2026-02-26"]
+        history = [(axis[0], 10, 20), (axis[1], 9, 20), (axis[2], 4, 20)]
+        window = hp.windowed_threshold_counts(
+            history, windows=(("two", 2),), draw_dates=axis
+        )["two"]
+        assert window["counts"] == {"50+": 0, "45+": 1, "40+": 1}
+        assert window["n"] == window["expected_n"] == 2
+        assert window["coverage"] == 1.0
+
+    def test_missing_whole_window_keeps_mean_missing(self):
+        axis = [f"d{i:02}" for i in range(1, 11)]
+        window = hp.windowed_threshold_counts([("d01", 10, 20)], draw_dates=axis)
+        assert window["近1周"]["n"] == 0
+        assert window["近1周"]["mean_rate"] is None
+        trend = hp.windowed_hit_trend([("d01", 10, 20)], draw_dates=axis)
+        assert trend["rate_short"] is None
+        assert trend["delta"] is None
+
     def _stat(self, **kw):
         base = {
             "n_days": 30,

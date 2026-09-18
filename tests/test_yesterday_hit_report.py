@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -194,3 +195,163 @@ def test_low_hit_day_skips_multi_group_methods_in_fallback() -> None:
     assert "meta_K20_decay03_20" in md
     # Multi-config raw rows should be filtered out from fallback
     assert "lstm_predictions" not in md or "meta_K20_decay03_20" in md
+
+
+def test_high_hit_summary_counts_real_pools_and_combines_aliases(tmp_path) -> None:
+    mod = _load()
+    eight = list(range(1, 9)) + list(range(21, 33))
+    nine = list(range(1, 10)) + list(range(21, 32))
+    predictions = [
+        {"method": "eight", "size": 20, "numbers": eight},
+        {"method": "nine", "size": 999, "numbers": nine},
+        {"method": "nine_alias", "size": 20, "numbers": nine[::-1] + [1]},
+        {"method": "small", "size": 20, "numbers": [1, 2, 21, 22]},
+        {"method": "empty", "size": 20, "numbers": []},
+        {"method": "invalid", "size": 20, "numbers": [1, 2, 81]},
+    ]
+    (tmp_path / "ALL_METHODS_PREDICTIONS.json").write_text(
+        json.dumps({"predictions": predictions}), encoding="utf-8"
+    )
+
+    summary = mod._high_hit_summary_section(tmp_path, set(range(1, 21)))
+
+    assert "4 个有效方法条目 / 3 个不同号码池" in summary
+    assert "| ≥40% | 4 | 3 |" in summary
+    assert "| ≥45% | 3 | 2 |" in summary
+    assert "nine_alias" in summary
+    assert "9/20" in summary
+    assert "2/4" in summary
+    assert "7.089" in summary  # exact P(X >= 8), Hypergeom(80,20,20)
+    assert "2.102" in summary  # exact P(X >= 9)
+    assert "0.474" in summary  # exact P(X >= 10)
+    assert "无效/空池: 2" in summary
+    assert "事后" in summary
+
+
+def test_all_methods_top_dedupes_aliases_and_ignores_declared_size(tmp_path) -> None:
+    mod = _load()
+    pool = list(range(1, 10)) + list(range(21, 32))
+    (tmp_path / "ALL_METHODS_PREDICTIONS.json").write_text(
+        json.dumps(
+            {
+                "predictions": [
+                    {"method": "A", "category": "X", "size": 100, "numbers": pool},
+                    {"method": "B", "category": "Y", "size": 20, "numbers": pool},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    md = mod._all_methods_top_hits_section(tmp_path, set(range(1, 21)))
+
+    assert "2 个有效方法条目 / 1 个不同号码池" in md
+    assert "45.0%" in md
+    rows = [line for line in md.splitlines() if line.startswith("| 1 |")]
+    assert len(rows) == 1
+    assert "A" in rows[0] and "B" in rows[0]
+
+
+def test_e97_missing_tickets_are_not_scored_as_zero_or_max_of_three(tmp_path) -> None:
+    mod = _load()
+    (tmp_path / "e97_multi_ticket.json").write_text(
+        json.dumps(
+            {"p1_pool": [], "p2_pool": [], "p3_name": "only", "p3_pool": [1, 2, 21, 22]}
+        ),
+        encoding="utf-8",
+    )
+
+    md = "\n".join(mod._e97_multi_ticket_section(tmp_path, set(range(1, 21))))
+
+    assert "有效 1/3 注" in md
+    assert "P1、P2" in md and "缺失" in md
+    assert "max-of-1" in md
+    assert "max-of-3" not in md
+    assert "2/4" in md
+    assert "-25.0pp" not in md
+
+
+def test_method_stats_does_not_count_duplicate_numbers_as_extra_hits() -> None:
+    mod = _load()
+    stats = mod.compute_method_stats(
+        "duplicate", [("g1", [1, 1, 2, 21])], set(range(1, 21))
+    )
+
+    assert stats.pool_per_group == 3
+    assert stats.max_hit == 2
+    assert stats.hit_rate == 2 / 3
+
+
+def test_multi_group_report_uses_each_pool_size_for_average_rate() -> None:
+    mod = _load()
+    stats = mod.compute_method_stats(
+        "mixed", [("small", [1, 21]), ("large", [1, 2, 21, 22])], {1, 2}
+    )
+
+    assert stats.hit_rate == 0.5
+    assert stats.pool_sizes == (2, 4)
+    md = mod.render_markdown("2026-09-17", {1, 2}, [stats])
+    assert "2/4" in md
+    assert "多组平均" in md
+
+
+def test_high_hit_candidates_reports_current_wf_and_single_pool_baseline() -> None:
+    path = Path(__file__).resolve().parents[1] / "Tools" / "lstm_family_tracker.py"
+    spec = importlib.util.spec_from_file_location("lstm_family_tracker", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    history = {
+        f"2026-09-{day:02d}": [("h256_w10", set(range(1, 21)), 4)]
+        for day in range(1, 9)
+    }
+    config = module.config_stats(history)
+    wf = {k: module.walk_forward_union_topk(history, k) for k in (3, 5, 7, 10)}
+    md = module.build_candidate_md(
+        "2026-09-09", config, {}, [("h256_w10", set(range(1, 21)))], [], wf
+    )
+
+    assert "3 个评估期" in md
+    assert "7.089%" in md
+    assert "0.474%" in md
+    assert "62%" not in md
+    assert "6.5×" not in md
+    assert "≥10=0%" not in md
+    assert "独立加码" not in md
+
+
+def test_e97_calendar_uses_valid_pool_denominators_and_actual_ticket_size(
+    tmp_path, monkeypatch
+) -> None:
+    mod = _load()
+    monkeypatch.setattr(mod, "PRED_BASE", tmp_path)
+    (tmp_path / "_hyper_consensus_tracker.json").write_text(
+        json.dumps(
+            {
+                "days": {
+                    "2026-09-15": {"intersect_top_3_size": 0, "mt_max3_hits": 0},
+                    "2026-09-16": {"mt_max3_hits": 10},
+                    "2026-09-17": {
+                        "intersect_top_3_size": 4,
+                        "intersect_top_3_hits": 2,
+                        "intersect_top_3_rate": 0.5,
+                        "mt_p1_size": 0,
+                        "mt_p1_hits": 0,
+                        "mt_p2_size": 0,
+                        "mt_p2_hits": 0,
+                        "mt_p3_size": 4,
+                        "mt_p3_hits": 2,
+                        "mt_max3_hits": 2,
+                    },
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    md = "\n".join(mod._e97_calendar_section())
+
+    assert "max-of-1: 2/4" in md
+    assert "i3≥50%: **1/1 (100%)**" in md
+    assert "多票最高比例≥50%: **1/1 (100%)**" in md
+    assert "未核验" in md
+    assert "max3/20" not in md

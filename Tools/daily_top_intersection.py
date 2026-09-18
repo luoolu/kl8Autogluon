@@ -47,6 +47,7 @@ from method_high_hit_trend import (
     VERY_HIGH_HITS,
     high_hit_frequency,
     method_hit_history,
+    next_period_high_prob,
     recent_trend,
 )
 from method_trend_picker import (
@@ -472,15 +473,15 @@ def build_cohigh_tiers(
 # --------------------------------------------------------------------------- #
 # E125 — per-method trend profile & 1-5 ⭐ recommendation strength             #
 # --------------------------------------------------------------------------- #
-def method_trend_profile(seq: list[tuple]) -> dict:
+def method_trend_profile(seq: list[tuple], draw_dates: list[str] | None = None) -> dict:
     """E125 — one method's YESTERDAY_HITS trend digest over its history.
 
     Bundles recent form (7 vs 30 draw rates, 📈/📉/→), the historical 45+
     frequency/cadence and the 50+ count into a single dict the report can
     summarize per candidate. DESCRIPTIVE only — form does not predict."""
-    freq = high_hit_frequency(seq)
+    freq = high_hit_frequency(seq, draw_dates=draw_dates)
     return {
-        "trend": recent_trend(seq),
+        "trend": recent_trend(seq, draw_dates=draw_dates),
         "n45": freq["n45"],
         "n50": sum(1 for _, h in seq if h >= VERY_HIGH_HITS),
         "n_days": freq["n_days"],
@@ -494,9 +495,9 @@ def method_strength(entry: dict) -> tuple[int, list[str]]:
     """E125 — descriptive 1-5 ⭐ strength for a candidate (with reasons).
 
     +1 base, +1 yesterday ≥45%, +1 recent form rising (📈), +1 historical 45+
-    base rate ≥ the i.i.d. tail (~7.5%, i.e. clears 45% more often than chance),
-    +1 short-cycle multi-50+ radar. Communicates how many INDEPENDENT
-    descriptive signals stack on the method — NOT a probability edge: every
+    base rate ≥ the size-20 i.i.d. tail (~2.10%),
+    +1 short-cycle multi-50+ radar. Counts potentially correlated
+    descriptive signals, without a significance claim: every
     number in every pool still hits at 25% next draw (E106/E108/E122)."""
     stars = 1
     reasons: list[str] = []
@@ -510,7 +511,7 @@ def method_strength(entry: dict) -> tuple[int, list[str]]:
         stars += 1
         reasons.append("近7期走强")
     base = prof.get("base_rate") or 0.0
-    if base >= 0.075 and prof.get("n45", 0) >= 2:
+    if base >= next_period_high_prob() and prof.get("n45", 0) >= 2:
         stars += 1
         reasons.append(f"45+频率{base:.0%}超基线")
     if entry.get("n50"):
@@ -881,11 +882,13 @@ def build_top_intersection(
     today_pools: dict[str, set[int]] | None = None,
     top_k: int = TOP_K,
     draws: dict | None = None,
+    draw_dates: list[str] | None = None,
 ) -> dict:
     """Select yesterday's top-K + short-cycle multi-50+ radar methods (with a
     today pool), dedupe identical pools, and vote their intersection numbers."""
     today_pools = today_pools or {}
-    yesterday, scores = _yesterday_scores(per_day, dates)
+    draw_dates = dates if draw_dates is None else draw_dates
+    yesterday, scores = _yesterday_scores(per_day, draw_dates)
     radar = _radar_methods(per_day, dates)
     hist = method_hit_history(per_day, dates)
     cohigh_groups = build_cohigh_groups(per_day, dates, today_pools)
@@ -914,7 +917,7 @@ def build_top_intersection(
             "n50": info.get("n50"),
             "avg_gap_days": info.get("avg_gap_days"),
             "pool": sorted(today_pools[m]),
-            "profile": method_trend_profile(hist.get(m, [])),
+            "profile": method_trend_profile(hist.get(m, []), draw_dates=draw_dates),
         }
         stars, reasons = method_strength(e)
         e["strength"] = stars
@@ -1043,10 +1046,10 @@ def render_md(block: dict) -> str:
     md.append("## 📈 YESTERDAY_HITS 候选方法趋势总结 × 推荐强度 (E125)\n")
     if methods_all:
         md.append(
-            "> 把每个候选方法的历史趋势归纳成 1-5⭐ **推荐强度** (叠加几条独立描述信号: "
-            "昨日≥45% / 近7期走强📈 / 历史45+频率超 i.i.d. 基线~7.5% / 多次50+短周期雷达), "
+            "> 把每个候选方法的历史趋势归纳成 1-5⭐ **推荐强度** (描述指标可能相关: "
+            "昨日≥45% / 近7期走强📈 / 历史45+频率超20号池 i.i.d. 基线~2.10% / 多次50+短周期雷达), "
             "⭐越多 = 叠加的描述性信号越多, 优先参考高⭐池。⚠️ 强度是**描述性归纳**, "
-            "不是概率优势 — 逐号下期仍 25% (E106/E108)。\n"
+            "不是显著性检验或概率优势 — 逐号下期随机基线仍25% (E106/E108)。\n"
         )
         ranked_strength = sorted(
             methods_all, key=lambda e: (-e.get("strength", 1), e["method"])
@@ -1062,9 +1065,13 @@ def render_md(block: dict) -> str:
             reasons = ", ".join(e.get("strength_reasons") or []) or "—"
             n45 = prof.get("n45", 0)
             nd = prof.get("n_days", 0)
+            short_rate = tr.get("rate_short")
+            long_rate = tr.get("rate_long")
+            short_cell = f"{short_rate:.0%}" if short_rate is not None else "缺报"
+            long_cell = f"{long_rate:.0%}" if long_rate is not None else "缺报"
             md.append(
                 f"| {i} | {e['method'][:34]} | {stars} | "
-                f"{tr.get('rate_short', 0):.0%} | {tr.get('rate_long', 0):.0%} | "
+                f"{short_cell} | {long_cell} | "
                 f"{tr.get('arrow', '→')} | {n45}/{nd}天 | "
                 f"{prof.get('n50', 0)}次 | {reasons} |"
             )
@@ -1290,7 +1297,12 @@ def generate(
     history = [d for d in dates if d < target_date]
     today_pools = load_today_pools(target_date, forecast_dir)
     block = build_top_intersection(
-        per_day, history, today_pools, top_k=top_k, draws=draws
+        per_day,
+        history,
+        today_pools,
+        top_k=top_k,
+        draws=draws,
+        draw_dates=[d for d in draws if d < target_date],
     )
     write_outputs(block, target_date, forecast_dir)
     return block

@@ -10,6 +10,78 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 import method_hit_tracker as mht  # noqa: E402
 
 
+def test_load_draws_orders_complete_axis_by_issue(tmp_path, monkeypatch):
+    import csv
+
+    data = tmp_path / "draws.csv"
+    fields = ["issue", "date"] + [f"num_{i}" for i in range(1, 21)]
+    with data.open("w") as f:
+        writer = csv.writer(f)
+        writer.writerow(fields)
+        writer.writerow([2026052, "2026-02-25", *range(1, 21)])
+        writer.writerow([2026051, "2026-02-14", *range(1, 21)])
+    monkeypatch.setattr(mht, "DATA_CSV", data)
+    assert list(mht.load_draws()) == ["2026-02-14", "2026-02-25"]
+
+
+def test_compute_stats_excludes_invalid_pools_and_does_not_backfill_recent_window(
+    tmp_path, monkeypatch
+):
+    import csv
+    import json
+
+    data = tmp_path / "draws.csv"
+    forecast = tmp_path / "forecast"
+    forecast.mkdir()
+    with data.open("w") as f:
+        writer = csv.writer(f)
+        writer.writerow(["issue", "date", *[f"num_{i}" for i in range(1, 21)]])
+        for i in range(1, 18):
+            writer.writerow([2026000 + i, f"2026-01-{i:02}", *range(1, 21)])
+    invalid = [
+        ([], 20),
+        ([1, 1], 2),
+        ([0, 81], 2),
+        ([1.5, 2], 2),
+        ([1, 2], 20),
+        ([True, 2], 2),
+    ]
+    for i in (1, 2, 3, 17):
+        directory = forecast / f"2026-01-{i:02}"
+        directory.mkdir()
+        predictions = [
+            {"method": "A", "size": 20, "numbers": list(range(1, 21)) if i < 17 else []}
+        ]
+        predictions += [
+            {"method": f"invalid_{j}", "size": size, "numbers": numbers}
+            for j, (numbers, size) in enumerate(invalid)
+        ]
+        predictions += [
+            None,
+            "bad row",
+            {},
+            {"numbers": [1, 2], "size": 2},
+            {"method": None, "numbers": [1, 2], "size": 2},
+        ]
+        (directory / "ALL_METHODS_PREDICTIONS.json").write_text(
+            json.dumps({"predictions": predictions})
+        )
+    monkeypatch.setattr(mht, "DATA_CSV", data)
+    monkeypatch.setattr(mht, "FORECAST_DIR", forecast)
+    mht.compute_stats("2026-01-18")
+    report = json.loads((forecast / "2026-01-18" / "method_stats.json").read_text())
+    assert report["total_methods"] == 1
+    entry = report["top_methods"][0]
+    assert entry["n_days"] == 3
+    assert entry["recent_hits"] == []
+    assert entry["recent_rate"] is None
+    assert entry["trend"] is None
+    assert entry["recent_expected_n"] == 14
+    week = report["windowed_high_hit_tracking"]["tracked"][0]["windows"]["近1周"]
+    assert week["n"] == 0
+    assert week["missing_n"] == 7
+
+
 class TestBootstrapCI:
     def test_empty(self):
         assert mht.bootstrap_ci([]) == (0.0, 0.0)

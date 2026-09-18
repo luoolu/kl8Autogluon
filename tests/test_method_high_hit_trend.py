@@ -152,6 +152,45 @@ def test_window_tracking_respects_today_methods_filter():
     assert methods == {"A"}  # B excluded — not available today
 
 
+def test_window_tracking_uses_global_axis_when_method_misses_draws():
+    axis = [f"d{i:02}" for i in range(1, 11)]
+    panel = {
+        "d01": {"A": (pool_with_hits(10), 10, 20)},
+        "d10": {"A": (pool_with_hits(4), 4, 20)},
+    }
+    block = hht.build_high_hit_window_tracking(panel, axis)
+    assert block["buckets"]["一周内"] == []
+    entry = block["buckets"]["一个月内"][0]
+    assert entry["windows"]["一周内"]["n"] == 1
+    assert entry["windows"]["一周内"]["expected_n"] == 7
+    assert entry["trend"]["rate_short"] == 0.2
+    assert entry["draws_since_last"] == 9
+
+
+def test_full_draw_axis_includes_draws_with_no_prediction_archive():
+    axis = [f"d{i:02}" for i in range(1, 11)]
+    panel = {"d01": {"A": (pool_with_hits(10), 10, 20)}}
+    block = hht.build_high_hit_window_tracking(panel, ["d01"], draw_dates=axis)
+    assert block["buckets"]["一周内"] == []
+    entry = block["buckets"]["一个月内"][0]
+    assert entry["trend"]["rate_short"] is None
+    assert entry["draws_since_last"] == 9
+    assert "—" in "\n".join(hht.render_high_hit_window_md(block))
+
+
+def test_quantile_ranking_does_not_treat_stale_spike_as_recent_form():
+    axis = [f"d{i:02}" for i in range(1, 11)]
+    stale = "AG_WeightedEnsemble_q0.1"
+    recent = "AG_WeightedEnsemble_q0.2"
+    panel = {
+        "d01": {stale: (pool_with_hits(10), 10, 20)},
+        "d10": {recent: (pool_with_hits(5), 5, 20)},
+    }
+    today = {stale: pool_with_hits(4), recent: pool_with_hits(4)}
+    block = hht.build_quantile_tracking(panel, list(panel), today, draw_dates=axis)
+    assert block["families"][0]["recommended"]["method"] == recent
+
+
 # --------------------------------------------------------------------------- #
 # AG-quantile tracker                                                         #
 # --------------------------------------------------------------------------- #

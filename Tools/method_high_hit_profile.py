@@ -5,18 +5,18 @@ Implements the user's spec (2026-06-02): mark in METHOD_STATS which methods hit
 check), and which long-history methods are chronically low and should be ignored.
 
 Why this matters — and why it is NOT a way to beat 0.25:
-  E106/E107 proved KL8 ≈ i.i.d. Bernoulli(0.25): a method's 45+/50+ day is a
+  E106/E107 found results consistent with the 0.25 random baseline: a method's 45+/50+ day is a
   lone spike, and the day-after mean collapses straight back to ~0.25 (94-day
   panel: per-day winner reshuffles, lag-k autocorr≈0). This module makes that
   visible per-method, so the report stops implying yesterday's spike is
   repeatable. The "ignore list" prunes methods whose *full* history sits below
-  the random bar with the CI confirming it — the only honest, leakage-free way
-  to drop a method.
+  the random bar. These are descriptive screening labels; unadjusted intervals
+  across many correlated methods do not establish a predictive edge.
 
 All functions are pure (operate on history lists / stat dicts); no file IO.
 ``history`` is the tracker's per-method list of ``(date, hits, size)`` tuples,
-already in chronological (global-day) order, so ``history[k+1]`` is the method's
-next predicted day.
+already chronological. Production callers supply the complete ``draw_dates``
+axis; missing predictions never shorten windows or become next-draw outcomes.
 """
 
 from __future__ import annotations
@@ -47,20 +47,49 @@ def hit_rates_from_history(history: list[tuple]) -> list[float]:
     return [(h / s if s else 0.0) for _, h, s in history]
 
 
+def trailing_draw_history(
+    history: list[tuple], window: int, draw_dates: list[str] | None = None
+) -> list[tuple]:
+    """Select observations inside the last global draw slots, without backfill."""
+    if draw_dates is None:
+        return history[-window:]
+    by_date = {row[0]: row for row in history}
+    return [by_date[d] for d in draw_dates[-window:] if d in by_date]
+
+
+def _next_draw_rates(
+    history: list[tuple], hi: float, draw_dates: list[str] | None
+) -> list[float]:
+    if draw_dates is None:
+        rates = hit_rates_from_history(history)
+        return [rates[k + 1] for k in range(len(rates) - 1) if rates[k] >= hi]
+    rates = {d: h / s for d, h, s in history if s > 0}
+    return [
+        rates[b]
+        for a, b in zip(draw_dates, draw_dates[1:])
+        if a in rates and b in rates and rates[a] >= hi
+    ]
+
+
 def high_hit_profile(
-    history: list[tuple], hi: float = HIGH, vhi: float = VERY_HIGH
+    history: list[tuple],
+    hi: float = HIGH,
+    vhi: float = VERY_HIGH,
+    draw_dates: list[str] | None = None,
 ) -> dict:
     """Count 45+/50+ days and the mean rate on the method's NEXT day after each 45+ day.
 
-    ``day_after_high_mean`` is ``None`` when no 45+ day has a following appearance
-    (e.g. the only spike is the most recent day) — distinguishing "no evidence"
-    from "regressed to 0".
+    With ``draw_dates``, only the immediately following draw is eligible, even
+    across market closures. Missing next-draw predictions are excluded.
+    Omitting the axis preserves the legacy next-observation behavior.
     """
+    if draw_dates is not None:
+        history = trailing_draw_history(history, len(draw_dates), draw_dates)
     rates = hit_rates_from_history(history)
     n = len(rates)
     n_hi = sum(1 for r in rates if r >= hi)
     n_vhi = sum(1 for r in rates if r >= vhi)
-    after = [rates[k + 1] for k in range(n - 1) if rates[k] >= hi]
+    after = _next_draw_rates(history, hi, draw_dates)
     day_after_mean = (sum(after) / len(after)) if after else None
     return {
         "n_days": n,
@@ -98,31 +127,30 @@ def classify_high_hit(profile: dict, stat: dict) -> str:
     """Label a method: ``ignore`` | ``spiky`` | ``consistent`` | ``normal``.
 
     * ignore     — fails ``ignore_verdict``
-    * consistent — 45+ days, day-after stays elevated (>baseline+5pp on n≥5) AND
-                   the FULL-history CI lower bound clears random (ci_lo>0.25).
-                   The CI gate is essential: without it, a 4-5 sample fluke gets a
-                   falsely reassuring label. E106/E107 show this essentially never
-                   holds out-of-sample, so ``consistent`` should be rare-to-empty.
-    * spiky      — has 45+ days but no proven carry-over (the common case)
+    * consistent — historical next-draw mean and unadjusted CI clear the screening
+                   thresholds. Descriptive only, not proof of a forward edge.
+    * spiky      — has 45+ days but does not clear those descriptive thresholds
     * normal     — no notable 45+ history
     """
     if ignore_verdict(stat)[0]:
         return "ignore"
     if profile.get("n_high45", 0) >= 2:
         dam = profile.get("day_after_high_mean")
-        proven = stat.get("ci_lo", 0.0) > BASELINE
+        clears_ci_screen = stat.get("ci_lo", 0.0) > BASELINE
         if (
             dam is not None
             and dam >= BASELINE + 0.05
             and profile.get("day_after_high_n", 0) >= 5
-            and proven
+            and clears_ci_screen
         ):
             return "consistent"
         return "spiky"
     return "normal"
 
 
-def pooled_day_after_high(histories, hi: float = HIGH) -> tuple[float | None, int]:
+def pooled_day_after_high(
+    histories, hi: float = HIGH, draw_dates: list[str] | None = None
+) -> tuple[float | None, int]:
     """Mean next-day rate across ALL methods' 45+ days (the honest headline).
 
     Expected ≈ 0.25 under i.i.d. — quantifies that a high day predicts nothing.
@@ -130,8 +158,7 @@ def pooled_day_after_high(histories, hi: float = HIGH) -> tuple[float | None, in
     """
     after: list[float] = []
     for hist in histories:
-        rates = hit_rates_from_history(hist)
-        after += [rates[k + 1] for k in range(len(rates) - 1) if rates[k] >= hi]
+        after.extend(_next_draw_rates(hist, hi, draw_dates))
     if not after:
         return None, 0
     return sum(after) / len(after), len(after)
@@ -142,6 +169,7 @@ def build_high_hit_tracking(
     stats: dict[str, dict],
     hi: float = HIGH,
     min_high: int = 2,
+    draw_dates: list[str] | None = None,
 ) -> dict:
     """Assemble the ``high_hit_tracking`` block for method_stats.json.
 
@@ -150,13 +178,15 @@ def build_high_hit_tracking(
     dict with the pooled headline, the multi-time high-hitters (sorted by 45+
     count then day-after mean), and the ignore list.
     """
-    pooled_mean, pooled_n = pooled_day_after_high(histories.values(), hi=hi)
+    pooled_mean, pooled_n = pooled_day_after_high(
+        histories.values(), hi=hi, draw_dates=draw_dates
+    )
 
     high_hitters = []
     ignore_list = []
     for method, hist in histories.items():
         stat = stats.get(method, {})
-        prof = high_hit_profile(hist, hi=hi)
+        prof = high_hit_profile(hist, hi=hi, draw_dates=draw_dates)
         ign, reason = ignore_verdict(stat)
         if ign:
             ignore_list.append(
@@ -219,9 +249,9 @@ def render_high_hit_md(block: dict, top: int = 25) -> str:
     lines = [
         f"\n## ⭐ 高命中方法追踪 ({hi_pct}+/{vhi_pct}+) 与次日表现\n",
         f"> **诚实头条**: 所有方法在任意 {hi_pct}+ 命中日之后, **次日平均命中率 = "
-        f"{pooled_str}** (n={pn} 次) — 紧贴 25% 基线。45+/50+ 是孤立尖峰, "
-        f"**不预测明天** (E106/E107: 当日赢家每日重排, lag-k 自相关≈0)。下表用于"
-        f"识别'多次高命中但次日回落'的方法, 避免追昨日运气。\n",
+        f"{pooled_str}** (n={pn} 个方法-期样本，含相关方法，非独立样本数)。"
+        f"仅匹配紧接的下一开奖期，休市按期跳过，缺报不计零、不跨期补齐。"
+        f"与25%基线作描述性比较；历史高命中和未经多重比较校正的CI均不能证明前向优势。\n",
     ]
     hh = block.get("high_hitters", [])
     if hh:
@@ -233,8 +263,8 @@ def render_high_hit_md(block: dict, top: int = 25) -> str:
             "|------|------|------:|------:|------:|------:|------:|------:|----:|------|"
         )
         _lab = {
-            "spiky": "🎲 尖峰(次日回落)",
-            "consistent": "✅ 持续(罕见)",
+            "spiky": "🎲 历史尖峰",
+            "consistent": "历史较高(待前瞻验证)",
             "ignore": "🗑️ 忽略",
             "normal": "—",
         }
@@ -270,20 +300,26 @@ def windowed_threshold_counts(
     history: list[tuple],
     windows: tuple = WINDOWS,
     thresholds: tuple = WINDOW_THRESHOLDS,
+    draw_dates: list[str] | None = None,
 ) -> dict:
     """Count, per trailing window, how many days cleared each rate threshold.
 
     Returns ``{window_label: {"n", "mean_rate", "counts": {thr: int}}}``.
-    Windows are trailing-draw slices (issue axis); a window shorter than its
-    nominal length just uses the whole history (``n`` < nominal). Pure.
+    ``n`` counts observed predictions; ``expected_n`` counts global draw slots.
+    Missing slots are excluded from rates and never backfilled with older data.
     """
-    rates = hit_rates_from_history(history)
     out: dict = {}
     for wlabel, w in windows:
-        seg = rates[-w:] if rates else []
+        seg = hit_rates_from_history(trailing_draw_history(history, w, draw_dates))
+        expected = min(w, len(draw_dates)) if draw_dates is not None else len(seg)
         out[wlabel] = {
             "n": len(seg),
-            "mean_rate": round(sum(seg) / len(seg), 4) if seg else 0.0,
+            "expected_n": expected,
+            "missing_n": expected - len(seg),
+            "coverage": round(len(seg) / expected, 4) if expected else 0.0,
+            "mean_rate": round(sum(seg) / len(seg), 4)
+            if seg
+            else (None if draw_dates is not None else 0.0),
             "counts": {tl: sum(1 for r in seg if r >= tv) for tl, tv in thresholds},
         }
     return out
@@ -294,6 +330,7 @@ def windowed_hit_trend(
     short: int = TREND_SHORT,
     long: int = TREND_LONG,
     eps: float = TREND_EPS,
+    draw_dates: list[str] | None = None,
 ) -> dict:
     """Recent-form trend: mean rate over the last ``short`` draws vs last ``long``.
 
@@ -301,18 +338,23 @@ def windowed_hit_trend(
     ``direction`` is 📈 (recently hotter than its monthly form), 📉, or → (flat).
     DESCRIPTIVE ONLY — KL8 ≈ i.i.d. Bernoulli(0.25); a hot trend does not predict
     the next draw (E106/E108). Empty-safe + deterministic."""
-    rates = hit_rates_from_history(history)
-    if not rates:
+    s = hit_rates_from_history(trailing_draw_history(history, short, draw_dates))
+    long_seg = hit_rates_from_history(trailing_draw_history(history, long, draw_dates))
+    if not s or not long_seg:
         return {
-            "rate_short": 0.0,
-            "rate_long": 0.0,
-            "delta": 0.0,
+            "rate_short": round(sum(s) / len(s), 4)
+            if s
+            else (None if draw_dates is not None else 0.0),
+            "rate_long": round(sum(long_seg) / len(long_seg), 4)
+            if long_seg
+            else (None if draw_dates is not None else 0.0),
+            "delta": None if draw_dates is not None else 0.0,
             "direction": "→",
             "short": short,
             "long": long,
+            "n_short": len(s),
+            "n_long": len(long_seg),
         }
-    s = rates[-short:]
-    long_seg = rates[-long:]
     rs = sum(s) / len(s)
     rl = sum(long_seg) / len(long_seg)
     delta = rs - rl
@@ -324,6 +366,8 @@ def windowed_hit_trend(
         "direction": direction,
         "short": short,
         "long": long,
+        "n_short": len(s),
+        "n_long": len(long_seg),
     }
 
 
@@ -337,6 +381,7 @@ def build_windowed_high_hit_tracking(
     week_label: str = WEEK_LABEL,
     max_tracked: int = 30,
     max_weekly: int = 20,
+    draw_dates: list[str] | None = None,
 ) -> dict:
     """Assemble the ``windowed_high_hit_tracking`` block for method_stats.json.
 
@@ -347,7 +392,9 @@ def build_windowed_high_hit_tracking(
     severity (50+ -> 45+ -> 40+ in the longest window, then recent trend) and
     capped for publish size, while ``n_tracked``/``n_weekly`` report the true
     totals. Descriptive recent-form only (see ``windowed_hit_trend``)."""
-    pooled_mean, pooled_n = pooled_day_after_high(histories.values(), hi=qualify)
+    pooled_mean, pooled_n = pooled_day_after_high(
+        histories.values(), hi=qualify, draw_dates=draw_dates
+    )
     qkey = next(
         (tl for tl, tv in thresholds if abs(tv - qualify) < 1e-9), thresholds[-1][0]
     )
@@ -359,12 +406,12 @@ def build_windowed_high_hit_tracking(
         stat = stats.get(method, {})
         if stat.get("dead"):
             continue
-        wc = windowed_threshold_counts(hist, windows, thresholds)
+        wc = windowed_threshold_counts(hist, windows, thresholds, draw_dates=draw_dates)
         max_q = max((wc[wl]["counts"][qkey] for wl, _ in windows), default=0)
         if max_q < min_occurrences:
             continue
-        prof = high_hit_profile(hist, hi=HIGH)
-        trend = windowed_hit_trend(hist)
+        prof = high_hit_profile(hist, hi=HIGH, draw_dates=draw_dates)
+        trend = windowed_hit_trend(hist, draw_dates=draw_dates)
         entry = {
             "method": method,
             "category": stat.get("category", ""),
@@ -396,7 +443,11 @@ def build_windowed_high_hit_tracking(
             -_month_counts(e).get("50+", 0),
             -_month_counts(e).get("45+", 0),
             -_month_counts(e).get("40+", 0),
-            -e["trend"]["rate_short"],
+            -(
+                e["trend"]["rate_short"]
+                if e["trend"]["rate_short"] is not None
+                else -1.0
+            ),
             e["method"],
         )
     )
@@ -405,7 +456,7 @@ def build_windowed_high_hit_tracking(
             -e["counts_7d"].get("50+", 0),
             -e["counts_7d"].get("45+", 0),
             -e["counts_7d"].get("40+", 0),
-            -e["trend"]["delta"],
+            -(e["trend"]["delta"] if e["trend"]["delta"] is not None else -1.0),
             e["method"],
         )
     )
@@ -471,9 +522,10 @@ def render_windowed_high_hit_md(block: dict, top: int = 30) -> str:
         "\n## 📈 多次高命中方法追踪 (40+/45+/50+ × 周/10天/半月/月) 与命中趋势\n",
         f"> 统计每个方法在 **近1周(7)/近10天/近半月(15)/近1月(30)** 内出现 "
         f"**≥40% / ≥45% / ≥50%** 命中的次数 (每格 `50+/45+/40+`), 并给出 "
-        f"近7天 vs 近30天 命中趋势 (📈近期热/📉冷/→平)。**描述性近况, 非预测**: "
-        f"任意 40+ 命中日之后次日平均命中率 = {pooled_str} (n={pn}) 紧贴 25% 基线, "
-        f"高命中不预测明天 (E106/E108)。\n",
+        f"近7期 vs 近30期 命中趋势 (📈近期热/📉冷/→平)。窗口按完整开奖期轴，缺报不计零、"
+        f"不补旧期；覆盖=已观测期/窗口开奖期。**描述性近况, 非预测**: "
+        f"任意 40+ 命中日之后紧接下一开奖期平均命中率 = {pooled_str} (n={pn} 个相关方法-期样本)，"
+        f"与25%基线比较，不代表已证实前向优势。\n",
     ]
 
     # --- 本周提醒 (user's daily-reminder emphasis) ---
@@ -512,21 +564,29 @@ def render_windowed_high_hit_md(block: dict, top: int = 30) -> str:
         lines.append(sep)
         _lab = {
             "spiky": "🎲尖峰",
-            "consistent": "✅持续",
+            "consistent": "历史较高(待验)",
             "ignore": "🗑️忽略",
             "normal": "—",
         }
         for e in tracked[:top]:
             cells = []
             for w in windows:
-                cc = e["windows"].get(w["label"], {}).get("counts", {})
+                wc = e["windows"].get(w["label"], {})
+                cc = wc.get("counts", {})
+                coverage = (
+                    f" [{wc['n']}/{wc['expected_n']}]" if "expected_n" in wc else ""
+                )
                 cells.append(
-                    f"{cc.get('50+', 0)}/{cc.get('45+', 0)}/{cc.get('40+', 0)}"
+                    f"{cc.get('50+', 0)}/{cc.get('45+', 0)}/{cc.get('40+', 0)}{coverage}"
                 )
             tr = e.get("trend", {})
             trend_cell = (
-                f"{tr.get('direction', '→')} {tr.get('rate_short', 0):.0%}"
-                f"(Δ{tr.get('delta', 0):+.0%})"
+                (
+                    f"{tr.get('direction', '→')} {tr.get('rate_short', 0):.0%}"
+                    f"(Δ{tr.get('delta', 0):+.0%})"
+                )
+                if tr.get("rate_short") is not None and tr.get("delta") is not None
+                else "— (窗口缺报)"
             )
             lines.append(
                 f"| {e['method'][:34]} | {e.get('category', '')} | "

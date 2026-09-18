@@ -53,6 +53,15 @@ def test_method_trend_profile_empty_safe():
     assert prof["trend"]["arrow"] == "→"
 
 
+def test_method_trend_profile_uses_draw_axis_for_missing_predictions():
+    axis = [f"d{i:02d}" for i in range(12)]
+    seq = [(axis[0], 10), (axis[-1], 4)]
+    prof = dti.method_trend_profile(seq, draw_dates=axis)
+    assert prof["trend"]["rate_short"] == 0.2
+    assert prof["trend"]["n_short"] == 1
+    assert prof["draws_since_last"] == 11
+
+
 # --------------------------------------------------------------------------- #
 # 1-5 ⭐ strength
 # --------------------------------------------------------------------------- #
@@ -81,6 +90,19 @@ def test_method_strength_floor_is_one_star():
     stars, reasons = dti.method_strength(entry)
     assert stars == 1
     assert reasons == []
+
+
+def test_method_strength_uses_exact_45_percent_tail_for_twenty_numbers():
+    # 3% exceeds P(Hypergeom(80, 20, 20) >= 9), not the old 7.5% cutoff.
+    entry = {"profile": {"base_rate": 0.03, "n45": 3}}
+    stars, reasons = dti.method_strength(entry)
+    assert stars == 2
+    assert any("45+" in reason for reason in reasons)
+
+
+def test_method_strength_does_not_reward_rate_below_exact_45_percent_tail():
+    entry = {"profile": {"base_rate": 0.02, "n45": 2}}
+    assert dti.method_strength(entry) == (1, [])
 
 
 def test_method_strength_capped_at_max():
@@ -116,6 +138,27 @@ def test_render_md_shows_trend_summary_section():
     assert "E125" in md
     assert "⭐" in md
     assert "25%" in md  # honesty note stays
+
+
+def test_render_md_shows_missing_recent_observations_without_zero_rate():
+    per_day, dates = make_panel({"A": [9]})
+    today = {"A": set(range(1, 21))}
+    block = dti.build_top_intersection(per_day, dates, today)
+    block["methods"][0]["profile"]["trend"]["rate_short"] = None
+    assert "缺报" in dti.render_md(block)
+
+
+def test_missing_latest_draw_snapshot_is_not_replaced_by_old_champion():
+    per_day = {"d01": {"A": (pool_with_hits(10), 10, 20)}}
+    block = dti.build_top_intersection(
+        per_day,
+        ["d01"],
+        {"A": set(range(1, 21))},
+        draw_dates=[f"d{i:02d}" for i in range(1, 11)],
+    )
+    assert block["yesterday"] == "d10"
+    assert block["best_method"] is None
+    assert block["methods"] == []
 
 
 def test_render_md_trend_summary_empty_safe():

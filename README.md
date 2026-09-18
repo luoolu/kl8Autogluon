@@ -2,6 +2,8 @@
 
 基于 AutoGluon TimeSeries + Accuracy-First 引擎的快乐8彩票号码预测系统。
 
+**40%+/45%+ 方法与复核入口（2026-09-18）**：[统计口径及复现方法](docs/HIGH_HIT_METHODS.md)、[昨期命中回顾](Forecasted/kl8/2026-09-18/YESTERDAY_HITS.md)。固定20号池中，40%+表示至少8中，45%+表示至少9中；历史高命中和事后冠军不代表下一期概率提高。早期实验中的 lift / SOTA 命名不作为当前预测优势的证据。
+
 ## 项目概述
 
 - **预测引擎**: **v6.22.0** — WE Quantile Reversal + Zone Balance + Perpetual Penalty
@@ -10,7 +12,7 @@
   - BiLSTM 多窗口 (5 hidden × 8 window = 40 predictors)
   - **xLSTM** (arXiv 2405.04517, 4 embedding × 6 window = 24 predictors)
 - **数据**: 1922 期 (2020-10-28 ~ 至今), 80 选 20
-- **基线**: 25% (20/80), KL8 返奖率天花板 71%
+- **命中基线**: 25% (20/80)；返奖比例是另一指标，不能由号码命中率推导。
 - **变长高概率** (E54): 154 predictor 加权共识 + Monte Carlo null → strict/moderate/Bonferroni 三层
 - **历史主策略**: N=9 calibrated_combo lift 2.32× CI [0.72, 4.78] (E51, ★★★)
 
@@ -101,7 +103,9 @@ python Tools/accuracy_first_engine.py --backtest --backtest-periods 100
 | num_val_windows | `1` | 验证窗口数 (v4.9.2改, WQL最优) |
 | covariates | 11个 | 2 known + 9 past |
 
-## 回测结果 (100天, 2025-11~2026-03)
+## 早期回测记录 (100天, 2025-11~2026-03；已撤回优势解释)
+
+下表是旧流程的历史输出，包含选择偏差，不能作为当前样本外命中率、显著性或投注收益依据。后续 E100–E106 复核未支持可持续优势；当前40%+/45%+研究使用逐期先选后评分、同池大小对照与多重比较校正，见上方方法文档。
 
 | 策略 | 命中率 | vs基线 | p值 |
 |------|--------|--------|-----|

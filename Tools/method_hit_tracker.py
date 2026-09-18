@@ -26,6 +26,7 @@ from method_high_hit_profile import (
     build_windowed_high_hit_tracking,
     render_high_hit_md,
     render_windowed_high_hit_md,
+    trailing_draw_history,
     weekly_reminder_alert,
 )
 
@@ -34,7 +35,7 @@ DATA_CSV = PROJECT_ROOT / "Data" / "kl8_data.csv"
 FORECAST_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 
 BASELINE = 0.25
-MIN_RELIABLE_DAYS = 8  # below this, a positive edge is "tentative" not "reliable"
+MIN_RELIABLE_DAYS = 8  # historical screening threshold; not proof of a forward edge
 RECENT_WINDOW = 14  # trailing draws for the "recent form" lens (user 2026-06-05).
 # Descriptive only: E107/E110 tested K∈{3,5,7,10,14,20} and none predicts the
 # next draw (KL8 ~ i.i.d. Bernoulli 0.25).  A 14-day window just gives a steadier,
@@ -44,7 +45,7 @@ FAM_CATS = {
     "LSTM",
     "xLSTM",
     "DensityOpt",
-}  # the categories carrying genuine edge (E100)
+}  # candidate families used by the historical screening rule
 
 
 def bootstrap_ci(rates, n_boot: int = 1000, seed: int = _BOOT_SEED):
@@ -66,6 +67,7 @@ def classify_reliability(rates, sizes, method: str):
 
     Returns dict with ci_lo/ci_hi (bootstrap), t (paired excess-over-random
     t-stat), label in {reliable+, tentative+, neutral, dead}, dead, dead_reason.
+    Labels are descriptive and intervals are unadjusted for method selection.
     """
     rates = np.asarray(rates, dtype=float)
     sizes = np.asarray(sizes, dtype=float)
@@ -143,7 +145,7 @@ def inject_daily_sota(out_dir, today_rec, multi_ticket, goal_pools):
     sota_path = out_dir / "DAILY_SOTA.md"
     if not sota_path.exists():
         return
-    block = [_SOTA_MARK_START, "## 🛡️ E100 可靠性优选 (bootstrap CI 加权)", ""]
+    block = [_SOTA_MARK_START, "## 🛡️ E100 历史筛选 (bootstrap CI 加权，待前瞻验证)", ""]
     if today_rec:
         r = today_rec[0]
         nums = ", ".join(str(n) for n in r["numbers"])
@@ -189,7 +191,7 @@ def inject_daily_sota(out_dir, today_rec, multi_ticket, goal_pools):
 
 def load_draws():
     """加载所有开奖数据"""
-    kl8 = pd.read_csv(DATA_CSV)
+    kl8 = pd.read_csv(DATA_CSV).sort_values("issue").drop_duplicates("issue")
     num_cols = [f"num_{i}" for i in range(1, 21)]
     draws = {}
     for _, row in kl8.iterrows():
@@ -258,8 +260,29 @@ def recent_form(
     return recent, recent_rate, recent_rate - hit_rate
 
 
+def valid_prediction_pool(pred: object) -> set[int] | None:
+    """A malformed or empty pool is missing evidence, never a zero-hit draw."""
+    if (
+        not isinstance(pred, dict)
+        or not isinstance(pred.get("method"), str)
+        or not pred["method"].strip()
+    ):
+        return None
+    numbers = pred.get("numbers")
+    size = pred.get("size")
+    if not isinstance(numbers, list) or not numbers or type(size) is not int:
+        return None
+    if any(type(n) is not int or not 1 <= n <= 80 for n in numbers):
+        return None
+    pool = set(numbers)
+    if len(pool) != len(numbers) or len(pool) != size:
+        return None
+    return pool
+
+
 def compute_stats(target_date: str):
     draws = load_draws()
+    draw_dates = [d for d in draws if d < target_date]
     days = [d for d in get_available_days() if d < target_date]
 
     if not days:
@@ -282,10 +305,12 @@ def compute_stats(target_date: str):
         idx = len(processed_days)
         processed_days.append(day)
         for pred in data["predictions"]:
+            nums = valid_prediction_pool(pred)
+            if nums is None:
+                continue
             method = pred["method"]
-            nums = set(pred["numbers"])
             hits = len(nums & actual)
-            method_history[method].append((day, hits, pred["size"]))
+            method_history[method].append((day, hits, len(nums)))
             last_seen_idx[method] = idx
 
     # 移除"过时"方法 — 流水线已不再产出 (旧 LSTM_h512/h1024 网格、带空格的畸形名等);
@@ -321,7 +346,14 @@ def compute_stats(target_date: str):
         min_hits = min(hits_list)
 
         # 趋势: 最近 RECENT_WINDOW 天 (默认14) vs 全部 (描述性, 非预测)
-        recent, recent_rate, trend = recent_form(hits_list, avg_size, hit_rate)
+        recent_history = trailing_draw_history(history, RECENT_WINDOW, draw_dates)
+        recent = [h for _, h, _ in recent_history]
+        recent_rate = (
+            sum(h / s for _, h, s in recent_history) / len(recent_history)
+            if recent_history
+            else None
+        )
+        trend = recent_rate - hit_rate if recent_rate is not None else None
 
         # 高命中天数 (≥35%)
         high_days = sum(1 for _, h, s in history if s > 0 and h / s >= 0.35)
@@ -346,10 +378,11 @@ def compute_stats(target_date: str):
             "min_hits": min_hits,
             "high_days": high_days,
             "high_rate": round(high_days / n_days, 3),
-            "trend": round(trend, 4),
+            "trend": round(trend, 4) if trend is not None else None,
             "recent_hits": recent,
-            "recent_rate": round(recent_rate, 4),
+            "recent_rate": round(recent_rate, 4) if recent_rate is not None else None,
             "recent_window": RECENT_WINDOW,
+            "recent_expected_n": min(RECENT_WINDOW, len(draw_dates)),
             "last_hits": hits_list[-1] if hits_list else 0,
             **rel,
         }
@@ -411,7 +444,11 @@ def compute_stats(target_date: str):
         )
 
     # 上升趋势 (trend > +5pp)
-    rising = [(m, s) for m, s in ranked if s["trend"] > 0.05 and s["n_days"] >= 3]
+    rising = [
+        (m, s)
+        for m, s in ranked
+        if s["trend"] is not None and s["trend"] > 0.05 and s["n_days"] >= 3
+    ]
     if rising:
         alerts.append(
             {
@@ -422,7 +459,11 @@ def compute_stats(target_date: str):
         )
 
     # 下降趋势 (trend < -5pp)
-    falling = [(m, s) for m, s in ranked if s["trend"] < -0.05 and s["n_days"] >= 3]
+    falling = [
+        (m, s)
+        for m, s in ranked
+        if s["trend"] is not None and s["trend"] < -0.05 and s["n_days"] >= 3
+    ]
     if falling:
         alerts.append(
             {
@@ -459,9 +500,10 @@ def compute_stats(target_date: str):
                 with open(last_json) as _f:
                     last_data = _json.load(_f)
                 for p in last_data.get("predictions", []):
-                    if p["size"] > 0:
-                        prev_day_rates[p["method"]] = (
-                            len(set(p["numbers"]) & last_actual) / p["size"]
+                    pool = valid_prediction_pool(p)
+                    if pool is not None:
+                        prev_day_rates[p["method"]] = len(pool & last_actual) / len(
+                            pool
                         )
 
     reversal_avoid = []
@@ -531,7 +573,11 @@ def compute_stats(target_date: str):
     if today_json.exists():
         with open(today_json) as _f:
             _td = json.load(_f)
-        today_pred_map = {p["method"]: p["numbers"] for p in _td.get("predictions", [])}
+        today_pred_map = {
+            p["method"]: p["numbers"]
+            for p in _td.get("predictions", [])
+            if valid_prediction_pool(p) is not None
+        }
 
     _rel_rank = {"reliable+": 0, "tentative+": 1, "neutral": 2}
 
@@ -699,14 +745,18 @@ def compute_stats(target_date: str):
     # --- E108 高命中(45+/50+)追踪 + 次日表现 + 忽略名单 (用户 2026-06-02) ---
     # 标注多次高命中的方法及其"次日一般什么表现"(诚实回归检验), 以及长期低命中
     # 应忽略的方法。机制见 method_high_hit_profile (E106/E107: 高命中日不预测明天)。
-    high_hit_block = build_high_hit_tracking(method_history, stats)
+    high_hit_block = build_high_hit_tracking(
+        method_history, stats, draw_dates=draw_dates
+    )
     json_out["high_hit_tracking"] = high_hit_block
 
     # --- 多次高命中窗口追踪 (用户 2026-06-06) ---
     # 每个方法在 近1周/10天/半月/1月 内出现 40+/45+/50+ 命中的次数 + 每日刷新的命中趋势.
     # 用户特别要求: 近7天内多次高命中的方法, 每日在"今日提醒"中提示其趋势状态.
     # 描述性近况, 非预测 (KL8 ≈ i.i.d. Bernoulli 0.25; 高命中日次日回落到 ~25%).
-    windowed_block = build_windowed_high_hit_tracking(method_history, stats)
+    windowed_block = build_windowed_high_hit_tracking(
+        method_history, stats, draw_dates=draw_dates
+    )
     json_out["windowed_high_hit_tracking"] = windowed_block
     wk_alert = weekly_reminder_alert(windowed_block)
     if wk_alert:
@@ -730,10 +780,10 @@ def compute_stats(target_date: str):
 
     # 今日推荐Top-3
     if today_rec:
-        md.append("\n## 🎯 今日推荐 Top-3 (可靠性优先: CI下界 > 基线)\n")
+        md.append("\n## 🎯 今日候选 Top-3 (历史 CI 筛选，待前瞻验证)\n")
         for i, r in enumerate(today_rec):
             nums_str = ", ".join(str(n) for n in r["numbers"])
-            tag = {"reliable+": "✅可靠", "tentative+": "🟡待验"}.get(
+            tag = {"reliable+": "历史较高", "tentative+": "🟡待验"}.get(
                 r.get("reliability", ""), ""
             )
             md.append(f"**#{i + 1} {r['method']}**  [{tag}]")
@@ -744,7 +794,8 @@ def compute_stats(target_date: str):
             md.append(f"- 号码({len(r['numbers'])}): `{nums_str}`\n")
         md.append(
             "> 选择逻辑: 先选 bootstrap 95%CI 下界 > 25% 的 reliable+ 方法, 其次 tentative+ "
-            "(命中率>27%但历史<8天), 剔除 dead 与昨日反转回避. 三注已强制去相关(跨类别+池差异).\n"
+            "(历史均值较高), 剔除 dead 与昨日反转回避. 候选按跨类别和池差异筛选。"
+            "区间未校正多方法筛选与相关性，不能据此声称已证明预测优势。\n"
         )
 
     # 多注 max-of-3 (实战冲命中数最优)
@@ -824,7 +875,7 @@ def compute_stats(target_date: str):
 
     md.append("## 🏆 命中率 Top-30 (已剔除 dead 方法)\n")
     md.append(
-        f"> 排名按全样本命中率 (CI 下界判可靠); `近{RECENT_WINDOW}期` = 最近 "
+        f"> 排名按全样本命中率 (CI 仅作历史筛选，未校正多重比较); `近{RECENT_WINDOW}期` = 最近 "
         f"{RECENT_WINDOW} 期命中率 (描述性近况, 非预测), 与全样本对比看趋势.\n"
     )
     md.append(
@@ -833,8 +884,18 @@ def compute_stats(target_date: str):
     md.append("|---|------|------|------|--------|-------|------|------|------|------|")
     _rel_emoji = {"reliable+": "✅", "tentative+": "🟡", "neutral": "⚪"}
     for i, (m, s) in enumerate(ranked[:30]):
-        trend_mark = "📈" if s["trend"] > 0.03 else "📉" if s["trend"] < -0.03 else "→"
-        recent_pct = f"{s.get('recent_rate', 0.0):.0%} ({len(s['recent_hits'])}d)"
+        delta = s["trend"]
+        trend_mark = (
+            "—"
+            if delta is None
+            else "📈"
+            if delta > 0.03
+            else "📉"
+            if delta < -0.03
+            else "→"
+        )
+        recent_pct = f"{s['recent_rate']:.0%}" if s["recent_rate"] is not None else "—"
+        recent_pct += f" ({len(s['recent_hits'])}/{s['recent_expected_n']}期)"
         rel = _rel_emoji.get(s["reliability"], "")
         md.append(
             f"| {i + 1} | {m[:38]} | {s['category']} | {s['n_days']} | "
@@ -860,9 +921,19 @@ def compute_stats(target_date: str):
             continue
         best = cat_methods[0]
         m, s = best
+        delta = s["trend"]
+        trend_mark = (
+            "—"
+            if delta is None
+            else "↑"
+            if delta > 0.02
+            else "↓"
+            if delta < -0.02
+            else "→"
+        )
         md.append(
             f"- **{cat}**: {m} — {s['hit_rate']:.1%} (均{s['avg_hits']:.1f}/{s['avg_size']:.0f}, "
-            f"max={s['max_hits']}, 趋势{'↑' if s['trend'] > 0.02 else '↓' if s['trend'] < -0.02 else '→'})"
+            f"max={s['max_hits']}, 趋势{trend_mark})"
         )
 
     # 已剔除方法 (dead — 机制退化 或 长期统计性低于随机)

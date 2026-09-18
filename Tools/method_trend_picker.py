@@ -14,11 +14,10 @@ What the full 141-day panel actually says (verified, no leakage — see
   2. Selecting the *trailing-hot* method does NOT predict tomorrow: next-day
      mean ≈ 0.24-0.25, indistinguishable from a random method.  "Hot today"
      regresses to 0.25 the next draw.
-  3. "10+ hits AND 40%+ rate" are mathematically in conflict at any pool size:
-       - 10+ hits ⇒ union size ≳ 40 (at 25% density) ⇒ density pinned ≈ 25%,
-         P(density ≥ 40%) ≈ 0%.
-       - 40%+ density ⇒ a lucky day; at size-20 P(≥8/20)=7.1%, can't reach 10.
-       - they meet only at size-25 / 10-hits, where P = 3.7%/day (luck).
+  3. "10+ hits AND 40%+ rate" can occur, but is a tail event under random draws.
+       A size-20 pool can hit 10 (50% density); its exact probability of 10+
+       is about 0.474%. A size-25 pool hits both targets at 10+ (about 3.7%).
+       Larger pools increase expected raw hits while expected density stays 25%.
   4. Combining the *hottest* de-correlated pools ≈ combining *random* de-corr
      pools (union density 0.2465 vs 0.2483): the combination buys raw hit COUNT
      via size (E105 size law), nothing from trend/skill.
@@ -759,9 +758,17 @@ def build_recommendation(
     # available today so the picks are actionable. today_pools_raw keeps every
     # quantile (incl. q0.5/qmean aliases) with its own pool for the quantile block.
     high_hit_window = hht.build_high_hit_window_tracking(
-        per_day, history, today_methods=today_method_set
+        per_day,
+        history,
+        today_methods=today_method_set,
+        draw_dates=[d for d in draws if d < target_date],
     )
-    quantile_tracking = hht.build_quantile_tracking(per_day, history, today_pools_raw)
+    quantile_tracking = hht.build_quantile_tracking(
+        per_day,
+        history,
+        today_pools_raw,
+        draw_dates=[d for d in draws if d < target_date],
+    )
 
     # Top trend dashboard rows (descriptive)
     dashboard = [
@@ -792,8 +799,9 @@ def build_recommendation(
         "honesty": {
             "pooled_rate": 0.2488,
             "forward_hot_next_day": "≈0.25 (hot does not predict tomorrow)",
-            "conflict": "10+ hits ⇒ size≳40 ⇒ density pinned ≈25%; 40%+ ⇒ luck. "
-            "They meet only at 10/25 (P=3.7%/day).",
+            "conflict": "10+ hits and 40%+ density can coincide as tail events: "
+            "P(>=10/20)≈0.474%, P(>=10/25)≈3.7% under the random baseline. "
+            "Larger pools raise expected hit count, while expected density remains 25%.",
             "combination_value": "size effect only (E105); hot-union ≈ random-union density.",
         },
         "trend_dashboard": dashboard,
@@ -843,9 +851,9 @@ def render_md(rec: dict) -> str:
     md.append(
         "> ⚠️ **诚实声明 (141天全panel验证, 无泄漏)**: KL8 每号≈i.i.d. Bernoulli(0.25), "
         "池化命中率 0.2488. **“近期热”不预测明天** (次日≈0.25). "
-        "**“10+命中”与“40%+命中率”数学上冲突**: 10+命中需并集≥40号⇒密度被钉在≈25% "
-        "(P(密度≥40%)≈0); 40%+需幸运日 (size-20 命中8 概率仅 7.1%); 两者仅在 10/25 相交 "
-        "(P=3.7%/天≈每月一次, 纯运气). 组合的价值=**扩池提升命中数** (E105 size 定律), "
+        "**“10+命中”与“40%+命中率”可以同时发生，但属于低频尾部事件**: "
+        "20号池命中≥10的随机概率约0.474%（此时密度≥50%）；25号池命中≥10约3.7%。"
+        "扩大池提高期望命中个数，但随机期望密度仍为25%。组合的价值=**扩池提升命中数** (E105 size 定律), "
         "**非提升命中率** (热门并集密度≈随机并集). 下面用‘近期热’只是挑选并集成员的中性 tie-break.\n"
     )
     md.append("---\n")
