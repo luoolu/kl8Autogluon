@@ -603,6 +603,27 @@ def run_pipeline(lottery_type, args):
     except Exception as e:
         log(f"⚠️ 方法统计生成失败: {e}")
 
+    # 40%+/45%+ 独立跟踪: 汇总完成后冻结当期候选, 按 issue 结算既有记录。
+    if lottery_type == "kl8":
+        try:
+            _sp.run(
+                [
+                    sys.executable,
+                    str(TOOLS_DIR / "high_hit_daily_tracker.py"),
+                    "--date",
+                    target_date,
+                    "--data",
+                    str(data_file),
+                    "--forecast-dir",
+                    str(pred_base),
+                ],
+                check=True,
+                cwd=str(PROJECT_ROOT),
+            )
+            log(f"40%+/45%+追踪: {pred_dir / 'HIGH_HIT_40_45.md'}")
+        except Exception as e:
+            log(f"40%+/45%+追踪生成失败, 继续其他报告: {e}", "WARN")
+
     # 命中趋势推荐 (E110, kl8 only): 捕获所有方法的多窗口命中趋势, surface 近期最热,
     # 并按目标分轨给出诚实组合方案 (冲命中数 vs 博命中率, 附 size-matched 概率)。
     if lottery_type == "kl8":
@@ -880,10 +901,11 @@ def publish_reports(lottery: str, date: str, push: bool = True) -> bool:
 
     Defensive by design — it must never abort the pipeline: a missing git, a
     non-repo, an empty diff, or a failed push are all logged and swallowed.
-    Stages only today's reports + refreshed data + *modifications* to already
-    tracked files under ``Forecasted/{lottery}`` (so code changes elsewhere are
-    not committed), skips cleanly when nothing changed, and pushes the current
-    branch non-interactively (credential helper handles auth)."""
+    Stages today's reports, refreshed data, the two dedicated KL8 high-hit
+    tracker files, and modifications to already tracked lottery reports. Code
+    changes elsewhere are excluded. Skips cleanly when nothing changed and
+    pushes the current branch non-interactively (credential helper handles auth).
+    """
     import shutil
 
     git = shutil.which("git")
@@ -906,6 +928,23 @@ def publish_reports(lottery: str, date: str, push: bool = True) -> bool:
             return False
         _git("add", "--", *_publish_pathspecs(lottery, date))
         _git("add", "-u", "--", f"Forecasted/{lottery}")  # tracked trackers only
+        if lottery == "kl8":
+            new_trackers = [
+                f"Forecasted/kl8/{name}"
+                for name in (
+                    "HIGH_HIT_40_45_TRACKER.md",
+                    "high_hit_40_45_history.json",
+                )
+                if (PROJECT_ROOT / "Forecasted" / "kl8" / name).is_file()
+            ]
+            if new_trackers:
+                staged = _git("add", "--", *new_trackers)
+                if staged.returncode != 0:
+                    log(
+                        f"自动发布: 40%+/45%+跟踪暂存失败 — {staged.stderr.strip()[:200]}",
+                        "ERROR",
+                    )
+                    return False
         if _git("diff", "--cached", "--quiet").returncode == 0:
             log("自动发布: 无报表变更, 跳过提交")
             return True
