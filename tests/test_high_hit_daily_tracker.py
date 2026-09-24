@@ -213,3 +213,122 @@ def test_shortlists_compare_with_same_count_from_frozen_eligible_universe():
     markdown = tracker.render_history(ledger)
     assert "66.67%" in markdown
     assert "100.00%" in markdown
+
+
+def with_shortlists():
+    report = analysis()
+    report["control_universe"] = [
+        {"method": "A", "numbers": list(range(1, 21))},
+        {"method": "B", "numbers": list(range(11, 31))},
+        {"method": "C", "numbers": list(range(41, 61))},
+    ]
+    report["shortlist40"] = [report["control_universe"][0]]
+    report["shortlist45"] = report["control_universe"][1:]
+    return report
+
+
+def test_new_entry_freezes_pairwise_disjoint_tickets_from_frozen_shortlists():
+    ledger = tracker.update_history(None, with_shortlists(), [], now())
+    entry = ledger["entries"][0]
+    frozen = entry["disjoint_tickets"]
+    assert frozen["recorded_at"] == entry["recorded_at"]
+    assert frozen["record_kind"] == "local_pre_draw"
+    payload = frozen["payload"]
+    tickets = payload["tickets"]
+    # Interleaved sources: shrink40 top pool, then freq45 top, then next ones.
+    assert [t["source_method"] for t in tickets] == ["A", "B", "C"]
+    numbers = [n for t in tickets for n in t["numbers"]]
+    assert len(numbers) == len(set(numbers)) == 60
+    assert payload["exact_p_any40"] == pytest.approx(0.21102, abs=1e-5)
+    assert payload["exact_p_any45"] == pytest.approx(0.06305, abs=1e-5)
+    assert payload["reference"]["shortlist40_exact_p_any40"] == pytest.approx(
+        0.070886, abs=1e-5
+    )
+    assert frozen["record_sha256"] == tracker._addendum_hash(frozen)
+    rerun = tracker.update_history(
+        ledger, with_shortlists(), [], now("2026-09-23T18:00:00")
+    )
+    assert rerun == ledger
+
+
+def test_older_entry_gets_disjoint_addendum_once_without_touching_analysis():
+    ledger = tracker.update_history(None, with_shortlists(), [], now())
+    del ledger["entries"][0]["disjoint_tickets"]
+    sha = ledger["entries"][0]["analysis_sha256"]
+    later = tracker.update_history(
+        ledger, with_shortlists(), [], now("2026-09-23T17:00:00")
+    )
+    entry = later["entries"][0]
+    assert entry["analysis_sha256"] == sha
+    assert entry["recorded_at"] != entry["disjoint_tickets"]["recorded_at"]
+    assert entry["disjoint_tickets"]["record_kind"] == "local_pre_draw"
+    # After the draw is known nothing may be added retroactively.
+    known = tracker.update_history(
+        ledger, with_shortlists(), [draw()], now("2026-09-23T17:00:00")
+    )
+    assert "disjoint_tickets" not in known["entries"][0]
+
+
+def test_disjoint_tickets_settle_and_render_with_exact_expectation(tmp_path):
+    ledger = tracker.update_history(None, with_shortlists(), [], now())
+    ledger = tracker.update_history(
+        ledger, with_shortlists(), [draw()], now("2026-09-24T08:00:00")
+    )
+    settled = ledger["entries"][0]["settlement"]["disjoint_tickets"]
+    # C keeps 51-60 and pads with the unvoted 31-40, which the draw contains.
+    assert [t["hits"] for t in settled["tickets"]] == [8, 2, 10]
+    assert settled["any40"] is True and settled["any45"] is True
+    assert settled["density"] == pytest.approx(20 / 60)
+    corrupt = deepcopy(ledger)
+    corrupt["entries"][0]["disjoint_tickets"]["payload"]["tickets"][0]["numbers"][0] = (
+        80
+    )
+    with pytest.raises(ValueError, match="hash"):
+        tracker.update_history(corrupt, with_shortlists(), [], now())
+    tracker.write_reports(tmp_path, ledger, 2026256)
+    daily = (tmp_path / "2026-09-23" / "HIGH_HIT_40_45.md").read_text()
+    assert "互不重号" in daily and "21.10%" in daily
+    history = (tmp_path / "HIGH_HIT_40_45_TRACKER.md").read_text()
+    assert "互不重号" in history
+    # Intersection rows use their human-readable labels, not raw keys.
+    assert "|shortlist40|" not in history.split("## 事前选前三池")[0]
+
+
+def test_history_shows_size_matched_random_expectation_per_row():
+    ledger = tracker.update_history(None, analysis(), [], now())
+    ledger = tracker.update_history(
+        ledger, analysis(), [draw()], now("2026-09-24T08:00:00")
+    )
+    markdown = tracker.render_history(ledger)
+    # 20-number pool: P(>=8)=7.09%, P(>=9)=2.10%; 10-number intersection: P(>=4)
+    assert "|40% 收缩频率|1|8.000|40.00%|1/1（随机0.07）|0/1（随机0.02）|" in markdown
+    p40 = sum(
+        tracker.comb(20, h) * tracker.comb(60, 10 - h) for h in range(4, 11)
+    ) / tracker.comb(80, 10)
+    assert f"（随机{p40:.2f}）" in markdown
+    assert tracker.null_tail_for_size(20, 40) == pytest.approx(0.0708858, abs=1e-6)
+    # 4 numbers: both tiers need 2 hits; 7 numbers: 40% needs 3, 45% needs 4.
+    assert tracker.null_tail_for_size(4, 45) == tracker.null_tail_for_size(4, 40)
+    assert tracker.null_tail_for_size(7, 45) < tracker.null_tail_for_size(7, 40)
+
+
+def test_no_addendum_when_target_date_already_drawn_under_other_issue():
+    ledger = tracker.update_history(None, with_shortlists(), [], now())
+    del ledger["entries"][0]["disjoint_tickets"]
+    other_issue = draw(issue=2026299, day="2026-09-23")
+    later = tracker.update_history(
+        ledger, with_shortlists(), [other_issue], now("2026-09-23T22:00:00")
+    )
+    assert "disjoint_tickets" not in later["entries"][0]
+
+
+def test_addendum_hash_covers_timing_and_malformed_addendum_fails():
+    ledger = tracker.update_history(None, with_shortlists(), [], now())
+    relabelled = deepcopy(ledger)
+    relabelled["entries"][0]["disjoint_tickets"]["record_kind"] = "x"
+    with pytest.raises(ValueError, match="hash"):
+        tracker.update_history(relabelled, with_shortlists(), [], now())
+    empty = deepcopy(ledger)
+    empty["entries"][0]["disjoint_tickets"] = {}
+    with pytest.raises(ValueError, match="disjoint"):
+        tracker.update_history(empty, with_shortlists(), [], now())

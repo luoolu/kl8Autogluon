@@ -20,6 +20,11 @@ from pathlib import Path
 import tempfile
 from zoneinfo import ZoneInfo
 
+try:
+    from Tools.ticket_overlap import any_hit_probability, disjoint_tickets
+except ModuleNotFoundError:  # Direct execution from Tools/.
+    from ticket_overlap import any_hit_probability, disjoint_tickets
+
 ROOT = Path(__file__).resolve().parents[1]
 ZONE = ZoneInfo("Asia/Shanghai")
 HISTORY_FILE = "high_hit_40_45_history.json"
@@ -30,6 +35,8 @@ INTERSECTION_LABELS = {
     "shortlist45": "45% 档前三池严格交集",
     "combined": "两档去重后全部池严格交集",
 }
+TICKET_COUNT = 3
+ADDENDUM_KEYS = {"recorded_at", "record_kind", "record_sha256", "payload"}
 
 
 def _json(value):
@@ -38,6 +45,14 @@ def _json(value):
 
 def _hash(value):
     return hashlib.sha256(_json(value).encode()).hexdigest()
+
+
+def null_tail_for_size(size, percent):
+    """Uniform-draw P(hits * 100 >= size * percent) for a fixed pool of this size."""
+    need = -(-size * percent // 100)
+    return sum(
+        comb(20, h) * comb(60, size - h) for h in range(need, min(size, 20) + 1)
+    ) / comb(80, size)
 
 
 def _pool_score(numbers, actual):
@@ -87,6 +102,65 @@ def _selection_comparison(pools, universe, actual):
     return result
 
 
+def _addendum_hash(addendum):
+    """Covers timing and record kind as well as the tickets themselves."""
+    return _hash({k: addendum[k] for k in ("recorded_at", "record_kind", "payload")})
+
+
+def _interleaved_sources(analysis):
+    first, second = analysis.get("shortlist40", []), analysis.get("shortlist45", [])
+    order = []
+    for i in range(max(len(first), len(second))):
+        order += [pools[i] for pools in (first, second) if i < len(pools)]
+    return order
+
+
+def disjoint_payload(analysis):
+    """Deterministic E148 tickets built only from the frozen analysis."""
+    sources = _interleaved_sources(analysis)
+    if not sources:
+        return None
+    tickets = disjoint_tickets(
+        sources, analysis.get("control_universe", []), TICKET_COUNT
+    )
+    numbers = [ticket["numbers"] for ticket in tickets]
+    shortlist = [pool["numbers"] for pool in analysis.get("shortlist40", [])]
+    return {
+        "rule": "interleave shortlist40/shortlist45 distinct pools; each ticket keeps its source's unused numbers, pads by frozen control-universe votes; pairwise disjoint",
+        "k": TICKET_COUNT,
+        "tickets": tickets,
+        "exact_p_any40": any_hit_probability(numbers, 8),
+        "exact_p_any45": any_hit_probability(numbers, 9),
+        "reference": {
+            "shortlist40_union_size": len({n for pool in shortlist for n in pool}),
+            "shortlist40_exact_p_any40": any_hit_probability(shortlist, 8),
+            "shortlist40_exact_p_any45": any_hit_probability(shortlist, 9),
+        },
+        "scope": "every ticket still expects 5/20 hits; only overlap changes P(at least one ticket)",
+    }
+
+
+def _predraw(stamp, target_date, target, actual_by_issue):
+    deadline = datetime.fromisoformat(target_date + "T21:30:00").replace(tzinfo=ZONE)
+    return (
+        stamp.date().isoformat() == target_date
+        and stamp < deadline
+        and target not in actual_by_issue
+    )
+
+
+def _score_disjoint(frozen, actual):
+    scores = [_pool_score(t["numbers"], actual) for t in frozen["payload"]["tickets"]]
+    hits = sum(score["hits"] for score in scores)
+    return {
+        "tickets": scores,
+        "hits": hits,
+        "density": hits / sum(score["size"] for score in scores),
+        "any40": any(score["ge40"] for score in scores),
+        "any45": any(score["ge45"] for score in scores),
+    }
+
+
 def update_history(history, analysis, draws, now):
     """Pure, idempotent transition; never replace a previously frozen choice."""
     if now.tzinfo is None:
@@ -104,6 +178,12 @@ def update_history(history, analysis, draws, now):
     for entry in history["entries"]:
         if entry["analysis_sha256"] != _hash(entry["analysis"]):
             raise ValueError("frozen analysis hash mismatch")
+        if "disjoint_tickets" in entry:
+            addendum = entry["disjoint_tickets"]
+            if not isinstance(addendum, dict) or set(addendum) != ADDENDUM_KEYS:
+                raise ValueError("malformed frozen disjoint tickets")
+            if addendum["record_sha256"] != _addendum_hash(addendum):
+                raise ValueError("frozen disjoint tickets hash mismatch")
         day = entry["analysis"]["target_date"]
         if day in entries:
             raise ValueError("duplicate target date in history")
@@ -117,16 +197,9 @@ def update_history(history, analysis, draws, now):
             raise ValueError("conflicting draw outcome")
         actual_by_issue[draw["issue"]] = draw
     target, target_date = analysis["target_issue"], analysis["target_date"]
+    stamp = now.astimezone(ZONE)
     if target_date not in entries:
-        stamp = now.astimezone(ZONE)
-        deadline = datetime.fromisoformat(
-            analysis["target_date"] + "T21:30:00"
-        ).replace(tzinfo=ZONE)
-        predraw = (
-            stamp.date().isoformat() == analysis["target_date"]
-            and stamp < deadline
-            and target not in actual_by_issue
-        )
+        predraw = _predraw(stamp, target_date, target, actual_by_issue)
         entry = {
             "recorded_at": stamp.isoformat(),
             "record_kind": "local_pre_draw" if predraw else "retrospective_or_off_date",
@@ -136,8 +209,33 @@ def update_history(history, analysis, draws, now):
         }
         entries[target_date] = entry
         history["entries"].append(entry)
-
+    # E148 tickets derive from the frozen analysis only. Entries frozen before
+    # this feature get them once as a separately timestamped addendum, and
+    # never after the outcome is known.
     actual_by_date = {draw["date"]: draw for draw in actual_by_issue.values()}
+    current = entries[target_date]
+    frozen_target = current["analysis"]["target_issue"]
+    if (
+        "disjoint_tickets" not in current
+        and current["settlement"] is None
+        and not current.get("target_resolution")
+        and frozen_target not in actual_by_issue
+        and target_date not in actual_by_date
+    ):
+        payload = disjoint_payload(current["analysis"])
+        if payload is not None:
+            addendum = {
+                "recorded_at": stamp.isoformat(),
+                "record_kind": "local_pre_draw"
+                if _predraw(stamp, target_date, frozen_target, actual_by_issue)
+                else "retrospective_or_off_date",
+                "payload": payload,
+            }
+            current["disjoint_tickets"] = {
+                **addendum,
+                "record_sha256": _addendum_hash(addendum),
+            }
+
     for day, entry in entries.items():
         frozen = entry["analysis"]
         issue = frozen["target_issue"]
@@ -199,6 +297,9 @@ def update_history(history, analysis, draws, now):
                 )
                 for key in ("shortlist40", "shortlist45")
             },
+            "disjoint_tickets": _score_disjoint(entry["disjoint_tickets"], actual)
+            if entry.get("disjoint_tickets")
+            else None,
         }
     history["entries"].sort(
         key=lambda e: (e["analysis"]["target_issue"], e["analysis"]["target_date"])
@@ -217,6 +318,75 @@ def _percent(value):
 def _frequency(stat, threshold):
     n = stat.get("n_observations", 0)
     return f"{stat.get(f'n_ge{threshold}', 0)}/{n}" if n else "无有效观察"
+
+
+def _render_disjoint(entry):
+    frozen = entry.get("disjoint_tickets")
+    if not frozen:
+        return []
+    payload = frozen["payload"]
+    reference = payload["reference"]
+    lines = [
+        "",
+        f"## 同样{payload['k']}张票：互不重号方案（E148，冻结跟踪）",
+        "",
+        "每张20号票平均5中、单票40%+概率7.09%，与选什么号无关；能改变的只有“几张票至少一张达标”的概率——票之间重号越多，越像同一张票。",
+        "下列票依次取40%/45%两档候选池中尚未用过的号码，不足20个时按今日可选池的得票补齐，三张两两不重号。",
+        "",
+        "|票|来源池|沿用来源号码数|号码|",
+        "|---:|---|---:|---|",
+    ]
+    for i, ticket in enumerate(payload["tickets"], 1):
+        source = (
+            f"`{ticket['source_method']}`" if ticket["source_method"] else "按得票补齐"
+        )
+        lines.append(
+            f"|{i}|{source}|{ticket['n_from_source']}|{_numbers(ticket['numbers'])}|"
+        )
+    lines += [
+        "",
+        f"精确概率（均匀开奖）：至少一张40%+ **{_percent(payload['exact_p_any40'])}**，至少一张45%+ **{_percent(payload['exact_p_any45'])}**；"
+        f"对比今日40%档前三池（共 {reference['shortlist40_union_size']} 个不同号码）为 {_percent(reference['shortlist40_exact_p_any40'])} / {_percent(reference['shortlist40_exact_p_any45'])}。",
+        "每张票的期望命中、期望回报不变；这是把“同中同不中”拆开，不是预测能力。",
+        f"记录：`{frozen['recorded_at']}`（{frozen['record_kind']}），SHA256 `{frozen['record_sha256']}`。",
+    ]
+    return lines
+
+
+def _render_settlement(settlement):
+    lines = [
+        "",
+        "## 对应期开奖结算",
+        "",
+        f"开奖号码：{_numbers(settlement['draw']['numbers'])}",
+        "",
+    ]
+    for rule, score in settlement["candidates"].items():
+        if score is not None:
+            lines.append(
+                f"- {RULE_LABELS.get(rule, rule)}：{score['hits']}/{score['size']}（{_percent(score['rate'])}），命中 {_numbers(score['hit_numbers'])}。"
+            )
+    for key, label in (("shortlist40", "40%档前三池"), ("shortlist45", "45%档前三池")):
+        pools = settlement.get("shortlists", {}).get(key, [])
+        if pools:
+            lines.append(
+                f"- {label}："
+                + "；".join(f"`{p['method']}` {p['hits']}/{p['size']}" for p in pools)
+                + "。"
+            )
+    for key, score in settlement.get("intersections", {}).items():
+        if score and score["size"]:
+            lines.append(
+                f"- {INTERSECTION_LABELS.get(key, key)}：{score['hits']}/{score['size']}，命中 {_numbers(score['hit_numbers'])}。"
+            )
+    disjoint = settlement.get("disjoint_tickets")
+    if disjoint:
+        lines.append(
+            "- 互不重号三票："
+            + " / ".join(f"{t['hits']}/{t['size']}" for t in disjoint["tickets"])
+            + f"；至少一张40%+：{'是' if disjoint['any40'] else '否'}，45%+：{'是' if disjoint['any45'] else '否'}。"
+        )
+    return lines
 
 
 def render_daily(entry):
@@ -291,6 +461,7 @@ def render_daily(entry):
             lines.append(
                 f"|{label}|`{pool['method']}`|{_frequency(stat, 8)}|{_frequency(stat, 9)}|{_numbers(pool['numbers'])}|"
             )
+    lines += _render_disjoint(entry)
     lines += [
         "",
         "## 严格交集号码",
@@ -340,7 +511,9 @@ def render_daily(entry):
     latest = reports.get("latest") or {}
     lines += [
         "",
-        "研究补充：[E147：每天都有40%+方法，能否提前选出来？](../../../experiments/e147_high_hit_selector/E147_RESULTS.md)。这是截至2026-09-22的固定档案研究，不会作为每日择优依据。",
+        "研究补充：[E147：每天都有40%+方法，能否提前选出来？](../../../experiments/e147_high_hit_selector/E147_RESULTS.md)；"
+        "[E148：开奖替换零假设与多票重叠](../../../experiments/e148_high_hit_null/E148_RESULTS.md)——每天几十个40%+池与随机开奖对同样池的期望一致，"
+        "方法达标不延续。两者都是固定档案研究，不作为每日择优依据。",
         "",
         "## 来源与跟踪",
         "",
@@ -366,15 +539,40 @@ def render_daily(entry):
     if entry.get("target_resolution"):
         lines += ["", "**状态：无对应开奖（目标期号/日期未匹配，排除成绩）。**"]
     elif entry["settlement"]:
-        lines += ["", "## 对应期开奖结算", ""]
-        for rule, score in entry["settlement"]["candidates"].items():
-            if score is not None:
-                lines.append(
-                    f"- {rule}：{score['hits']}/{score['size']}（{_percent(score['rate'])}），命中 {_numbers(score['hit_numbers'])}。"
-                )
+        lines += _render_settlement(entry["settlement"])
     else:
         lines += ["", "**状态：待对应期开奖。**"]
     return "\n".join(lines) + "\n"
+
+
+def _render_disjoint_history(live):
+    settled = [
+        e
+        for e in live
+        if e["settlement"]
+        and e["settlement"].get("disjoint_tickets")
+        and e["disjoint_tickets"]["record_kind"] == "local_pre_draw"
+    ]
+    lines = [
+        "",
+        "## 互不重号三票（E148）",
+        "",
+        "三张票两两不重号，只改变“至少一张达标”的概率，不改变每张票期望。实际次数与各期精确概率之和对比。",
+        "",
+    ]
+    if not settled:
+        return lines + ["尚无已结算的开奖前互不重号记录。"]
+    n = len(settled)
+    payloads = [e["disjoint_tickets"]["payload"] for e in settled]
+    scores = [e["settlement"]["disjoint_tickets"] for e in settled]
+    lines += [
+        "|已结算期数|至少一张40%+：实际 / 精确期望|至少一张45%+：实际 / 精确期望|每票命中密度（期望25%）|",
+        "|---:|---:|---:|---:|",
+        f"|{n}|{sum(s['any40'] for s in scores)} / {sum(p['exact_p_any40'] for p in payloads):.2f}|"
+        f"{sum(s['any45'] for s in scores)} / {sum(p['exact_p_any45'] for p in payloads):.2f}|"
+        f"{sum(s['hits'] for s in scores) / sum(sum(t['size'] for t in s['tickets']) for s in scores):.2%}|",
+    ]
+    return lines
 
 
 def render_history(history):
@@ -396,21 +594,27 @@ def render_history(history):
         "",
         "## 本地开奖前记录的已结算成绩",
         "",
-        "|对象|有效期数|平均命中|总体命中密度|40%+次数|45%+次数|",
+        "|对象|有效期数|平均命中|总体命中密度|40%+次数（同尺寸随机期望次数）|45%+次数（同尺寸随机期望次数）|",
         "|---|---:|---:|---:|---:|---:|",
     ]
     for group, keys in (
         ("candidates", RULE_LABELS),
         ("intersections", INTERSECTION_LABELS),
     ):
-        for key in keys:
+        for key, label in keys.items():
             scores = [e["settlement"][group].get(key) for e in live if e["settlement"]]
             scores = [s for s in scores if s and s["size"]]
             if scores:
                 n = len(scores)
                 total = sum(s["hits"] for s in scores)
+                expected = {
+                    pct: sum(null_tail_for_size(s["size"], pct) for s in scores)
+                    for pct in (40, 45)
+                }
                 lines.append(
-                    f"|{key}|{n}|{total / n:.3f}|{total / sum(s['size'] for s in scores):.2%}|{sum(s['ge40'] for s in scores)}/{n}|{sum(s['ge45'] for s in scores)}/{n}|"
+                    f"|{label}|{n}|{total / n:.3f}|{total / sum(s['size'] for s in scores):.2%}"
+                    f"|{sum(s['ge40'] for s in scores)}/{n}（随机{expected[40]:.2f}）"
+                    f"|{sum(s['ge45'] for s in scores)}/{n}（随机{expected[45]:.2f}）|"
                 )
     if not any(e["settlement"] for e in live):
         lines += ["", "尚无已结算的本地开奖前记录。"]
@@ -447,6 +651,7 @@ def render_history(history):
         "",
         "未满三池时按实际K比较；无有效池不入分母。小样本点估计不等于已验证提升。",
     ]
+    lines += _render_disjoint_history(live)
     lines += [
         "",
         "## 每日记录",

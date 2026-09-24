@@ -452,6 +452,21 @@ def run_pipeline(lottery_type, args):
             "--write",
         ]
         run_step("LSTM 密度优化器 (E67-E75)", density_cmd)
+        # E54: 变长高概率号码（AG + LSTM + xLSTM 加权共识）。
+        # 必须早于 E97 P5：其 AG-Bonferroni 注读取 high_prob_report.json，缺失时静默回退。
+        hp_cmd = [
+            sys.executable,
+            str(TOOLS_DIR / "high_prob_picker.py"),
+            "--date",
+            target_date,
+            "--lookback",
+            "28",
+            "--n-iter",
+            "25000",
+            "--write-outputs",
+            "--update-tracker",
+        ]
+        run_step("高概率号码(变长)", hp_cmd)
         # E97 Hyper-Consensus (top-K 交集锚池 + 统计补足)
         e97_hyp_cmd = [
             sys.executable,
@@ -503,20 +518,6 @@ def run_pipeline(lottery_type, args):
             target_date,
         ]
         run_step("LSTM+xLSTM 家族跟踪", lfam_cmd)
-        # E54: 变长高概率号码（AG + LSTM + xLSTM 加权共识）
-        hp_cmd = [
-            sys.executable,
-            str(TOOLS_DIR / "high_prob_picker.py"),
-            "--date",
-            target_date,
-            "--lookback",
-            "28",
-            "--n-iter",
-            "25000",
-            "--write-outputs",
-            "--update-tracker",
-        ]
-        run_step("高概率号码(变长)", hp_cmd)
         # SOTA 推荐摘要 (读取密度优化器结果 → DAILY_SOTA.md)
         sota_cmd = [
             sys.executable,

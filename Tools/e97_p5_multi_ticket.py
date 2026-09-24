@@ -14,18 +14,12 @@ LSTM-baseline aggregations:
 
 Output: ``e97_p5_multi_ticket.json`` + ``E97_P5_MULTITICKET.md``.
 
-Why 5 pools, not 3?
--------------------
-Under low correlation, P(max_of_K ≥ 10/20) ≈ 1 − (1 − p)^K. For a
-realistic single-pool P(≥10) ≈ 0.10 and pairs of pools with jaccard ≈ 0.4:
-
-  K=3: ~27%
-  K=5: ~40%
-  K=7: ~52% (would need 7 genuinely independent sources)
-
-5 is the first K where max-of-K plausibly clears the 35-40% bar that the
-Phase 1 single-best ever achieved. That's the realistic 50%+ path: pay
-for 5 tickets, hope max-of-5 lands above 10.
+Odds (corrected, E148)
+----------------------
+The original sketch assumed P(>=10/20) ~ 10% per pool (~40% for max-of-5).
+Under a uniform draw it is 0.474% per 20-number pool whatever the numbers;
+even four fully disjoint pools reach only 1.90%. ``render_md`` prints the
+exact any-pool odds for the actual pools.
 """
 
 from __future__ import annotations
@@ -120,15 +114,25 @@ def jaccard(a: set[int], b: set[int]) -> float:
     return mt.jaccard(a, b)
 
 
+def choose_p5(ag_pool, xlstm_fallback, existing):
+    """AG-Bonferroni pool unless empty or identical to an earlier ticket."""
+    if ag_pool and all(ag_pool != pool for pool in existing):
+        return ("P5_ag_bonferroni", ag_pool)
+    alt = xlstm_fallback()
+    return ("P5_xlstm_cov_consensus", alt) if alt else None
+
+
 def select_anti_correlated_five(
     candidates: list[tuple[str, set[int]]],
     *,
     jaccard_cap: float = JACCARD_CAP_P5,
 ) -> list[tuple[str, set[int]]]:
-    """Pick 5 pools whose average pairwise Jaccard is minimised.
+    """Pick up to 5 pools whose average pairwise Jaccard is minimised.
 
     Greedy: start with the highest-priority pool (first), then add the
-    candidate whose mean-Jaccard against the current set is lowest.
+    candidate whose mean-Jaccard against the current set is lowest. A
+    candidate identical to a selected pool, or whose mean Jaccard exceeds
+    ``jaccard_cap``, is never added (a repeated ticket adds no coverage).
     """
     if not candidates:
         return []
@@ -138,11 +142,15 @@ def select_anti_correlated_five(
         best_idx = -1
         best_score = float("inf")
         for i, cand in enumerate(remaining):
+            if any(cand[1] == s[1] for s in selected):
+                continue
             avg_j = (
                 sum(jaccard(cand[1], s[1]) for s in selected) / len(selected)
                 if selected
                 else 0.0
             )
+            if avg_j > jaccard_cap:
+                continue
             if avg_j < best_score:
                 best_score = avg_j
                 best_idx = i
@@ -200,15 +208,14 @@ def build_p5_multi_ticket(
     if p4_pool:
         candidates.append(("P4_lstm_cov_consensus", p4_pool))
 
-    # P5: AG-Bonferroni top
-    p5_pool = ag_bonferroni_pool(date_dir, target_size=target_size)
-    if p5_pool:
-        candidates.append(("P5_ag_bonferroni", p5_pool))
-    else:
-        # Fallback: xLSTM-cov consensus
-        alt = xlstm_cov_consensus_pool(date_dir, target_size=target_size)
-        if alt:
-            candidates.append(("P5_xlstm_cov_consensus", alt))
+    # P5: AG-Bonferroni top, else xLSTM-cov consensus
+    p5 = choose_p5(
+        ag_bonferroni_pool(date_dir, target_size=target_size),
+        lambda: xlstm_cov_consensus_pool(date_dir, target_size=target_size),
+        [pool for _, pool in candidates],
+    )
+    if p5:
+        candidates.append(p5)
 
     # Anti-correlated selection — keeps the first (P1) anchor, picks 4 more
     selected = select_anti_correlated_five(candidates, jaccard_cap=JACCARD_CAP_P5)
@@ -266,9 +273,10 @@ def render_md(out: P5MultiTicketOutput) -> str:
     lines.append(f"# 🎫 E97 P5 Multi-Ticket — {out.date}")
     lines.append("")
     lines.append(
-        f"> 5 注差异化策略, max-of-5 历史预期 P(≥10/20) ≈ 40%. "
-        f"5 池平均 jaccard = {out.pairwise_jaccard_mean:.3f} (上限 {JACCARD_CAP_P5})."
+        f"> 多注差异化策略：有效 {len([p for p in out.pools if p['pool']])} 注，"
+        f"平均 jaccard = {out.pairwise_jaccard_mean:.3f} (上限 {JACCARD_CAP_P5})."
     )
+    lines += mt.exact_odds_lines([p["pool"] for p in out.pools])
     lines.append("")
 
     lines.append("## 🎯 五注池")
@@ -297,9 +305,11 @@ def render_md(out: P5MultiTicketOutput) -> str:
 
     lines.append("## 💡 用法")
     lines.append("")
-    lines.append("1. **5 注分散**: 每注 ¥2 共 ¥10. 看 max(hits) 是否 ≥10.")
-    lines.append("2. **3 注精选**: 只下 P1+P3+P5 (差异最大的三注), ¥6.")
-    lines.append(f"3. **大注扫雷**: 并集 size={out.union_size}, 一注覆盖最多号码.")
+    labels = "+".join(p["label"] for p in out.pools if p["pool"])
+    lines.append(
+        f"1. 有效注 {labels} 各 ¥2，看 max(hits)；概率见页首精确值，期望回报与单注相同。"
+    )
+    lines.append(f"2. 并集 size={out.union_size} 仅是覆盖统计，不是可投注票型。")
     lines.append("")
 
     lines.append("## 📊 诊断")

@@ -17608,5 +17608,102 @@
       }
     }
   },
-  "settlement": null
+  "settlement": null,
+  "disjoint_tickets": {
+    "recorded_at": "2026-09-24T18:32:57.929833+08:00",
+    "record_kind": "local_pre_draw",
+    "payload": {
+      "rule": "interleave shortlist40/shortlist45 distinct pools; each ticket keeps its source's unused numbers, pads by frozen control-universe votes; pairwise disjoint",
+      "k": 3,
+      "tickets": [
+        {
+          "source_method": "LSTM_cov_h192_w20",
+          "n_from_source": 20,
+          "numbers": [
+            6,
+            7,
+            12,
+            15,
+            16,
+            18,
+            21,
+            27,
+            28,
+            35,
+            47,
+            52,
+            53,
+            54,
+            56,
+            58,
+            61,
+            63,
+            71,
+            78
+          ]
+        },
+        {
+          "source_method": "FM_TimesFM3_zeroshot",
+          "n_from_source": 15,
+          "numbers": [
+            2,
+            3,
+            4,
+            5,
+            9,
+            13,
+            14,
+            29,
+            34,
+            39,
+            41,
+            43,
+            44,
+            57,
+            59,
+            64,
+            65,
+            69,
+            73,
+            77
+          ]
+        },
+        {
+          "source_method": "xLSTM_h96_w15",
+          "n_from_source": 10,
+          "numbers": [
+            1,
+            8,
+            11,
+            17,
+            19,
+            24,
+            25,
+            26,
+            36,
+            42,
+            45,
+            46,
+            48,
+            49,
+            50,
+            51,
+            62,
+            72,
+            74,
+            79
+          ]
+        }
+      ],
+      "exact_p_any40": 0.21101902808613016,
+      "exact_p_any45": 0.06305129508536611,
+      "reference": {
+        "shortlist40_union_size": 39,
+        "shortlist40_exact_p_any40": 0.18203769396305203,
+        "shortlist40_exact_p_any45": 0.058615336358833536
+      },
+      "scope": "every ticket still expects 5/20 hits; only overlap changes P(at least one ticket)"
+    },
+    "record_sha256": "f5d1e230c5314f942aac7974e6fac5b782514b7c1f52075f90544abb57b13b11"
+  }
 }

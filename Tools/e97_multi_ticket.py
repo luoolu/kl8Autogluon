@@ -20,16 +20,14 @@ Outputs:
   Forecasted/kl8/<date>/e97_multi_ticket.json
   Forecasted/kl8/<date>/E97_MULTITICKET.md
 
-Math sketch
------------
-If each single pool has P(≥10/20) ≈ 20% with low correlation between pools:
-
-    P(max_of_3 ≥ 10) ≈ 1 − (1 − 0.20)^3 ≈ 49%
-    P(max_of_5 ≥ 10) ≈ 1 − (1 − 0.20)^5 ≈ 67%
-
-Real-world correlation between LSTM-derived pools is high (jaccard 0.5-0.7)
-so the structural gain only materialises when P3 is genuinely
-anti-correlated. The selection algorithm enforces this.
+Math (corrected, E148)
+----------------------
+The original sketch assumed P(>=10/20) ~ 20% per pool and hence ~49% for
+max-of-3. Under a uniform draw every 20-number pool has P(>=10/20) = 0.474%
+and P(>=8/20) = 7.09% whatever its numbers; three disjoint pools reach only
+1.42% / 21.10%. ``render_md`` prints the exact value for the actual pools
+(``ticket_overlap.any_hit_probability``). Low overlap raises the chance that
+at least one ticket hits; it never raises any ticket's expected hits.
 """
 
 from __future__ import annotations
@@ -47,6 +45,7 @@ from typing import Mapping, Sequence
 # Import the shared statistical helpers from e97_hyper_consensus
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import e97_hyper_consensus as hc  # noqa: E402
+from ticket_overlap import any_hit_probability  # noqa: E402
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
@@ -268,14 +267,37 @@ def build_multi_ticket(
     )
 
 
+def exact_odds_lines(pools: Sequence[Sequence[int]]) -> list[str]:
+    """Exact uniform-draw odds that at least one non-empty pool reaches 8/10 hits."""
+    live = [list(pool) for pool in pools if pool]
+    single8 = any_hit_probability([range(1, 21)], 8)
+    single10 = any_hit_probability([range(1, 21)], 10)
+    if not live:
+        return ["> 今日无有效池。"]
+    return [
+        f"> 精确概率（均匀开奖）：这 {len(live)} 注至少一注 ≥8中 **{any_hit_probability(live, 8):.2%}**，"
+        f"至少一注 ≥10中 **{any_hit_probability(live, 10):.2%}**；"
+        f"单个20号池恒为 {single8:.2%} / {single10:.2%}，与选号无关。",
+        "> 注间重号越少，“至少一注”概率越接近各注之和；每注期望命中不变（20号池恒为5中）。",
+    ]
+
+
 def render_md(out: MultiTicketOutput) -> str:
     lines: list[str] = []
     lines.append(f"# 🎫 E97 Multi-Ticket — {out.date}")
     lines.append("")
     lines.append(
-        "> 3 注差异化策略, max-of-3 历史预期 P(≥10/20) ≈ 49%. 3 池互相 "
-        f"jaccard < {JACCARD_THRESHOLD} (强制约束)."
+        f"> 3 注差异化策略；目标为非空池两两 jaccard ≤ {JACCARD_THRESHOLD}，候选不足时会回退并在下表标 ⚠️."
     )
+    lines += exact_odds_lines([out.p1_pool, out.p2_pool, out.p3_pool])
+    empty = [
+        label for label, pool in (("P1", out.p1_pool), ("P2", out.p2_pool)) if not pool
+    ]
+    if empty:
+        lines.append(
+            f"> {'/'.join(empty)} 为空：P1/P2 只从恰为20号、历史平均命中率 >30% 的种子策略中选，"
+            "而诚实回测的种子都在 25% 左右（i.i.d. 下的预期），因此无种子入选；空池不是 0 中票，也不计入上面的概率。"
+        )
     lines.append("")
 
     lines.append("## 🎯 三注池")
@@ -295,7 +317,11 @@ def render_md(out: MultiTicketOutput) -> str:
     lines.append("")
     lines.append("| 配对 | Jaccard | 评估 |")
     lines.append("|---|---:|---|")
+    sizes = {"p1": out.p1_pool, "p2": out.p2_pool, "p3": out.p3_pool}
     for k, v in out.pairwise_jaccards.items():
+        if not all(sizes.get(part) for part in k.split("_")):
+            lines.append(f"| {k} | — | 含空池，未参与 |")
+            continue
         mark = "✅" if v <= JACCARD_THRESHOLD else "⚠️"
         lines.append(f"| {k} | {v:.3f} | {mark} (上限 {JACCARD_THRESHOLD}) |")
     lines.append("")
@@ -309,15 +335,10 @@ def render_md(out: MultiTicketOutput) -> str:
     lines.append("## 💡 用法")
     lines.append("")
     lines.append(
-        "1. **稳健**: 3 注各下 ¥2 单注, 共 ¥6, 看 max(hits). 期望 max(hits)≥10 概率 35-50%."
+        "1. 有效注各 ¥2，看 max(hits)；概率见页首精确值，期望回报与单注相同（返奖率约 57.5%）。"
     )
     lines.append(
-        "2. **集中**: 只下 P1+P3 双注, ¥4. 因 P1/P3 jaccard 通常 < 0.20, 互补最强."
-    )
-    lines.append(
-        "3. **大注扫雷**: 投并集 (size "
-        + str(out.union_size)
-        + ") 一注, 期望命中数最高."
+        f"2. 并集 size={out.union_size} 仅是覆盖统计，不是可投注票型；平均命中恒为 size×25%。"
     )
     lines.append("")
 

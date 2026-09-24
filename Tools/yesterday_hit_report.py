@@ -885,7 +885,7 @@ def _top_methods_intersection_section(
     cells = []
     for n, c in consensus[:25]:
         mark = "✅" if n in actual else ""
-        cells.append(f"**{n}**×{c}{mark}")
+        cells.append(f"**{n:02d}**×{c}{mark}")
     lines.append("- 交集号码 (号×池数, 票数降序): " + ", ".join(cells))
     lines.append(
         f"- 交集命中验证: **{len(hit_consensus)}/{len(consensus)}** "

@@ -170,3 +170,16 @@ def test_publish_adds_new_allowlisted_trackers_without_unrelated_edits(
         "Forecasted/kl8/unrelated_private.json"
         not in git("ls-tree", "-r", "--name-only", "HEAD").splitlines()
     )
+
+
+def test_high_prob_report_exists_before_e97_p5_reads_it(pipeline_env, monkeypatch):
+    # E97 P5 falls back silently when high_prob_report.json is absent, which
+    # made the AG-Bonferroni ticket unreachable in every daily run.
+    argv = ["run_daily.py", "--lottery", "kl8", "--report-only", "--skip-timesfm3"]
+    monkeypatch.setattr(sys, "argv", argv + ["--date", "2026-09-23"])
+    R.main()
+    scripts = [Path(cmd[1]).name if len(cmd) > 1 else "" for cmd in pipeline_env.calls]
+    assert scripts.index("high_prob_picker.py") < scripts.index(
+        "e97_p5_multi_ticket.py"
+    )
+    assert scripts.count("high_prob_picker.py") == 1
