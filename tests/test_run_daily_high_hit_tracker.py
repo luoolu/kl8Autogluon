@@ -101,6 +101,8 @@ def test_high_hit_tracker_is_kl8_only(pipeline_env, lottery):
     assert all(
         "high_hit_daily_tracker.py" not in " ".join(cmd) for cmd in pipeline_env.calls
     )
+    # The method summary it audits is KL8-only; elsewhere it would always alarm.
+    assert all("pipeline_health.py" not in " ".join(cmd) for cmd in pipeline_env.calls)
 
 
 def test_tracker_failure_warns_and_continues_other_reports(pipeline_env, capsys):
@@ -183,3 +185,36 @@ def test_high_prob_report_exists_before_e97_p5_reads_it(pipeline_env, monkeypatc
         "e97_p5_multi_ticket.py"
     )
     assert scripts.count("high_prob_picker.py") == 1
+
+
+def test_pipeline_health_runs_after_summary_and_before_high_hit(
+    pipeline_env, monkeypatch
+):
+    # A silent model loss must be checked on the day's complete method summary,
+    # and before the tracker renders so its banner can warn the reader.
+    argv = ["run_daily.py", "--lottery", "kl8", "--report-only", "--skip-timesfm3"]
+    monkeypatch.setattr(sys, "argv", argv + ["--date", "2026-09-23"])
+    R.main()
+    commands = pipeline_env.calls
+    scripts = [Path(cmd[1]).name if len(cmd) > 1 else "" for cmd in commands]
+    health = scripts.index("pipeline_health.py")
+    assert scripts.index("generate_all_methods_summary.py") < health
+    assert health < scripts.index("high_hit_daily_tracker.py")
+    assert commands[health][2:] == [
+        "--date",
+        "2026-09-23",
+        "--forecast-dir",
+        str(pipeline_env.pred_base),
+    ]
+
+
+def test_health_failure_logs_error_and_pipeline_continues(
+    pipeline_env, monkeypatch, capsys
+):
+    pipeline_env.failing_scripts.add("pipeline_health.py")
+    argv = ["run_daily.py", "--lottery", "kl8", "--report-only", "--skip-timesfm3"]
+    monkeypatch.setattr(sys, "argv", argv + ["--date", "2026-09-23"])
+    R.main()
+    scripts = [Path(cmd[1]).name if len(cmd) > 1 else "" for cmd in pipeline_env.calls]
+    assert "high_hit_daily_tracker.py" in scripts
+    assert "[ERROR] 流水线健康检查未通过或出错" in capsys.readouterr().out

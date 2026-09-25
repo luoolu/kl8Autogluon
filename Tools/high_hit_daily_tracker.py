@@ -389,12 +389,49 @@ def _render_settlement(settlement):
     return lines
 
 
-def render_daily(entry):
+def _health_lines(health):
+    """Banner when the day's pipeline lost models; the frozen analysis is unchanged.
+
+    The health file is a derived report: any unexpected shape degrades to a
+    generic banner instead of breaking the re-render of every ledger date.
+    """
+    if not isinstance(health, dict):
+        return []
+    status = health.get("status")
+    link = "见 [PIPELINE_HEALTH.md](PIPELINE_HEALTH.md)。"
+    if status == "check_failed":
+        return [f"> ⚠️ **流水线健康检查自身出错**，无法确认今日模型是否完整，{link}", ""]
+    if status == "missing_snapshot":
+        return [f"> ⚠️ **流水线健康检查未通过**：当日全方法汇总缺失，{link}", ""]
+    if status != "degraded":
+        return []
+    issues = health.get("issues")
+    parts = []
+    for issue in issues if isinstance(issues, list) else []:
+        if not isinstance(issue, dict):
+            continue
+        name = str(issue.get("category", "未知类别"))
+        today, base = issue.get("today"), issue.get("baseline")
+        numeric = all(
+            isinstance(v, (int, float)) and not isinstance(v, bool)
+            for v in (today, base)
+        )
+        parts.append(f"{name} {today:g}/{base:g}" if numeric else name)
+    detail = "，".join(parts) or "详情见报告"
+    return [
+        f"> ⚠️ **流水线健康检查未通过**：{detail}（今日条目数/近期健康中位数）。"
+        f"本日可选池不完整，候选按不完整的池选出，{link}",
+        "",
+    ]
+
+
+def render_daily(entry, health=None):
     result = entry["analysis"]
     baseline = result["baseline"]
     lines = [
         f"# 40%+ / 45%+ 每日候选与交集 — {result['target_date']}",
         "",
+        *_health_lines(health),
         f"目标期 **{result['target_issue']}**；开奖数据截止 {result['latest_draw']['date']} / {result['latest_draw']['issue']}。",
         "未公布的目标期号按上一真实期推算；只有实际开奖的期号与日期均吻合才结算。休市或数据延迟造成的错配会单独标记并排除，不将推荐挪到另一日评分。",
         "",
@@ -528,6 +565,10 @@ def render_daily(entry):
             lines.append(
                 f"按合法20号池重算：{recap.get('n_distinct_pools', '—')}个不同池，40%+ {recap.get('n40', '—')}个，45%+ {recap.get('n45', '—')}个；与MD全尺寸口径可能不同。"
             )
+    if isinstance(health, dict) and health.get("status") == "ok":
+        lines.append(
+            "流水线健康：正常（各方法类别条目数均不低于近期中位数的 90%，见 [PIPELINE_HEALTH.md](PIPELINE_HEALTH.md)）。"
+        )
     lines += [
         f"历史快照排除 {len(source.get('excluded_snapshots', []))} 期；原因、来源哈希与完整统计见同目录 `high_hit_40_45.json`。",
         "",
@@ -703,6 +744,14 @@ def _atomic_write(path, text):
             os.unlink(name)
 
 
+def _load_health(folder):
+    try:
+        health = json.loads((folder / "pipeline_health.json").read_text())
+    except (OSError, ValueError):
+        return None
+    return health if isinstance(health, dict) else None
+
+
 def write_reports(forecast_dir, history, target_issue, target_date=None):
     folder = Path(forecast_dir)
     matching = [
@@ -729,7 +778,9 @@ def write_reports(forecast_dir, history, target_issue, target_date=None):
             daily / "high_hit_40_45.json",
             json.dumps(entry, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
         )
-        _atomic_write(daily / "HIGH_HIT_40_45.md", render_daily(entry))
+        _atomic_write(
+            daily / "HIGH_HIT_40_45.md", render_daily(entry, _load_health(daily))
+        )
     _atomic_write(folder / "HIGH_HIT_40_45_TRACKER.md", render_history(history))
 
 

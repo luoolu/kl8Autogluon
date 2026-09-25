@@ -332,3 +332,53 @@ def test_addendum_hash_covers_timing_and_malformed_addendum_fails():
     empty["entries"][0]["disjoint_tickets"] = {}
     with pytest.raises(ValueError, match="disjoint"):
         tracker.update_history(empty, with_shortlists(), [], now())
+
+
+def test_daily_report_shows_pipeline_health_banner(tmp_path):
+    ledger = tracker.update_history(None, analysis(), [], now())
+    folder = tmp_path / "2026-09-23"
+    folder.mkdir()
+    (folder / "pipeline_health.json").write_text(
+        '{"status": "degraded", "issues": [{"category": "AutoGluon", "today": 64,'
+        ' "baseline": 104, "kind": "dropped"}]}'
+    )
+    tracker.write_reports(tmp_path, ledger, 2026256)
+    daily = (folder / "HIGH_HIT_40_45.md").read_text()
+    assert "流水线健康检查未通过" in daily and "AutoGluon 64/104" in daily
+    (folder / "pipeline_health.json").write_text('{"status": "ok", "issues": []}')
+    tracker.write_reports(tmp_path, ledger, 2026256)
+    daily = (folder / "HIGH_HIT_40_45.md").read_text()
+    assert "流水线健康检查未通过" not in daily and "流水线健康：正常" in daily
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        '{"status": "degraded", "issues": null}',
+        '{"status": "degraded", "issues": [{"category": "AG"}]}',
+        '{"status": "degraded", "issues": [{"category": "AG", "today": 1, "baseline": "104"}]}',
+        '{"status": "degraded", "issues": [{"category": "AG", "today": 1, "baseline": null}]}',
+        '{"status": "degraded", "issues": ["junk"]}',
+        '{"status": 5}',
+        "[1, 2]",
+    ],
+)
+def test_malformed_health_file_never_breaks_rendering(tmp_path, payload):
+    ledger = tracker.update_history(None, analysis(), [], now())
+    folder = tmp_path / "2026-09-23"
+    folder.mkdir()
+    (folder / "pipeline_health.json").write_text(payload)
+    tracker.write_reports(tmp_path, ledger, 2026256)
+    daily = (folder / "HIGH_HIT_40_45.md").read_text()
+    assert "2026256" in daily
+
+
+def test_check_failed_health_has_its_own_banner(tmp_path):
+    ledger = tracker.update_history(None, analysis(), [], now())
+    folder = tmp_path / "2026-09-23"
+    folder.mkdir()
+    (folder / "pipeline_health.json").write_text(
+        '{"status": "check_failed", "issues": []}'
+    )
+    tracker.write_reports(tmp_path, ledger, 2026256)
+    assert "健康检查自身出错" in (folder / "HIGH_HIT_40_45.md").read_text()

@@ -588,6 +588,29 @@ def run_pipeline(lottery_type, args):
     except Exception as e:
         log(f"⚠️ 全方法汇总生成失败: {e}")
 
+    # 流水线健康 (kl8 only: 它核对的全方法汇总只有 kl8 有): 各类方法当日条目数 vs
+    # 此前 14 份快照中位数, 骤降或归零即报错。2026-09 曾静默丢失 AG 深度模型/NF/TimesFM3 LoRA 一周。
+    if lottery_type == "kl8":
+        try:
+            _sp.run(
+                [
+                    sys.executable,
+                    str(TOOLS_DIR / "pipeline_health.py"),
+                    "--date",
+                    target_date,
+                    "--forecast-dir",
+                    str(pred_base),
+                ],
+                check=True,
+                cwd=str(PROJECT_ROOT),
+            )
+            log(f"流水线健康:    {pred_dir / 'PIPELINE_HEALTH.md'}")
+        except Exception as e:
+            log(
+                f"流水线健康检查未通过或出错: {e} — 见 {pred_dir / 'PIPELINE_HEALTH.md'}",
+                "ERROR",
+            )
+
     # 方法命中率统计
     try:
         _sp.run(

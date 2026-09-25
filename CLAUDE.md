@@ -100,6 +100,11 @@ Default policy: **meaningful change → commit; significant improvement → full
 - The 0/1 Bernoulli framing collapses intermittent-demand models (Croston/ADIDA/IMAPA) to identical top-20 — see E90. NPTS and NeuralForecast variants give non-degenerate signals.
 - NeuralForecast defaults to every GPU (`devices=-1`); on this 2-GPU box that is 2-process DDP,
   which failed with `ncclSystemError` from 2026-09-16. `Tools/neural_forecast_predictor.py` pins `devices=1`.
+- Daily `PIPELINE_HEALTH.md` (`Tools/pipeline_health.py`, KL8) compares with the previous 14 *healthy* snapshots:
+  a category below 90% of its median or at zero, or a whole model (quantile suffixes grouped) present in the last 7
+  healthy snapshots but absent today, logs `[ERROR]` and bannerises `HIGH_HIT_40_45.md`. Alarm days never enter later
+  baselines, so an outage stays flagged until fixed. After a deliberate model removal (e.g. an AutoGluon upgrade),
+  add the category and date to `BASELINE_RESETS` — otherwise it alarms forever.
 - `lightning_logs/` and `logs/` grow fast; periodic `rm -rf` is fine but confirm first.
 - KL8 long-run return rate is **~57.5%**, not the ~71% previously recorded here (E139 measured it two independent ways from the `extra_*` payout columns in `Data/kl8_data.csv`; all ten "选N" games land in 56.8–58.7%). Any strategy summary implying a higher EV is wrong.
 
