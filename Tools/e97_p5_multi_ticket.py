@@ -114,12 +114,17 @@ def jaccard(a: set[int], b: set[int]) -> float:
     return mt.jaccard(a, b)
 
 
-def choose_p5(ag_pool, xlstm_fallback, existing):
-    """AG-Bonferroni pool unless empty or identical to an earlier ticket."""
-    if ag_pool and all(ag_pool != pool for pool in existing):
-        return ("P5_ag_bonferroni", ag_pool)
-    alt = xlstm_fallback()
-    return ("P5_xlstm_cov_consensus", alt) if alt else None
+def select_with_p5_fallback(base, p5_options, cap):
+    """Select with the first P5 option the capped selector accepts.
+
+    AG-Bonferroni is preferred; when it duplicates or nearly duplicates an
+    earlier ticket (rejected by the cap), the xLSTM-cov alternate is tried.
+    """
+    for option in p5_options:
+        selected = select_anti_correlated_five([*base, option], jaccard_cap=cap)
+        if option[0] in {name for name, _ in selected}:
+            return selected
+    return select_anti_correlated_five(list(base), jaccard_cap=cap)
 
 
 def select_anti_correlated_five(
@@ -208,17 +213,21 @@ def build_p5_multi_ticket(
     if p4_pool:
         candidates.append(("P4_lstm_cov_consensus", p4_pool))
 
-    # P5: AG-Bonferroni top, else xLSTM-cov consensus
-    p5 = choose_p5(
-        ag_bonferroni_pool(date_dir, target_size=target_size),
-        lambda: xlstm_cov_consensus_pool(date_dir, target_size=target_size),
-        [pool for _, pool in candidates],
-    )
-    if p5:
-        candidates.append(p5)
+    # P5: AG-Bonferroni top, else xLSTM-cov consensus when AG is rejected
+    p5_options = [
+        (label, pool)
+        for label, pool in (
+            ("P5_ag_bonferroni", ag_bonferroni_pool(date_dir, target_size=target_size)),
+            (
+                "P5_xlstm_cov_consensus",
+                xlstm_cov_consensus_pool(date_dir, target_size=target_size),
+            ),
+        )
+        if pool
+    ]
 
     # Anti-correlated selection — keeps the first (P1) anchor, picks 4 more
-    selected = select_anti_correlated_five(candidates, jaccard_cap=JACCARD_CAP_P5)
+    selected = select_with_p5_fallback(candidates, p5_options, JACCARD_CAP_P5)
 
     # Pool list
     pools = [

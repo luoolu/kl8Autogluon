@@ -74,16 +74,21 @@ def test_five_selector_honours_cap_and_never_repeats_a_pool():
     assert [name for name, _ in picked] == ["P3_a", "P4_b"]
 
 
-def test_p5_source_falls_back_when_ag_pool_duplicates_an_existing_ticket():
-    existing = [set(range(1, 21))]
-    alt = set(range(21, 41))
-    assert p5.choose_p5(set(range(1, 21)), lambda: alt, existing) == (
-        "P5_xlstm_cov_consensus",
-        alt,
-    )
-    own = set(range(41, 61))
-    assert p5.choose_p5(own, lambda: alt, existing) == ("P5_ag_bonferroni", own)
-    assert p5.choose_p5(set(), lambda: set(), existing) is None
+def test_p5_uses_first_option_the_capped_selector_accepts():
+    base = [("P3_a", set(range(1, 21))), ("P4_b", set(range(41, 61)))]
+    alt = ("P5_xlstm_cov_consensus", set(range(21, 41)))
+    # 2026-09-25: AG pool shared 19/20 numbers with P4 (jaccard 0.905), so
+    # the cap rejected it; the xLSTM alternate must then be tried.
+    near = ("P5_ag_bonferroni", set(range(42, 61)) | {80})
+    names = [n for n, _ in p5.select_with_p5_fallback(base, [near, alt], 0.4)]
+    assert names == ["P3_a", "P4_b", "P5_xlstm_cov_consensus"]
+    own = ("P5_ag_bonferroni", set(range(61, 81)))
+    names = [n for n, _ in p5.select_with_p5_fallback(base, [own, alt], 0.4)]
+    assert names == ["P3_a", "P4_b", "P5_ag_bonferroni"]
+    dup = ("P5_ag_bonferroni", set(range(41, 61)))
+    names = [n for n, _ in p5.select_with_p5_fallback(base, [dup], 0.4)]
+    assert names == ["P3_a", "P4_b"]
+    assert p5.select_with_p5_fallback(base, [], 0.4) == base
 
 
 def test_three_ticket_note_names_only_the_empty_pool():

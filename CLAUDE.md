@@ -23,9 +23,16 @@ python Tools/run_daily.py --skip-fetch --skip-train
 Python: **3.11.4** (venv at `.venv/`). pytest and ruff are pre-installed.
 
 **AutoGluon 1.6.1+ is required** (upgraded from 1.5.0 on 2026-08-09; 1.5 is no longer supported).
-The upgrade also moved the stack to `torch 2.13+cu130` / `numpy 2.3.5` / `transformers 5.14` /
-`gluonts 0.17` — LSTM/xLSTM/NeuralForecast were verified working via
-`python Tools/check_env_after_upgrade.py`, run that after any dependency change.
+The stack is now `torch 2.14.0+cu130` + `torchvision 0.29.0+cu130` / `numpy 2.4.2` /
+`transformers 5.14` / `gluonts 0.17`. **torchvision must match torch and is not a declared
+dependency**: on 2026-09-18 a uv lock/sync (uv.lock rewritten 17:09, torch upgraded 17:12) moved
+torch to 2.14 but left torchvision 0.28, so `torchvision::nms` broke the lightning/transformers
+imports and AutoGluon silently dropped TFT/DeepAR/Chronos2/Chronos2SmallFineTuned for 7 runs
+(19 → 11 `AG_*` model entries) with no failed step. Avoid `uv sync` / `uv run` in this venv.
+After any dependency change: reinstall the matching torchvision from the cu130 index, run
+`python Tools/check_env_after_upgrade.py`, and confirm `ALL_METHODS_PREDICTIONS.json` still has
+19 `AG_*` model entries (incl. `_qmean`). `statsforecast` does not import under numpy 2.4 (numba
+needs ≤ 2.3); dormant since 2026-08-09 because nothing in `Tools/` imports it.
 1.6 brings `Toto2` into the default `high_quality` model set and adds the
 `MQL` / `MAEB` / `WAPEB` / `BIAS` metrics.
 
@@ -91,6 +98,8 @@ Default policy: **meaningful change → commit; significant improvement → full
 
 - AutoGluon model dirs (`ag_models*`, `AutogluonModels/`) are large; never `git add` them.
 - The 0/1 Bernoulli framing collapses intermittent-demand models (Croston/ADIDA/IMAPA) to identical top-20 — see E90. NPTS and NeuralForecast variants give non-degenerate signals.
+- NeuralForecast defaults to every GPU (`devices=-1`); on this 2-GPU box that is 2-process DDP,
+  which failed with `ncclSystemError` from 2026-09-16. `Tools/neural_forecast_predictor.py` pins `devices=1`.
 - `lightning_logs/` and `logs/` grow fast; periodic `rm -rf` is fine but confirm first.
 - KL8 long-run return rate is **~57.5%**, not the ~71% previously recorded here (E139 measured it two independent ways from the `extra_*` payout columns in `Data/kl8_data.csv`; all ten "选N" games land in 56.8–58.7%). Any strategy summary implying a higher EV is wrong.
 

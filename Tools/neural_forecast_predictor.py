@@ -95,6 +95,9 @@ def _build_neural_forecast_models(
         "max_steps": max_steps,
         "scaler_type": "standard",
         "random_seed": 20260502,
+        # NF defaults to devices=-1 (every GPU). With two GPUs that is 2-process
+        # DDP, which failed each run from 2026-09-16 with ncclSystemError.
+        "devices": 1,
     }
     # DeepAR does NOT support historical exogenous variables (NeuralForecast 3.1.x
     # raises in __init__). Only NHITS and PatchTST receive ``hist_exog_list``.

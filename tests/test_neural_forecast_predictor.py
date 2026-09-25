@@ -226,3 +226,11 @@ def test_end_to_end_smoke(tmp_path, monkeypatch, nf_module):
     out = nf_module.run_predictions(target_date="2025-12-31", max_steps=5)
     assert out is not None
     assert (tmp_path / "2025-12-31" / "nf_predictions.csv").exists()
+
+
+def test_models_train_on_a_single_device(nf_module):
+    # With two visible GPUs Lightning defaulted to 2-process DDP, and NCCL
+    # failed every run from 2026-09-16 (ncclSystemError, no NF output).
+    models = nf_module._build_neural_forecast_models(max_steps=1)
+    assert len(models) == 3
+    assert all(model.trainer_kwargs.get("devices") == 1 for model in models)
