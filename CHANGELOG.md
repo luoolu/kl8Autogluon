@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.72.0] - 2026-09-25
+
+### E149 — paperswithcode 榜单 SOTA 官方实现 + 融合 + 概率质量 (第 33 次确认)
+
+预注册 `5beeefb`（先于全量运行推送）。NeuralForecast 3.1.6 官方实现 14 个：多变量 iTransformer/SOFTS/TSMixer/TimeMixer/TimeXer/StemGNN/RMoK/XLinear，单变量 DLinear/NLinear/TiDE/TimesNet/KAN/BiTCN；目标 2026108–2026257 共 150 期，每 10 期重训，MSE 输出即占位概率。命中 0/18 过 BH（q 全 0.89），最好的 KAN 5.113 低于零信息固定票 5.167 与随机 5.147；Brier 0/18 优于常数 0.1875（多变量均值 −4.06%，单变量 −3.09%）；逐期收缩系数 λ→0.001，最优概率预测即 0.25。4 种融合（排名平均×2、概率平均、收缩）同样 NEGATIVE。paperswithcode.co 抓取 429，按榜单方法族选取。
+
+### 流水线健康检查
+
+新增 `Tools/pipeline_health.py`（仅 KL8）：对照此前 14 份健康快照，类别条目数 <90% 中位数或归零、或近 7 份健康快照都有的模型今日全部缺失（按分位后缀归并），即写 `PIPELINE_HEALTH.md`/`pipeline_health.json`、`run_daily` 记 `[ERROR]`、`HIGH_HIT_40_45.md` 顶部横幅；告警日不进入以后的基线，有意缩减在 `BASELINE_RESETS` 确认（已登记 AutoGluon 2026-08-09）；检查自身出错记 `check_failed`。256 份快照回放 14 个告警日全部为真实事件、0 噪声误报；已补写 09-16~09-25 的健康记录。冻结账本不变。
+
+
 ## [4.71.0] - 2026-09-25
 
 ### E148 — 开奖替换零假设 + 互斥多票 (第 32 次确认)
