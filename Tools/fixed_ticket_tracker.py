@@ -16,7 +16,7 @@ import argparse
 from collections import Counter
 from copy import deepcopy
 import csv
-from datetime import datetime
+from datetime import datetime, timedelta
 import fcntl
 import json
 import os
@@ -285,7 +285,10 @@ def _load_json(path):
 def write_reports(folder, frozen, history, pairs, tests, report_date, draws, notice):
     folder = Path(folder)
     records = history["settled"]
-    by_issue = {pair["issue"]: pair for pair in pairs}
+    window = {record["issue"] for record in records[:CONFIRMATORY_N]}
+    by_issue = {
+        pair["issue"]: {**pair, "in_window": pair["issue"] in window} for pair in pairs
+    }
     eligible = [pair for pair in pairs if pair["eligible"]]
     excluded = Counter(pair["status"] for pair in pairs if not pair["eligible"])
     _atomic_write(
@@ -344,13 +347,22 @@ def _flag_failure(folder, report_date, error):
 
 
 def _comparison(history, frozen, folder, root, rel_dir, runner, now):
-    """E148 pairs and the one-time analysis; any problem becomes a notice."""
+    """E148 pairs and the one-time analysis; any problem becomes a notice.
+
+    The analysis never freezes in a run whose inputs are missing or unreadable:
+    a missing ledger or push log would otherwise read as "no eligible pairs".
+    """
     try:
         high_hit = _load_json(folder / HIGH_HIT_HISTORY)
     except Exception as exc:
         notice = f"E148 账本无法读取：{exc}。固定票自身的结算不受影响。"
         return [], history.get("confirmatory"), [notice]
-    notices, checks_ok = [], True
+    notices, inputs_ok = [], True
+    if high_hit is None or (isinstance(high_hit, dict) and not high_hit.get("entries")):
+        inputs_ok = False
+        notices.append(
+            f"E148 账本缺失或为空，无法同期对比；第 {CONFIRMATORY_N} 期分析在恢复前不会冻结。"
+        )
     try:
         history["publication_checks"] = publication_checks(
             history.get("publication_checks"),
@@ -361,7 +373,7 @@ def _comparison(history, frozen, folder, root, rel_dir, runner, now):
             runner,
         )
     except Exception as exc:
-        checks_ok = False
+        inputs_ok = False
         notices.append(
             f"GitHub 推送记录不可用：{exc}。尚未核实的同期对暂不计入，"
             f"第 {CONFIRMATORY_N} 期分析在恢复前不会冻结。"
@@ -370,7 +382,7 @@ def _comparison(history, frozen, folder, root, rel_dir, runner, now):
         pairs = head_to_head(
             history["settled"], high_hit, history.get("publication_checks")
         )
-        tests = settle_confirmatory(history, frozen, pairs, now, checks_ok)
+        tests = settle_confirmatory(history, frozen, pairs, now, inputs_ok)
     except Exception as exc:
         notices.append(
             f"E148 同期对比暂停：{exc}。固定票自身的结算不受影响，需人工核对 E148 账本。"
@@ -379,8 +391,8 @@ def _comparison(history, frozen, folder, root, rel_dir, runner, now):
     return pairs, tests, notices
 
 
-def _check_date(report_date):
-    """Only a canonical YYYY-MM-DD on or after the start may name a page."""
+def _check_date(report_date, now):
+    """Only a canonical YYYY-MM-DD from the start to tomorrow may name a page."""
     try:
         parsed = datetime.strptime(report_date, "%Y-%m-%d").strftime("%Y-%m-%d")
     except (TypeError, ValueError):
@@ -389,13 +401,16 @@ def _check_date(report_date):
         raise ValueError(f"report date must be YYYY-MM-DD, got {report_date!r}")
     if report_date < START_DATE:
         raise ValueError(f"fixed tickets start on {START_DATE}")
+    latest = (now.astimezone(ZONE) + timedelta(days=1)).date().isoformat()
+    if report_date > latest:
+        raise ValueError(f"report date {report_date} is after {latest}")
 
 
 def run(report_date, data, forecast_dir, root=ROOT, runner=subprocess.run, now=None):
-    _check_date(report_date)  # before anything is written
+    now = now or datetime.now(ZONE)
+    _check_date(report_date, now)  # before anything is written
     folder = Path(forecast_dir)
     folder.mkdir(parents=True, exist_ok=True)
-    now = now or datetime.now(ZONE)
     try:
         rel_dir = folder.resolve().relative_to(Path(root).resolve()).as_posix()
     except ValueError:

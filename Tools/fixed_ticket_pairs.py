@@ -21,13 +21,19 @@ try:
     from Tools.github_publication import (
         first_commit_with,
         first_push_containing,
+        on_remote_main,
         push_log,
     )
     from Tools.high_hit_daily_tracker import _addendum_hash
 except ModuleNotFoundError:  # Direct execution from Tools/.
     from fixed_ticket_stats import confirmatory
     from fixed_tickets import CONFIRMATORY_GRACE, CONFIRMATORY_N, ZONE
-    from github_publication import first_commit_with, first_push_containing, push_log
+    from github_publication import (
+        first_commit_with,
+        first_push_containing,
+        on_remote_main,
+        push_log,
+    )
     from high_hit_daily_tracker import _addendum_hash
 
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -55,7 +61,8 @@ def publication_checks(
 
     Final once known; a set not yet committed or pushed is retried next run.
     Malformed ledger rows are skipped here (head_to_head reports them). Raises
-    when the push log cannot be read, so a failed check never reads as late.
+    when the push log cannot be read or misses a commit already on origin/main,
+    so a failed or incomplete log never reads as a late or missing push.
     """
     checks = {
         check["record_sha256"]: check
@@ -92,6 +99,11 @@ def publication_checks(
         commit = first_commit_with(root, path, _carries(record), run)
         pushed = first_push_containing(root, commit, pushes, run) if commit else None
         if pushed is None:
+            if commit and on_remote_main(root, commit, run):
+                # Pushed, yet absent from the log: the log itself is incomplete.
+                raise RuntimeError(
+                    f"GitHub push log lacks {commit[:7]}, already on origin/main"
+                )
             continue
         deadline = datetime.fromisoformat(f"{day}T21:30:00").replace(tzinfo=ZONE)
         checks[record] = {

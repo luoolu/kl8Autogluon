@@ -72,6 +72,15 @@ def first_commit_with(root, path, matches, run=subprocess.run):
     return None
 
 
+def on_remote_main(root, commit, run=subprocess.run):
+    """Is commit already on the local copy of origin/main, i.e. pushed?
+
+    Git moves origin/main on every push and fetch; a missing ref reads as no.
+    """
+    result = _git(root, run, "merge-base", "--is-ancestor", commit, "origin/main")
+    return result.returncode == 0
+
+
 def first_push_containing(root, commit, pushes, run=subprocess.run):
     """Server time of the first push whose head has commit as an ancestor.
 

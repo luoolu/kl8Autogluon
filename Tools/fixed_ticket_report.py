@@ -106,11 +106,12 @@ def _draw_block(record, pair):
         + f"；奖金合计 {sum(b['prize'] for b in record['pick10']):,.0f} 元 / 成本 {len(record['pick10']) * PICK10_COST} 元。",
     ]
     if pair:
-        counted = (
-            "计入主检验"
-            if pair["eligible"]
-            else f"不计入主检验：{PAIR_STATUS[pair['status']]}"
-        )
+        if not pair["eligible"]:
+            counted = f"不计入主检验：{PAIR_STATUS[pair['status']]}"
+        elif pair.get("in_window", True):
+            counted = "计入主检验"
+        else:
+            counted = f"合格同期对，但在前 {CONFIRMATORY_N} 期之外，只作描述"
         lines.append(
             f"同期 E148 每日三票总命中 {_total(pair)}（固定票 1–3 为 {pair['fixed_hits']}）；{counted}。"
         )
@@ -232,7 +233,7 @@ def _comparison_lines(comparison, excluded):
     if n:
         hits = comparison["hits"]
         lines += [
-            "|同期指标（两边精确概率相同）|固定票 1–3|每日三票|只有固定票达标|只有每日三票达标|",
+            "|全部合格同期对（描述，两边精确概率相同）|固定票 1–3|每日三票|只有固定票达标|只有每日三票达标|",
             "|---|---:|---:|---:|---:|",
             *(
                 f"|{label}|{comparison[key]['fixed']}/{n}|{comparison[key]['daily']}/{n}"
@@ -333,9 +334,12 @@ def render_tracker(
         pair = pairs.get(record["issue"])
         other = "—"
         if pair:
-            other = _total(pair) + (
-                "" if pair["eligible"] else f"（不计：{PAIR_STATUS[pair['status']]}）"
-            )
+            if not pair["eligible"]:
+                other = f"{_total(pair)}（不计：{PAIR_STATUS[pair['status']]}）"
+            elif pair.get("in_window", True):
+                other = _total(pair)
+            else:
+                other = f"{_total(pair)}（窗口外）"
         lines.append(
             f"|{record['issue']}|[{record['date']}]({record['date']}/{DAILY_FILE})|"
             + "|".join(str(t["hits"]) for t in record["tickets"])

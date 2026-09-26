@@ -6,9 +6,16 @@ import subprocess
 
 import pytest
 
-from e150_helpers import FROZEN, draw_from, high_hit_entry, random_records, series
+from e150_helpers import (
+    FROZEN,
+    checked,
+    draw_from,
+    high_hit_entry,
+    random_records,
+    series,
+)
 from Tools import fixed_ticket_tracker as T
-from Tools.fixed_ticket_pairs import settle_confirmatory
+from Tools.fixed_ticket_pairs import head_to_head, settle_confirmatory
 from Tools.fixed_ticket_report import render_failure
 from Tools.fixed_tickets import ZONE
 
@@ -189,10 +196,23 @@ def no_network(cmd, **kwargs):
     raise AssertionError("no GitHub or git call expected")
 
 
+def write_e148(out, entries=None):
+    """A non-empty E148 ledger; its default entry predates the fixed tickets."""
+    out.mkdir(parents=True, exist_ok=True)
+    if entries is None:
+        entries = [high_hit_entry(2026258, "2026-09-25")]
+    (out / T.HIGH_HIT_HISTORY).write_text(json.dumps({"entries": entries}))
+
+
+def at(day):
+    return datetime.fromisoformat(f"{day}T06:00:00").replace(tzinfo=ZONE)
+
+
 def test_run_writes_ledger_tracker_and_dated_pages(tmp_path):
     before = draw_from([5, 5, 5, 5], issue=2026258, day="2026-09-25")
     data, out = tmp_path / "kl8.csv", tmp_path / "kl8"
     write_csv(data, [before])
+    write_e148(out)
     T.run("2026-09-26", data, out, runner=no_network, now=NOW)
     page = (out / "2026-09-26" / T.DAILY_FILE).read_text()
     assert (
@@ -225,6 +245,7 @@ def test_a_day_without_a_draw_is_marked_once_a_later_draw_settles(tmp_path):
     data, out = tmp_path / "kl8.csv", tmp_path / "kl8"
     first = draw_from([5, 5, 5, 5])
     write_csv(data, [first])
+    write_e148(out)
     T.run("2026-09-27", data, out, runner=no_network, now=NOW)
     closed = (out / "2026-09-27" / T.DAILY_FILE).read_text()
     assert (
@@ -233,7 +254,7 @@ def test_a_day_without_a_draw_is_marked_once_a_later_draw_settles(tmp_path):
     )
     reopened = draw_from([4, 6, 5, 5], issue=2026260, day="2026-09-29")
     write_csv(data, [first, reopened])
-    T.run("2026-09-30", data, out, runner=no_network, now=NOW)
+    T.run("2026-09-30", data, out, runner=no_network, now=at("2026-09-30"))
     closed = (out / "2026-09-27" / T.DAILY_FILE).read_text()
     assert "本日没有开奖" in closed and "尚无本期开奖数据" not in closed
     assert (
@@ -248,7 +269,7 @@ def test_a_day_without_a_draw_is_marked_once_a_later_draw_settles(tmp_path):
 def test_run_rejects_bad_or_early_dates_without_writing(tmp_path):
     data, out = tmp_path / "kl8.csv", tmp_path / "kl8"
     write_csv(data, [draw_from([5] * 4)])
-    for bad in ("2026-9-27", "../x", "2026-09-25"):
+    for bad in ("2026-9-27", "../x", "2026-09-25", "2026-12-25"):
         with pytest.raises(ValueError):
             T.run(bad, data, out, runner=no_network, now=NOW)
     assert not out.exists()
@@ -266,7 +287,7 @@ def test_run_failure_keeps_ledger_and_replaces_only_the_failure_banner(tmp_path)
     write_csv(data, [rows[0], {**rows[1], "numbers": rows[0]["numbers"]}])
     for attempt in range(2):
         with pytest.raises(ValueError, match="changed"):
-            T.run("2026-09-29", data, out, runner=no_network, now=NOW)
+            T.run("2026-09-29", data, out, runner=no_network, now=at("2026-09-29"))
         tracker = (out / T.TRACKER_FILE).read_text()
         assert tracker.count(T.FAILURE_BANNER) == 1
         # The failure leads; the earlier E148 notice stays below it.
@@ -277,8 +298,8 @@ def test_run_failure_keeps_ledger_and_replaces_only_the_failure_banner(tmp_path)
     assert "manual" in render_failure("2026-09-29", "manual audit")
     # Once the data is repaired, every page is re-rendered without the banners.
     write_csv(data, rows)
-    (out / T.HIGH_HIT_HISTORY).unlink()
-    T.run("2026-09-29", data, out, runner=no_network, now=NOW)
+    write_e148(out)
+    T.run("2026-09-29", data, out, runner=no_network, now=at("2026-09-29"))
     assert "> ⚠️" not in (out / T.TRACKER_FILE).read_text()
     assert "> ⚠️" not in (out / "2026-09-29" / T.DAILY_FILE).read_text()
 
@@ -311,9 +332,9 @@ def test_unreadable_push_log_is_an_error_and_blocks_the_freeze(tmp_path, monkeyp
     (out / T.HIGH_HIT_HISTORY).write_text(json.dumps({"entries": [entry]}))
     seen = []
 
-    def spy(history, frozen, pairs, now, checks_ok):
-        seen.append(checks_ok)
-        return settle_confirmatory(history, frozen, pairs, now, checks_ok)
+    def spy(history, frozen, pairs, now, inputs_ok):
+        seen.append(inputs_ok)
+        return settle_confirmatory(history, frozen, pairs, now, inputs_ok)
 
     def gh_down(cmd, **kwargs):
         assert cmd[0] == "gh"
@@ -349,3 +370,51 @@ def test_tracker_renders_the_frozen_confirmatory_and_audit_flag(tmp_path):
     )
     assert "Holm p" in tracker and f"于 {NOW.isoformat()} 计算并冻结" in tracker
     assert "需人工核对" in tracker
+
+
+@pytest.mark.parametrize("ledger", [None, "null", '{"entries": []}'])
+def test_missing_or_empty_e148_ledger_is_an_error_and_blocks_the_freeze(
+    tmp_path, monkeypatch, ledger
+):
+    data, out = tmp_path / "kl8.csv", tmp_path / "kl8"
+    write_csv(data, [draw_from([5] * 4)])
+    out.mkdir()
+    if ledger is not None:
+        (out / T.HIGH_HIT_HISTORY).write_text(ledger)
+    seen = []
+
+    def spy(history, frozen, pairs, now, inputs_ok):
+        seen.append(inputs_ok)
+        return settle_confirmatory(history, frozen, pairs, now, inputs_ok)
+
+    monkeypatch.setattr(T, "settle_confirmatory", spy)
+    with pytest.raises(RuntimeError, match="E148 账本缺失或为空"):
+        T.run("2026-09-27", data, out, runner=no_network, now=NOW)
+    assert seen == [False]
+    assert "E148 账本缺失或为空" in (out / T.TRACKER_FILE).read_text()
+    saved = json.loads((out / T.HISTORY_FILE).read_text())
+    assert [r["issue"] for r in saved["settled"]] == [2026259]
+
+
+def test_pairs_after_the_150_draw_window_are_labelled_descriptive(tmp_path):
+    records = random_records(152)
+    entries = [
+        high_hit_entry(r["issue"], r["date"], r["numbers"]) for r in records[149:]
+    ]
+    pairs = head_to_head(records, {"entries": entries}, checked(entries))
+    history = {"settled": records}
+    T.write_reports(
+        tmp_path, FROZEN, history, pairs, None, records[-1]["date"], [], None
+    )
+    inside, outside = records[149], records[150]
+    page = (tmp_path / outside["date"] / T.DAILY_FILE).read_text()
+    current, previous = page.split("## 上一期")
+    assert "在前 150 期之外，只作描述" in current and "计入主检验" not in current
+    assert "；计入主检验。" in previous
+    rows = {
+        line.split("|")[1]: line
+        for line in (tmp_path / T.TRACKER_FILE).read_text().splitlines()
+        if line.startswith("|2026") or line.startswith("|2027")
+    }
+    assert rows[str(outside["issue"])].endswith("（窗口外）|")
+    assert "窗口外" not in rows[str(inside["issue"])]

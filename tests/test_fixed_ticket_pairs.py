@@ -175,6 +175,20 @@ def test_publication_checks_cache_migrate_and_fail_loudly():
     assert P.publication_checks(None, None, 2026259, ".", None, idle) == {}
 
 
+def test_a_pushed_commit_missing_from_the_push_log_is_an_error():
+    # e.g. an empty log after a branch rename: must not read as "not pushed".
+    entry = high_hit_entry(2026259, "2026-09-26")
+    files = {path_for("2026-09-26"): [("c1", daily_file(entry))]}
+    empty_log = FakeGit(files=files, ancestry={("c1", "origin/main")})
+    with pytest.raises(RuntimeError, match="lacks c1"):
+        P.publication_checks(None, {"entries": [entry]}, 2026259, ".", REL, empty_log)
+    local_only = FakeGit(files=files)  # committed, not yet pushed: retry later
+    assert (
+        P.publication_checks(None, {"entries": [entry]}, 2026259, ".", REL, local_only)
+        == {}
+    )
+
+
 def test_checks_are_per_record_so_an_off_date_entry_cannot_block_the_real_one():
     off = high_hit_entry(2026264, "2026-10-01")  # holiday: issue drawn on 10-05
     real = high_hit_entry(2026264, "2026-10-05")
@@ -248,6 +262,10 @@ def test_github_publication_against_a_real_repository(tmp_path):
     assert G.first_push_containing(tmp_path, commits[2], pushes[:2]) is None
     unknown = [(stamps[0], "0" * 40)] + pushes  # e.g. a head force-pushed away
     assert G.first_push_containing(tmp_path, commits[0], unknown) == stamps[0]
+    assert not G.on_remote_main(tmp_path, commits[0])  # no origin/main yet
+    git("update-ref", "refs/remotes/origin/main", commits[1])
+    assert G.on_remote_main(tmp_path, commits[0])
+    assert not G.on_remote_main(tmp_path, commits[2])
 
 
 def test_push_log_and_git_failures_raise_instead_of_reading_as_unpushed():
