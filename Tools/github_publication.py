@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""When did a committed record first become public on GitHub?
+
+Commit times come from the local clock, so they prove nothing about timing.
+GitHub's repository activity log records when each push reached the server;
+a record counts as public from the first push to main whose head contains the
+first commit carrying it.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+import json
+import subprocess
+
+ACTIVITY = (
+    "repos/{owner}/{repo}/activity?ref=refs/heads/main&activity_type=push&per_page=100"
+)
+
+
+def _git(root, run, *args):
+    return run(["git", *args], cwd=root, capture_output=True, text=True, timeout=60)
+
+
+def push_log(root, run=subprocess.run):
+    """(server time, head sha) of every push to main, oldest first."""
+    result = run(
+        [
+            "gh",
+            "api",
+            "--paginate",
+            ACTIVITY,
+            "--jq",
+            ".[] | [.timestamp, .after] | @tsv",
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"GitHub activity unavailable: {result.stderr.strip()[:200]}"
+        )
+    pushes = []
+    for line in result.stdout.splitlines():
+        stamp, head = line.split("\t")
+        pushes.append((datetime.fromisoformat(stamp.replace("Z", "+00:00")), head))
+    return sorted(pushes)
+
+
+def first_commit_with(root, path, matches, run=subprocess.run):
+    """Oldest commit whose version of a JSON file satisfies matches(parsed)."""
+    log = _git(root, run, "log", "--reverse", "--format=%H", "--", path)
+    for commit in log.stdout.split() if log.returncode == 0 else []:
+        shown = _git(root, run, "show", f"{commit}:{path}")
+        if shown.returncode != 0:
+            continue
+        try:
+            if matches(json.loads(shown.stdout)):
+                return commit
+        except (ValueError, TypeError, AttributeError):
+            continue
+    return None
+
+
+def first_push_containing(root, commit, pushes, run=subprocess.run):
+    """Server time of the first push whose head has commit as an ancestor."""
+    for stamp, head in pushes:
+        if _git(root, run, "merge-base", "--is-ancestor", commit, head).returncode == 0:
+            return stamp
+    return None

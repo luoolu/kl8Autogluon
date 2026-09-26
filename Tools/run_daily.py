@@ -668,7 +668,7 @@ def run_pipeline(lottery_type, args):
             )
             log(f"固定票跟踪:    {pred_dir / 'FIXED_TICKETS.md'}")
         except Exception as e:
-            log(f"固定票跟踪生成失败, 继续其他报告: {e}", "WARN")
+            log(f"固定票跟踪失败 (见当日 FIXED_TICKETS.md), 继续其他报告: {e}", "ERROR")
 
     # 命中趋势推荐 (E110, kl8 only): 捕获所有方法的多窗口命中趋势, surface 近期最热,
     # 并按目标分轨给出诚实组合方案 (冲命中数 vs 博命中率, 附 size-matched 概率)。
@@ -986,6 +986,14 @@ def publish_reports(lottery: str, date: str, push: bool = True) -> bool:
                 )
                 if (PROJECT_ROOT / "Forecasted" / "kl8" / name).is_file()
             ]
+            # The fixed-ticket tracker also refreshes past dated pages, possibly
+            # for a day the pipeline skipped; those files are new to Git.
+            new_trackers += sorted(
+                path.relative_to(PROJECT_ROOT).as_posix()
+                for path in (PROJECT_ROOT / "Forecasted" / "kl8").glob(
+                    "*/FIXED_TICKETS.md"
+                )
+            )
             if new_trackers:
                 staged = _git("add", "--", *new_trackers)
                 if staged.returncode != 0:

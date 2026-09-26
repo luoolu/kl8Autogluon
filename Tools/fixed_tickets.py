@@ -4,9 +4,10 @@
 E149 found that no model beats a fixed ticket, and under a uniform 20-of-80
 draw every 20-number ticket has the same hit distribution whatever its
 numbers. The numbers are therefore not predicted: they come from a public seed
-through SHA-256, under constraints that change no probability but avoid the
-one crowding pattern the payout data confirmed (consecutive runs; E139, E143,
-E145) for anyone who buys a pick-10 half.
+through SHA-256, under constraints that change no probability. The pick-10
+halves take alternate blocks of four, so they never hold consecutive numbers,
+the one pattern linked to more top-prize co-winners (E139, E145); the
+no-adjacent rule itself only shapes the 20-number tickets (amendment 1).
 """
 
 from __future__ import annotations
@@ -39,6 +40,16 @@ ORDERS = list(itertools.permutations(range(N_TICKETS)))
 MAX_ATTEMPTS = 100_000
 PICK10_PRIZES = {10: 5_000_000, 9: 8000, 8: 720, 7: 80, 6: 5, 5: 3, 0: 2}
 PICK10_COST = 2
+# Public record of the freeze and its amendment (GitHub server-side push log).
+FREEZE_COMMIT = "22dd1cd"
+FREEZE_PUSHED_AT = "2026-09-26 18:41:26 +08:00"
+AMENDMENT_COMMIT = "c2d4335"
+PREREGISTRATION = "experiments/e150_fixed_tickets/PREREGISTRATION.md"
+# Amendment 1: one-time analysis of the first 150 settled draws; the primary
+# model-vs-fixed family needs at least 100 same-issue pairs public before the draw.
+CONFIRMATORY_N = 150
+CONFIRMATORY_GRACE = 7  # extra draws to wait for push checks of those pairs
+MIN_PAIRS = 100
 RULE = (
     "partition 1..80 into 4 tickets: each block 4b+1..4b+4 gives one number to "
     "each ticket, in the order ORDERS[SHA-256('seed|attempt|block|trial') first "

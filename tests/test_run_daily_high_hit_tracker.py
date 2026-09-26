@@ -260,12 +260,44 @@ def test_fixed_ticket_tracker_is_kl8_only(pipeline_env, lottery):
     )
 
 
-def test_fixed_ticket_failure_warns_and_continues(pipeline_env, capsys):
+def test_fixed_ticket_failure_logs_error_and_continues(pipeline_env, capsys):
     pipeline_env.failing_scripts.add("fixed_ticket_tracker.py")
 
     assert R.run_pipeline("kl8", pipeline_env.args) is True
 
     stdout = capsys.readouterr().out
-    assert "[WARN]" in stdout and "固定票跟踪生成失败" in stdout
-    assert "FIXED_TICKETS.md" not in stdout
+    assert "[ERROR]" in stdout and "固定票跟踪失败" in stdout
+    assert "固定票跟踪:" not in stdout  # the success line
     assert any("e101_honest_headline.py" in " ".join(cmd) for cmd in pipeline_env.calls)
+
+
+def test_publish_adds_refreshed_past_fixed_ticket_pages_only(tmp_path, monkeypatch):
+    # The fixed-ticket tracker rewrites every dated page, including a day the
+    # pipeline skipped; that page is new to Git, its neighbours are not ours.
+    def git(*args):
+        return subprocess.run(
+            ["git", *args], cwd=tmp_path, text=True, capture_output=True, check=True
+        ).stdout.strip()
+
+    git("init")
+    git("config", "user.email", "pipeline-test@example.invalid")
+    git("config", "user.name", "Pipeline test")
+    git("config", "commit.gpgsign", "false")
+    git("config", "core.hooksPath", str(tmp_path / "no-hooks"))
+    (tmp_path / "README").write_text("x\n", encoding="utf-8")
+    git("add", "README")
+    git("commit", "-m", "initial")
+    expected = {
+        "Forecasted/kl8/2026-09-23/FIXED_TICKETS.md",
+        "Forecasted/kl8/2026-09-20/FIXED_TICKETS.md",
+        "Forecasted/kl8/FIXED_TICKETS_TRACKER.md",
+    }
+    for relative in expected | {"Forecasted/kl8/2026-09-20/other_private.md"}:
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("report\n", encoding="utf-8")
+    monkeypatch.setattr(R, "PROJECT_ROOT", tmp_path)
+
+    assert R.publish_reports("kl8", "2026-09-23", push=False) is True
+
+    assert set(git("diff", "--name-only", "HEAD^", "HEAD").splitlines()) == expected
