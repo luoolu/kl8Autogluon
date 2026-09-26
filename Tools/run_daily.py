@@ -648,6 +648,28 @@ def run_pipeline(lottery_type, args):
         except Exception as e:
             log(f"40%+/45%+追踪生成失败, 继续其他报告: {e}", "WARN")
 
+    # E150 固定票 (kl8 only): 四张冻结票每期不变, 逐期结算; 放在 40%+/45%+ 追踪之后,
+    # 以便读到当日刚结算的 E148 每日三票做同期对比。
+    if lottery_type == "kl8":
+        try:
+            _sp.run(
+                [
+                    sys.executable,
+                    str(TOOLS_DIR / "fixed_ticket_tracker.py"),
+                    "--date",
+                    target_date,
+                    "--data",
+                    str(data_file),
+                    "--forecast-dir",
+                    str(pred_base),
+                ],
+                check=True,
+                cwd=str(PROJECT_ROOT),
+            )
+            log(f"固定票跟踪:    {pred_dir / 'FIXED_TICKETS.md'}")
+        except Exception as e:
+            log(f"固定票跟踪生成失败, 继续其他报告: {e}", "WARN")
+
     # 命中趋势推荐 (E110, kl8 only): 捕获所有方法的多窗口命中趋势, surface 近期最热,
     # 并按目标分轨给出诚实组合方案 (冲命中数 vs 博命中率, 附 size-matched 概率)。
     if lottery_type == "kl8":
@@ -925,10 +947,11 @@ def publish_reports(lottery: str, date: str, push: bool = True) -> bool:
 
     Defensive by design — it must never abort the pipeline: a missing git, a
     non-repo, an empty diff, or a failed push are all logged and swallowed.
-    Stages today's reports, refreshed data, the two dedicated KL8 high-hit
-    tracker files, and modifications to already tracked lottery reports. Code
-    changes elsewhere are excluded. Skips cleanly when nothing changed and
-    pushes the current branch non-interactively (credential helper handles auth).
+    Stages today's reports, refreshed data, the dedicated KL8 high-hit and
+    fixed-ticket tracker files, and modifications to already tracked lottery
+    reports. Code changes elsewhere are excluded. Skips cleanly when nothing
+    changed and pushes the current branch non-interactively (credential helper
+    handles auth).
     """
     import shutil
 
@@ -958,6 +981,8 @@ def publish_reports(lottery: str, date: str, push: bool = True) -> bool:
                 for name in (
                     "HIGH_HIT_40_45_TRACKER.md",
                     "high_hit_40_45_history.json",
+                    "FIXED_TICKETS_TRACKER.md",
+                    "fixed_tickets_history.json",
                 )
                 if (PROJECT_ROOT / "Forecasted" / "kl8" / name).is_file()
             ]
@@ -965,7 +990,7 @@ def publish_reports(lottery: str, date: str, push: bool = True) -> bool:
                 staged = _git("add", "--", *new_trackers)
                 if staged.returncode != 0:
                     log(
-                        f"自动发布: 40%+/45%+跟踪暂存失败 — {staged.stderr.strip()[:200]}",
+                        f"自动发布: 跟踪文件暂存失败 — {staged.stderr.strip()[:200]}",
                         "ERROR",
                     )
                     return False

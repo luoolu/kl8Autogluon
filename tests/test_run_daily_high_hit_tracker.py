@@ -123,6 +123,13 @@ def test_tracker_failure_warns_and_continues_other_reports(pipeline_env, capsys)
     [
         ("HIGH_HIT_40_45_TRACKER.md", "high_hit_40_45_history.json"),
         ("HIGH_HIT_40_45_TRACKER.md",),
+        (
+            "HIGH_HIT_40_45_TRACKER.md",
+            "high_hit_40_45_history.json",
+            "FIXED_TICKETS_TRACKER.md",
+            "fixed_tickets_history.json",
+        ),
+        ("FIXED_TICKETS_TRACKER.md",),
         (),
     ],
 )
@@ -218,3 +225,47 @@ def test_health_failure_logs_error_and_pipeline_continues(
     scripts = [Path(cmd[1]).name if len(cmd) > 1 else "" for cmd in pipeline_env.calls]
     assert "high_hit_daily_tracker.py" in scripts
     assert "[ERROR] 流水线健康检查未通过或出错" in capsys.readouterr().out
+
+
+def test_fixed_ticket_tracker_runs_after_high_hit_and_before_publish(
+    pipeline_env, monkeypatch
+):
+    # It reads the E148 ledger that the high-hit tracker has just settled.
+    argv = ["run_daily.py", "--lottery", "kl8", "--report-only", "--skip-timesfm3"]
+    monkeypatch.setattr(sys, "argv", argv + ["--date", "2026-09-23"])
+    R.main()
+    commands = pipeline_env.calls
+    scripts = [Path(cmd[1]).name if len(cmd) > 1 else "" for cmd in commands]
+    fixed = scripts.index("fixed_ticket_tracker.py")
+    publish = next(i for i, cmd in enumerate(commands) if "rev-parse" in cmd)
+    assert scripts.index("high_hit_daily_tracker.py") < fixed < publish
+    assert scripts.count("fixed_ticket_tracker.py") == 1
+    assert commands[fixed] == [
+        sys.executable,
+        str(R.TOOLS_DIR / "fixed_ticket_tracker.py"),
+        "--date",
+        "2026-09-23",
+        "--data",
+        str(pipeline_env.data_file),
+        "--forecast-dir",
+        str(pipeline_env.pred_base),
+    ]
+
+
+@pytest.mark.parametrize("lottery", ["dlt", "ssq"])
+def test_fixed_ticket_tracker_is_kl8_only(pipeline_env, lottery):
+    assert R.run_pipeline(lottery, pipeline_env.args) is True
+    assert all(
+        "fixed_ticket_tracker.py" not in " ".join(cmd) for cmd in pipeline_env.calls
+    )
+
+
+def test_fixed_ticket_failure_warns_and_continues(pipeline_env, capsys):
+    pipeline_env.failing_scripts.add("fixed_ticket_tracker.py")
+
+    assert R.run_pipeline("kl8", pipeline_env.args) is True
+
+    stdout = capsys.readouterr().out
+    assert "[WARN]" in stdout and "固定票跟踪生成失败" in stdout
+    assert "FIXED_TICKETS.md" not in stdout
+    assert any("e101_honest_headline.py" in " ".join(cmd) for cmd in pipeline_env.calls)
