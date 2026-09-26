@@ -106,8 +106,9 @@ Default policy: **meaningful change → commit; significant improvement → full
   baselines, so an outage stays flagged until fixed. After a deliberate model removal (e.g. an AutoGluon upgrade),
   add the category and date to `BASELINE_RESETS` — otherwise it alarms forever.
 - E150 fixed tickets (`experiments/e150_fixed_tickets/FROZEN_TICKETS.json`, every draw from issue 2026259) were pushed
-  publicly before their first draw; the file hash is pinned in `Tools/fixed_tickets.py` (`FROZEN_SHA256`). Never
-  regenerate, re-freeze or edit them — `Tools/fixed_ticket_tracker.py` and the tests fail on any change by design.
+  to GitHub before their first draw. The repo is private, so GitHub's push log is a third-party timestamp, not
+  publication. The hash is pinned in `Tools/fixed_tickets.py` (`FROZEN_SHA256`). Never regenerate, re-freeze or edit
+  them — `Tools/fixed_ticket_tracker.py` and the tests fail on any change by design.
   The four tickets partition 01–80, so their hits always total 20: the 4-ticket average of 5.0 is an identity, not a result.
 - `lightning_logs/` and `logs/` grow fast; periodic `rm -rf` is fine but confirm first.
 - KL8 long-run return rate is **~57.5%**, not the ~71% previously recorded here (E139 measured it two independent ways from the `extra_*` payout columns in `Data/kl8_data.csv`; all ten "选N" games land in 56.8–58.7%). Any strategy summary implying a higher EV is wrong.

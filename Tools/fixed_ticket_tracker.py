@@ -4,13 +4,10 @@
 The tickets never change, so every record is a pure function of the frozen
 file and the draw; each run re-derives the stored records from their own
 numbers and refuses a draw series with gaps, renumbered issues or rewritten
-outcomes. Results are read against exact uniform-draw odds and, on the same
-issues, against the E148 tickets the daily report builds from model
-candidates, counted only when GitHub's server-side push log shows them public
-before the draw (preregistration amendment 1). No p-value is shown before the
-one-time analysis of the first 150 settled draws, which is frozen in the
-ledger once computed. Two-sided p conventions: the mean-hit test doubles the
-smaller exact tail; binomial counts use scipy's exact default.
+outcomes. Statistics live in fixed_ticket_stats, the same-issue comparison
+with the E148 daily tickets in fixed_ticket_pairs and the pages in
+fixed_ticket_report. No p-value is shown before the one-time analysis of the
+first 150 settled draws, which is frozen in the ledger once computed.
 """
 
 from __future__ import annotations
@@ -21,18 +18,18 @@ from copy import deepcopy
 import csv
 from datetime import datetime
 import fcntl
-from functools import lru_cache
 import json
-from math import comb
 import os
 from pathlib import Path
+import re
 import subprocess
-import sys
-
-import numpy as np
-from scipy.stats import binomtest, ttest_rel
 
 try:
+    from Tools.fixed_ticket_pairs import (
+        head_to_head,
+        publication_checks,
+        settle_confirmatory,
+    )
     from Tools.fixed_ticket_report import (
         DAILY_FILE,
         TRACKER_FILE,
@@ -40,24 +37,19 @@ try:
         render_failure,
         render_tracker,
     )
+    from Tools.fixed_ticket_stats import THRESHOLDS, compare, summarize
     from Tools.fixed_tickets import (
-        CONFIRMATORY_GRACE,
         CONFIRMATORY_N,
-        MIN_PAIRS,
-        PICK10_COST,
         PICK10_PRIZES,
         ROOT,
+        START_DATE,
         ZONE,
         load_frozen,
     )
-    from Tools.github_publication import (
-        first_commit_with,
-        first_push_containing,
-        push_log,
-    )
-    from Tools.high_hit_daily_tracker import _addendum_hash, _atomic_write
+    from Tools.high_hit_daily_tracker import _atomic_write
     from Tools.high_hit_research import load_draws
 except ModuleNotFoundError:  # Direct execution from Tools/.
+    from fixed_ticket_pairs import head_to_head, publication_checks, settle_confirmatory
     from fixed_ticket_report import (
         DAILY_FILE,
         TRACKER_FILE,
@@ -65,24 +57,22 @@ except ModuleNotFoundError:  # Direct execution from Tools/.
         render_failure,
         render_tracker,
     )
+    from fixed_ticket_stats import THRESHOLDS, compare, summarize
     from fixed_tickets import (
-        CONFIRMATORY_GRACE,
         CONFIRMATORY_N,
-        MIN_PAIRS,
-        PICK10_COST,
         PICK10_PRIZES,
         ROOT,
+        START_DATE,
         ZONE,
         load_frozen,
     )
-    from github_publication import first_commit_with, first_push_containing, push_log
-    from high_hit_daily_tracker import _addendum_hash, _atomic_write
+    from high_hit_daily_tracker import _atomic_write
     from high_hit_research import load_draws
 
 HISTORY_FILE = "fixed_tickets_history.json"
 HIGH_HIT_HISTORY = "high_hit_40_45_history.json"
-THRESHOLDS = {"ge8": 8, "ge9": 9, "ge10": 10}
-HIT_PMF = np.array([comb(20, h) * comb(60, 20 - h) / comb(80, 20) for h in range(21)])
+DATE_DIR = re.compile(r"\d{4}-\d{2}-\d{2}")
+FAILURE_BANNER = "> ⚠️ 固定票结算失败"
 # Lower tiers pay at most 8,000; a smaller "top prize" means shifted columns (E145).
 TOP_PRIZE_FLOOR = 100_000
 
@@ -172,6 +162,47 @@ def _check_sequence(draws):
             )
 
 
+def _top_prize_refresh(stored, fresh):
+    """Only a nominal-cap placeholder may turn into the announced top prize."""
+    if len(stored) != len(fresh):
+        return False
+    for old, new in zip(stored, fresh):
+        if old == new:
+            continue
+        same_bet = all(old.get(key) == new[key] for key in ("ticket", "half", "hits"))
+        if not (
+            same_bet
+            and old.get("top_prize_source") == "nominal_cap_needs_audit"
+            and new.get("top_prize_source") == "announced"
+        ):
+            return False
+    return True
+
+
+def _verified_ledger(records, frozen, top_prizes):
+    """Stored records keyed by issue, each re-derived from its own numbers."""
+    settled = {}
+    for stored in records:
+        issue = stored["issue"]
+        if issue in settled:
+            raise ValueError(f"ledger holds draw {issue} twice; manual audit required")
+        if issue < frozen["start_issue"] or stored["date"] < frozen["start_date"]:
+            raise ValueError(
+                f"ledger record {issue} predates the freeze; manual audit required"
+            )
+        fresh = score_draw(frozen, stored, top_prizes.get(issue))
+        pick10 = stored.get("pick10") or []
+        if any(stored.get(key) != fresh[key] for key in fresh if key != "pick10") or (
+            pick10 != fresh["pick10"]
+            and not _top_prize_refresh(pick10, fresh["pick10"])
+        ):
+            raise ValueError(f"settled record {issue} altered; manual audit required")
+        # A floating top prize published after first settlement replaces the cap.
+        stored["pick10"] = fresh["pick10"]
+        settled[issue] = stored
+    return settled
+
+
 def update_history(history, frozen, draws, top_prizes, now):
     """Pure and idempotent: settle every real draw from the start issue once."""
     if now.tzinfo is None:
@@ -190,24 +221,7 @@ def update_history(history, frozen, draws, top_prizes, now):
         or history.get("frozen_sha256") != frozen["payload_sha256"]
     ):
         raise ValueError("history does not belong to this freeze")
-    settled = {record["issue"]: record for record in history["settled"]}
-    # Every stored record must still be what its own draw numbers give.
-    for issue, stored in settled.items():
-        fresh = score_draw(frozen, stored, top_prizes.get(issue))
-        if all(stored.get(key) == value for key, value in fresh.items()):
-            continue
-        refreshable = (
-            issue in top_prizes
-            and all(stored.get(key) == fresh[key] for key in fresh if key != "pick10")
-            and any(
-                bet.get("top_prize_source") == "nominal_cap_needs_audit"
-                for bet in stored["pick10"]
-            )
-        )
-        if not refreshable:
-            raise ValueError(f"settled record {issue} altered; manual audit required")
-        # A floating top prize published after first settlement replaces the cap.
-        stored["pick10"] = fresh["pick10"]
+    settled = _verified_ledger(history["settled"], frozen, top_prizes)
     current = sorted(
         (draw for draw in draws if draw["issue"] >= frozen["start_issue"]),
         key=lambda draw: draw["issue"],
@@ -237,308 +251,13 @@ def update_history(history, frozen, draws, top_prizes, now):
                 f"settled draw {draw['issue']} changed; manual audit required"
             )
     records = sorted(settled.values(), key=lambda r: r["issue"])
+    if records and records[0]["issue"] != frozen["start_issue"]:
+        raise ValueError(
+            f"ledger does not start at {frozen['start_issue']}; manual audit required"
+        )
     _check_sequence(records)
     history["settled"] = records
     return history
-
-
-def publication_checks(checks, high_hit_history, start_issue, root, run=subprocess.run):
-    """Record when each E148 ticket set first reached GitHub; final once known.
-
-    A set not yet committed or pushed stays unchecked and is retried next run.
-    """
-    checks = dict(checks or {})
-    pending = []
-    for entry in (high_hit_history or {}).get("entries", []):
-        addendum = entry.get("disjoint_tickets")
-        analysis = entry.get("analysis", {})
-        issue = analysis.get("target_issue")
-        if (
-            addendum
-            and issue is not None
-            and issue >= start_issue
-            and str(issue) not in checks
-        ):
-            pending.append((issue, analysis["target_date"], addendum["record_sha256"]))
-    if not pending:
-        return checks
-    pushes = push_log(root, run)
-    for issue, day, record in pending:
-        commit = first_commit_with(
-            root,
-            f"Forecasted/kl8/{day}/high_hit_40_45.json",
-            lambda saved, record=record: (saved.get("disjoint_tickets") or {}).get(
-                "record_sha256"
-            )
-            == record,
-            run,
-        )
-        pushed = first_push_containing(root, commit, pushes, run) if commit else None
-        if pushed is None:
-            continue
-        deadline = datetime.fromisoformat(f"{day}T21:30:00").replace(tzinfo=ZONE)
-        checks[str(issue)] = {
-            "record_sha256": record,
-            "commit": commit,
-            "pushed_at": pushed.astimezone(ZONE).isoformat(),
-            "public_before_draw": pushed < deadline,
-        }
-    return checks
-
-
-@lru_cache(maxsize=None)
-def _sum_pmf(n):
-    pmf = np.ones(1)
-    for _ in range(n):
-        pmf = np.convolve(pmf, HIT_PMF)
-    return pmf
-
-
-def mean_hits_pvalue(hits):
-    """Exact two-sided p (doubled smaller tail) for one ticket's total hits."""
-    pmf, total = _sum_pmf(len(hits)), sum(hits)
-    lower, upper = pmf[: total + 1].sum(), pmf[total:].sum()
-    return float(min(1.0, 2 * min(lower, upper)))
-
-
-def holm(pvalues):
-    """Holm step-down adjustment; valid under any dependence between tests."""
-    order = sorted(range(len(pvalues)), key=pvalues.__getitem__)
-    adjusted, running = [0.0] * len(pvalues), 0.0
-    for rank, i in enumerate(order):
-        running = max(running, min(1.0, (len(pvalues) - rank) * pvalues[i]))
-        adjusted[i] = running
-    return adjusted
-
-
-def _count(flags, n, p):
-    count = sum(flags)
-    return {
-        "count": count,
-        "expected": n * p,
-        "p": binomtest(count, n, p).pvalue if n else None,
-    }
-
-
-def summarize(records, frozen):
-    n, odds = len(records), frozen["exact_odds"]
-    tickets = []
-    for i, ticket in enumerate(frozen["tickets"]):
-        hits = [record["tickets"][i]["hits"] for record in records]
-        row = {
-            "id": ticket["id"],
-            "mean_hits": sum(hits) / n if n else None,
-            "p_mean": mean_hits_pvalue(hits) if n else None,
-        }
-        for key, need in THRESHOLDS.items():
-            row[key] = _count([h >= need for h in hits], n, odds["ticket"]["p_" + key])
-        tickets.append(row)
-    any_of_first = {
-        k: {
-            key: _count(
-                [record["any_of_first"][k][key] for record in records],
-                n,
-                odds["any_of_first"][k]["p_" + key],
-            )
-            for key in ("ge8", "ge9")
-        }
-        for k in ("3", "4")
-    }
-    bets = [bet for record in records for bet in record["pick10"]]
-    tiers = Counter(bet["hits"] for bet in bets)
-    cost, prize = len(bets) * PICK10_COST, sum(bet["prize"] for bet in bets)
-    nominal = odds["pick10"]["expected_return_per_yuan"]
-    return {
-        "n": n,
-        "tickets": tickets,
-        "any_of_first": any_of_first,
-        "pick10": {
-            "bets": len(bets),
-            "cost": cost,
-            "prize": prize,
-            "return_rate": prize / cost if cost else None,
-            "nominal_return_rate": nominal,
-            "nominal_without_top": nominal
-            - odds["pick10"]["p10"] * PICK10_PRIZES[10] / PICK10_COST,
-            "tiers": {
-                str(h): {
-                    "count": tiers.get(h, 0),
-                    "expected": len(bets) * odds["pick10"]["p_hits"][str(h)],
-                }
-                for h in sorted(PICK10_PRIZES, reverse=True)
-            },
-            "needs_audit": sum(
-                bet.get("top_prize_source") == "nominal_cap_needs_audit" for bet in bets
-            ),
-        },
-    }
-
-
-def _daily_tickets(payload):
-    """The three frozen E148 tickets, or None unless 3 disjoint 20-number sets."""
-    tickets = [set(t.get("numbers", [])) for t in payload.get("tickets", [])]
-    valid = (
-        len(tickets) == 3
-        and all(len(t) == 20 and t <= set(range(1, 81)) for t in tickets)
-        and len(set().union(*tickets)) == 60
-    )
-    return tickets if valid else None
-
-
-def head_to_head(records, high_hit_history, checks=None):
-    """Same-issue pairs with the E148 tickets, rescored from their hashed numbers.
-
-    Every settled pair is listed; only pairs whose tickets GitHub shows public
-    before the draw are eligible for the comparison (amendment 1).
-    """
-    fixed = {record["issue"]: record for record in records}
-    checks = checks or {}
-    pairs = []
-    for entry in (high_hit_history or {}).get("entries", []):
-        addendum, settlement = entry.get("disjoint_tickets"), entry.get("settlement")
-        issue = entry.get("analysis", {}).get("target_issue")
-        if (
-            not addendum
-            or entry.get("record_kind") != "local_pre_draw"
-            or addendum.get("record_kind") != "local_pre_draw"
-            or entry.get("target_resolution")
-            or not settlement
-            or issue not in fixed
-        ):
-            continue
-        if addendum.get("record_sha256") != _addendum_hash(addendum):
-            raise ValueError(f"E148 tickets for {issue} fail their hash")
-        if sorted(settlement["draw"]["numbers"]) != fixed[issue]["numbers"]:
-            raise ValueError(f"draw {issue} differs between the two trackers")
-        actual = set(fixed[issue]["numbers"])
-        daily = _daily_tickets(addendum["payload"])
-        check = checks.get(str(issue))
-        if daily is None:
-            status, daily_hits = "invalid_tickets", []
-        else:
-            daily_hits = [len(actual & ticket) for ticket in daily]
-            if check is None or check["record_sha256"] != addendum["record_sha256"]:
-                status = "unverified"
-            elif check["public_before_draw"]:
-                status = "public_before_draw"
-            else:
-                status = "public_after_draw"
-        mine = [t["hits"] for t in fixed[issue]["tickets"][:3]]
-        pairs.append(
-            {
-                "issue": issue,
-                "status": status,
-                "eligible": status == "public_before_draw",
-                "fixed_any40": max(mine) >= 8,
-                "daily_any40": bool(daily_hits) and max(daily_hits) >= 8,
-                "fixed_any45": max(mine) >= 9,
-                "daily_any45": bool(daily_hits) and max(daily_hits) >= 9,
-                "fixed_hits": sum(mine),
-                "daily_hits": sum(daily_hits) if daily_hits else None,
-            }
-        )
-    return sorted(pairs, key=lambda pair: pair["issue"])
-
-
-def compare(pairs):
-    """Exact McNemar for the any-ticket flags, paired t for total hits."""
-    n = len(pairs)
-    result = {"n": n}
-    if not n:
-        return result
-    for key in ("any40", "any45"):
-        only_fixed = sum(p["fixed_" + key] and not p["daily_" + key] for p in pairs)
-        only_daily = sum(p["daily_" + key] and not p["fixed_" + key] for p in pairs)
-        discordant = only_fixed + only_daily
-        result[key] = {
-            "fixed": sum(p["fixed_" + key] for p in pairs),
-            "daily": sum(p["daily_" + key] for p in pairs),
-            "fixed_only": only_fixed,
-            "daily_only": only_daily,
-            "p": binomtest(only_fixed, discordant, 0.5).pvalue if discordant else 1.0,
-        }
-    fixed = [p["fixed_hits"] for p in pairs]
-    daily = [p["daily_hits"] for p in pairs]
-    difference = np.subtract(fixed, daily)
-    varied = n > 1 and difference.std(ddof=1) > 0
-    result["hits"] = {
-        "fixed_mean": float(np.mean(fixed)),
-        "daily_mean": float(np.mean(daily)),
-        "p": float(ttest_rel(fixed, daily).pvalue) if varied else None,
-    }
-    return result
-
-
-def _holm_family(tests):
-    # An untestable item cannot reject; it stays in the family at p = 1.
-    raw = [1.0 if p is None else float(p) for _, p in tests]
-    return [
-        {"name": name, "p": p, "p_holm": adjusted, "untestable": original is None}
-        for (name, original), p, adjusted in zip(tests, raw, holm(raw))
-    ]
-
-
-def confirmatory(records, frozen, pairs):
-    """Amendment 1: primary 3 comparison tests and secondary 10, each Holm."""
-    if len(records) < CONFIRMATORY_N:
-        return None
-    first = records[:CONFIRMATORY_N]
-    issues = [record["issue"] for record in first]
-    eligible = [p for p in pairs if p["eligible"] and p["issue"] in set(issues)]
-    primary = None
-    if len(eligible) >= MIN_PAIRS:
-        comparison = compare(eligible)
-        primary = _holm_family(
-            [
-                ("至少一张40%+（McNemar）", comparison["any40"]["p"]),
-                ("至少一张45%+（McNemar）", comparison["any45"]["p"]),
-                ("三张总命中（配对 t）", comparison["hits"]["p"]),
-            ]
-        )
-    summary = summarize(first, frozen)
-    secondary = [(f"票{t['id']} 平均命中", t["p_mean"]) for t in summary["tickets"]]
-    secondary += [(f"票{t['id']} ≥8 中次数", t["ge8"]["p"]) for t in summary["tickets"]]
-    secondary += [
-        (f"票1–{k} 至少一张 ≥8", summary["any_of_first"][k]["ge8"]["p"])
-        for k in ("3", "4")
-    ]
-    return {
-        "n": CONFIRMATORY_N,
-        "issues": issues,
-        "pair_issues": [p["issue"] for p in eligible],
-        "n_pairs": len(eligible),
-        "primary": primary,
-        "secondary": _holm_family(secondary),
-    }
-
-
-def settle_confirmatory(history, frozen, pairs, high_hit_history, now):
-    """Compute the analysis once, when its pairs are settled and checked."""
-    if history.get("confirmatory"):
-        return history["confirmatory"]
-    records = history["settled"]
-    if len(records) < CONFIRMATORY_N:
-        return None
-    window = {record["issue"] for record in records[:CONFIRMATORY_N]}
-    unsettled = [
-        entry
-        for entry in (high_hit_history or {}).get("entries", [])
-        if entry.get("analysis", {}).get("target_issue") in window
-        and entry.get("disjoint_tickets")
-        and not entry.get("settlement")
-        and not entry.get("target_resolution")
-    ]
-    unverified = [
-        p for p in pairs if p["issue"] in window and p["status"] == "unverified"
-    ]
-    if (unsettled or unverified) and len(records) < CONFIRMATORY_N + CONFIRMATORY_GRACE:
-        return None
-    result = {
-        **confirmatory(records, frozen, pairs),
-        "computed_at": now.astimezone(ZONE).isoformat(),
-    }
-    history["confirmatory"] = result
-    return result
 
 
 def target_issue(draws, report_date):
@@ -559,18 +278,22 @@ def _write_json(path, value):
     )
 
 
-def write_reports(folder, frozen, history, pairs, tests, report_date, target, notice):
+def _load_json(path):
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+def write_reports(folder, frozen, history, pairs, tests, report_date, draws, notice):
+    folder = Path(folder)
     records = history["settled"]
     by_issue = {pair["issue"]: pair for pair in pairs}
     eligible = [pair for pair in pairs if pair["eligible"]]
     excluded = Counter(pair["status"] for pair in pairs if not pair["eligible"])
-    summary = summarize(records, frozen)
     _atomic_write(
         folder / TRACKER_FILE,
         render_tracker(
             frozen,
             records,
-            summary,
+            summarize(records, frozen),
             compare(eligible),
             excluded,
             tests,
@@ -578,17 +301,19 @@ def write_reports(folder, frozen, history, pairs, tests, report_date, target, no
             notice,
         ),
     )
-    # Each dated page shows its own draw; refresh them all so none stays pending.
+    # Refresh every dated page so none keeps a stale pending or failure notice.
     by_date = {record["date"]: record for record in records}
-    for day in sorted({*by_date, report_date}):
+    pages = {
+        path.parent.name
+        for path in folder.glob(f"*/{DAILY_FILE}")
+        if DATE_DIR.fullmatch(path.parent.name) and path.parent.name >= START_DATE
+    }
+    for day in sorted({*by_date, *pages, report_date}):
         record = by_date.get(day)
         earlier = [r for r in records if r["date"] < day]
+        later = [r for r in records if r["date"] > day]
         issue, inferred = (
-            (record["issue"], False)
-            if record
-            else target
-            if day == report_date
-            else (None, True)
+            (record["issue"], False) if record else target_issue(draws, day)
         )
         _atomic_write(
             folder / day / DAILY_FILE,
@@ -599,20 +324,82 @@ def write_reports(folder, frozen, history, pairs, tests, report_date, target, no
                 inferred,
                 record,
                 earlier[-1] if earlier else None,
+                later[0] if later and not record else None,
                 by_issue,
                 notice if day == report_date else None,
             ),
         )
 
 
-def _load_json(path):
-    return json.loads(path.read_text()) if path.exists() else None
+def _flag_failure(folder, report_date, error):
+    """Failure page for the day and one current banner atop the tracker."""
+    _atomic_write(folder / report_date / DAILY_FILE, render_failure(report_date, error))
+    tracker = folder / TRACKER_FILE
+    if not tracker.exists():
+        return
+    title, _, rest = tracker.read_text().partition("\n\n")
+    if rest.startswith(FAILURE_BANNER):  # replace an older failure, keep other notes
+        rest = rest.partition("\n\n")[2]
+    _atomic_write(tracker, f"{title}\n\n{FAILURE_BANNER}：{error}\n\n{rest}")
+
+
+def _comparison(history, frozen, folder, root, rel_dir, runner, now):
+    """E148 pairs and the one-time analysis; any problem becomes a notice."""
+    try:
+        high_hit = _load_json(folder / HIGH_HIT_HISTORY)
+    except Exception as exc:
+        notice = f"E148 账本无法读取：{exc}。固定票自身的结算不受影响。"
+        return [], history.get("confirmatory"), [notice]
+    notices, checks_ok = [], True
+    try:
+        history["publication_checks"] = publication_checks(
+            history.get("publication_checks"),
+            high_hit,
+            frozen["start_issue"],
+            root,
+            rel_dir,
+            runner,
+        )
+    except Exception as exc:
+        checks_ok = False
+        notices.append(
+            f"GitHub 推送记录不可用：{exc}。尚未核实的同期对暂不计入，"
+            f"第 {CONFIRMATORY_N} 期分析在恢复前不会冻结。"
+        )
+    try:
+        pairs = head_to_head(
+            history["settled"], high_hit, history.get("publication_checks")
+        )
+        tests = settle_confirmatory(history, frozen, pairs, now, checks_ok)
+    except Exception as exc:
+        notices.append(
+            f"E148 同期对比暂停：{exc}。固定票自身的结算不受影响，需人工核对 E148 账本。"
+        )
+        return [], history.get("confirmatory"), notices
+    return pairs, tests, notices
+
+
+def _check_date(report_date):
+    """Only a canonical YYYY-MM-DD on or after the start may name a page."""
+    try:
+        parsed = datetime.strptime(report_date, "%Y-%m-%d").strftime("%Y-%m-%d")
+    except (TypeError, ValueError):
+        parsed = None
+    if parsed != report_date:
+        raise ValueError(f"report date must be YYYY-MM-DD, got {report_date!r}")
+    if report_date < START_DATE:
+        raise ValueError(f"fixed tickets start on {START_DATE}")
 
 
 def run(report_date, data, forecast_dir, root=ROOT, runner=subprocess.run, now=None):
+    _check_date(report_date)  # before anything is written
     folder = Path(forecast_dir)
     folder.mkdir(parents=True, exist_ok=True)
     now = now or datetime.now(ZONE)
+    try:
+        rel_dir = folder.resolve().relative_to(Path(root).resolve()).as_posix()
+    except ValueError:
+        rel_dir = None  # outside the repository: pushes cannot be checked
     # Same directory lock as the high-hit tracker, whose ledger is read here.
     descriptor = os.open(folder, os.O_RDONLY)
     try:
@@ -628,52 +415,16 @@ def run(report_date, data, forecast_dir, root=ROOT, runner=subprocess.run, now=N
                 now,
             )
         except Exception as exc:
-            message = f"固定票结算失败：{exc}"
-            _atomic_write(
-                folder / report_date / DAILY_FILE, render_failure(report_date, exc)
-            )
-            tracker = folder / TRACKER_FILE
-            if tracker.exists():
-                body = tracker.read_text().split("\n", 2)
-                if len(body) == 3 and not body[2].startswith("> ⚠️"):
-                    _atomic_write(tracker, f"{body[0]}\n\n> ⚠️ {message}\n\n{body[2]}")
+            _flag_failure(folder, report_date, exc)
             raise
         # The fixed tickets' own settlement is stored before anything else can fail.
         _write_json(folder / HISTORY_FILE, history)
-        notice, pairs = None, []
-        try:
-            high_hit = _load_json(folder / HIGH_HIT_HISTORY)
-            try:
-                history["publication_checks"] = publication_checks(
-                    history.get("publication_checks"),
-                    high_hit,
-                    frozen["start_issue"],
-                    root,
-                    runner,
-                )
-            except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
-                # Unverified pairs are not counted until a later run can check.
-                print(
-                    f"GitHub 推送记录暂不可用，沿用已核实结果: {exc}", file=sys.stderr
-                )
-            pairs = head_to_head(
-                history["settled"], high_hit, history.get("publication_checks")
-            )
-            tests = settle_confirmatory(history, frozen, pairs, high_hit, now)
-        except (OSError, ValueError, KeyError, TypeError) as exc:
-            notice = f"E148 同期对比暂停：{exc}。固定票自身的结算不受影响，需人工核对 E148 账本。"
-            pairs, tests = [], history.get("confirmatory")
-        _write_json(folder / HISTORY_FILE, history)
-        write_reports(
-            folder,
-            frozen,
-            history,
-            pairs,
-            tests,
-            report_date,
-            target_issue(draws, report_date),
-            notice,
+        pairs, tests, notices = _comparison(
+            history, frozen, folder, root, rel_dir, runner, now
         )
+        _write_json(folder / HISTORY_FILE, history)
+        notice = " ".join(notices) or None
+        write_reports(folder, frozen, history, pairs, tests, report_date, draws, notice)
         if notice:
             raise RuntimeError(notice)
     finally:

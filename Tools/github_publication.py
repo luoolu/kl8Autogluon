@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""When did a committed record first become public on GitHub?
+"""When did a committed record first reach GitHub?
 
 Commit times come from the local clock, so they prove nothing about timing.
-GitHub's repository activity log records when each push reached the server;
-a record counts as public from the first push to main whose head contains the
+GitHub's repository activity log records when each push reached the server
+(for this private repository a third-party timestamp, not publication); a
+record reached GitHub with the first push to main whose head contains the
 first commit carrying it.
 """
 
@@ -44,28 +45,38 @@ def push_log(root, run=subprocess.run):
         )
     pushes = []
     for line in result.stdout.splitlines():
-        stamp, head = line.split("\t")
-        pushes.append((datetime.fromisoformat(stamp.replace("Z", "+00:00")), head))
+        try:
+            stamp, head = line.split("\t")
+            pushes.append((datetime.fromisoformat(stamp.replace("Z", "+00:00")), head))
+        except ValueError as exc:
+            raise RuntimeError(
+                f"unreadable GitHub activity line {line[:80]!r}"
+            ) from exc
     return sorted(pushes)
 
 
 def first_commit_with(root, path, matches, run=subprocess.run):
     """Oldest commit whose version of a JSON file satisfies matches(parsed)."""
     log = _git(root, run, "log", "--reverse", "--format=%H", "--", path)
-    for commit in log.stdout.split() if log.returncode == 0 else []:
+    if log.returncode != 0:
+        raise RuntimeError(f"git log failed for {path}: {log.stderr.strip()[:200]}")
+    for commit in log.stdout.split():
         shown = _git(root, run, "show", f"{commit}:{path}")
-        if shown.returncode != 0:
+        if shown.returncode != 0:  # e.g. the commit deleted the file
             continue
         try:
             if matches(json.loads(shown.stdout)):
                 return commit
-        except (ValueError, TypeError, AttributeError):
+        except (ValueError, TypeError, AttributeError, KeyError):
             continue
     return None
 
 
 def first_push_containing(root, commit, pushes, run=subprocess.run):
-    """Server time of the first push whose head has commit as an ancestor."""
+    """Server time of the first push whose head has commit as an ancestor.
+
+    A head missing locally (e.g. force-pushed away) counts as not containing it.
+    """
     for stamp, head in pushes:
         if _git(root, run, "merge-base", "--is-ancestor", commit, head).returncode == 0:
             return stamp

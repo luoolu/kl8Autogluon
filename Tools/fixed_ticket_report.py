@@ -31,10 +31,13 @@ except ModuleNotFoundError:  # Direct execution from Tools/.
 TRACKER_FILE = "FIXED_TICKETS_TRACKER.md"
 DAILY_FILE = "FIXED_TICKETS.md"
 PAIR_STATUS = {
-    "public_before_draw": "开奖前已公开",
-    "public_after_draw": "开奖后才公开",
+    "pushed_before_draw": "开奖前已推送",
+    "pushed_after_draw": "开奖后才推送",
     "unverified": "尚未核实推送时间",
     "invalid_tickets": "三票不合规（非各 20 号或有重号）",
+    "not_predraw_record": "非开奖前本地记录",
+    "unsettled": "E148 尚未结算",
+    "missing": "当日无 E148 三票记录",
 }
 THRESHOLD_LABELS = (("ge8", "40%+"), ("ge9", "45%+"), ("ge10", "50%+"))
 
@@ -54,7 +57,8 @@ def _banner(notice):
 def _intro(frozen, prefix):
     odds = frozen["exact_odds"]
     lines = [
-        f"开奖前冻结：提交 `{FREEZE_COMMIT}`，GitHub 服务器端推送记录 {FREEZE_PUSHED_AT}；"
+        f"开奖前冻结：提交 `{FREEZE_COMMIT}`，GitHub 服务器端推送记录 {FREEZE_PUSHED_AT}"
+        "（私有仓库：推送时间由 GitHub 记录、本机无法改写，但外人看不到）；"
         f"冻结内容哈希 `{frozen['payload_sha256'][:16]}…` 写死在代码里，改动即报错。"
         f"检验计划见 [预注册（含修订 1，`{AMENDMENT_COMMIT}`）]({prefix}{PREREGISTRATION})。",
         "**不是预测**：任何 20 号票平均 5 中、40%+ 概率 7.09%，与选什么号无关；期望上与任何模型票相同，逐期仍可能更好或更差。"
@@ -114,21 +118,33 @@ def _draw_block(record, pair):
 
 
 def render_daily(
-    frozen, report_date, target, inferred, record, previous, pairs, notice=None
+    frozen,
+    report_date,
+    target,
+    inferred,
+    record,
+    previous,
+    following,
+    pairs,
+    notice=None,
 ):
-    if target is None:
-        heading = "今天开奖的一期"
-    elif inferred:
+    """One dated page; following is the next draw when this date had none."""
+    if record:
+        heading = f"本日开奖第 **{target}** 期，照常使用下面四张票"
+    elif following:
+        heading = "本日没有开奖（休市或停售），下一期照常使用下面四张票"
+    elif target is not None and inferred:
         heading = (
-            f"今天开奖（按上一期推算为第 **{target}** 期，休市或数据未更新则顺延）"
+            f"本日开奖（按数据中最后一期推算为第 **{target}** 期，休市或数据未更新时会有出入）"
+            "照常使用下面四张票"
         )
     else:
-        heading = f"今天开奖第 **{target}** 期"
+        heading = "本日开奖照常使用下面四张票"
     lines = [
         f"# KL8 固定票 — {report_date}",
         "",
         *_banner(notice),
-        f"{heading}照常使用下面四张票（E150：自 {frozen['start_issue']} 期起每期不变）。",
+        f"{heading}（E150：自 {frozen['start_issue']} 期起每期不变）。",
         *_intro(frozen, "../../../"),
         "",
     ]
@@ -138,8 +154,19 @@ def render_daily(
             "",
             *_draw_block(record, pairs.get(record["issue"])),
         ]
+    elif following:
+        lines += [
+            "## 本期结果",
+            "",
+            f"该日没有开奖，不计入。下一次开奖是第 {following['issue']} 期"
+            f"（[{following['date']}](../{following['date']}/{DAILY_FILE})）。",
+        ]
     else:
-        lines += ["## 本期结果", "", "待开奖；结果在开奖数据更新后写入本页。"]
+        lines += [
+            "## 本期结果",
+            "",
+            "尚无本期开奖数据（未开奖或数据未更新），更新后写入本页。",
+        ]
     if previous:
         lines += [
             "",
@@ -289,7 +316,7 @@ def render_tracker(
         "## 与日报 E148 每日三票同期对比",
         "",
         "每日三票由当天模型候选生成；与固定票 1–3 张数相同，“至少一张 40%+”的精确概率都是 21.10%。"
-        "只计三票合规、且按 GitHub 服务器端推送记录在开奖日 21:30 前已公开的同一期；命中按冻结号码重新计算。",
+        "只计三票合规、且按 GitHub 服务器端推送记录在开奖日 21:30 前已推送的同一期；命中按冻结号码重新计算。",
         "",
         *_comparison_lines(comparison, excluded),
         "",
