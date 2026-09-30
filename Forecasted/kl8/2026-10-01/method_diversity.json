@@ -1,0 +1,247 @@
+{
+  "n_methods": 491,
+  "n_skipped_empty": 1,
+  "k_eff": 4.396,
+  "mean_jaccard": 0.2259,
+  "groups": {
+    "AutoGluon": {
+      "n": 104,
+      "mean_jaccard": 0.1514,
+      "k_eff": 6.266,
+      "union_size": 80
+    },
+    "DensityOptimizer": {
+      "n": 199,
+      "mean_jaccard": 0.4138,
+      "k_eff": 2.4,
+      "union_size": 73
+    },
+    "FoundationTS": {
+      "n": 4,
+      "mean_jaccard": 0.3625,
+      "k_eff": 1.916,
+      "union_size": 40
+    },
+    "LSTM": {
+      "n": 48,
+      "mean_jaccard": 0.4376,
+      "k_eff": 2.226,
+      "union_size": 71
+    },
+    "LSTM_Cov": {
+      "n": 48,
+      "mean_jaccard": 0.429,
+      "k_eff": 2.268,
+      "union_size": 73
+    },
+    "NeuralForecast": {
+      "n": 2,
+      "mean_jaccard": 0.1111,
+      "k_eff": 1.8,
+      "union_size": 36
+    },
+    "Sparse": {
+      "n": 6,
+      "mean_jaccard": 0.396,
+      "k_eff": 2.013,
+      "union_size": 43
+    },
+    "xLSTM": {
+      "n": 40,
+      "mean_jaccard": 0.1918,
+      "k_eff": 4.716,
+      "union_size": 79
+    },
+    "xLSTM_Cov": {
+      "n": 40,
+      "mean_jaccard": 0.1905,
+      "k_eff": 4.745,
+      "union_size": 80
+    }
+  },
+  "union": {
+    "union_size": 80,
+    "numbers_bought": 80,
+    "expected_hits": 20.0,
+    "nominal_size": 10425,
+    "coverage_efficiency": 0.007673860911270983
+  },
+  "tails": {
+    "ge50": {
+      "n_pools": 491,
+      "k_eff": 4.396211258166702,
+      "mean_jaccard": 0.22589200070201212,
+      "rate": 0.5,
+      "p_single_pool": 0.0040242232877465275,
+      "p_any": 0.017570829031589685,
+      "p_any_naive": 0.8620353214350676
+    },
+    "ge60": {
+      "n_pools": 491,
+      "k_eff": 4.396211258166702,
+      "mean_jaccard": 0.22589200070201212,
+      "rate": 0.6,
+      "p_single_pool": 8.207153236478467e-05,
+      "p_any": 0.0003607535140245366,
+      "p_any_naive": 0.03949810940360854
+    }
+  },
+  "optimal_subset": {
+    "n_select": 5,
+    "tags": [
+      "AG_AutoETS_q0.1",
+      "xLSTM_cov_h96_w50cov",
+      "AG_Chronos2SmallFineTuned_q0.6",
+      "AG_DirectTabular_q0.8",
+      "AG_TemporalFusionTransformer_q0.5"
+    ],
+    "tag_groups": {
+      "AG_AutoETS_q0.1": "AutoGluon",
+      "xLSTM_cov_h96_w50cov": "xLSTM_Cov",
+      "AG_Chronos2SmallFineTuned_q0.6": "AutoGluon",
+      "AG_DirectTabular_q0.8": "AutoGluon",
+      "AG_TemporalFusionTransformer_q0.5": "AutoGluon"
+    },
+    "groups": [
+      "AutoGluon",
+      "xLSTM_Cov"
+    ],
+    "k_eff": 3.767,
+    "mean_jaccard": 0.0819,
+    "union_size": 72,
+    "expected_hits": 18.0,
+    "tails": {
+      "ge50": {
+        "n_pools": 5,
+        "k_eff": 3.766657813029501,
+        "mean_jaccard": 0.08185918712234504,
+        "rate": 0.5,
+        "p_single_pool": 0.004742645552593922,
+        "p_any": 0.01774705120538478,
+        "p_any_naive": 0.02348936511580102
+      },
+      "ge60": {
+        "n_pools": 5,
+        "k_eff": 3.766657813029501,
+        "mean_jaccard": 0.08185918712234504,
+        "rate": 0.6,
+        "p_single_pool": 0.00010021049503564083,
+        "p_any": 0.00037740632230598425,
+        "p_any_naive": 0.0005009520638076248
+      }
+    },
+    "naive_tags": [
+      "DensityOpt_ag_blk3_core14_ag2_16",
+      "DensityOpt_ag_blk3_core15_ag3_18",
+      "DensityOpt_ag_blk3_core15_ag3_ov2_20",
+      "DensityOpt_ag_blk3_core15_ag5_20",
+      "DensityOpt_ag_blk3_core15_ag5_ov2_22"
+    ],
+    "naive_k_eff": 1.13,
+    "naive_union_size": 22
+  },
+  "redundant_pairs": [
+    {
+      "a": "AG_AutoETS_q0.1",
+      "b": "AG_DynamicOptimizedTheta_q0.1",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_AutoETS_q0.1",
+      "b": "AG_SeasonalNaive_q0.1",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_AutoETS_q0.2",
+      "b": "AG_DynamicOptimizedTheta_q0.2",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_AutoETS_q0.2",
+      "b": "AG_SeasonalNaive_q0.2",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_AutoETS_q0.3",
+      "b": "AG_DynamicOptimizedTheta_q0.3",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_AutoETS_q0.3",
+      "b": "AG_SeasonalNaive_q0.3",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_AutoETS_q0.4",
+      "b": "AG_DynamicOptimizedTheta_q0.4",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_AutoETS_q0.4",
+      "b": "AG_SeasonalNaive_q0.4",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_AutoETS_q0.6",
+      "b": "AG_DynamicOptimizedTheta_q0.6",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_AutoETS_q0.6",
+      "b": "AG_SeasonalNaive_q0.6",
+      "jaccard": 1.0
+    }
+  ],
+  "most_complementary_pairs": [
+    {
+      "a": "Sparse_NPTS_s20",
+      "b": "xLSTM_cov_h96_w5cov",
+      "jaccard": 0.0
+    },
+    {
+      "a": "NF_DeepAR_Bernoulli",
+      "b": "Sparse_Theta_s10",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_zone24_meta_K20_decay03_20",
+      "b": "xLSTM_cov_h64_w5cov",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_zone24_meta_K20_decay03_20",
+      "b": "LSTM_h64_w7",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_zone24_meta_K20_decay03_20",
+      "b": "LSTM_h64_w5",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_zone24_meta_K20_decay03_20",
+      "b": "LSTM_h64_w40",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_zone24_meta_K20_decay03_20",
+      "b": "LSTM_h64_w3",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_zone24_meta_K20_decay03_20",
+      "b": "LSTM_h192_w12",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_zone24_meta_K20_decay03_20",
+      "b": "LSTM_cov_h64_w8",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_zone24_meta_K20_decay03_20",
+      "b": "LSTM_cov_h256_w5",
+      "jaccard": 0.0
+    }
+  ]
+}
