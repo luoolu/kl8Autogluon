@@ -4,7 +4,7 @@
 本地开奖前记录与历史回填分列；只按精确issue结算，不用其他期或缺失结果代替。统计仅描述已记录表现，不保证下一期。
 
 本地当日开奖前记录 9 期，其中已结算 8 期；回填/非当日记录 0 期。
-目标期日错配记录 0 条，保留原推荐但排除成绩。
+目标期日错配记录 1 条，保留原推荐但排除成绩。
 
 ## 本地开奖前记录的已结算成绩
 
@@ -40,7 +40,8 @@
 
 |期号|日期|记录类别|40%主池|45%主池|两档全部池交集|结算|
 |---|---|---|---|---|---|---|
-|2026264|[2026-10-01](2026-10-01/HIGH_HIT_40_45.md)|local_pre_draw|xLSTM_cov_h96_w12cov|AG_Chronos2SmallFineTuned_q0.2|空集（不补号）|待开奖|
+|2026265|[2026-10-06](2026-10-06/HIGH_HIT_40_45.md)|local_pre_draw|xLSTM_cov_h96_w12cov|FM_TimesFM3_zeroshot|空集（不补号）|待开奖|
+|2026264|[2026-10-01](2026-10-01/HIGH_HIT_40_45.md)|local_pre_draw|xLSTM_cov_h96_w12cov|AG_Chronos2SmallFineTuned_q0.2|空集（不补号）|无对应开奖（期日错配）|
 |2026263|[2026-09-30](2026-09-30/HIGH_HIT_40_45.md)|local_pre_draw|xLSTM_cov_h96_w12cov|FM_TimesFM3_zeroshot|空集（不补号）|4/20 / 2/20|
 |2026262|[2026-09-29](2026-09-29/HIGH_HIT_40_45.md)|local_pre_draw|AG_Chronos2SmallFineTuned_q0.7|AG_Chronos2SmallFineTuned_q0.7|14|6/20 / 6/20|
 |2026261|[2026-09-28](2026-09-28/HIGH_HIT_40_45.md)|local_pre_draw|AG_Chronos2SmallFineTuned_q0.7|AG_Chronos2SmallFineTuned_q0.7|空集（不补号）|5/20 / 5/20|
