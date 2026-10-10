@@ -1,0 +1,481 @@
+{
+ "as_of": "2026-10-10",
+ "cutoff_issue": 2026268,
+ "target_issues": [
+  2026269,
+  2026298
+ ],
+ "seed": 20261010,
+ "streams": [
+  "LSTM",
+  "xLSTM",
+  "LSTM_Cov",
+  "xLSTM_Cov",
+  "NeuralForecast",
+  "Sparse",
+  "AutoGluon",
+  "Frequency_30_90_365",
+  "Consensus45",
+  "LeaderboardFM"
+ ],
+ "family_meta": {
+  "LSTM": {
+   "rows": 48,
+   "unique_pools": 48
+  },
+  "xLSTM": {
+   "rows": 40,
+   "unique_pools": 40
+  },
+  "LSTM_Cov": {
+   "rows": 48,
+   "unique_pools": 48
+  },
+  "xLSTM_Cov": {
+   "rows": 40,
+   "unique_pools": 40
+  },
+  "NeuralForecast": {
+   "rows": 2,
+   "unique_pools": 2
+  },
+  "Sparse": {
+   "rows": 6,
+   "unique_pools": 5
+  },
+  "AutoGluon": {
+   "rows": 104,
+   "unique_pools": 81
+  },
+  "Frequency_30_90_365": {
+   "windows": [
+    30,
+    90,
+    365
+   ],
+   "cutoff_issue": 2026268
+  }
+ },
+ "consensus45_methods": [
+  "LSTM_cov_h192_w40",
+  "DensityOpt_h256_or_w50_vote20",
+  "FM_TimesFM3_zeroshot",
+  "LSTM_cov_h128_w5",
+  "LSTM_cov_h128_w7",
+  "LSTM_cov_h192_w50",
+  "LSTM_h128_w12",
+  "LSTM_h128_w3",
+  "LSTM_h256_w50",
+  "LSTM_h256_w8"
+ ],
+ "consensus45_pools_today": 10,
+ "fm_models_in_stream": [
+  "chronos2_lora_multi",
+  "chronos2_multi",
+  "chronos2_uni",
+  "nanoforecast_uni",
+  "tinycast_uni",
+  "tirex1_uni",
+  "tirex2_multi",
+  "tirex2_uni"
+ ],
+ "stream_correlation": [
+  [
+   1.0,
+   0.7996,
+   0.918,
+   0.72,
+   0.2217,
+   0.3896,
+   0.2687,
+   0.0414,
+   0.8292,
+   0.5285
+  ],
+  [
+   0.7996,
+   1.0,
+   0.7491,
+   0.7737,
+   0.1828,
+   0.334,
+   0.2337,
+   0.0443,
+   0.6795,
+   0.432
+  ],
+  [
+   0.918,
+   0.7491,
+   1.0,
+   0.7259,
+   0.1753,
+   0.4081,
+   0.1859,
+   0.0293,
+   0.8747,
+   0.5342
+  ],
+  [
+   0.72,
+   0.7737,
+   0.7259,
+   1.0,
+   0.0507,
+   0.2161,
+   0.2187,
+   -0.0044,
+   0.5705,
+   0.4597
+  ],
+  [
+   0.2217,
+   0.1828,
+   0.1753,
+   0.0507,
+   1.0,
+   0.5574,
+   0.1788,
+   0.2829,
+   0.1864,
+   0.2465
+  ],
+  [
+   0.3896,
+   0.334,
+   0.4081,
+   0.2161,
+   0.5574,
+   1.0,
+   0.0397,
+   0.3818,
+   0.3314,
+   0.4855
+  ],
+  [
+   0.2687,
+   0.2337,
+   0.1859,
+   0.2187,
+   0.1788,
+   0.0397,
+   1.0,
+   0.1887,
+   0.0878,
+   0.3434
+  ],
+  [
+   0.0414,
+   0.0443,
+   0.0293,
+   -0.0044,
+   0.2829,
+   0.3818,
+   0.1887,
+   1.0,
+   0.033,
+   0.449
+  ],
+  [
+   0.8292,
+   0.6795,
+   0.8747,
+   0.5705,
+   0.1864,
+   0.3314,
+   0.0878,
+   0.033,
+   1.0,
+   0.3967
+  ],
+  [
+   0.5285,
+   0.432,
+   0.5342,
+   0.4597,
+   0.2465,
+   0.4855,
+   0.3434,
+   0.449,
+   0.3967,
+   1.0
+  ]
+ ],
+ "camps": [
+  [
+   "LSTM",
+   "LSTM_Cov",
+   "Consensus45"
+  ],
+  [
+   "xLSTM"
+  ],
+  [
+   "xLSTM_Cov"
+  ],
+  [
+   "NeuralForecast"
+  ],
+  [
+   "Sparse"
+  ],
+  [
+   "AutoGluon"
+  ],
+  [
+   "Frequency_30_90_365"
+  ],
+  [
+   "LeaderboardFM"
+  ]
+ ],
+ "tickets": [
+  {
+   "group": 1,
+   "camp": "LSTM+LSTM_Cov+Consensus45",
+   "pick10": "12 13 16 34 52 53 63 69 71 79",
+   "pick9": "12 13 16 34 52 53 63 69 71",
+   "pick8": "12 13 34 52 53 63 69 71",
+   "pick7": "12 34 52 53 63 69 71",
+   "max_consecutive_run": 2,
+   "n_consecutive_pairs": 2,
+   "n_le_31": 3,
+   "sum": 462,
+   "decade_counts": [
+    0,
+    3,
+    0,
+    1,
+    0,
+    2,
+    2,
+    2
+   ],
+   "n_odd": 6
+  },
+  {
+   "group": 2,
+   "camp": "xLSTM",
+   "pick10": "15 21 27 30 32 36 41 54 62 64",
+   "pick9": "15 21 27 30 32 41 54 62 64",
+   "pick8": "15 21 27 32 41 54 62 64",
+   "pick7": "15 21 27 32 41 54 62",
+   "max_consecutive_run": 1,
+   "n_consecutive_pairs": 0,
+   "n_le_31": 4,
+   "sum": 382,
+   "decade_counts": [
+    0,
+    1,
+    3,
+    2,
+    1,
+    1,
+    2,
+    0
+   ],
+   "n_odd": 4
+  },
+  {
+   "group": 3,
+   "camp": "xLSTM_Cov",
+   "pick10": "01 14 23 44 46 57 59 67 75 78",
+   "pick9": "01 14 23 44 46 57 59 75 78",
+   "pick8": "01 14 44 46 57 59 75 78",
+   "pick7": "14 44 46 57 59 75 78",
+   "max_consecutive_run": 1,
+   "n_consecutive_pairs": 0,
+   "n_le_31": 3,
+   "sum": 464,
+   "decade_counts": [
+    1,
+    1,
+    1,
+    0,
+    2,
+    2,
+    1,
+    2
+   ],
+   "n_odd": 6
+  },
+  {
+   "group": 4,
+   "camp": "NeuralForecast",
+   "pick10": "05 07 20 22 25 45 48 72 77 80",
+   "pick9": "05 07 20 25 45 48 72 77 80",
+   "pick8": "07 20 25 45 48 72 77 80",
+   "pick7": "07 20 25 45 48 72 80",
+   "max_consecutive_run": 1,
+   "n_consecutive_pairs": 0,
+   "n_le_31": 5,
+   "sum": 401,
+   "decade_counts": [
+    2,
+    1,
+    2,
+    0,
+    2,
+    0,
+    0,
+    3
+   ],
+   "n_odd": 5
+  },
+  {
+   "group": 5,
+   "camp": "Sparse",
+   "pick10": "02 09 26 28 31 42 50 58 68 73",
+   "pick9": "02 09 26 28 31 42 50 58 73",
+   "pick8": "02 09 26 28 31 42 50 73",
+   "pick7": "02 09 26 31 42 50 73",
+   "max_consecutive_run": 1,
+   "n_consecutive_pairs": 0,
+   "n_le_31": 5,
+   "sum": 387,
+   "decade_counts": [
+    2,
+    0,
+    2,
+    1,
+    2,
+    1,
+    1,
+    1
+   ],
+   "n_odd": 3
+  },
+  {
+   "group": 6,
+   "camp": "AutoGluon",
+   "pick10": "03 04 18 37 38 40 56 60 70 74",
+   "pick9": "03 04 18 37 40 56 60 70 74",
+   "pick8": "03 04 18 37 40 56 60 74",
+   "pick7": "03 04 18 37 56 60 74",
+   "max_consecutive_run": 2,
+   "n_consecutive_pairs": 2,
+   "n_le_31": 3,
+   "sum": 400,
+   "decade_counts": [
+    2,
+    1,
+    0,
+    3,
+    0,
+    2,
+    1,
+    1
+   ],
+   "n_odd": 2
+  },
+  {
+   "group": 7,
+   "camp": "Frequency_30_90_365",
+   "pick10": "10 17 24 29 35 39 47 55 66 76",
+   "pick9": "10 17 24 29 35 39 47 55 66",
+   "pick8": "10 17 24 29 35 39 55 66",
+   "pick7": "10 17 24 29 35 55 66",
+   "max_consecutive_run": 1,
+   "n_consecutive_pairs": 0,
+   "n_le_31": 4,
+   "sum": 398,
+   "decade_counts": [
+    1,
+    1,
+    2,
+    2,
+    1,
+    1,
+    1,
+    1
+   ],
+   "n_odd": 6
+  },
+  {
+   "group": 8,
+   "camp": "LeaderboardFM",
+   "pick10": "06 08 11 19 33 43 49 51 61 65",
+   "pick9": "06 08 11 33 43 49 51 61 65",
+   "pick8": "06 08 11 33 49 51 61 65",
+   "pick7": "08 11 33 49 51 61 65",
+   "max_consecutive_run": 1,
+   "n_consecutive_pairs": 0,
+   "n_le_31": 4,
+   "sum": 346,
+   "decade_counts": [
+    2,
+    2,
+    0,
+    1,
+    2,
+    1,
+    2,
+    0
+   ],
+   "n_odd": 8
+  }
+ ],
+ "construction": {
+  "preference_value_before": 64.40208333333332,
+  "preference_value_after": 63.374999999999986,
+  "preference_value_tolerance": 1.2880416666666665,
+  "crowding_penalty_before": 17,
+  "crowding_penalty_after": 14,
+  "crowding_repair_moves": 1,
+  "max_runs_after": [
+   2,
+   1,
+   1,
+   1,
+   1,
+   2,
+   1,
+   1
+  ]
+ },
+ "exact_odds": {
+  "10": {
+   "single_ticket_per_draw": 1.122118951341556e-07,
+   "single_ticket_one_in": 8911711,
+   "n_tickets": 8,
+   "any_ticket_per_draw": 8.976951610653247e-07,
+   "any_ticket_in_horizon": 2.693050428814736e-05,
+   "any_ticket_in_horizon_one_in": 37133,
+   "full_hit_prize": 5000000,
+   "cost_in_horizon": 480
+  },
+  "9": {
+   "single_ticket_per_draw": 7.242767776840952e-07,
+   "single_ticket_one_in": 1380688,
+   "n_tickets": 8,
+   "any_ticket_per_draw": 5.794214206495883e-06,
+   "any_ticket_in_horizon": 0.0001738118227666563,
+   "any_ticket_in_horizon_one_in": 5753,
+   "full_hit_prize": 300000,
+   "cost_in_horizon": 480
+  },
+  "8": {
+   "single_ticket_per_draw": 4.345660666104571e-06,
+   "single_ticket_one_in": 230115,
+   "n_tickets": 8,
+   "any_ticket_per_draw": 3.476528029660542e-05,
+   "any_ticket_in_horizon": 0.0010424328276997796,
+   "any_ticket_in_horizon_one_in": 959,
+   "full_hit_prize": 50000,
+   "cost_in_horizon": 480
+  },
+  "7": {
+   "single_ticket_per_draw": 2.440255604812567e-05,
+   "single_ticket_one_in": 40979,
+   "n_tickets": 8,
+   "any_ticket_per_draw": 0.00019521972877595154,
+   "any_ticket_in_horizon": 0.005840043856797927,
+   "any_ticket_in_horizon_one_in": 171,
+   "full_hit_prize": 8500,
+   "cost_in_horizon": 480
+  }
+ },
+ "report_generated_at": "2026-10-10T05:10:58",
+ "generated_at": "2026-10-10T14:16:47+08:00",
+ "sha256": "125c0ba8103398482700494164f2a2870cb77462f488fa9ffa151fd4797bc56e"
+}

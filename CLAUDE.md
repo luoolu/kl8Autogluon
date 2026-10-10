@@ -44,6 +44,14 @@ new transitive deps beyond the existing torch. The weights
 LoRA adapters cache under the gitignored `timesfm3_models/`; the daily step is
 skippable with `run_daily.py --skip-timesfm3` when there is no GPU / no HF access.
 
+**Research-only foundation-model packages (E151, 2026-10-10)** also live in the main `.venv`:
+`tirex-ts 1.4.2`, `tirex-2 0.3.1` (its `flashrnn 1.0.8` sLSTM kernels were compiled locally with nvcc),
+`tinycast 1.0.0` (git) and `nanoforecast 0.2.0`. None of them moved torch/torchvision;
+`check_env_after_upgrade.py` still reports only the dormant `statsforecast` item. Weights are cached under
+`~/.cache/huggingface` (`NX-AI/TiRex-2`, `raws-labs/tinycast`, `eulogik/nanoforecast-500k`). The shell exports
+`ALL_PROXY=socks://…`, which `huggingface_hub`'s httpx rejects — run HF downloads with `env -u ALL_PROXY -u all_proxy`
+(or `HF_HUB_OFFLINE=1` once cached). Nothing in `Tools/` imports these packages.
+
 ## Repo layout
 
 | Path | Role |
