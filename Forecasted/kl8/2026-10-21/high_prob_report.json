@@ -1,0 +1,503 @@
+{
+  "date": "2026-10-21",
+  "num_predictors": 190,
+  "ag_predictors": 102,
+  "lstm_predictors": 48,
+  "xlstm_predictors": 40,
+  "alpha_strict": 0.01,
+  "alpha_moderate": 0.05,
+  "alpha_bonferroni": 0.000125,
+  "n_iter": 25000,
+  "lookback": 28,
+  "used_calibration": true,
+  "strict": [
+    2,
+    5,
+    7,
+    9,
+    12,
+    15,
+    21,
+    27,
+    34,
+    52,
+    53,
+    54,
+    56,
+    59,
+    63,
+    71,
+    73
+  ],
+  "strict_bonferroni": [
+    2,
+    5,
+    7,
+    9,
+    12,
+    15,
+    21,
+    27,
+    34,
+    52,
+    53,
+    54,
+    56,
+    63
+  ],
+  "moderate": [
+    2,
+    5,
+    7,
+    9,
+    12,
+    15,
+    21,
+    27,
+    34,
+    44,
+    52,
+    53,
+    54,
+    56,
+    59,
+    63,
+    69,
+    71,
+    73
+  ],
+  "top20_fallback": [
+    2,
+    5,
+    7,
+    9,
+    12,
+    15,
+    21,
+    27,
+    34,
+    41,
+    44,
+    52,
+    53,
+    54,
+    56,
+    59,
+    63,
+    69,
+    71,
+    73
+  ],
+  "confidence_tag": "hyper_confident_prefer_bonferroni",
+  "score_table": [
+    {
+      "number": 27,
+      "score": 119.1,
+      "p_value": 0.0
+    },
+    {
+      "number": 15,
+      "score": 98.998,
+      "p_value": 0.0
+    },
+    {
+      "number": 7,
+      "score": 98.531,
+      "p_value": 0.0
+    },
+    {
+      "number": 12,
+      "score": 91.575,
+      "p_value": 0.0
+    },
+    {
+      "number": 53,
+      "score": 88.451,
+      "p_value": 0.0
+    },
+    {
+      "number": 2,
+      "score": 79.003,
+      "p_value": 0.0
+    },
+    {
+      "number": 63,
+      "score": 78.262,
+      "p_value": 0.0
+    },
+    {
+      "number": 9,
+      "score": 77.897,
+      "p_value": 0.0
+    },
+    {
+      "number": 54,
+      "score": 77.619,
+      "p_value": 0.0
+    },
+    {
+      "number": 52,
+      "score": 76.023,
+      "p_value": 0.0
+    },
+    {
+      "number": 21,
+      "score": 72.367,
+      "p_value": 4e-05
+    },
+    {
+      "number": 34,
+      "score": 71.662,
+      "p_value": 0.0
+    },
+    {
+      "number": 5,
+      "score": 70.853,
+      "p_value": 0.00012
+    },
+    {
+      "number": 56,
+      "score": 70.355,
+      "p_value": 0.00012
+    },
+    {
+      "number": 73,
+      "score": 67.87,
+      "p_value": 0.00048
+    },
+    {
+      "number": 59,
+      "score": 64.666,
+      "p_value": 0.0026
+    },
+    {
+      "number": 71,
+      "score": 62.271,
+      "p_value": 0.00656
+    },
+    {
+      "number": 69,
+      "score": 57.881,
+      "p_value": 0.03732
+    },
+    {
+      "number": 44,
+      "score": 57.44,
+      "p_value": 0.04356
+    },
+    {
+      "number": 41,
+      "score": 56.77,
+      "p_value": 0.05204
+    },
+    {
+      "number": 35,
+      "score": 54.006,
+      "p_value": 0.12296
+    },
+    {
+      "number": 57,
+      "score": 52.039,
+      "p_value": 0.1986
+    },
+    {
+      "number": 70,
+      "score": 50.437,
+      "p_value": 0.2832
+    },
+    {
+      "number": 1,
+      "score": 49.198,
+      "p_value": 0.35816
+    },
+    {
+      "number": 13,
+      "score": 47.041,
+      "p_value": 0.49756
+    },
+    {
+      "number": 11,
+      "score": 46.419,
+      "p_value": 0.54468
+    },
+    {
+      "number": 50,
+      "score": 46.045,
+      "p_value": 0.56792
+    },
+    {
+      "number": 10,
+      "score": 45.816,
+      "p_value": 0.57652
+    },
+    {
+      "number": 39,
+      "score": 45.736,
+      "p_value": 0.58504
+    },
+    {
+      "number": 80,
+      "score": 45.412,
+      "p_value": 0.60868
+    },
+    {
+      "number": 46,
+      "score": 45.29,
+      "p_value": 0.60972
+    },
+    {
+      "number": 49,
+      "score": 43.949,
+      "p_value": 0.69556
+    },
+    {
+      "number": 77,
+      "score": 43.67,
+      "p_value": 0.7142
+    },
+    {
+      "number": 16,
+      "score": 43.084,
+      "p_value": 0.74716
+    },
+    {
+      "number": 3,
+      "score": 42.897,
+      "p_value": 0.75512
+    },
+    {
+      "number": 64,
+      "score": 42.325,
+      "p_value": 0.79068
+    },
+    {
+      "number": 32,
+      "score": 42.16,
+      "p_value": 0.79632
+    },
+    {
+      "number": 45,
+      "score": 41.97,
+      "p_value": 0.8074
+    },
+    {
+      "number": 67,
+      "score": 41.389,
+      "p_value": 0.833
+    },
+    {
+      "number": 48,
+      "score": 40.723,
+      "p_value": 0.86136
+    },
+    {
+      "number": 78,
+      "score": 40.584,
+      "p_value": 0.86504
+    },
+    {
+      "number": 43,
+      "score": 40.354,
+      "p_value": 0.86996
+    },
+    {
+      "number": 31,
+      "score": 40.254,
+      "p_value": 0.87884
+    },
+    {
+      "number": 62,
+      "score": 39.247,
+      "p_value": 0.9106
+    },
+    {
+      "number": 6,
+      "score": 38.95,
+      "p_value": 0.91432
+    },
+    {
+      "number": 14,
+      "score": 38.818,
+      "p_value": 0.92
+    },
+    {
+      "number": 68,
+      "score": 38.604,
+      "p_value": 0.9254
+    },
+    {
+      "number": 74,
+      "score": 38.329,
+      "p_value": 0.93284
+    },
+    {
+      "number": 23,
+      "score": 37.943,
+      "p_value": 0.9416
+    },
+    {
+      "number": 36,
+      "score": 37.564,
+      "p_value": 0.94732
+    },
+    {
+      "number": 19,
+      "score": 37.345,
+      "p_value": 0.95276
+    },
+    {
+      "number": 60,
+      "score": 37.168,
+      "p_value": 0.9576
+    },
+    {
+      "number": 47,
+      "score": 37.123,
+      "p_value": 0.95592
+    },
+    {
+      "number": 66,
+      "score": 36.927,
+      "p_value": 0.96164
+    },
+    {
+      "number": 18,
+      "score": 36.56,
+      "p_value": 0.9668
+    },
+    {
+      "number": 51,
+      "score": 36.419,
+      "p_value": 0.96796
+    },
+    {
+      "number": 65,
+      "score": 35.827,
+      "p_value": 0.97344
+    },
+    {
+      "number": 58,
+      "score": 35.358,
+      "p_value": 0.97876
+    },
+    {
+      "number": 33,
+      "score": 35.161,
+      "p_value": 0.98016
+    },
+    {
+      "number": 37,
+      "score": 34.899,
+      "p_value": 0.98188
+    },
+    {
+      "number": 40,
+      "score": 34.76,
+      "p_value": 0.9848
+    },
+    {
+      "number": 30,
+      "score": 34.454,
+      "p_value": 0.98656
+    },
+    {
+      "number": 24,
+      "score": 34.438,
+      "p_value": 0.9868
+    },
+    {
+      "number": 4,
+      "score": 34.27,
+      "p_value": 0.9862
+    },
+    {
+      "number": 29,
+      "score": 33.922,
+      "p_value": 0.98816
+    },
+    {
+      "number": 25,
+      "score": 32.785,
+      "p_value": 0.99284
+    },
+    {
+      "number": 75,
+      "score": 32.238,
+      "p_value": 0.99476
+    },
+    {
+      "number": 20,
+      "score": 30.984,
+      "p_value": 0.9974
+    },
+    {
+      "number": 28,
+      "score": 30.701,
+      "p_value": 0.99752
+    },
+    {
+      "number": 17,
+      "score": 30.059,
+      "p_value": 0.998
+    },
+    {
+      "number": 8,
+      "score": 29.926,
+      "p_value": 0.99908
+    },
+    {
+      "number": 72,
+      "score": 28.645,
+      "p_value": 0.99936
+    },
+    {
+      "number": 26,
+      "score": 27.141,
+      "p_value": 0.9998
+    },
+    {
+      "number": 22,
+      "score": 25.427,
+      "p_value": 1.0
+    },
+    {
+      "number": 42,
+      "score": 24.21,
+      "p_value": 1.0
+    },
+    {
+      "number": 61,
+      "score": 23.236,
+      "p_value": 1.0
+    },
+    {
+      "number": 79,
+      "score": 21.948,
+      "p_value": 1.0
+    },
+    {
+      "number": 55,
+      "score": 21.723,
+      "p_value": 1.0
+    },
+    {
+      "number": 76,
+      "score": 21.296,
+      "p_value": 1.0
+    },
+    {
+      "number": 38,
+      "score": 15.07,
+      "p_value": 1.0
+    }
+  ],
+  "calibration_summary": {
+    "lookback_days": 28,
+    "weight_cap": 2.0,
+    "mean_weight": 0.9915446224256294,
+    "min_weight": 0.826086956521739,
+    "max_weight": 1.1913043478260867,
+    "uncalibrated_predictors": 0,
+    "dropped_degenerate_predictors": 0
+  }
+}
