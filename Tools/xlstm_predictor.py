@@ -50,6 +50,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from Tools.predictor_utils import (
     TrainingConfig,
     config_seed,
+    is_oom_error,
     ensemble_predict,
     nums_to_occupancy,
     occupancy_to_nums,
@@ -372,7 +373,9 @@ def run_predictions(
                     num_blocks=num_blocks,
                     num_heads=num_heads,
                     num_seeds=num_seeds,
-                    label=key,
+                    # E152: seed from the base key so a _cov twin differs from
+                    # its plain twin only by the covariates.
+                    label=f"h{h}_w{w}",
                     covariates=covariates,
                 )
                 elapsed = time.time() - t0
@@ -385,7 +388,8 @@ def run_predictions(
             except (RuntimeError, torch.cuda.OutOfMemoryError) as e:
                 elapsed = time.time() - t0
                 timings[key] = elapsed
-                print(f"OOM/ERROR ({elapsed:.1f}s): {e}")
+                tag = "OOM" if is_oom_error(e) else "[ERROR]"
+                print(f"{tag} ({elapsed:.1f}s): {type(e).__name__}: {e}")
                 if torch.cuda.is_available():
                     torch.cuda.empty_cache()
                 continue

@@ -48,6 +48,14 @@ def config_seed(label: str, base_seed: int = 20260424, seed_offset: int = 0) -> 
     return (int(digest[:8], 16) ^ base_seed) & 0xFFFFFFFF
 
 
+def is_oom_error(exc: BaseException) -> bool:
+    """True only for real out-of-memory errors, not any RuntimeError."""
+    return (
+        isinstance(exc, torch.cuda.OutOfMemoryError)
+        or "out of memory" in str(exc).lower()
+    )
+
+
 def set_seed(seed: int) -> None:
     """Seed every RNG source we care about and force deterministic CUDA kernels."""
     os.environ["PYTHONHASHSEED"] = str(seed)
@@ -150,7 +158,7 @@ def train_with_early_stopping(
     y: torch.Tensor,
     *,
     cfg: TrainingConfig,
-    loss_fn: Callable[[torch.Tensor, torch.Tensor], torch.Tensor] | None = None,
+    loss_fn: Callable[[torch.Tensor, torch.Tensor], torch.Tensor],
     optimizer_factory: Callable[[Iterable[torch.nn.Parameter]], torch.optim.Optimizer]
     | None = None,
     device: torch.device | None = None,
@@ -162,7 +170,6 @@ def train_with_early_stopping(
     callers can surface training diagnostics.
     """
     device = device or torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    loss_fn = loss_fn or torch.nn.MSELoss()
     optimizer_factory = optimizer_factory or (
         lambda params: torch.optim.AdamW(
             params, lr=cfg.base_lr, weight_decay=cfg.weight_decay

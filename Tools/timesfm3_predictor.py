@@ -28,7 +28,9 @@ each be read against their own control:
   ``TimesFM3_zeroshot``         univariate, pretrained weights
   ``TimesFM3_ft``               univariate, LoRA fine-tuned on KL8
   ``TimesFM3_mv_zeroshot``      multivariate (80 variates jointly), pretrained
-  ``TimesFM3_mv_ft``            multivariate, LoRA fine-tuned
+  ``TimesFM3_mv_ft``            multivariate decode with the LoRA adapter, which is
+                                trained on single series only (v=1); it never sees
+                                the joint 80-variate input (E152)
   ============================  =================================================
 
 Honest framing
@@ -227,6 +229,28 @@ def grad_decode_fn(model_cls):
     return unwrapped
 
 
+# E152: a Bernoulli(0.25) forecast has median 0, so the q0.5 head carries no
+# ranking signal (production scores averaged 0.002-0.009 instead of ~0.25).
+# Score by the mean of the sorted quantile heads, clipped to [0, 1]; a model
+# whose 80 scores sum below MIN_SCORE_SUM (expected ~20) is not a probability
+# forecast and is dropped loudly.
+MIN_SCORE_SUM = 5.0
+
+
+def quantile_mean_scores(logits: "torch.Tensor") -> list[float]:
+    """Mean of the sorted, [0,1]-clipped quantile heads of a horizon-1 forecast.
+
+    ``logits`` is ``(..., 1, Q)``; returns one score per leading element.
+    """
+    q = logits[..., 0, :].float().clamp(0.0, 1.0)
+    q, _ = q.sort(dim=-1)
+    return q.mean(dim=-1).reshape(-1).cpu().tolist()
+
+
+def score_mass_ok(scores: dict[int, float], minimum: float = MIN_SCORE_SUM) -> bool:
+    return float(sum(scores.values())) >= minimum
+
+
 def score_variance(scores: dict[int, float]) -> float:
     """Variance of a model's 80 number-scores — E112's degeneracy diagnostic.
 
@@ -365,7 +389,12 @@ def write_foundation_markdown(
     lines.append("|-------|----------------|---------|")
     for label, scores in scores_by_model.items():
         var = score_variance(scores)
-        verdict = "⚠️ degenerate (flat scores)" if var < 1e-12 else "non-degenerate"
+        if not score_mass_ok(scores):
+            verdict = "⚠️ not a probability (score sum < 5)"
+        elif var < 1e-12:
+            verdict = "⚠️ degenerate (flat scores)"
+        else:
+            verdict = "non-degenerate"
         lines.append(f"| `{label}` | {var:.2e} | {verdict} |")
     lines.append("")
 
@@ -434,8 +463,9 @@ def forecast_scores(
 
     ``multivariate=False`` decodes the 80 series independently (batch axis);
     ``multivariate=True`` decodes them **jointly** as 80 variates of one series,
-    which is TimesFM 3.0's native multivariate path.  Both read the median
-    quantile of the horizon-1 logits, so the two rows differ only in framing.
+    which is TimesFM 3.0's native multivariate path.  Both score by the mean
+    of the sorted horizon-1 quantile heads (E152; the median is ~0 here), so
+    the two rows differ only in framing.
     """
     ctx = torch.from_numpy(np.ascontiguousarray(context)).to(device)
     module.eval()
@@ -443,14 +473,12 @@ def forecast_scores(
     with torch.no_grad():
         if multivariate:
             logits = decode(module, target=ctx.unsqueeze(0), horizon=1)  # (1,80,1,Q)
-            med = logits.shape[-1] // 2
-            values = logits[..., 0, med].reshape(-1).float().cpu().tolist()
+            values = quantile_mean_scores(logits)
         else:
             for lo in range(0, ctx.shape[0], chunk):
                 part = ctx[lo : lo + chunk].unsqueeze(1)  # (B,1,L)
                 logits = decode(module, target=part, horizon=1)  # (B,1,1,Q)
-                med = logits.shape[-1] // 2
-                values.extend(logits[..., 0, med].reshape(-1).float().cpu().tolist())
+                values.extend(quantile_mean_scores(logits))
     if len(values) != NUMBER_UNIVERSE:
         raise RuntimeError(
             f"expected {NUMBER_UNIVERSE} scores, got {len(values)} "
@@ -674,6 +702,13 @@ def run_predictions(
         # fine-tuned rows are simply absent, and that is stated loudly.
         print(f"  [ERROR] LoRA stage failed — fine-tuned rows OMITTED: {exc}")
         adapter_info = f"FAILED ({exc})"
+
+    for label in [k for k, v in scores_by_model.items() if not score_mass_ok(v)]:
+        total = sum(scores_by_model.pop(label).values())
+        print(
+            f"  [ERROR] {label} dropped: 80 scores sum to {total:.3f} "
+            f"(< {MIN_SCORE_SUM}, expected ~20) — not a probability forecast"
+        )
 
     scores_by_model, echo_models = filter_persistence_echo_models(
         scores_by_model, last_draw_numbers(binary)

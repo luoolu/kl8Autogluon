@@ -17,11 +17,9 @@ Why this exists (and how it differs from E90 sparse stats):
 
       * **DeepAR** — autoregressive probabilistic with a Bernoulli
         likelihood, well-suited to binary 0/1 horizons.
-      * **NHITS** — multi-rate hierarchical interpolation (decomposition
-        bias rather than recurrence).
       * **PatchTST** — transformer with patch-token attention.
 
-    All three operate on the 80-binary framing (one series per number),
+    Both operate on the 80-binary framing (one series per number),
     NOT on the 20-target framing the existing BiLSTM uses, so they may
     surface a complementary or anti-correlated signal.  Whether they add
     *predictive* value beyond E88 — given KL8 binary is close to i.i.d.
@@ -86,8 +84,8 @@ def _build_neural_forecast_models(
     When ``hist_exog_list`` is provided, all three models receive the per-series
     historical exogenous covariate columns (E99 Track A — per-number features).
     """
-    from neuralforecast.losses.pytorch import DistributionLoss, MAE
-    from neuralforecast.models import DeepAR, NHITS, PatchTST
+    from neuralforecast.losses.pytorch import DistributionLoss
+    from neuralforecast.models import DeepAR, PatchTST
 
     common = {
         "h": 1,
@@ -114,16 +112,11 @@ def _build_neural_forecast_models(
             valid_loss=DistributionLoss(distribution="Bernoulli", level=[80]),
             alias="DeepAR_Bernoulli",
         ),
-        NHITS(
-            **common,
-            **exog_common,
-            n_blocks=[1, 1, 1],
-            mlp_units=[[32, 32], [32, 32], [32, 32]],
-            n_pool_kernel_size=[2, 2, 1],
-            n_freq_downsample=[2, 1, 1],
-            loss=MAE(),
-            alias="NHITS_MAE",
-        ),
+        # E152: NHITS removed. Its forward pass starts from the last observed value
+        # (`forecast = insample_y[:, -1:, None]  # Level with Naive1`), which on a
+        # 0/1 series is added straight to the logit, so its top 20 is the last
+        # draw under any loss, scaler or training length (measured 20/20). The
+        # echo guard dropped it on 291 of 308 runs.
         # NeuralForecast 3.1.x: PatchTST/DeepAR raise on hist_exog_list even
         # though docstring suggests support. Only NHITS gets per-number covs.
         PatchTST(
@@ -133,8 +126,11 @@ def _build_neural_forecast_models(
             hidden_size=32,
             n_heads=2,
             encoder_layers=2,
-            loss=MAE(),
-            alias="PatchTST_MAE",
+            # E152: was MAE (median ~0; scores averaged 0.115 and overlapped the
+            # previous draw 11.3/20 vs 5.0 by chance).
+            loss=DistributionLoss(distribution="Bernoulli", level=[80]),
+            valid_loss=DistributionLoss(distribution="Bernoulli", level=[80]),
+            alias="PatchTST_Bernoulli",
         ),
     ]
 
@@ -390,7 +386,7 @@ def write_nf_markdown(
 ) -> Path:
     lines: list[str] = [
         f"# KL8 NeuralForecast Predictions — {target_date}\n",
-        "Models: NeuralForecast — DeepAR (Bernoulli) + NHITS + PatchTST\n",
+        "Models: NeuralForecast — DeepAR / PatchTST, Bernoulli likelihood\n",
         f"Training rows used: {n_draws_used} draws\n\n",
         "Time index: original KL8 issue number (`issue`) with integer `freq=1`\n\n",
         "## Top-20 by model\n",
@@ -483,7 +479,8 @@ def run_predictions(
     print("\n  Training NeuralForecast ensemble (this can take 5-10 min on CPU)...")
     scores_by_model = fit_predict_neural_forecast(
         binary,
-        time_index=issues,
+        # E152: ordinal axis, never raw issue numbers (they jump at year ends; E140).
+        time_index=list(range(len(issues))),
         max_steps=max_steps,
         with_covariates=with_covariates,
     )

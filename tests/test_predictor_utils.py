@@ -173,6 +173,7 @@ def test_train_with_early_stopping_converges_and_stops() -> None:
         X,
         y,
         cfg=cfg,
+        loss_fn=torch.nn.MSELoss(),
         optimizer_factory=lambda params: torch.optim.SGD(params, lr=cfg.base_lr),
         device=torch.device("cpu"),
     )
@@ -214,6 +215,7 @@ def test_train_with_early_stopping_recovers_best_checkpoint() -> None:
         X,
         y,
         cfg=cfg,
+        loss_fn=torch.nn.MSELoss(),
         optimizer_factory=lambda params: torch.optim.SGD(params, lr=cfg.base_lr),
         device=torch.device("cpu"),
     )
@@ -250,3 +252,20 @@ def test_ensemble_predict_rejects_zero_seeds() -> None:
 
     with pytest.raises(ValueError):
         mod.ensemble_predict(lambda _: np.zeros(1), num_seeds=0)
+
+
+def test_is_oom_error_only_matches_real_oom() -> None:
+    mod = _load()
+    assert mod.is_oom_error(RuntimeError("CUDA out of memory. Tried to allocate 2 GiB"))
+    assert not mod.is_oom_error(
+        RuntimeError("mat1 and mat2 shapes cannot be multiplied")
+    )
+
+
+def test_training_loop_has_no_default_loss() -> None:
+    """E152: the old MSE default is the loss that collapsed LSTMs to a ladder (E103)."""
+    import inspect
+
+    mod = _load()
+    param = inspect.signature(mod.train_with_early_stopping).parameters["loss_fn"]
+    assert param.default is inspect.Parameter.empty

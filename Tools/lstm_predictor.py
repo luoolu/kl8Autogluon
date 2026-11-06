@@ -31,6 +31,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from Tools.predictor_utils import (
     TrainingConfig,
     config_seed,
+    is_oom_error,
     ensemble_predict,
     nums_to_occupancy,
     occupancy_to_nums,
@@ -337,7 +338,9 @@ def run_predictions(
                     w,
                     hidden=h,
                     num_seeds=num_seeds,
-                    label=label_with_suffix,
+                    # E152: seed from the base key so a _cov twin differs from
+                    # its plain twin only by the covariates.
+                    label=key,
                     covariates=covariates,
                 )
                 if pred:
@@ -345,9 +348,13 @@ def run_predictions(
                     print("OK")
                 else:
                     print("SKIP")
-            except (RuntimeError, torch.cuda.OutOfMemoryError):
-                print(f"OOM, skip h={h}")
+            except (RuntimeError, torch.cuda.OutOfMemoryError) as exc:
                 torch.cuda.empty_cache() if torch.cuda.is_available() else None
+                if not is_oom_error(exc):
+                    # E152: a real bug used to be reported as OOM with no message.
+                    print(f"[ERROR] {label_with_suffix}: {type(exc).__name__}: {exc}")
+                    continue
+                print(f"OOM, skip h={h}")
                 break  # Skip remaining windows for this hidden size
 
     if not results:

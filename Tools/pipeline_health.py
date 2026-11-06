@@ -37,6 +37,8 @@ FAILING = ("degraded", "missing_snapshot", "check_failed")
 BASELINE_RESETS: dict[str, str] = {
     # AutoGluon 1.6.1 upgrade (E141) replaced ChronosWithRegressor[bolt_small].
     "AutoGluon": "2026-08-09",
+    # E152: NF_PatchTST_MAE became NF_PatchTST_Bernoulli (median loss removed).
+    "NeuralForecast": "2026-11-07",
 }
 
 

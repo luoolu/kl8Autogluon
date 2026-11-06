@@ -232,5 +232,21 @@ def test_models_train_on_a_single_device(nf_module):
     # With two visible GPUs Lightning defaulted to 2-process DDP, and NCCL
     # failed every run from 2026-09-16 (ncclSystemError, no NF output).
     models = nf_module._build_neural_forecast_models(max_steps=1)
-    assert len(models) == 3
+    assert len(models) == 2
     assert all(model.trainer_kwargs.get("devices") == 1 for model in models)
+
+
+def test_every_model_predicts_a_probability_not_a_median(nf_module):
+    """E152: MAE-trained NHITS/PatchTST predict the median of a 0/1 series (~0).
+
+    PatchTST scores averaged 0.115 and shared 11.3/20 numbers with the previous
+    draw. Every model must use the Bernoulli likelihood, whose alias column is
+    the predicted probability. NHITS is gone: its forward pass adds the last
+    observed value, so on 0/1 data it echoes the last draw under any loss.
+    """
+    models = nf_module._build_neural_forecast_models(max_steps=1)
+    for model in models:
+        assert type(model.loss).__name__ == "DistributionLoss", model.alias
+        assert model.loss.distribution == "Bernoulli", model.alias
+        assert model.alias.endswith("_Bernoulli"), model.alias
+    assert {m.alias for m in models} == {"DeepAR_Bernoulli", "PatchTST_Bernoulli"}

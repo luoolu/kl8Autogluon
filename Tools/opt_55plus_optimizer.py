@@ -21,6 +21,7 @@ Outputs:
   Forecasted/kl8/<date>/opt_55plus.json
   Forecasted/kl8/<date>/OPTIMIZED_55PLUS.md
 """
+
 from __future__ import annotations
 
 import argparse
@@ -150,7 +151,8 @@ def s4_sparse_nf_density_scores(date_dir: Path) -> Dict[int, float]:
     if nf_scores_p.exists():
         df = pd.read_csv(nf_scores_p)
         for _, row in df.iterrows():
-            if str(row["model"]) != "PatchTST_MAE":
+            # Alias was PatchTST_MAE until E152; historic snapshots keep it.
+            if not str(row["model"]).startswith("PatchTST"):
                 continue
             num_cols = [c for c in df.columns if c.startswith("num_")]
             vals = [(int(c.split("_")[-1]), float(row[c])) for c in num_cols]
@@ -552,12 +554,23 @@ def main() -> None:
         bt = backtest_against(args.date, args.backtest_draw)
         print()
         print("BACKTEST against draw:", bt["draw"])
-        for k in ("seed", "anchor_20", "conservative_20", "insurance_22", "jackpot_25", "complement_20", "twin_union_30plus", "zb_balanced_20", "zb_insurance_22", "zb_jackpot_25"):
+        for k in (
+            "seed",
+            "anchor_20",
+            "conservative_20",
+            "insurance_22",
+            "jackpot_25",
+            "complement_20",
+            "twin_union_30plus",
+            "zb_balanced_20",
+            "zb_insurance_22",
+            "zb_jackpot_25",
+        ):
             v = bt.get(k)
             if v is None:
                 continue
             print(
-                f"  {k:>20s}: {v['hits']}/{v['size']} = {v['rate']*100:.1f}%  hits={v['hit_numbers']}"
+                f"  {k:>20s}: {v['hits']}/{v['size']} = {v['rate'] * 100:.1f}%  hits={v['hit_numbers']}"
             )
 
 

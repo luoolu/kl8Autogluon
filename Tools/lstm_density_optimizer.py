@@ -11,6 +11,7 @@ This report is deliberately narrower than ``lstm_xlstm_deep_analysis.py``:
 The implementation only uses existing prediction CSVs and actual draws. It does
 not train models.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -201,7 +202,9 @@ def load_sparse_history(
             continue
         if date_dir.name not in actuals:
             continue
-        preds = read_sparse_predictions(date_dir / "sparse_predictions.csv", prefix=prefix)
+        preds = read_sparse_predictions(
+            date_dir / "sparse_predictions.csv", prefix=prefix
+        )
         if preds:
             history[date_dir.name] = preds
     return history
@@ -324,12 +327,11 @@ def _z_normalize(scores: dict[int, float]) -> dict[int, float]:
     vals = list(scores.values())
     mean_v = sum(vals) / len(vals)
     var = sum((v - mean_v) ** 2 for v in vals) / len(vals)
-    std = var ** 0.5
+    std = var**0.5
     if std < 1e-9:
         return {n: 0.0 for n in range(1, NUMBER_UNIVERSE + 1)}
     return {
-        n: (scores.get(n, mean_v) - mean_v) / std
-        for n in range(1, NUMBER_UNIVERSE + 1)
+        n: (scores.get(n, mean_v) - mean_v) / std for n in range(1, NUMBER_UNIVERSE + 1)
     }
 
 
@@ -410,10 +412,14 @@ def walk_forward_recency_winner_pool(
             # Cold start: pick any predicate-matching label
             picked_labels = sorted(today_preds)[:config_top_k]
         pool = build_vote_pool(today_preds, picked_labels, pool_size=pool_size)
-        days.append(PoolDay(
-            date=date, picked_labels=picked_labels, pool=pool,
-            hits=len(pool & actuals[date]),
-        ))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=picked_labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -464,16 +470,20 @@ def walk_forward_multi_pool_majority(
             votes.update(p)
         qualifying = [n for n, c in votes.items() if c >= min_pools]
         if pool_size_cap is not None and len(qualifying) > pool_size_cap:
-            qualifying = sorted(
-                qualifying, key=lambda n: (-votes[n], n)
-            )[:pool_size_cap]
+            qualifying = sorted(qualifying, key=lambda n: (-votes[n], n))[
+                :pool_size_cap
+            ]
         elif pool_size_cap is None:
             qualifying.sort()
         new_pool = set(qualifying)
-        days.append(PoolDay(
-            date=date, picked_labels=pool_labels, pool=new_pool,
-            hits=len(new_pool & actuals[date]),
-        ))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=pool_labels,
+                pool=new_pool,
+                hits=len(new_pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -500,13 +510,17 @@ def walk_forward_meta_of_strategies_pool(
     for res in pool_results:
         by_strategy.append({day.date: day for day in res.days})
     # Common dates ordered.
-    common_dates = sorted(set.intersection(*[set(s.keys()) for s in by_strategy])) if by_strategy else []
+    common_dates = (
+        sorted(set.intersection(*[set(s.keys()) for s in by_strategy]))
+        if by_strategy
+        else []
+    )
     days: list[PoolDay] = []
     for idx, date in enumerate(common_dates):
         if date not in actuals:
             continue
         # Score each constituent over its last `history_window` days strictly < date.
-        prior_dates = common_dates[max(0, idx - history_window): idx]
+        prior_dates = common_dates[max(0, idx - history_window) : idx]
         if not prior_dates:
             picked_idx = fallback_idx
         else:
@@ -532,12 +546,14 @@ def walk_forward_meta_of_strategies_pool(
         chosen_day = by_strategy[picked_idx].get(date)
         if not chosen_day:
             continue
-        days.append(PoolDay(
-            date=date,
-            picked_labels=[pool_results[picked_idx].name],
-            pool=set(chosen_day.pool),
-            hits=len(set(chosen_day.pool) & actuals[date]),
-        ))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=[pool_results[picked_idx].name],
+                pool=set(chosen_day.pool),
+                hits=len(set(chosen_day.pool) & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -602,14 +618,18 @@ def walk_forward_score_blend_pool(
         for lab in preds:
             all_v.update(preds[lab])
         persistence = _compute_prediction_persistence(
-            lstm_history, before_date=date, baseline_rate=baseline_rate,
+            lstm_history,
+            before_date=date,
+            baseline_rate=baseline_rate,
         )
         lstm_sel_raw = {
             n: (
                 (sota_v[n] / n_l_sota)
                 * (1.0 - all_v[n] / n_l_all)
                 * _staple_penalty_factor(
-                    persistence[n], penalty=persistence_penalty, baseline_rate=baseline_rate,
+                    persistence[n],
+                    penalty=persistence_penalty,
+                    baseline_rate=baseline_rate,
                 )
             )
             for n in range(1, NUMBER_UNIVERSE + 1)
@@ -617,16 +637,24 @@ def walk_forward_score_blend_pool(
         # Optional E80 negative-edge blacklist
         if blacklist_size > 0:
             neg_edge = _compute_negative_edge_score(
-                lstm_history, actuals,
-                before_date=date, lookback_draws=edge_lookback, baseline_rate=baseline_rate,
+                lstm_history,
+                actuals,
+                before_date=date,
+                lookback_draws=edge_lookback,
+                baseline_rate=baseline_rate,
             )
-            blacklist = set(sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size])
+            blacklist = set(
+                sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size]
+            )
         else:
             blacklist = set()
 
         lstm_z = _z_normalize(lstm_sel_raw)
 
         # ---- NF NHITS / PatchTST ----
+        # E152: NHITS is no longer trained (structural echo); only 17 historic
+        # days have a row. An absent row z-normalises to zeros, so w_nhits adds
+        # nothing, which is what these blends have effectively done all along.
         nf_today = nf_score_history.get(date, {})
         nhits_z = _z_normalize(
             next((s for k, s in nf_today.items() if "NHITS" in k), {})
@@ -656,7 +684,14 @@ def walk_forward_score_blend_pool(
         }
         ordered = sorted(total, key=lambda n: (-total[n], n))
         pool = set(ordered[:pool_size])
-        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -703,7 +738,9 @@ def load_ag_history(actuals: dict[str, set[int]]) -> dict[str, dict[int, float]]
     return history
 
 
-def merge_histories(*histories: dict[str, dict[str, set[int]]]) -> dict[str, dict[str, set[int]]]:
+def merge_histories(
+    *histories: dict[str, dict[str, set[int]]],
+) -> dict[str, dict[str, set[int]]]:
     merged: dict[str, dict[str, set[int]]] = {}
     for history in histories:
         for date, preds in history.items():
@@ -736,7 +773,9 @@ def build_day_summary(
             "xlstm": xlstm,
             "has_xlstm": bool(xlstm),
             "lstm_max": max((int(row["hits"]) for row in lstm), default=0),
-            "xlstm_max": max((int(row["hits"]) for row in xlstm), default=0) if xlstm else None,
+            "xlstm_max": max((int(row["hits"]) for row in xlstm), default=0)
+            if xlstm
+            else None,
         }
     return summary
 
@@ -892,8 +931,14 @@ def build_vote_pool_ordered(
 
 
 ZONE_BOUNDS: tuple[tuple[int, int], ...] = (
-    (1, 10), (11, 20), (21, 30), (31, 40),
-    (41, 50), (51, 60), (61, 70), (71, 80),
+    (1, 10),
+    (11, 20),
+    (21, 30),
+    (31, 40),
+    (41, 50),
+    (51, 60),
+    (61, 70),
+    (71, 80),
 )
 
 
@@ -934,8 +979,13 @@ def zone_rebalance_pool_set(
             key=lambda n: (votes.get(n, 0), n),
         )
         fill_candidates = sorted(
-            (n for n in candidates
-             if _zone_of(n) == fill_zone and n not in new_pool and votes.get(n, 0) > 0),
+            (
+                n
+                for n in candidates
+                if _zone_of(n) == fill_zone
+                and n not in new_pool
+                and votes.get(n, 0) > 0
+            ),
             key=lambda n: (-votes.get(n, 0), n),
         )
         if not thin_candidates or not fill_candidates:
@@ -976,15 +1026,21 @@ def zone_rebalance_pool(
     for day in base.days:
         votes = _votes_for_date(day.date, *histories)
         rebalanced = zone_rebalance_pool_set(
-            day.pool, votes, min_target=min_target, max_target=max_target,
+            day.pool,
+            votes,
+            min_target=min_target,
+            max_target=max_target,
         )
         actual = actuals.get(day.date, set())
-        new_days.append(PoolDay(
-            date=day.date,
-            picked_labels=list(day.picked_labels) + [f"zone_rebal[{min_target},{max_target}]"],
-            pool=rebalanced,
-            hits=len(rebalanced & actual),
-        ))
+        new_days.append(
+            PoolDay(
+                date=day.date,
+                picked_labels=list(day.picked_labels)
+                + [f"zone_rebal[{min_target},{max_target}]"],
+                pool=rebalanced,
+                hits=len(rebalanced & actual),
+            )
+        )
     return summarize_days(name, new_days)
 
 
@@ -1019,7 +1075,9 @@ def walk_forward_topk_vote_pool(
     name: str | None = None,
 ) -> PoolBacktest:
     """Walk-forward: select top-K configs by past ge8 rate, then vote into 20 nums."""
-    min_label_history = min_label_history if min_label_history is not None else min_history_days
+    min_label_history = (
+        min_label_history if min_label_history is not None else min_history_days
+    )
     days: list[PoolDay] = []
     dates = sorted(history)
     for idx, date in enumerate(dates):
@@ -1037,7 +1095,14 @@ def walk_forward_topk_vote_pool(
         if not labels:
             continue
         pool = build_vote_pool(preds, labels, pool_size=pool_size)
-        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name or f"top{top_k}_vote{pool_size}", days)
 
 
@@ -1066,7 +1131,14 @@ def walk_forward_filter_vote_pool(
         if not labels:
             continue
         pool = build_vote_pool(preds, sorted(labels), pool_size=pool_size)
-        days.append(PoolDay(date=date, picked_labels=sorted(labels), pool=pool, hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=sorted(labels),
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -1134,7 +1206,9 @@ def _compute_overdue_numbers(
     for i, d in enumerate(dated):
         for n in actuals[d]:
             last_seen[n] = i
-    return sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (last_seen.get(n, -1), n))
+    return sorted(
+        range(1, NUMBER_UNIVERSE + 1), key=lambda n: (last_seen.get(n, -1), n)
+    )
 
 
 def _compute_prediction_persistence(
@@ -1241,7 +1315,14 @@ def walk_forward_topk_recent_vote_pool(
         if not labels:
             continue
         pool = build_vote_pool(preds, labels, pool_size=pool_size)
-        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name or f"top{top_k}_recent{lookback}_vote{pool_size}", days)
 
 
@@ -1266,8 +1347,12 @@ def walk_forward_cold_supplement_pool(
         if not labels:
             continue
         core = build_vote_pool(preds, labels, pool_size=core_size)
-        cold_n = pool_size - len(core)  # recomputed after core build to handle underfill
-        cold_sorted = _compute_cold_numbers(actuals, before_date=date, window=cold_window)
+        cold_n = pool_size - len(
+            core
+        )  # recomputed after core build to handle underfill
+        cold_sorted = _compute_cold_numbers(
+            actuals, before_date=date, window=cold_window
+        )
         supplement: list[int] = []
         for n in cold_sorted:
             if len(supplement) >= cold_n:
@@ -1275,7 +1360,14 @@ def walk_forward_cold_supplement_pool(
             if n not in core:
                 supplement.append(n)
         pool = core | set(supplement)
-        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -1307,7 +1399,14 @@ def walk_forward_overdue_supplement_pool(
             if n not in core:
                 supplement.append(n)
         pool = core | set(supplement)
-        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -1342,7 +1441,8 @@ def walk_forward_sparse_only_pool(
         all_preds = sparse_history[date]
         if label_filter:
             preds = {
-                label: nums for label, nums in all_preds.items()
+                label: nums
+                for label, nums in all_preds.items()
                 if any(tok in label for tok in label_filter)
             }
         else:
@@ -1351,7 +1451,14 @@ def walk_forward_sparse_only_pool(
             continue
         labels = sorted(preds)
         pool = build_vote_pool(preds, labels, pool_size=pool_size)
-        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
         _ = min_history_days  # accepted for API parity; sparse signal is opaque
     return summarize_days(name, days)
 
@@ -1388,7 +1495,8 @@ def walk_forward_sparse_supplement_pool(
         sparse_preds = sparse_history.get(date, {})
         if label_filter:
             sparse_preds = {
-                label: nums for label, nums in sparse_preds.items()
+                label: nums
+                for label, nums in sparse_preds.items()
                 if any(tok in label for tok in label_filter)
             }
         sparse_votes: Counter = Counter()
@@ -1399,7 +1507,7 @@ def walk_forward_sparse_supplement_pool(
             (n for n in sparse_votes if n not in core),
             key=lambda n: (-sparse_votes[n], n),
         )
-        supplement: list[int] = list(sparse_supp_sorted[:pool_size - len(core)])
+        supplement: list[int] = list(sparse_supp_sorted[: pool_size - len(core)])
         # If sparse missing or under-fills, top up with overdue (deterministic fallback).
         if len(supplement) < pool_size - len(core):
             overdue_sorted = _compute_overdue_numbers(actuals, before_date=date)
@@ -1409,7 +1517,14 @@ def walk_forward_sparse_supplement_pool(
                 if n not in core and n not in supplement:
                     supplement.append(n)
         pool = core | set(supplement)
-        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -1441,7 +1556,8 @@ def walk_forward_nf_only_pool(
         all_preds = nf_history[date]
         if label_filter:
             preds = {
-                label: nums for label, nums in all_preds.items()
+                label: nums
+                for label, nums in all_preds.items()
                 if any(tok in label for tok in label_filter)
             }
         else:
@@ -1450,7 +1566,14 @@ def walk_forward_nf_only_pool(
             continue
         labels = sorted(preds)
         pool = build_vote_pool(preds, labels, pool_size=pool_size)
-        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
         _ = min_history_days  # accepted for API parity
     return summarize_days(name, days)
 
@@ -1485,7 +1608,8 @@ def walk_forward_nf_supplement_pool(
         nf_preds = nf_history.get(date, {})
         if label_filter:
             nf_preds = {
-                label: nums for label, nums in nf_preds.items()
+                label: nums
+                for label, nums in nf_preds.items()
                 if any(tok in label for tok in label_filter)
             }
         nf_votes: Counter = Counter()
@@ -1495,7 +1619,7 @@ def walk_forward_nf_supplement_pool(
             (n for n in nf_votes if n not in core),
             key=lambda n: (-nf_votes[n], n),
         )
-        supplement: list[int] = list(nf_supp_sorted[:pool_size - len(core)])
+        supplement: list[int] = list(nf_supp_sorted[: pool_size - len(core)])
         if len(supplement) < pool_size - len(core):
             overdue_sorted = _compute_overdue_numbers(actuals, before_date=date)
             for n in overdue_sorted:
@@ -1504,7 +1628,14 @@ def walk_forward_nf_supplement_pool(
                 if n not in core and n not in supplement:
                     supplement.append(n)
         pool = core | set(supplement)
-        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -1531,7 +1662,9 @@ def walk_forward_mixed_supplement_pool(
         if not labels:
             continue
         core = build_vote_pool(preds, labels, pool_size=core_size)
-        cold_sorted = _compute_cold_numbers(actuals, before_date=date, window=cold_window)
+        cold_sorted = _compute_cold_numbers(
+            actuals, before_date=date, window=cold_window
+        )
         overdue_sorted = _compute_overdue_numbers(actuals, before_date=date)
         supplement: set[int] = set()
         for n in cold_sorted:
@@ -1551,7 +1684,14 @@ def walk_forward_mixed_supplement_pool(
             if n not in core and n not in supplement:
                 supplement.add(n)
         pool = core | supplement
-        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -1598,7 +1738,9 @@ def walk_forward_recent_supplement_pool(
         if not labels:
             continue
         core = build_vote_pool(preds, labels, pool_size=core_size)
-        cold_sorted = _compute_cold_numbers(actuals, before_date=date, window=cold_window)
+        cold_sorted = _compute_cold_numbers(
+            actuals, before_date=date, window=cold_window
+        )
         supplement: list[int] = []
         for n in cold_sorted:
             if len(supplement) >= pool_size - len(core):
@@ -1606,7 +1748,14 @@ def walk_forward_recent_supplement_pool(
             if n not in core:
                 supplement.append(n)
         pool = core | set(supplement)
-        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -1631,13 +1780,17 @@ def walk_forward_vote_replace_pool(
         labels = sorted(label for label in preds if _label_predicate(label, predicate))
         if not labels:
             continue
-        top_nums, ranked_all = build_vote_pool_ordered(preds, labels, pool_size=pool_size)
+        top_nums, ranked_all = build_vote_pool_ordered(
+            preds, labels, pool_size=pool_size
+        )
         # The weakest pool members are the last n_replace in top_nums ordering
         # Preserve top (pool_size - n_replace) by vote, replace bottom n_replace
         keep = set(top_nums[: pool_size - n_replace])
         replaceable = set(top_nums[pool_size - n_replace :])
         if replace_source == "cold":
-            candidates = _compute_cold_numbers(actuals, before_date=date, window=cold_window)
+            candidates = _compute_cold_numbers(
+                actuals, before_date=date, window=cold_window
+            )
         else:
             candidates = _compute_overdue_numbers(actuals, before_date=date)
         replacements: list[int] = []
@@ -1653,7 +1806,14 @@ def walk_forward_vote_replace_pool(
                 if len(pool) >= pool_size:
                     break
                 pool.add(n)
-        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -1680,14 +1840,23 @@ def walk_forward_precision_weighted_pool(
         labels = sorted(label for label in preds if _label_predicate(label, predicate))
         if not labels:
             continue
-        prec = _compute_precision_weights(history, actuals, before_date=date, shrink_alpha=shrink_alpha)
+        prec = _compute_precision_weights(
+            history, actuals, before_date=date, shrink_alpha=shrink_alpha
+        )
         weighted: Counter = Counter()
         for label in labels:
             for n in preds[label]:
                 weighted[n] += prec[n]
         ordered = sorted(weighted, key=lambda n: (-weighted[n], n))
         pool = set(ordered[:pool_size])
-        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -1713,9 +1882,13 @@ def walk_forward_precision_filtered_pool(
         labels = sorted(label for label in preds if _label_predicate(label, predicate))
         if not labels:
             continue
-        prec = _compute_precision_weights(history, actuals, before_date=date, shrink_alpha=0.7)
+        prec = _compute_precision_weights(
+            history, actuals, before_date=date, shrink_alpha=0.7
+        )
         # Build extended ranked list then filter
-        top, ranked_all = build_vote_pool_ordered(preds, labels, pool_size=pool_size + 20)
+        top, ranked_all = build_vote_pool_ordered(
+            preds, labels, pool_size=pool_size + 20
+        )
         pool: list[int] = []
         for n in top + [x for x in ranked_all if x not in top]:
             if len(pool) >= pool_size:
@@ -1728,7 +1901,14 @@ def walk_forward_precision_filtered_pool(
                 break
             if n not in pool:
                 pool.append(n)
-        days.append(PoolDay(date=date, picked_labels=labels, pool=set(pool[:pool_size]), hits=len(set(pool[:pool_size]) & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=labels,
+                pool=set(pool[:pool_size]),
+                hits=len(set(pool[:pool_size]) & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -1758,13 +1938,13 @@ def walk_forward_selectivity_pool(
             continue
         preds = history[date]
         sota_labels = sorted(l for l in preds if _label_predicate(l, predicate))
-        all_labels  = sorted(preds)
+        all_labels = sorted(preds)
         if not sota_labels or not all_labels:
             continue
         n_sota = len(sota_labels)
-        n_all  = len(all_labels)
+        n_all = len(all_labels)
         sota_votes: Counter[int] = Counter()
-        all_votes:  Counter[int] = Counter()
+        all_votes: Counter[int] = Counter()
         for l in sota_labels:
             sota_votes.update(preds[l])
         for l in all_labels:
@@ -1787,12 +1967,22 @@ def walk_forward_selectivity_pool(
         if n_overdue > 0:
             overdue_all = _compute_overdue_numbers(actuals, before_date=date)
             for n in overdue_all:
-                if len([x for x in supplement if x not in core_set]) >= n_cold + n_overdue:
+                if (
+                    len([x for x in supplement if x not in core_set])
+                    >= n_cold + n_overdue
+                ):
                     break
                 if n not in core_set and n not in supplement:
                     supplement.add(n)
         pool = core_set | supplement
-        days.append(PoolDay(date=date, picked_labels=sota_labels, pool=pool, hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=sota_labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -1818,13 +2008,13 @@ def walk_forward_sel_product_pool(
             continue
         preds = history[date]
         sota_labels = sorted(l for l in preds if _label_predicate(l, predicate))
-        all_labels  = sorted(preds)
+        all_labels = sorted(preds)
         if not sota_labels or not all_labels:
             continue
         n_sota = len(sota_labels)
-        n_all  = len(all_labels)
+        n_all = len(all_labels)
         sota_votes: Counter[int] = Counter()
-        all_votes:  Counter[int] = Counter()
+        all_votes: Counter[int] = Counter()
         for l in sota_labels:
             sota_votes.update(preds[l])
         for l in all_labels:
@@ -1836,11 +2026,26 @@ def walk_forward_sel_product_pool(
         overdue_ordered = _compute_overdue_numbers(actuals, before_date=date)
         overdue_rank = {n: i for i, n in enumerate(overdue_ordered)}
         combined = {
-            n: selectivity[n] * (1.0 + overdue_boost * (NUMBER_UNIVERSE - overdue_rank[n]) / NUMBER_UNIVERSE)
+            n: selectivity[n]
+            * (
+                1.0
+                + overdue_boost * (NUMBER_UNIVERSE - overdue_rank[n]) / NUMBER_UNIVERSE
+            )
             for n in range(1, NUMBER_UNIVERSE + 1)
         }
-        pool = set(sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-combined[n], n))[:pool_size])
-        days.append(PoolDay(date=date, picked_labels=sota_labels, pool=pool, hits=len(pool & actuals[date])))
+        pool = set(
+            sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-combined[n], n))[
+                :pool_size
+            ]
+        )
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=sota_labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -1915,7 +2120,14 @@ def walk_forward_staple_penalized_selectivity_pool(
                 if n not in core_set and n not in supplement:
                     supplement.add(n)
         pool = core_set | supplement
-        days.append(PoolDay(date=date, picked_labels=sota_labels, pool=pool, hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=sota_labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -2003,7 +2215,8 @@ def walk_forward_blacklist_selectivity_pool(
             history, before_date=date, baseline_rate=baseline_rate
         )
         neg_edge = _compute_negative_edge_score(
-            history, actuals,
+            history,
+            actuals,
             before_date=date,
             lookback_draws=edge_lookback,
             baseline_rate=baseline_rate,
@@ -2042,7 +2255,14 @@ def walk_forward_blacklist_selectivity_pool(
                     continue
                 supplement.add(n)
         pool = core_set | supplement
-        days.append(PoolDay(date=date, picked_labels=sota_labels, pool=pool, hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=sota_labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -2098,14 +2318,21 @@ def walk_forward_triple_fusion_pool(
         for lab in l_preds:
             l_all_v.update(l_preds[lab])
         persistence = _compute_prediction_persistence(
-            lstm_history, before_date=date, baseline_rate=baseline_rate,
+            lstm_history,
+            before_date=date,
+            baseline_rate=baseline_rate,
         )
         if blacklist_size > 0:
             neg_edge = _compute_negative_edge_score(
-                lstm_history, actuals,
-                before_date=date, lookback_draws=edge_lookback, baseline_rate=baseline_rate,
+                lstm_history,
+                actuals,
+                before_date=date,
+                lookback_draws=edge_lookback,
+                baseline_rate=baseline_rate,
             )
-            blacklist = set(sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size])
+            blacklist = set(
+                sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size]
+            )
         else:
             blacklist = set()
 
@@ -2114,7 +2341,11 @@ def walk_forward_triple_fusion_pool(
             n: (
                 (l_sota_v[n] / n_l_sota)
                 * (1.0 - l_all_v[n] / n_l_all)
-                * _staple_penalty_factor(persistence[n], penalty=persistence_penalty, baseline_rate=baseline_rate)
+                * _staple_penalty_factor(
+                    persistence[n],
+                    penalty=persistence_penalty,
+                    baseline_rate=baseline_rate,
+                )
             )
             for n in range(1, NUMBER_UNIVERSE + 1)
         }
@@ -2122,7 +2353,9 @@ def walk_forward_triple_fusion_pool(
         # xLSTM staple-aware selectivity (if available for this date)
         x_preds = xlstm_history.get(date, {})
         if x_preds:
-            x_sota = sorted(lab for lab in x_preds if _label_predicate(lab, xlstm_predicate))
+            x_sota = sorted(
+                lab for lab in x_preds if _label_predicate(lab, xlstm_predicate)
+            )
             if x_sota:
                 n_x_sota = len(x_sota)
                 n_x_all = len(x_preds)
@@ -2133,10 +2366,7 @@ def walk_forward_triple_fusion_pool(
                 for lab in x_preds:
                     x_all_v.update(x_preds[lab])
                 xlstm_score = {
-                    n: (
-                        (x_sota_v[n] / n_x_sota)
-                        * (1.0 - x_all_v[n] / n_x_all)
-                    )
+                    n: ((x_sota_v[n] / n_x_sota) * (1.0 - x_all_v[n] / n_x_all))
                     for n in range(1, NUMBER_UNIVERSE + 1)
                 }
             else:
@@ -2171,10 +2401,14 @@ def walk_forward_triple_fusion_pool(
                 ov_supp.add(n)
 
         pool = core | ov_supp
-        days.append(PoolDay(
-            date=date, picked_labels=l_sota, pool=pool,
-            hits=len(pool & actuals[date]),
-        ))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=l_sota,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -2262,7 +2496,7 @@ def _compute_recency_decay_score(
     scores: dict[int, float] = {n: 0.0 for n in range(1, NUMBER_UNIVERSE + 1)}
     for j, d in enumerate(dated):
         age = len(dated) - 1 - j
-        weight = decay ** age
+        weight = decay**age
         for n in actuals[d]:
             scores[n] += weight
     return scores
@@ -2289,18 +2523,25 @@ def walk_forward_pure_stat_pool(
         if date not in actuals:
             continue
         if method == "freq":
-            scores = _compute_pure_freq_score(actuals, before_date=date,
-                                              lookback_draws=lookback_draws)
+            scores = _compute_pure_freq_score(
+                actuals, before_date=date, lookback_draws=lookback_draws
+            )
         elif method == "recency_decay":
-            scores = _compute_recency_decay_score(actuals, before_date=date,
-                                                  lookback_draws=lookback_draws,
-                                                  decay=decay)
+            scores = _compute_recency_decay_score(
+                actuals, before_date=date, lookback_draws=lookback_draws, decay=decay
+            )
         else:
             raise ValueError(f"Unknown method: {method}")
         ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-scores[n], n))
         pool = set(ordered[:pool_size])
-        days.append(PoolDay(date=date, picked_labels=[method], pool=pool,
-                            hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=[method],
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -2349,14 +2590,21 @@ def walk_forward_coverage_augmented_pool(
         for label in all_labels:
             all_votes.update(preds[label])
         persistence = _compute_prediction_persistence(
-            lstm_history, before_date=date, baseline_rate=baseline_rate,
+            lstm_history,
+            before_date=date,
+            baseline_rate=baseline_rate,
         )
         if blacklist_size > 0:
             neg_edge = _compute_negative_edge_score(
-                lstm_history, actuals, before_date=date,
-                lookback_draws=edge_lookback, baseline_rate=baseline_rate,
+                lstm_history,
+                actuals,
+                before_date=date,
+                lookback_draws=edge_lookback,
+                baseline_rate=baseline_rate,
             )
-            blacklist = set(sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size])
+            blacklist = set(
+                sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size]
+            )
         else:
             blacklist = set()
 
@@ -2364,8 +2612,11 @@ def walk_forward_coverage_augmented_pool(
             n: (
                 (sota_votes[n] / n_sota)
                 * (1.0 - all_votes[n] / n_all)
-                * _staple_penalty_factor(persistence[n], penalty=persistence_penalty,
-                                         baseline_rate=baseline_rate)
+                * _staple_penalty_factor(
+                    persistence[n],
+                    penalty=persistence_penalty,
+                    baseline_rate=baseline_rate,
+                )
             )
             for n in range(1, NUMBER_UNIVERSE + 1)
             if n not in blacklist
@@ -2377,11 +2628,15 @@ def walk_forward_coverage_augmented_pool(
         cov_supp: set[int] = set()
         if n_coverage > 0:
             cov_score = _compute_coverage_gap_score(
-                lstm_history, actuals, before_date=date,
-                lookback_draws=coverage_lookback, baseline_rate=baseline_rate,
+                lstm_history,
+                actuals,
+                before_date=date,
+                lookback_draws=coverage_lookback,
+                baseline_rate=baseline_rate,
             )
-            cov_ordered = sorted(range(1, NUMBER_UNIVERSE + 1),
-                                 key=lambda n: (-cov_score[n], n))
+            cov_ordered = sorted(
+                range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-cov_score[n], n)
+            )
             for n in cov_ordered:
                 if len(cov_supp) >= n_coverage:
                     break
@@ -2409,8 +2664,14 @@ def walk_forward_coverage_augmented_pool(
                     break
                 if n not in pool:
                     pool.add(n)
-        days.append(PoolDay(date=date, picked_labels=sota_labels, pool=pool,
-                            hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=sota_labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -2463,10 +2724,13 @@ def walk_forward_ag_blacklist_pool(
         for label in all_labels:
             all_votes.update(preds[label])
         persistence = _compute_prediction_persistence(
-            lstm_history, before_date=date, baseline_rate=baseline_rate,
+            lstm_history,
+            before_date=date,
+            baseline_rate=baseline_rate,
         )
         neg_edge = _compute_negative_edge_score(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             before_date=date,
             lookback_draws=edge_lookback,
             baseline_rate=baseline_rate,
@@ -2479,7 +2743,9 @@ def walk_forward_ag_blacklist_pool(
                 (sota_votes[n] / n_sota)
                 * (1.0 - all_votes[n] / n_all)
                 * _staple_penalty_factor(
-                    persistence[n], penalty=persistence_penalty, baseline_rate=baseline_rate,
+                    persistence[n],
+                    penalty=persistence_penalty,
+                    baseline_rate=baseline_rate,
                 )
             )
             for n in range(1, NUMBER_UNIVERSE + 1)
@@ -2491,7 +2757,9 @@ def walk_forward_ag_blacklist_pool(
         ag_rate = ag_history.get(date, {})
         ag_supp: set[int] = set()
         if n_ag_supp > 0 and ag_rate:
-            ag_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-ag_rate.get(n, 0.0), n))
+            ag_ordered = sorted(
+                range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-ag_rate.get(n, 0.0), n)
+            )
             for n in ag_ordered:
                 if len(ag_supp) >= n_ag_supp:
                     break
@@ -2519,7 +2787,14 @@ def walk_forward_ag_blacklist_pool(
                 ov_supp.add(n)
 
         pool = core | ag_supp | ov_supp
-        days.append(PoolDay(date=date, picked_labels=sota_labels, pool=pool, hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=sota_labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -2572,16 +2847,21 @@ def walk_forward_ag_weighted_pool(
         for label in all_labels:
             all_votes.update(preds[label])
         persistence = _compute_prediction_persistence(
-            lstm_history, before_date=date, baseline_rate=baseline_rate,
+            lstm_history,
+            before_date=date,
+            baseline_rate=baseline_rate,
         )
         if blacklist_size > 0:
             neg_edge = _compute_negative_edge_score(
-                lstm_history, actuals,
+                lstm_history,
+                actuals,
                 before_date=date,
                 lookback_draws=edge_lookback,
                 baseline_rate=baseline_rate,
             )
-            blacklist = set(sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size])
+            blacklist = set(
+                sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size]
+            )
         else:
             blacklist = set()
 
@@ -2589,8 +2869,8 @@ def walk_forward_ag_weighted_pool(
         max_ag = max(ag_rate.values()) if ag_rate else 0.0
         ag_norm = (
             {n: ag_rate.get(n, 0.0) / max_ag for n in range(1, NUMBER_UNIVERSE + 1)}
-            if max_ag > 0 else
-            {n: 0.0 for n in range(1, NUMBER_UNIVERSE + 1)}
+            if max_ag > 0
+            else {n: 0.0 for n in range(1, NUMBER_UNIVERSE + 1)}
         )
 
         scores = {}
@@ -2601,7 +2881,9 @@ def walk_forward_ag_weighted_pool(
                 (sota_votes[n] / n_sota)
                 * (1.0 - all_votes[n] / n_all)
                 * _staple_penalty_factor(
-                    persistence[n], penalty=persistence_penalty, baseline_rate=baseline_rate,
+                    persistence[n],
+                    penalty=persistence_penalty,
+                    baseline_rate=baseline_rate,
                 )
             )
             ag_factor = ag_prior_alpha + ag_prior_beta * ag_norm[n]
@@ -2620,7 +2902,14 @@ def walk_forward_ag_weighted_pool(
                 ov_supp.add(n)
 
         pool = core | ov_supp
-        days.append(PoolDay(date=date, picked_labels=sota_labels, pool=pool, hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=sota_labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -2669,14 +2958,18 @@ def walk_forward_ag_lstm_joint_pool(
         for label in all_labels:
             all_votes.update(preds[label])
         persistence = _compute_prediction_persistence(
-            lstm_history, before_date=date, baseline_rate=baseline_rate,
+            lstm_history,
+            before_date=date,
+            baseline_rate=baseline_rate,
         )
         lstm_scores = {
             n: (
                 (sota_votes[n] / n_sota)
                 * (1.0 - all_votes[n] / n_all)
                 * _staple_penalty_factor(
-                    persistence[n], penalty=persistence_penalty, baseline_rate=baseline_rate,
+                    persistence[n],
+                    penalty=persistence_penalty,
+                    baseline_rate=baseline_rate,
                 )
             )
             for n in range(1, NUMBER_UNIVERSE + 1)
@@ -2685,10 +2978,15 @@ def walk_forward_ag_lstm_joint_pool(
 
         if n_ag_supp > 0:
             core_size = pool_size - n_ag_supp - n_overdue
-            core = set(sorted(lstm_scores, key=lambda n: (-lstm_scores[n], n))[:core_size])
+            core = set(
+                sorted(lstm_scores, key=lambda n: (-lstm_scores[n], n))[:core_size]
+            )
             ag_supp: set[int] = set()
             if ag_rate:
-                ag_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-ag_rate.get(n, 0.0), n))
+                ag_ordered = sorted(
+                    range(1, NUMBER_UNIVERSE + 1),
+                    key=lambda n: (-ag_rate.get(n, 0.0), n),
+                )
                 for n in ag_ordered:
                     if len(ag_supp) >= n_ag_supp:
                         break
@@ -2696,14 +2994,20 @@ def walk_forward_ag_lstm_joint_pool(
                         ag_supp.add(n)
             else:
                 # fallback when AG not available: extend core
-                extra = sorted(lstm_scores, key=lambda n: (-lstm_scores[n], n))[core_size:core_size + n_ag_supp]
+                extra = sorted(lstm_scores, key=lambda n: (-lstm_scores[n], n))[
+                    core_size : core_size + n_ag_supp
+                ]
                 ag_supp = set(extra)
         else:
             # Mode A: multiplicative AG boost
             if ag_rate and ag_beta > 0.0:
                 scores = {
-                    n: lstm_scores[n] * (
-                        1.0 + ag_beta * max(0.0, ag_rate.get(n, baseline_rate) - baseline_rate) / baseline_rate
+                    n: lstm_scores[n]
+                    * (
+                        1.0
+                        + ag_beta
+                        * max(0.0, ag_rate.get(n, baseline_rate) - baseline_rate)
+                        / baseline_rate
                     )
                     for n in range(1, NUMBER_UNIVERSE + 1)
                 }
@@ -2722,7 +3026,14 @@ def walk_forward_ag_lstm_joint_pool(
                     ov_supp.add(n)
 
         pool = core | ag_supp | ov_supp
-        days.append(PoolDay(date=date, picked_labels=sota_labels, pool=pool, hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=sota_labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -2749,13 +3060,13 @@ def walk_forward_freq_sel_pool(
             continue
         preds = history[date]
         sota_labels = sorted(l for l in preds if _label_predicate(l, predicate))
-        all_labels  = sorted(preds)
+        all_labels = sorted(preds)
         if not sota_labels or not all_labels:
             continue
         n_sota = len(sota_labels)
-        n_all  = len(all_labels)
+        n_all = len(all_labels)
         sota_votes: Counter[int] = Counter()
-        all_votes:  Counter[int] = Counter()
+        all_votes: Counter[int] = Counter()
         for l in sota_labels:
             sota_votes.update(preds[l])
         for l in all_labels:
@@ -2774,7 +3085,14 @@ def walk_forward_freq_sel_pool(
         cold_all = _compute_cold_numbers(actuals, before_date=date)
         cold = [n for n in cold_all if n not in set(core)][:n_cold]
         pool = set(core) | set(cold)
-        days.append(PoolDay(date=date, picked_labels=sota_labels, pool=pool, hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=sota_labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -2799,10 +3117,15 @@ def meta_jackpot_aware_pool(
     for c in candidates:
         for day in c.days:
             date_to_records.setdefault(day.date, {})[c.name] = {
-                "hits": day.hits, "pool": day.pool, "labels": day.picked_labels,
+                "hits": day.hits,
+                "pool": day.pool,
+                "labels": day.picked_labels,
             }
-    full_dates = sorted(d for d in date_to_records
-                        if all(n in date_to_records[d] for n in candidate_names))
+    full_dates = sorted(
+        d
+        for d in date_to_records
+        if all(n in date_to_records[d] for n in candidate_names)
+    )
     if not full_dates:
         return summarize_days(name, [])
 
@@ -2812,25 +3135,28 @@ def meta_jackpot_aware_pool(
         if i < history_window:
             picked = fallback
         else:
-            recent = full_dates[i - history_window:i]
+            recent = full_dates[i - history_window : i]
             scores: dict[str, float] = {}
             for c_name in candidate_names:
                 hits = [date_to_records[prev][c_name]["hits"] for prev in recent]
                 if hits:
-                    scores[c_name] = (
-                        mean(hits)
-                        + jackpot_bonus * sum(1 for h in hits if h >= 10) / len(hits)
-                    )
+                    scores[c_name] = mean(hits) + jackpot_bonus * sum(
+                        1 for h in hits if h >= 10
+                    ) / len(hits)
                 else:
                     scores[c_name] = 0.0
-            picked = max(candidate_names, key=lambda n: (scores[n], -candidate_names.index(n)))
+            picked = max(
+                candidate_names, key=lambda n: (scores[n], -candidate_names.index(n))
+            )
         rec = date_to_records[d][picked]
-        days_out.append(PoolDay(
-            date=d,
-            picked_labels=[picked] + list(rec["labels"]),
-            pool=set(rec["pool"]),
-            hits=int(rec["hits"]),
-        ))
+        days_out.append(
+            PoolDay(
+                date=d,
+                picked_labels=[picked] + list(rec["labels"]),
+                pool=set(rec["pool"]),
+                hits=int(rec["hits"]),
+            )
+        )
     return summarize_days(name, days_out)
 
 
@@ -2858,10 +3184,15 @@ def meta_recency_weighted_pool(
     for c in candidates:
         for day in c.days:
             date_to_records.setdefault(day.date, {})[c.name] = {
-                "hits": day.hits, "pool": day.pool, "labels": day.picked_labels,
+                "hits": day.hits,
+                "pool": day.pool,
+                "labels": day.picked_labels,
             }
-    full_dates = sorted(d for d in date_to_records
-                        if all(n in date_to_records[d] for n in candidate_names))
+    full_dates = sorted(
+        d
+        for d in date_to_records
+        if all(n in date_to_records[d] for n in candidate_names)
+    )
     if not full_dates:
         return summarize_days(name, [])
 
@@ -2871,7 +3202,7 @@ def meta_recency_weighted_pool(
         if i < history_window:
             picked = fallback
         else:
-            recent = full_dates[i - history_window:i]
+            recent = full_dates[i - history_window : i]
             scores: dict[str, float] = {}
             for c_name in candidate_names:
                 wsum = 0.0
@@ -2882,14 +3213,18 @@ def meta_recency_weighted_pool(
                     wsum += weight * h
                     wnorm += weight
                 scores[c_name] = wsum / wnorm if wnorm else 0.0
-            picked = max(candidate_names, key=lambda n: (scores[n], -candidate_names.index(n)))
+            picked = max(
+                candidate_names, key=lambda n: (scores[n], -candidate_names.index(n))
+            )
         rec = date_to_records[d][picked]
-        days_out.append(PoolDay(
-            date=d,
-            picked_labels=[picked] + list(rec["labels"]),
-            pool=set(rec["pool"]),
-            hits=int(rec["hits"]),
-        ))
+        days_out.append(
+            PoolDay(
+                date=d,
+                picked_labels=[picked] + list(rec["labels"]),
+                pool=set(rec["pool"]),
+                hits=int(rec["hits"]),
+            )
+        )
     return summarize_days(name, days_out)
 
 
@@ -2946,7 +3281,9 @@ def meta_regime_aware_pool(
     for c in candidates:
         for day in c.days:
             date_to_records.setdefault(day.date, {})[c.name] = {
-                "hits": day.hits, "pool": day.pool, "labels": day.picked_labels,
+                "hits": day.hits,
+                "pool": day.pool,
+                "labels": day.picked_labels,
             }
     full_dates = sorted(date_to_records)
 
@@ -2965,12 +3302,14 @@ def meta_regime_aware_pool(
         if picked not in date_to_records[d]:
             continue
         rec = date_to_records[d][picked]
-        days_out.append(PoolDay(
-            date=d,
-            picked_labels=[picked] + list(rec["labels"]),
-            pool=set(rec["pool"]),
-            hits=int(rec["hits"]),
-        ))
+        days_out.append(
+            PoolDay(
+                date=d,
+                picked_labels=[picked] + list(rec["labels"]),
+                pool=set(rec["pool"]),
+                hits=int(rec["hits"]),
+            )
+        )
     return summarize_days(name, days_out)
 
 
@@ -2999,10 +3338,15 @@ def meta_ensemble_pool(
     for c in candidates:
         for day in c.days:
             date_to_records.setdefault(day.date, {})[c.name] = {
-                "hits": day.hits, "pool": day.pool, "labels": day.picked_labels,
+                "hits": day.hits,
+                "pool": day.pool,
+                "labels": day.picked_labels,
             }
-    full_dates = sorted(d for d in date_to_records
-                        if all(n in date_to_records[d] for n in candidate_names))
+    full_dates = sorted(
+        d
+        for d in date_to_records
+        if all(n in date_to_records[d] for n in candidate_names)
+    )
     if not full_dates:
         return summarize_days(name, [])
 
@@ -3012,7 +3356,7 @@ def meta_ensemble_pool(
         if i < history_window:
             chosen = [fallback]
         else:
-            recent = full_dates[i - history_window:i]
+            recent = full_dates[i - history_window : i]
             scores: dict[str, float] = {}
             for n in candidate_names:
                 hits = [date_to_records[prev][n]["hits"] for prev in recent]
@@ -3035,10 +3379,14 @@ def meta_ensemble_pool(
                     pool.add(nbr)
 
         actual = actuals.get(d, set())
-        days_out.append(PoolDay(
-            date=d, picked_labels=list(chosen), pool=pool,
-            hits=len(pool & actual),
-        ))
+        days_out.append(
+            PoolDay(
+                date=d,
+                picked_labels=list(chosen),
+                pool=pool,
+                hits=len(pool & actual),
+            )
+        )
     return summarize_days(name, days_out)
 
 
@@ -3095,10 +3443,15 @@ def meta_weighted_ensemble_pool(
     for c in candidates:
         for day in c.days:
             date_to_records.setdefault(day.date, {})[c.name] = {
-                "hits": day.hits, "pool": day.pool, "labels": day.picked_labels,
+                "hits": day.hits,
+                "pool": day.pool,
+                "labels": day.picked_labels,
             }
-    full_dates = sorted(d for d in date_to_records
-                        if all(n in date_to_records[d] for n in candidate_names))
+    full_dates = sorted(
+        d
+        for d in date_to_records
+        if all(n in date_to_records[d] for n in candidate_names)
+    )
     if not full_dates:
         return summarize_days(name, [])
 
@@ -3108,7 +3461,7 @@ def meta_weighted_ensemble_pool(
         if i < history_window:
             chosen_with_scores = [(fallback, 1.0)]
         else:
-            recent = full_dates[i - history_window:i]
+            recent = full_dates[i - history_window : i]
             scores = {
                 n: _score_meta_hits(
                     [date_to_records[prev][n]["hits"] for prev in recent],
@@ -3144,12 +3497,14 @@ def meta_weighted_ensemble_pool(
                     pool.add(nbr)
 
         actual = actuals.get(d, set())
-        days_out.append(PoolDay(
-            date=d,
-            picked_labels=[nm for nm, _ in chosen_with_scores],
-            pool=pool,
-            hits=len(pool & actual),
-        ))
+        days_out.append(
+            PoolDay(
+                date=d,
+                picked_labels=[nm for nm, _ in chosen_with_scores],
+                pool=pool,
+                hits=len(pool & actual),
+            )
+        )
     return summarize_days(name, days_out)
 
 
@@ -3181,14 +3536,18 @@ def meta_selector_pool(
     for c in candidates:
         for day in c.days:
             date_to_records.setdefault(day.date, {})[c.name] = {
-                "hits": day.hits, "pool": day.pool, "labels": day.picked_labels,
+                "hits": day.hits,
+                "pool": day.pool,
+                "labels": day.picked_labels,
             }
     dates = sorted(date_to_records)
     if not dates:
         return summarize_days(name, [])
     # Only keep dates where ALL candidates have records (so meta picks fairly)
     candidate_names = [c.name for c in candidates]
-    full_dates = [d for d in dates if all(n in date_to_records[d] for n in candidate_names)]
+    full_dates = [
+        d for d in dates if all(n in date_to_records[d] for n in candidate_names)
+    ]
     if not full_dates:
         return summarize_days(name, [])
 
@@ -3198,7 +3557,7 @@ def meta_selector_pool(
         if i < history_window:
             picked = fallback
         else:
-            recent = full_dates[i - history_window:i]
+            recent = full_dates[i - history_window : i]
             scores: dict[str, list[int]] = {n: [] for n in candidate_names}
             for prev in recent:
                 for n in candidate_names:
@@ -3214,7 +3573,10 @@ def meta_selector_pool(
                 ranked = sorted(
                     candidate_names,
                     key=lambda nm: (
-                        -(sum(1 for h in scores[nm] if h >= 8) / max(len(scores[nm]), 1)),
+                        -(
+                            sum(1 for h in scores[nm] if h >= 8)
+                            / max(len(scores[nm]), 1)
+                        ),
                         -(mean(scores[nm]) if scores[nm] else 0.0),
                         nm,
                     ),
@@ -3224,7 +3586,10 @@ def meta_selector_pool(
                     candidate_names,
                     key=lambda nm: (
                         -(mean(scores[nm]) if scores[nm] else 0.0),
-                        -(sum(1 for h in scores[nm] if h >= 8) / max(len(scores[nm]), 1)),
+                        -(
+                            sum(1 for h in scores[nm] if h >= 8)
+                            / max(len(scores[nm]), 1)
+                        ),
                         nm,
                     ),
                 )
@@ -3232,12 +3597,14 @@ def meta_selector_pool(
                 raise ValueError(f"Unknown scoring: {scoring}")
             picked = ranked[0]
         rec = date_to_records[d][picked]
-        days_out.append(PoolDay(
-            date=d,
-            picked_labels=[picked] + list(rec["labels"]),
-            pool=set(rec["pool"]),
-            hits=int(rec["hits"]),
-        ))
+        days_out.append(
+            PoolDay(
+                date=d,
+                picked_labels=[picked] + list(rec["labels"]),
+                pool=set(rec["pool"]),
+                hits=int(rec["hits"]),
+            )
+        )
     return summarize_days(name, days_out)
 
 
@@ -3256,7 +3623,14 @@ def all_vote_pool_backtest(
         preds = history[date]
         labels = sorted(preds)
         pool = build_vote_pool(preds, labels, pool_size=pool_size)
-        days.append(PoolDay(date=date, picked_labels=labels, pool=pool, hits=len(pool & actuals[date])))
+        days.append(
+            PoolDay(
+                date=date,
+                picked_labels=labels,
+                pool=pool,
+                hits=len(pool & actuals[date]),
+            )
+        )
     return summarize_days(name, days)
 
 
@@ -3313,8 +3687,16 @@ def daily_ge8_winners(day_summary: dict, *, key: str, limit: int = 20) -> list[d
 
 
 def _render_rollup_table(title: str, rows: list[FamilyRollup]) -> list[str]:
-    out = [title, "", "| value | n_days | mean day-max | ge8 days | P(day max>=8) | ge10 days | max |", "|---:|---:|---:|---:|---:|---:|---:|"]
-    ranked = sorted(rows, key=lambda row: (-row.ge8_rate, -row.mean_max, -row.max_hit, row.family_value))
+    out = [
+        title,
+        "",
+        "| value | n_days | mean day-max | ge8 days | P(day max>=8) | ge10 days | max |",
+        "|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    ranked = sorted(
+        rows,
+        key=lambda row: (-row.ge8_rate, -row.mean_max, -row.max_hit, row.family_value),
+    )
     for row in ranked:
         out.append(
             f"| {row.family_value} | {row.n_days} | {row.mean_max:.2f} | {row.ge8_days} | "
@@ -3324,11 +3706,23 @@ def _render_rollup_table(title: str, rows: list[FamilyRollup]) -> list[str]:
     return out
 
 
-def _render_config_table(title: str, stats: dict[str, dict], *, min_n: int, limit: int) -> list[str]:
-    out = [title, "", "| # | config | n | mean | ge8 | P(>=8) | ge9 | ge10 | max |", "|---:|---|---:|---:|---:|---:|---:|---:|---:|"]
+def _render_config_table(
+    title: str, stats: dict[str, dict], *, min_n: int, limit: int
+) -> list[str]:
+    out = [
+        title,
+        "",
+        "| # | config | n | mean | ge8 | P(>=8) | ge9 | ge10 | max |",
+        "|---:|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
     ranked = sorted(
         ((label, s) for label, s in stats.items() if int(s["n"]) >= min_n),
-        key=lambda item: (-item[1]["ge8_rate"], -item[1]["mean"], -item[1]["max"], item[0]),
+        key=lambda item: (
+            -item[1]["ge8_rate"],
+            -item[1]["mean"],
+            -item[1]["max"],
+            item[0],
+        ),
     )
     for idx, (label, s) in enumerate(ranked[:limit], 1):
         out.append(
@@ -3340,7 +3734,12 @@ def _render_config_table(title: str, stats: dict[str, dict], *, min_n: int, limi
 
 
 def _render_pool_table(title: str, results: list[PoolBacktest]) -> list[str]:
-    out = [title, "", "| strategy | n | avg pool | mean hits | max | P(>=7) | P(>=8) | P(>=9) | P(>=10) |", "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    out = [
+        title,
+        "",
+        "| strategy | n | avg pool | mean hits | max | P(>=7) | P(>=8) | P(>=9) | P(>=10) |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
     ranked = sorted(results, key=lambda r: (-r.p_ge8, -r.mean, -r.p_ge10, r.name))
     for r in ranked:
         if not r.n:
@@ -3355,44 +3754,101 @@ def _render_pool_table(title: str, results: list[PoolBacktest]) -> list[str]:
 
 def build_analysis(date: str) -> tuple[str, dict]:
     actuals = load_actuals()
-    lstm_history = load_prediction_history(filename="lstm_predictions.csv", actuals=actuals)
-    xlstm_history = load_prediction_history(filename="xlstm_predictions.csv", actuals=actuals)
+    lstm_history = load_prediction_history(
+        filename="lstm_predictions.csv", actuals=actuals
+    )
+    xlstm_history = load_prediction_history(
+        filename="xlstm_predictions.csv", actuals=actuals
+    )
     ag_history = load_ag_history(actuals)
     sparse_history = load_sparse_history(actuals)  # E90: sparse statistical signals
     nf_history = load_nf_history(actuals)  # E91: NeuralForecast deep models
     nf_score_history = load_score_history(actuals, filename="nf_scores.csv")  # E92
-    sparse_score_history = load_score_history(actuals, filename="sparse_scores.csv")  # E92
+    sparse_score_history = load_score_history(
+        actuals, filename="sparse_scores.csv"
+    )  # E92
     day_summary = build_day_summary(actuals, lstm_history, xlstm_history)
 
     date_dir = FORECAST_ROOT / date
     today_lstm = read_predictions(date_dir / "lstm_predictions.csv")
     today_xlstm = read_predictions(date_dir / "xlstm_predictions.csv")
     today_combined = {}
-    today_combined.update(read_predictions(date_dir / "lstm_predictions.csv", prefix="L"))
-    today_combined.update(read_predictions(date_dir / "xlstm_predictions.csv", prefix="X"))
+    today_combined.update(
+        read_predictions(date_dir / "lstm_predictions.csv", prefix="L")
+    )
+    today_combined.update(
+        read_predictions(date_dir / "xlstm_predictions.csv", prefix="X")
+    )
 
     lstm_stats = config_stats(day_summary, key="lstm", before_date=date)
     xlstm_stats = config_stats(day_summary, key="xlstm", before_date=date)
-    hidden_rows = family_rollup(day_summary, key="lstm", dimension="hidden", before_date=date)
-    window_rows = family_rollup(day_summary, key="lstm", dimension="window", before_date=date)
-    x_hidden_rows = family_rollup(day_summary, key="xlstm", dimension="hidden", before_date=date)
-    x_window_rows = family_rollup(day_summary, key="xlstm", dimension="window", before_date=date)
+    hidden_rows = family_rollup(
+        day_summary, key="lstm", dimension="hidden", before_date=date
+    )
+    window_rows = family_rollup(
+        day_summary, key="lstm", dimension="window", before_date=date
+    )
+    x_hidden_rows = family_rollup(
+        day_summary, key="xlstm", dimension="hidden", before_date=date
+    )
+    x_window_rows = family_rollup(
+        day_summary, key="xlstm", dimension="window", before_date=date
+    )
 
     combined_history = merge_histories(
-        load_prediction_history(filename="lstm_predictions.csv", actuals=actuals, prefix="L"),
-        load_prediction_history(filename="xlstm_predictions.csv", actuals=actuals, prefix="X"),
+        load_prediction_history(
+            filename="lstm_predictions.csv", actuals=actuals, prefix="L"
+        ),
+        load_prediction_history(
+            filename="xlstm_predictions.csv", actuals=actuals, prefix="X"
+        ),
     )
     joint_history = {
-        d: preds for d, preds in combined_history.items()
+        d: preds
+        for d, preds in combined_history.items()
         if any(label.startswith("X::") for label in preds)
     }
 
     pool_results = [
-        all_vote_pool_backtest(lstm_history, actuals, pool_size=20, min_history_days=5, name="lstm_all_vote20"),
-        walk_forward_topk_vote_pool(lstm_history, actuals, top_k=1, pool_size=20, min_history_days=5, name="lstm_top1_config20"),
-        walk_forward_topk_vote_pool(lstm_history, actuals, top_k=3, pool_size=20, min_history_days=5, name="lstm_top3_vote20"),
-        walk_forward_topk_vote_pool(lstm_history, actuals, top_k=5, pool_size=20, min_history_days=5, name="lstm_top5_vote20"),
-        walk_forward_topk_vote_pool(lstm_history, actuals, top_k=10, pool_size=20, min_history_days=5, name="lstm_top10_vote20"),
+        all_vote_pool_backtest(
+            lstm_history,
+            actuals,
+            pool_size=20,
+            min_history_days=5,
+            name="lstm_all_vote20",
+        ),
+        walk_forward_topk_vote_pool(
+            lstm_history,
+            actuals,
+            top_k=1,
+            pool_size=20,
+            min_history_days=5,
+            name="lstm_top1_config20",
+        ),
+        walk_forward_topk_vote_pool(
+            lstm_history,
+            actuals,
+            top_k=3,
+            pool_size=20,
+            min_history_days=5,
+            name="lstm_top3_vote20",
+        ),
+        walk_forward_topk_vote_pool(
+            lstm_history,
+            actuals,
+            top_k=5,
+            pool_size=20,
+            min_history_days=5,
+            name="lstm_top5_vote20",
+        ),
+        walk_forward_topk_vote_pool(
+            lstm_history,
+            actuals,
+            top_k=10,
+            pool_size=20,
+            min_history_days=5,
+            name="lstm_top10_vote20",
+        ),
         walk_forward_filter_vote_pool(
             lstm_history,
             actuals,
@@ -3411,904 +3867,1551 @@ def build_analysis(date: str) -> tuple[str, dict]:
         ),
         # E67: recent-momentum — use last 10 days only for config scoring
         walk_forward_topk_recent_vote_pool(
-            lstm_history, actuals, top_k=3, lookback=10, pool_size=20, min_history_days=5,
+            lstm_history,
+            actuals,
+            top_k=3,
+            lookback=10,
+            pool_size=20,
+            min_history_days=5,
             name="lstm_top3_recent10_vote20",
         ),
         walk_forward_topk_recent_vote_pool(
-            lstm_history, actuals, top_k=5, lookback=10, pool_size=20, min_history_days=5,
+            lstm_history,
+            actuals,
+            top_k=5,
+            lookback=10,
+            pool_size=20,
+            min_history_days=5,
             name="lstm_top5_recent10_vote20",
         ),
         # E67: LSTM dense core-15 + 5 cold supplement (stay at 20 numbers)
         walk_forward_cold_supplement_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            core_size=15, cold_window=30, pool_size=20, min_history_days=5,
+            core_size=15,
+            cold_window=30,
+            pool_size=20,
+            min_history_days=5,
             name="lstm_core15_cold5_vote20",
         ),
         walk_forward_cold_supplement_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden == 256 or cfg.window == 50,
-            core_size=15, cold_window=30, pool_size=20, min_history_days=5,
+            core_size=15,
+            cold_window=30,
+            pool_size=20,
+            min_history_days=5,
             name="lstm_h256w50_core15_cold5",
         ),
         # E68: variable pool sizes — 22 and 25 numbers
         walk_forward_filter_vote_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            pool_size=22, min_history_days=5,
+            pool_size=22,
+            min_history_days=5,
             name="lstm_h256_512_w15_50_vote22",
         ),
         walk_forward_cold_supplement_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            core_size=17, cold_window=30, pool_size=22, min_history_days=5,
+            core_size=17,
+            cold_window=30,
+            pool_size=22,
+            min_history_days=5,
             name="lstm_core17_cold5_vote22",
         ),
         walk_forward_filter_vote_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            pool_size=25, min_history_days=5,
+            pool_size=25,
+            min_history_days=5,
             name="lstm_h256_512_w15_50_vote25",
         ),
         walk_forward_cold_supplement_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            core_size=20, cold_window=30, pool_size=25, min_history_days=5,
+            core_size=20,
+            cold_window=30,
+            pool_size=25,
+            min_history_days=5,
             name="lstm_core20_cold5_vote25",
         ),
         # E70: 25号 overdue supplement (numbers absent longest)
         walk_forward_overdue_supplement_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            core_size=20, pool_size=25, min_history_days=5,
+            core_size=20,
+            pool_size=25,
+            min_history_days=5,
             name="lstm_core20_overdue5_25",
         ),
         # E70: 25号 mixed cold(3) + overdue(2)
         walk_forward_mixed_supplement_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            core_size=20, n_cold=3, n_overdue=2, cold_window=30, pool_size=25, min_history_days=5,
+            core_size=20,
+            n_cold=3,
+            n_overdue=2,
+            cold_window=30,
+            pool_size=25,
+            min_history_days=5,
             name="lstm_core20_cold3_overdue2_25",
         ),
         # E70: 25号 recent-10 scoring + cold supplement
         walk_forward_recent_supplement_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            lookback=10, core_size=20, cold_window=30, pool_size=25, min_history_days=5,
+            lookback=10,
+            core_size=20,
+            cold_window=30,
+            pool_size=25,
+            min_history_days=5,
             name="lstm_recent10_core20_cold5_25",
         ),
         # E70: 25号 joint LSTM+xLSTM core + cold (combined_history includes X:: labels on xLSTM days)
         walk_forward_cold_supplement_pool(
-            combined_history, actuals,
+            combined_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            core_size=20, cold_window=30, pool_size=25, min_history_days=5,
+            core_size=20,
+            cold_window=30,
+            pool_size=25,
+            min_history_days=5,
             name="joint_core20_cold5_25",
         ),
         # E70: 25号 h=256 all windows vote
         walk_forward_filter_vote_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden == 256,
-            pool_size=25, min_history_days=5,
+            pool_size=25,
+            min_history_days=5,
             name="lstm_h256_all_vote25",
         ),
         # E70: 25号 h=256/512/1024 (include 13-hit tail hidden)
         walk_forward_filter_vote_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512, 1024},
-            pool_size=25, min_history_days=5,
+            pool_size=25,
+            min_history_days=5,
             name="lstm_h256_512_1024_vote25",
         ),
         # E70: 25号 core22 + cold3 (larger core, smaller cold)
         walk_forward_cold_supplement_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            core_size=22, cold_window=30, pool_size=25, min_history_days=5,
+            core_size=22,
+            cold_window=30,
+            pool_size=25,
+            min_history_days=5,
             name="lstm_core22_cold3_25",
         ),
         # E70: 25号 cold window=60 (longer overdue lookback)
         walk_forward_cold_supplement_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            core_size=20, cold_window=60, pool_size=25, min_history_days=5,
+            core_size=20,
+            cold_window=60,
+            pool_size=25,
+            min_history_days=5,
             name="lstm_core20_cold5_cw60_25",
         ),
         # E70: 22号 overdue supplement
         walk_forward_overdue_supplement_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            core_size=17, pool_size=22, min_history_days=5,
+            core_size=17,
+            pool_size=22,
+            min_history_days=5,
             name="lstm_core17_overdue5_22",
         ),
         # E70: 22号 recent-10 scoring + cold supplement
         walk_forward_recent_supplement_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            lookback=10, core_size=17, cold_window=30, pool_size=22, min_history_days=5,
+            lookback=10,
+            core_size=17,
+            cold_window=30,
+            pool_size=22,
+            min_history_days=5,
             name="lstm_recent10_core17_cold5_22",
         ),
         # E70: 22号 joint LSTM+xLSTM core + cold
         walk_forward_cold_supplement_pool(
-            combined_history, actuals,
+            combined_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            core_size=17, cold_window=30, pool_size=22, min_history_days=5,
+            core_size=17,
+            cold_window=30,
+            pool_size=22,
+            min_history_days=5,
             name="joint_core17_cold5_22",
         ),
         # E70: vote-replace strategies (replace weakest vote members with cold/overdue)
         walk_forward_vote_replace_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            pool_size=25, n_replace=3, replace_source="cold", cold_window=30, min_history_days=5,
+            pool_size=25,
+            n_replace=3,
+            replace_source="cold",
+            cold_window=30,
+            min_history_days=5,
             name="lstm_vote25_replace3_cold",
         ),
         walk_forward_vote_replace_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            pool_size=25, n_replace=5, replace_source="cold", cold_window=30, min_history_days=5,
+            pool_size=25,
+            n_replace=5,
+            replace_source="cold",
+            cold_window=30,
+            min_history_days=5,
             name="lstm_vote25_replace5_cold",
         ),
         walk_forward_vote_replace_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            pool_size=25, n_replace=3, replace_source="overdue", cold_window=30, min_history_days=5,
+            pool_size=25,
+            n_replace=3,
+            replace_source="overdue",
+            cold_window=30,
+            min_history_days=5,
             name="lstm_vote25_replace3_overdue",
         ),
         walk_forward_vote_replace_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            pool_size=22, n_replace=3, replace_source="cold", cold_window=30, min_history_days=5,
+            pool_size=22,
+            n_replace=3,
+            replace_source="cold",
+            cold_window=30,
+            min_history_days=5,
             name="lstm_vote22_replace3_cold",
         ),
         # E71: precision-weighted pool (reweight votes by historical hit rate)
         walk_forward_precision_weighted_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            pool_size=25, min_history_days=10, shrink_alpha=0.7,
+            pool_size=25,
+            min_history_days=10,
+            shrink_alpha=0.7,
             name="lstm_prec_weighted_25",
         ),
         walk_forward_precision_weighted_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            pool_size=25, min_history_days=10, shrink_alpha=0.5,
+            pool_size=25,
+            min_history_days=10,
+            shrink_alpha=0.5,
             name="lstm_prec_weighted_25_a05",
         ),
         # E71: precision-filtered pool (hard remove low-precision numbers)
         walk_forward_precision_filtered_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            pool_size=25, min_prec=0.20, min_history_days=10,
+            pool_size=25,
+            min_prec=0.20,
+            min_history_days=10,
             name="lstm_prec_filter20_25",
         ),
         walk_forward_precision_filtered_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            pool_size=25, min_prec=0.22, min_history_days=10,
+            pool_size=25,
+            min_prec=0.22,
+            min_history_days=10,
             name="lstm_prec_filter22_25",
         ),
         # E71: precision-weighted 22号
         walk_forward_precision_weighted_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            pool_size=22, min_history_days=10, shrink_alpha=0.7,
+            pool_size=22,
+            min_history_days=10,
+            shrink_alpha=0.7,
             name="lstm_prec_weighted_22",
         ),
         walk_forward_precision_filtered_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
-            pool_size=22, min_prec=0.20, min_history_days=10,
+            pool_size=22,
+            min_prec=0.20,
+            min_history_days=10,
             name="lstm_prec_filter20_22",
         ),
         # E72: selectivity pool — demote universal-consensus numbers, promote SOTA-selective ones
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=25, n_cold=5,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=25,
+            n_cold=5,
             name="lstm_sel20_cold5_25",
         ),
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=25, n_cold=3,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=25,
+            n_cold=3,
             name="lstm_sel22_cold3_25",
         ),
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=25, n_cold=0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=25,
+            n_cold=0,
             name="lstm_sel25_25",
         ),
         # E72: 22号 selectivity
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=22, n_cold=5,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=22,
+            n_cold=5,
             name="lstm_sel17_cold5_22",
         ),
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=22, n_cold=2,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=22,
+            n_cold=2,
             name="lstm_sel20_cold2_22",
         ),
         # E73: h256-focused selectivity (4 configs only — best architecture as SOTA oracle)
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden == 256 and cfg.window in {10, 15, 40, 50},
-            pool_size=25, n_cold=0,
+            pool_size=25,
+            n_cold=0,
             name="lstm_h256sel25_25",
         ),
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden == 256 and cfg.window in {10, 15, 40, 50},
-            pool_size=25, n_cold=5,
+            pool_size=25,
+            n_cold=5,
             name="lstm_h256sel20_cold5_25",
         ),
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden == 256 and cfg.window in {10, 15, 40, 50},
-            pool_size=22, n_cold=0,
+            pool_size=22,
+            n_cold=0,
             name="lstm_h256sel22_22",
         ),
         # E73: w50-focused selectivity (3 configs: h256/512/1024 × w50 only)
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.window == 50 and cfg.hidden in {256, 512, 1024},
-            pool_size=25, n_cold=0,
+            pool_size=25,
+            n_cold=0,
             name="lstm_w50sel25_25",
         ),
         # E73: h256+w50 selectivity hybrid — use both h256 and w50 configs
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             predicate=lambda cfg: cfg.hidden == 256 or cfg.window == 50,
-            pool_size=25, n_cold=0,
+            pool_size=25,
+            n_cold=0,
             name="lstm_h256w50sel25_25",
         ),
         # E75: selectivity with overdue supplement (未测试的变体)
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=25, n_cold=0, n_overdue=3,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=25,
+            n_cold=0,
+            n_overdue=3,
             name="lstm_sel22_overdue3_25",
         ),
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=25, n_cold=0, n_overdue=5,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=25,
+            n_cold=0,
+            n_overdue=5,
             name="lstm_sel20_overdue5_25",
         ),
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=25, n_cold=2, n_overdue=3,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=25,
+            n_cold=2,
+            n_overdue=3,
             name="lstm_sel20_cold2_overdue3_25",
         ),
         # E76: larger pool sizes — selectivity core + overdue supplement at size=28/30
         # Key finding: 3 extra numbers from selectivity tail add real value,
         # Pareto-dominating all size=25 strategies on mean AND P(≥8) AND P(≥10).
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=28, n_cold=0, n_overdue=3,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=28,
+            n_cold=0,
+            n_overdue=3,
             name="lstm_sel25_overdue3_28",
         ),
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=28, n_cold=0, n_overdue=5,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=28,
+            n_cold=0,
+            n_overdue=5,
             name="lstm_sel23_overdue5_28",
         ),
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=30, n_cold=0, n_overdue=3,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=30,
+            n_cold=0,
+            n_overdue=3,
             name="lstm_sel27_overdue3_30",
         ),
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=30, n_cold=0, n_overdue=5,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=30,
+            n_cold=0,
+            n_overdue=5,
             name="lstm_sel25_overdue5_30",
         ),
         # E77: push pool to size=32/35 — testing if selectivity tail beyond position 30 continues to add value.
         # Hypothesis: positions 28-35 in the selectivity ranking still carry positive selectivity score,
         # so including them Pareto-dominates size=30 just as size=30 Pareto-dominates size=25.
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=32, n_cold=0, n_overdue=3,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=32,
+            n_cold=0,
+            n_overdue=3,
             name="lstm_sel29_overdue3_32",
         ),
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=32, n_cold=0, n_overdue=5,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=32,
+            n_cold=0,
+            n_overdue=5,
             name="lstm_sel27_overdue5_32",
         ),
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=32, n_cold=0, n_overdue=2,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=32,
+            n_cold=0,
+            n_overdue=2,
             name="lstm_sel30_overdue2_32",
         ),
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=35, n_cold=0, n_overdue=5,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=35,
+            n_cold=0,
+            n_overdue=5,
             name="lstm_sel30_overdue5_35",
         ),
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=35, n_cold=0, n_overdue=3,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=35,
+            n_cold=0,
+            n_overdue=3,
             name="lstm_sel32_overdue3_35",
         ),
         # E78: product scoring — sel × (1 + boost × overdue_frac) unifies both signals.
         # Hypothesis: numbers that are BOTH selective AND overdue rank highest; denser than
         # the two-step 'top-N sel + top-M overdue' approach used in E75-E77.
         walk_forward_sel_product_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, overdue_boost=3.0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            overdue_boost=3.0,
             name="lstm_sel_prod_b3_20",
         ),
         walk_forward_sel_product_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, overdue_boost=5.0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            overdue_boost=5.0,
             name="lstm_sel_prod_b5_20",
         ),
         walk_forward_sel_product_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=22, overdue_boost=3.0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=22,
+            overdue_boost=3.0,
             name="lstm_sel_prod_b3_22",
         ),
         walk_forward_sel_product_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=22, overdue_boost=5.0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=22,
+            overdue_boost=5.0,
             name="lstm_sel_prod_b5_22",
         ),
         walk_forward_sel_product_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=25, overdue_boost=3.0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=25,
+            overdue_boost=3.0,
             name="lstm_sel_prod_b3_25",
         ),
         # E78: smaller tight sel+overdue pools (traditional two-step, smaller N)
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_cold=0, n_overdue=5,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_cold=0,
+            n_overdue=5,
             name="lstm_sel15_overdue5_20",
         ),
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_cold=0, n_overdue=3,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_cold=0,
+            n_overdue=3,
             name="lstm_sel17_overdue3_20",
         ),
         walk_forward_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=22, n_cold=0, n_overdue=5,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=22,
+            n_cold=0,
+            n_overdue=5,
             name="lstm_sel17_overdue5_22",
         ),
         # E79: cross-day staple penalty — E72 selectivity demotes today's universal
         # consensus; E79 also demotes numbers that are over-predicted across prior days.
         walk_forward_staple_penalized_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=5, persistence_penalty=1.0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=5,
+            persistence_penalty=1.0,
             name="lstm_staple_b1_sel15_overdue5_20",
         ),
         walk_forward_staple_penalized_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=22, n_overdue=7, persistence_penalty=0.75,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=22,
+            n_overdue=7,
+            persistence_penalty=0.75,
             name="lstm_staple_b075_sel15_overdue7_22",
         ),
         walk_forward_staple_penalized_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=28, n_overdue=7, persistence_penalty=0.75,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=28,
+            n_overdue=7,
+            persistence_penalty=0.75,
             name="lstm_staple_b075_sel21_overdue7_28",
         ),
         walk_forward_staple_penalized_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=30, n_overdue=7, persistence_penalty=2.0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=30,
+            n_overdue=7,
+            persistence_penalty=2.0,
             name="lstm_staple_b2_sel23_overdue7_30",
         ),
         walk_forward_staple_penalized_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=32, n_overdue=7, persistence_penalty=0.75,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=32,
+            n_overdue=7,
+            persistence_penalty=0.75,
             name="lstm_staple_b075_sel25_overdue7_32",
         ),
         walk_forward_staple_penalized_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=35, n_overdue=7, persistence_penalty=0.25,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=35,
+            n_overdue=7,
+            persistence_penalty=0.25,
             name="lstm_staple_b025_sel28_overdue7_35",
         ),
         walk_forward_staple_penalized_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=35, n_overdue=7, persistence_penalty=1.0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=35,
+            n_overdue=7,
+            persistence_penalty=1.0,
             name="lstm_staple_b1_sel28_overdue7_35",
         ),
         # E80: hard blacklist top-K negative-edge staples (persistence × max(0, baseline - hit_rate)).
         # ~14 of the top-25 cross-day staples sit BELOW baseline; E79's symmetric penalty cannot
         # distinguish those from positive-edge staples. E80 hard-excludes them before ranking.
         walk_forward_blacklist_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=28, n_overdue=7, blacklist_size=6, persistence_penalty=0.5,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=28,
+            n_overdue=7,
+            blacklist_size=6,
+            persistence_penalty=0.5,
             name="lstm_blk6_sel21_overdue7_28",
         ),
         walk_forward_blacklist_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=28, n_overdue=7, blacklist_size=10, persistence_penalty=0.5,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=28,
+            n_overdue=7,
+            blacklist_size=10,
+            persistence_penalty=0.5,
             name="lstm_blk10_sel21_overdue7_28",
         ),
         walk_forward_blacklist_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=30, n_overdue=7, blacklist_size=8, persistence_penalty=0.75,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=30,
+            n_overdue=7,
+            blacklist_size=8,
+            persistence_penalty=0.75,
             name="lstm_blk8_sel23_overdue7_30",
         ),
         walk_forward_blacklist_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=30, n_overdue=7, blacklist_size=12, persistence_penalty=0.75,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=30,
+            n_overdue=7,
+            blacklist_size=12,
+            persistence_penalty=0.75,
             name="lstm_blk12_sel23_overdue7_30",
         ),
         walk_forward_blacklist_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=32, n_overdue=7, blacklist_size=10, persistence_penalty=0.5,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=32,
+            n_overdue=7,
+            blacklist_size=10,
+            persistence_penalty=0.5,
             name="lstm_blk10_sel25_overdue7_32",
         ),
         walk_forward_blacklist_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=32, n_overdue=7, blacklist_size=14, persistence_penalty=0.75,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=32,
+            n_overdue=7,
+            blacklist_size=14,
+            persistence_penalty=0.75,
             name="lstm_blk14_sel25_overdue7_32",
         ),
         walk_forward_blacklist_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=35, n_overdue=7, blacklist_size=10, persistence_penalty=0.25,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=35,
+            n_overdue=7,
+            blacklist_size=10,
+            persistence_penalty=0.25,
             name="lstm_blk10_sel28_overdue7_35",
         ),
         walk_forward_blacklist_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=35, n_overdue=7, blacklist_size=14, persistence_penalty=0.5,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=35,
+            n_overdue=7,
+            blacklist_size=14,
+            persistence_penalty=0.5,
             name="lstm_blk14_sel28_overdue7_35",
         ),
         # E80 tight pools: blacklist matters more proportionally when pool is tight.
         walk_forward_blacklist_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=5, blacklist_size=5, persistence_penalty=1.0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=5,
+            blacklist_size=5,
+            persistence_penalty=1.0,
             name="lstm_blk5_sel15_overdue5_20",
         ),
         walk_forward_blacklist_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=5, blacklist_size=8, persistence_penalty=1.0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=5,
+            blacklist_size=8,
+            persistence_penalty=1.0,
             name="lstm_blk8_sel15_overdue5_20",
         ),
         walk_forward_blacklist_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=22, n_overdue=7, blacklist_size=5, persistence_penalty=0.75,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=22,
+            n_overdue=7,
+            blacklist_size=5,
+            persistence_penalty=0.75,
             name="lstm_blk5_sel15_overdue7_22",
         ),
         walk_forward_blacklist_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=22, n_overdue=7, blacklist_size=8, persistence_penalty=0.75,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=22,
+            n_overdue=7,
+            blacklist_size=8,
+            persistence_penalty=0.75,
             name="lstm_blk8_sel15_overdue7_22",
         ),
         walk_forward_blacklist_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=25, n_overdue=7, blacklist_size=6, persistence_penalty=0.5,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=25,
+            n_overdue=7,
+            blacklist_size=6,
+            persistence_penalty=0.5,
             name="lstm_blk6_sel18_overdue7_25",
         ),
         walk_forward_blacklist_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=25, n_overdue=7, blacklist_size=10, persistence_penalty=0.5,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=25,
+            n_overdue=7,
+            blacklist_size=10,
+            persistence_penalty=0.5,
             name="lstm_blk10_sel18_overdue7_25",
         ),
         # E80 short-lookback variants — recent edge signal vs structural baseline
         walk_forward_blacklist_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=22, n_overdue=7, blacklist_size=5, persistence_penalty=0.75,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=22,
+            n_overdue=7,
+            blacklist_size=5,
+            persistence_penalty=0.75,
             edge_lookback=30,
             name="lstm_blk5_lb30_sel15_overdue7_22",
         ),
         walk_forward_blacklist_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=25, n_overdue=7, blacklist_size=6, persistence_penalty=0.5,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=25,
+            n_overdue=7,
+            blacklist_size=6,
+            persistence_penalty=0.5,
             edge_lookback=30,
             name="lstm_blk6_lb30_sel18_overdue7_25",
         ),
         # E81: size=20 density sweep — push above 30% threshold.
         # Vary staple_boost and sel/overdue split to find higher-density combinations.
         walk_forward_staple_penalized_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=5, persistence_penalty=1.5,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=5,
+            persistence_penalty=1.5,
             name="lstm_staple_b15_sel15_overdue5_20",
         ),
         walk_forward_staple_penalized_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=5, persistence_penalty=2.0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=5,
+            persistence_penalty=2.0,
             name="lstm_staple_b2_sel15_overdue5_20",
         ),
         walk_forward_staple_penalized_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=5, persistence_penalty=3.0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=5,
+            persistence_penalty=3.0,
             name="lstm_staple_b3_sel15_overdue5_20",
         ),
         walk_forward_staple_penalized_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=4, persistence_penalty=1.0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=4,
+            persistence_penalty=1.0,
             name="lstm_staple_b1_sel16_overdue4_20",
         ),
         walk_forward_staple_penalized_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=3, persistence_penalty=1.0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=3,
+            persistence_penalty=1.0,
             name="lstm_staple_b1_sel17_overdue3_20",
         ),
         walk_forward_staple_penalized_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=6, persistence_penalty=1.0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=6,
+            persistence_penalty=1.0,
             name="lstm_staple_b1_sel14_overdue6_20",
         ),
         walk_forward_staple_penalized_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=4, persistence_penalty=1.5,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=4,
+            persistence_penalty=1.5,
             name="lstm_staple_b15_sel16_overdue4_20",
         ),
         walk_forward_staple_penalized_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=3, persistence_penalty=1.5,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=3,
+            persistence_penalty=1.5,
             name="lstm_staple_b15_sel17_overdue3_20",
         ),
         walk_forward_staple_penalized_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=2, persistence_penalty=1.0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=2,
+            persistence_penalty=1.0,
             name="lstm_staple_b1_sel18_overdue2_20",
         ),
         walk_forward_staple_penalized_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=0, persistence_penalty=1.0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=0,
+            persistence_penalty=1.0,
             name="lstm_staple_b1_sel20_20",
         ),
         # E81: E80 blacklist variants at size=20 with gentler blacklist
         walk_forward_blacklist_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=5, blacklist_size=3, persistence_penalty=0.75,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=5,
+            blacklist_size=3,
+            persistence_penalty=0.75,
             name="lstm_blk3_sel15_overdue5_20",
         ),
         walk_forward_blacklist_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=5, blacklist_size=4, persistence_penalty=0.75,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=5,
+            blacklist_size=4,
+            persistence_penalty=0.75,
             name="lstm_blk4_sel15_overdue5_20",
         ),
         # E82: AG-LSTM joint selectivity — incorporate AutoGluon predictions.csv signal
         # Mode A: multiplicative AG boost on E81 SOTA base (sel17+ov3, b=1.0)
         walk_forward_ag_lstm_joint_pool(
-            lstm_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=3, ag_beta=0.5, persistence_penalty=1.0,
+            lstm_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=3,
+            ag_beta=0.5,
+            persistence_penalty=1.0,
             name="ag_lstm_beta05_sel17_ov3_20",
         ),
         walk_forward_ag_lstm_joint_pool(
-            lstm_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=3, ag_beta=1.0, persistence_penalty=1.0,
+            lstm_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=3,
+            ag_beta=1.0,
+            persistence_penalty=1.0,
             name="ag_lstm_beta10_sel17_ov3_20",
         ),
         walk_forward_ag_lstm_joint_pool(
-            lstm_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=3, ag_beta=2.0, persistence_penalty=1.0,
+            lstm_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=3,
+            ag_beta=2.0,
+            persistence_penalty=1.0,
             name="ag_lstm_beta20_sel17_ov3_20",
         ),
         # E82: Mode B — LSTM core + AG-ranked supplement (stay at pool_size=20)
         walk_forward_ag_lstm_joint_pool(
-            lstm_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_ag_supp=4, n_overdue=0, persistence_penalty=1.0,
+            lstm_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_ag_supp=4,
+            n_overdue=0,
+            persistence_penalty=1.0,
             name="ag_lstm_core16_ag4_20",
         ),
         walk_forward_ag_lstm_joint_pool(
-            lstm_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_ag_supp=5, n_overdue=0, persistence_penalty=1.0,
+            lstm_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_ag_supp=5,
+            n_overdue=0,
+            persistence_penalty=1.0,
             name="ag_lstm_core15_ag5_20",
         ),
         walk_forward_ag_lstm_joint_pool(
-            lstm_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_ag_supp=3, n_overdue=3, persistence_penalty=1.0,
+            lstm_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_ag_supp=3,
+            n_overdue=3,
+            persistence_penalty=1.0,
             name="ag_lstm_core14_ag3_ov3_20",
         ),
         walk_forward_ag_lstm_joint_pool(
-            lstm_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_ag_supp=2, n_overdue=2, persistence_penalty=1.0,
+            lstm_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_ag_supp=2,
+            n_overdue=2,
+            persistence_penalty=1.0,
             name="ag_lstm_core16_ag2_ov2_20",
         ),
         # E82c: E80 blacklist + AG supplement (replaces overdue with AG diversity)
         walk_forward_ag_blacklist_pool(
-            lstm_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_ag_supp=5, n_overdue=0, blacklist_size=3, persistence_penalty=0.75,
+            lstm_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_ag_supp=5,
+            n_overdue=0,
+            blacklist_size=3,
+            persistence_penalty=0.75,
             name="ag_blk3_core15_ag5_20",
         ),
         walk_forward_ag_blacklist_pool(
-            lstm_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_ag_supp=3, n_overdue=2, blacklist_size=3, persistence_penalty=0.75,
+            lstm_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_ag_supp=3,
+            n_overdue=2,
+            blacklist_size=3,
+            persistence_penalty=0.75,
             name="ag_blk3_core15_ag3_ov2_20",
         ),
         walk_forward_ag_blacklist_pool(
-            lstm_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_ag_supp=3, n_overdue=0, blacklist_size=3, persistence_penalty=0.75,
+            lstm_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_ag_supp=3,
+            n_overdue=0,
+            blacklist_size=3,
+            persistence_penalty=0.75,
             name="ag_blk3_core17_ag3_20",
         ),
         walk_forward_ag_blacklist_pool(
-            lstm_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_ag_supp=4, n_overdue=2, blacklist_size=4, persistence_penalty=0.75,
+            lstm_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_ag_supp=4,
+            n_overdue=2,
+            blacklist_size=4,
+            persistence_penalty=0.75,
             name="ag_blk4_core14_ag4_ov2_20",
         ),
         walk_forward_ag_blacklist_pool(
-            lstm_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_ag_supp=3, n_overdue=2, blacklist_size=5, persistence_penalty=0.75,
+            lstm_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_ag_supp=3,
+            n_overdue=2,
+            blacklist_size=5,
+            persistence_penalty=0.75,
             name="ag_blk5_core15_ag3_ov2_20",
         ),
         walk_forward_ag_blacklist_pool(
-            lstm_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_ag_supp=5, n_overdue=0, blacklist_size=5, persistence_penalty=0.75,
+            lstm_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_ag_supp=5,
+            n_overdue=0,
+            blacklist_size=5,
+            persistence_penalty=0.75,
             name="ag_blk5_core15_ag5_20",
         ),
         # E82c size=22 — extend to mid pool to test density at higher sizes
         walk_forward_ag_blacklist_pool(
-            lstm_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=22, n_ag_supp=5, n_overdue=2, blacklist_size=3, persistence_penalty=0.75,
+            lstm_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=22,
+            n_ag_supp=5,
+            n_overdue=2,
+            blacklist_size=3,
+            persistence_penalty=0.75,
             name="ag_blk3_core15_ag5_ov2_22",
         ),
         walk_forward_ag_blacklist_pool(
-            lstm_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=22, n_ag_supp=4, n_overdue=3, blacklist_size=5, persistence_penalty=0.75,
+            lstm_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=22,
+            n_ag_supp=4,
+            n_overdue=3,
+            blacklist_size=5,
+            persistence_penalty=0.75,
             name="ag_blk5_core15_ag4_ov3_22",
         ),
         # E85: Coverage-augmented pools — force-include under-predicted high-hit-rate numbers
         walk_forward_coverage_augmented_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_coverage=2, n_overdue=2, blacklist_size=3, persistence_penalty=0.75,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_coverage=2,
+            n_overdue=2,
+            blacklist_size=3,
+            persistence_penalty=0.75,
             name="cov2_blk3_sel13_ov2_20",
         ),
         walk_forward_coverage_augmented_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_coverage=3, n_overdue=2, blacklist_size=3, persistence_penalty=0.75,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_coverage=3,
+            n_overdue=2,
+            blacklist_size=3,
+            persistence_penalty=0.75,
             name="cov3_blk3_sel12_ov2_20",
         ),
         walk_forward_coverage_augmented_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_coverage=2, n_overdue=0, blacklist_size=0, persistence_penalty=1.0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_coverage=2,
+            n_overdue=0,
+            blacklist_size=0,
+            persistence_penalty=1.0,
             name="cov2_sel18_20",
         ),
         walk_forward_coverage_augmented_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_coverage=3, n_overdue=0, blacklist_size=0, persistence_penalty=1.0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_coverage=3,
+            n_overdue=0,
+            blacklist_size=0,
+            persistence_penalty=1.0,
             name="cov3_sel17_20",
         ),
         walk_forward_coverage_augmented_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=22, n_coverage=3, n_overdue=2, blacklist_size=3, persistence_penalty=0.75,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=22,
+            n_coverage=3,
+            n_overdue=2,
+            blacklist_size=3,
+            persistence_penalty=0.75,
             name="cov3_blk3_sel14_ov2_22",
         ),
         walk_forward_coverage_augmented_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=22, n_coverage=5, n_overdue=2, blacklist_size=3, persistence_penalty=0.75,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=22,
+            n_coverage=5,
+            n_overdue=2,
+            blacklist_size=3,
+            persistence_penalty=0.75,
             name="cov5_blk3_sel12_ov2_22",
         ),
         # E86: Pure statistical predictors — frequency / recency-decay baselines
         walk_forward_pure_stat_pool(
-            lstm_history, actuals,
-            pool_size=20, method="freq", lookback_draws=30,
+            lstm_history,
+            actuals,
+            pool_size=20,
+            method="freq",
+            lookback_draws=30,
             name="freq30_pure_20",
         ),
         walk_forward_pure_stat_pool(
-            lstm_history, actuals,
-            pool_size=20, method="freq", lookback_draws=60,
+            lstm_history,
+            actuals,
+            pool_size=20,
+            method="freq",
+            lookback_draws=60,
             name="freq60_pure_20",
         ),
         walk_forward_pure_stat_pool(
-            lstm_history, actuals,
-            pool_size=20, method="recency_decay", lookback_draws=60, decay=0.95,
+            lstm_history,
+            actuals,
+            pool_size=20,
+            method="recency_decay",
+            lookback_draws=60,
+            decay=0.95,
             name="recency_d095_pure_20",
         ),
         walk_forward_pure_stat_pool(
-            lstm_history, actuals,
-            pool_size=20, method="recency_decay", lookback_draws=60, decay=0.80,
+            lstm_history,
+            actuals,
+            pool_size=20,
+            method="recency_decay",
+            lookback_draws=60,
+            decay=0.80,
             name="recency_d080_pure_20",
         ),
         # E84: Triple fusion (LSTM + xLSTM + AG WeightedEnsemble)
         # Equal weight all three families
         walk_forward_triple_fusion_pool(
-            lstm_history, xlstm_history, ag_history, actuals,
-            lstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            xlstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=3, blacklist_size=0, persistence_penalty=1.0,
-            w_lstm=1.0, w_xlstm=1.0, w_ag=1.0,
+            lstm_history,
+            xlstm_history,
+            ag_history,
+            actuals,
+            lstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            xlstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=3,
+            blacklist_size=0,
+            persistence_penalty=1.0,
+            w_lstm=1.0,
+            w_xlstm=1.0,
+            w_ag=1.0,
             name="triple_eq_sel17_ov3_20",
         ),
         # LSTM-heavy: xLSTM and AG as 0.5x boosters
         walk_forward_triple_fusion_pool(
-            lstm_history, xlstm_history, ag_history, actuals,
-            lstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            xlstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=3, blacklist_size=0, persistence_penalty=1.0,
-            w_lstm=2.0, w_xlstm=0.5, w_ag=0.5,
+            lstm_history,
+            xlstm_history,
+            ag_history,
+            actuals,
+            lstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            xlstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=3,
+            blacklist_size=0,
+            persistence_penalty=1.0,
+            w_lstm=2.0,
+            w_xlstm=0.5,
+            w_ag=0.5,
             name="triple_lstmHeavy_sel17_ov3_20",
         ),
         # AG-heavy: AG dominates
         walk_forward_triple_fusion_pool(
-            lstm_history, xlstm_history, ag_history, actuals,
-            lstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            xlstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=3, blacklist_size=0, persistence_penalty=1.0,
-            w_lstm=1.0, w_xlstm=0.5, w_ag=2.0,
+            lstm_history,
+            xlstm_history,
+            ag_history,
+            actuals,
+            lstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            xlstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=3,
+            blacklist_size=0,
+            persistence_penalty=1.0,
+            w_lstm=1.0,
+            w_xlstm=0.5,
+            w_ag=2.0,
             name="triple_agHeavy_sel17_ov3_20",
         ),
         # Triple fusion + E80 blacklist
         walk_forward_triple_fusion_pool(
-            lstm_history, xlstm_history, ag_history, actuals,
-            lstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            xlstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=5, blacklist_size=3, persistence_penalty=0.75,
-            w_lstm=1.0, w_xlstm=1.0, w_ag=1.0,
+            lstm_history,
+            xlstm_history,
+            ag_history,
+            actuals,
+            lstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            xlstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=5,
+            blacklist_size=3,
+            persistence_penalty=0.75,
+            w_lstm=1.0,
+            w_xlstm=1.0,
+            w_ag=1.0,
             name="triple_blk3_sel15_ov5_20",
         ),
         # Size=22 triple fusion
         walk_forward_triple_fusion_pool(
-            lstm_history, xlstm_history, ag_history, actuals,
-            lstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            xlstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=22, n_overdue=5, blacklist_size=3, persistence_penalty=0.75,
-            w_lstm=1.0, w_xlstm=1.0, w_ag=1.0,
+            lstm_history,
+            xlstm_history,
+            ag_history,
+            actuals,
+            lstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            xlstm_predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=22,
+            n_overdue=5,
+            blacklist_size=3,
+            persistence_penalty=0.75,
+            w_lstm=1.0,
+            w_xlstm=1.0,
+            w_ag=1.0,
             name="triple_blk3_sel17_ov5_22",
         ),
         # E82e: AG-rate as Bayesian prior weight on LSTM selectivity-staple
         walk_forward_ag_weighted_pool(
-            lstm_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=3, blacklist_size=0, persistence_penalty=1.0,
-            ag_prior_alpha=0.5, ag_prior_beta=1.5,
+            lstm_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=3,
+            blacklist_size=0,
+            persistence_penalty=1.0,
+            ag_prior_alpha=0.5,
+            ag_prior_beta=1.5,
             name="ag_weighted_a05b15_sel17_ov3_20",
         ),
         walk_forward_ag_weighted_pool(
-            lstm_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=3, blacklist_size=0, persistence_penalty=1.0,
-            ag_prior_alpha=0.3, ag_prior_beta=2.0,
+            lstm_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=3,
+            blacklist_size=0,
+            persistence_penalty=1.0,
+            ag_prior_alpha=0.3,
+            ag_prior_beta=2.0,
             name="ag_weighted_a03b20_sel17_ov3_20",
         ),
         walk_forward_ag_weighted_pool(
-            lstm_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=20, n_overdue=5, blacklist_size=3, persistence_penalty=0.75,
-            ag_prior_alpha=0.5, ag_prior_beta=1.5,
+            lstm_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=20,
+            n_overdue=5,
+            blacklist_size=3,
+            persistence_penalty=0.75,
+            ag_prior_alpha=0.5,
+            ag_prior_beta=1.5,
             name="ag_w_blk3_a05b15_sel15_ov5_20",
         ),
         walk_forward_ag_weighted_pool(
-            lstm_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=22, n_overdue=5, blacklist_size=3, persistence_penalty=0.75,
-            ag_prior_alpha=0.5, ag_prior_beta=1.5,
+            lstm_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=22,
+            n_overdue=5,
+            blacklist_size=3,
+            persistence_penalty=0.75,
+            ag_prior_alpha=0.5,
+            ag_prior_beta=1.5,
             name="ag_w_blk3_a05b15_sel17_ov5_22",
         ),
         # E82f: tight pools (size=16, 18) — push density at sub-20 sizes
         walk_forward_blacklist_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=18, n_overdue=3, blacklist_size=3, persistence_penalty=0.75,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=18,
+            n_overdue=3,
+            blacklist_size=3,
+            persistence_penalty=0.75,
             name="lstm_blk3_sel15_overdue3_18",
         ),
         walk_forward_blacklist_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=18, n_overdue=2, blacklist_size=3, persistence_penalty=0.75,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=18,
+            n_overdue=2,
+            blacklist_size=3,
+            persistence_penalty=0.75,
             name="lstm_blk3_sel16_overdue2_18",
         ),
         walk_forward_staple_penalized_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=18, n_overdue=2, persistence_penalty=1.0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=18,
+            n_overdue=2,
+            persistence_penalty=1.0,
             name="lstm_staple_b1_sel16_overdue2_18",
         ),
         walk_forward_staple_penalized_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=16, n_overdue=2, persistence_penalty=1.0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=16,
+            n_overdue=2,
+            persistence_penalty=1.0,
             name="lstm_staple_b1_sel14_overdue2_16",
         ),
         walk_forward_blacklist_selectivity_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=16, n_overdue=2, blacklist_size=3, persistence_penalty=0.75,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=16,
+            n_overdue=2,
+            blacklist_size=3,
+            persistence_penalty=0.75,
             name="lstm_blk3_sel14_overdue2_16",
         ),
         walk_forward_ag_blacklist_pool(
-            lstm_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=18, n_ag_supp=3, n_overdue=0, blacklist_size=3, persistence_penalty=0.75,
+            lstm_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=18,
+            n_ag_supp=3,
+            n_overdue=0,
+            blacklist_size=3,
+            persistence_penalty=0.75,
             name="ag_blk3_core15_ag3_18",
         ),
         walk_forward_ag_blacklist_pool(
-            lstm_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=16, n_ag_supp=2, n_overdue=0, blacklist_size=3, persistence_penalty=0.75,
+            lstm_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=16,
+            n_ag_supp=2,
+            n_overdue=0,
+            blacklist_size=3,
+            persistence_penalty=0.75,
             name="ag_blk3_core14_ag2_16",
         ),
         # E74: freq_lift × selectivity combined score (historical draw frequency boost)
         walk_forward_freq_sel_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=25, n_cold=0, alpha=0.5,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=25,
+            n_cold=0,
+            alpha=0.5,
             name="lstm_freq_sel25_a05",
         ),
         walk_forward_freq_sel_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=25, n_cold=0, alpha=1.0,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=25,
+            n_cold=0,
+            alpha=1.0,
             name="lstm_freq_sel25_a10",
         ),
         walk_forward_freq_sel_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=25, n_cold=3, alpha=0.5,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=25,
+            n_cold=3,
+            alpha=0.5,
             name="lstm_freq_sel22_cold3_a05",
         ),
         walk_forward_freq_sel_pool(
-            lstm_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            pool_size=25, n_cold=5, alpha=0.5,
+            lstm_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            pool_size=25,
+            n_cold=5,
+            alpha=0.5,
             name="lstm_freq_sel20_cold5_a05",
         ),
         # E90: sparse statistical signals (Croston / ADIDA / IMAPA / NPTS)
@@ -4318,42 +5421,68 @@ def build_analysis(date: str) -> tuple[str, dict]:
         # strategy is a probe of "do AG sparse models add complementary signal
         # to BiLSTM/mLSTM?" answer eventually emerges from walk-forward stats.
         walk_forward_sparse_only_pool(
-            sparse_history, actuals,
-            pool_size=25, label_filter=None,
+            sparse_history,
+            actuals,
+            pool_size=25,
+            label_filter=None,
             name="sparse_all_vote_25",
         ),
         walk_forward_sparse_only_pool(
-            sparse_history, actuals,
-            pool_size=20, label_filter=("NPTS",),
+            sparse_history,
+            actuals,
+            pool_size=20,
+            label_filter=("NPTS",),
             name="sparse_npts_only_20",
         ),
         walk_forward_sparse_only_pool(
-            sparse_history, actuals,
-            pool_size=25, label_filter=("NPTS",),
+            sparse_history,
+            actuals,
+            pool_size=25,
+            label_filter=("NPTS",),
             name="sparse_npts_only_25",
         ),
         walk_forward_sparse_supplement_pool(
-            lstm_history, sparse_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            core_size=17, pool_size=20, label_filter=("NPTS",),
+            lstm_history,
+            sparse_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            core_size=17,
+            pool_size=20,
+            label_filter=("NPTS",),
             name="lstm_core17_npts3_20",
         ),
         walk_forward_sparse_supplement_pool(
-            lstm_history, sparse_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            core_size=15, pool_size=20, label_filter=("NPTS",),
+            lstm_history,
+            sparse_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            core_size=15,
+            pool_size=20,
+            label_filter=("NPTS",),
             name="lstm_core15_npts5_20",
         ),
         walk_forward_sparse_supplement_pool(
-            lstm_history, sparse_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            core_size=20, pool_size=25, label_filter=("NPTS",),
+            lstm_history,
+            sparse_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            core_size=20,
+            pool_size=25,
+            label_filter=("NPTS",),
             name="lstm_core20_npts5_25",
         ),
         walk_forward_sparse_supplement_pool(
-            lstm_history, sparse_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            core_size=17, pool_size=22, label_filter=("NPTS",),
+            lstm_history,
+            sparse_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            core_size=17,
+            pool_size=22,
+            label_filter=("NPTS",),
             name="lstm_core17_npts5_22",
         ),
         # E91: NeuralForecast (DeepAR Bernoulli + NHITS + PatchTST) signals
@@ -4363,48 +5492,79 @@ def build_analysis(date: str) -> tuple[str, dict]:
         # top-20s; in contrast to E90 sparse-stat the union vote is
         # informative even with only 3 voters per date.
         walk_forward_nf_only_pool(
-            nf_history, actuals,
-            pool_size=20, label_filter=None,
+            nf_history,
+            actuals,
+            pool_size=20,
+            label_filter=None,
             name="nf_all_vote_20",
         ),
         walk_forward_nf_only_pool(
-            nf_history, actuals,
-            pool_size=25, label_filter=None,
+            nf_history,
+            actuals,
+            pool_size=25,
+            label_filter=None,
             name="nf_all_vote_25",
         ),
         walk_forward_nf_only_pool(
-            nf_history, actuals,
-            pool_size=20, label_filter=("DeepAR",),
+            nf_history,
+            actuals,
+            pool_size=20,
+            label_filter=("DeepAR",),
             name="nf_deepar_only_20",
         ),
         walk_forward_nf_supplement_pool(
-            lstm_history, nf_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            core_size=17, pool_size=20, label_filter=None,
+            lstm_history,
+            nf_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            core_size=17,
+            pool_size=20,
+            label_filter=None,
             name="lstm_core17_nf3_20",
         ),
         walk_forward_nf_supplement_pool(
-            lstm_history, nf_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            core_size=15, pool_size=20, label_filter=None,
+            lstm_history,
+            nf_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            core_size=15,
+            pool_size=20,
+            label_filter=None,
             name="lstm_core15_nf5_20",
         ),
         walk_forward_nf_supplement_pool(
-            lstm_history, nf_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            core_size=20, pool_size=25, label_filter=None,
+            lstm_history,
+            nf_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            core_size=20,
+            pool_size=25,
+            label_filter=None,
             name="lstm_core20_nf5_25",
         ),
         walk_forward_nf_supplement_pool(
-            lstm_history, nf_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            core_size=17, pool_size=22, label_filter=None,
+            lstm_history,
+            nf_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            core_size=17,
+            pool_size=22,
+            label_filter=None,
             name="lstm_core17_nf5_22",
         ),
         walk_forward_nf_supplement_pool(
-            lstm_history, nf_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
-            core_size=17, pool_size=20, label_filter=("DeepAR",),
+            lstm_history,
+            nf_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
+            core_size=17,
+            pool_size=20,
+            label_filter=("DeepAR",),
             name="lstm_core17_deepar3_20",
         ),
         # E92: Continuous-score blend across LSTM + NHITS + PatchTST + NPTS + AG
@@ -4413,148 +5573,288 @@ def build_analysis(date: str) -> tuple[str, dict]:
         # top-K builds the pool. Tests whether continuous fusion can beat
         # vote-supplement (E91) on the size=20 frontier.
         walk_forward_score_blend_pool(
-            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            lstm_history,
+            nf_score_history,
+            sparse_score_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
             pool_size=20,
-            w_lstm_sel=1.0, w_nhits=0.3, w_patchtst=0.2, w_npts=0.1, w_ag=0.0,
+            w_lstm_sel=1.0,
+            w_nhits=0.3,
+            w_patchtst=0.2,
+            w_npts=0.1,
+            w_ag=0.0,
             persistence_penalty=1.0,
             name="blend_lstm10_nhits3_patch2_npts1_20",
         ),
         walk_forward_score_blend_pool(
-            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            lstm_history,
+            nf_score_history,
+            sparse_score_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
             pool_size=20,
-            w_lstm_sel=1.0, w_nhits=0.5, w_patchtst=0.0, w_npts=0.0, w_ag=0.0,
+            w_lstm_sel=1.0,
+            w_nhits=0.5,
+            w_patchtst=0.0,
+            w_npts=0.0,
+            w_ag=0.0,
             persistence_penalty=1.0,
             name="blend_lstm10_nhits5_20",
         ),
         walk_forward_score_blend_pool(
-            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            lstm_history,
+            nf_score_history,
+            sparse_score_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
             pool_size=20,
-            w_lstm_sel=1.0, w_nhits=0.5, w_patchtst=0.3, w_npts=0.2, w_ag=0.5,
+            w_lstm_sel=1.0,
+            w_nhits=0.5,
+            w_patchtst=0.3,
+            w_npts=0.2,
+            w_ag=0.5,
             persistence_penalty=1.0,
             name="blend_balanced_20",
         ),
         walk_forward_score_blend_pool(
-            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            lstm_history,
+            nf_score_history,
+            sparse_score_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
             pool_size=20,
-            w_lstm_sel=1.0, w_nhits=0.5, w_patchtst=0.3, w_npts=0.0, w_ag=0.0,
+            w_lstm_sel=1.0,
+            w_nhits=0.5,
+            w_patchtst=0.3,
+            w_npts=0.0,
+            w_ag=0.0,
             persistence_penalty=0.75,
-            blacklist_size=3, edge_lookback=60,
+            blacklist_size=3,
+            edge_lookback=60,
             name="blend_blk3_lstm_nf_20",
         ),
         walk_forward_score_blend_pool(
-            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            lstm_history,
+            nf_score_history,
+            sparse_score_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
             pool_size=22,
-            w_lstm_sel=1.0, w_nhits=0.5, w_patchtst=0.3, w_npts=0.0, w_ag=0.0,
+            w_lstm_sel=1.0,
+            w_nhits=0.5,
+            w_patchtst=0.3,
+            w_npts=0.0,
+            w_ag=0.0,
             persistence_penalty=0.75,
-            blacklist_size=3, edge_lookback=60,
+            blacklist_size=3,
+            edge_lookback=60,
             name="blend_blk3_lstm_nf_22",
         ),
         walk_forward_score_blend_pool(
-            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            lstm_history,
+            nf_score_history,
+            sparse_score_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
             pool_size=25,
-            w_lstm_sel=1.0, w_nhits=0.5, w_patchtst=0.3, w_npts=0.2, w_ag=0.0,
+            w_lstm_sel=1.0,
+            w_nhits=0.5,
+            w_patchtst=0.3,
+            w_npts=0.2,
+            w_ag=0.0,
             persistence_penalty=1.0,
             name="blend_lstm_nf_npts_25",
         ),
         # E92 controls — isolate which signal is doing the work.
         walk_forward_score_blend_pool(
-            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            lstm_history,
+            nf_score_history,
+            sparse_score_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
             pool_size=22,
-            w_lstm_sel=1.0, w_nhits=0.0, w_patchtst=0.0, w_npts=0.0, w_ag=0.0,
-            persistence_penalty=0.75, blacklist_size=3,
+            w_lstm_sel=1.0,
+            w_nhits=0.0,
+            w_patchtst=0.0,
+            w_npts=0.0,
+            w_ag=0.0,
+            persistence_penalty=0.75,
+            blacklist_size=3,
             name="blend_blk3_lstm_only_22",
         ),
         walk_forward_score_blend_pool(
-            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            lstm_history,
+            nf_score_history,
+            sparse_score_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
             pool_size=22,
-            w_lstm_sel=0.0, w_nhits=1.0, w_patchtst=0.5, w_npts=0.3, w_ag=0.0,
+            w_lstm_sel=0.0,
+            w_nhits=1.0,
+            w_patchtst=0.5,
+            w_npts=0.3,
+            w_ag=0.0,
             persistence_penalty=1.0,
             name="blend_nf_only_22",
         ),
         # E92 size=20 controls — pure z-normalised LSTM-sel ranking with blacklist
         walk_forward_score_blend_pool(
-            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            lstm_history,
+            nf_score_history,
+            sparse_score_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
             pool_size=20,
-            w_lstm_sel=1.0, w_nhits=0.0, w_patchtst=0.0, w_npts=0.0, w_ag=0.0,
-            persistence_penalty=0.75, blacklist_size=3,
+            w_lstm_sel=1.0,
+            w_nhits=0.0,
+            w_patchtst=0.0,
+            w_npts=0.0,
+            w_ag=0.0,
+            persistence_penalty=0.75,
+            blacklist_size=3,
             name="blend_blk3_lstm_only_20",
         ),
         walk_forward_score_blend_pool(
-            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            lstm_history,
+            nf_score_history,
+            sparse_score_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
             pool_size=20,
-            w_lstm_sel=1.0, w_nhits=0.0, w_patchtst=0.0, w_npts=0.0, w_ag=0.0,
-            persistence_penalty=1.0, blacklist_size=0,
+            w_lstm_sel=1.0,
+            w_nhits=0.0,
+            w_patchtst=0.0,
+            w_npts=0.0,
+            w_ag=0.0,
+            persistence_penalty=1.0,
+            blacklist_size=0,
             name="blend_lstm_only_20",
         ),
         walk_forward_score_blend_pool(
-            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            lstm_history,
+            nf_score_history,
+            sparse_score_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
             pool_size=22,
-            w_lstm_sel=1.0, w_nhits=0.0, w_patchtst=0.0, w_npts=0.0, w_ag=0.0,
-            persistence_penalty=1.0, blacklist_size=0,
+            w_lstm_sel=1.0,
+            w_nhits=0.0,
+            w_patchtst=0.0,
+            w_npts=0.0,
+            w_ag=0.0,
+            persistence_penalty=1.0,
+            blacklist_size=0,
             name="blend_lstm_only_22",
         ),
         walk_forward_score_blend_pool(
-            lstm_history, nf_score_history, sparse_score_history, ag_history, actuals,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            lstm_history,
+            nf_score_history,
+            sparse_score_history,
+            ag_history,
+            actuals,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
             pool_size=20,
-            w_lstm_sel=1.0, w_nhits=0.0, w_patchtst=0.0, w_npts=0.0, w_ag=0.5,
-            persistence_penalty=0.75, blacklist_size=3,
+            w_lstm_sel=1.0,
+            w_nhits=0.0,
+            w_patchtst=0.0,
+            w_npts=0.0,
+            w_ag=0.5,
+            persistence_penalty=0.75,
+            blacklist_size=3,
             name="blend_blk3_lstm_ag_20",
         ),
         # E93: recency-winner config picker — directly picks LSTM configs by
         # recent raw-hit rank rather than aggregating into a pool first.
         # Tests whether short-horizon config persistence beats meta-of-pools.
         walk_forward_recency_winner_pool(
-            lstm_history, actuals,
-            config_top_k=3, lookback=5, pool_size=20,
+            lstm_history,
+            actuals,
+            config_top_k=3,
+            lookback=5,
+            pool_size=20,
             name="recency_top3_K5_20",
         ),
         walk_forward_recency_winner_pool(
-            lstm_history, actuals,
-            config_top_k=5, lookback=7, pool_size=20,
+            lstm_history,
+            actuals,
+            config_top_k=5,
+            lookback=7,
+            pool_size=20,
             name="recency_top5_K7_20",
         ),
         walk_forward_recency_winner_pool(
-            lstm_history, actuals,
-            config_top_k=7, lookback=7, pool_size=20,
+            lstm_history,
+            actuals,
+            config_top_k=7,
+            lookback=7,
+            pool_size=20,
             name="recency_top7_K7_20",
         ),
         walk_forward_recency_winner_pool(
-            lstm_history, actuals,
-            config_top_k=10, lookback=10, pool_size=20,
+            lstm_history,
+            actuals,
+            config_top_k=10,
+            lookback=10,
+            pool_size=20,
             name="recency_top10_K10_20",
         ),
         walk_forward_recency_winner_pool(
-            lstm_history, actuals,
-            config_top_k=1, lookback=3, pool_size=20,
+            lstm_history,
+            actuals,
+            config_top_k=1,
+            lookback=3,
+            pool_size=20,
             name="recency_top1_K3_20",
         ),
         # E93 — restrict to SOTA hidden/window family
         walk_forward_recency_winner_pool(
-            lstm_history, actuals,
-            config_top_k=3, lookback=5, pool_size=20,
-            predicate=lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50},
+            lstm_history,
+            actuals,
+            config_top_k=3,
+            lookback=5,
+            pool_size=20,
+            predicate=lambda cfg: cfg.hidden in {256, 512, 1024}
+            and cfg.window in {10, 15, 40, 50},
             name="recency_sota_top3_K5_20",
         ),
         walk_forward_recency_winner_pool(
-            lstm_history, actuals,
-            config_top_k=5, lookback=7, pool_size=22,
+            lstm_history,
+            actuals,
+            config_top_k=5,
+            lookback=7,
+            pool_size=22,
             name="recency_top5_K7_22",
         ),
         walk_forward_recency_winner_pool(
-            lstm_history, actuals,
-            config_top_k=7, lookback=7, pool_size=25,
+            lstm_history,
+            actuals,
+            config_top_k=7,
+            lookback=7,
+            pool_size=25,
             name="recency_top7_K7_25",
         ),
     ]
@@ -4581,101 +5881,125 @@ def build_analysis(date: str) -> tuple[str, dict]:
     _meta_size20_candidates = [r for r in pool_results if r.name in _meta_size20_names]
     _meta_size22_candidates = [r for r in pool_results if r.name in _meta_size22_names]
     if len(_meta_size20_candidates) >= 2:
-        pool_results.append(meta_selector_pool(
-            _meta_size20_candidates,
-            history_window=7,
-            scoring="mean",
-            fallback_name="lstm_staple_b1_sel17_overdue3_20",
-            name="meta_K7_mean_20",
-        ))
-        pool_results.append(meta_selector_pool(
-            _meta_size20_candidates,
-            history_window=7,
-            scoring="p_ge8",
-            fallback_name="lstm_staple_b1_sel17_overdue3_20",
-            name="meta_K7_pge8_20",
-        ))
-        pool_results.append(meta_selector_pool(
-            _meta_size20_candidates,
-            history_window=5,
-            scoring="mean",
-            fallback_name="lstm_staple_b1_sel17_overdue3_20",
-            name="meta_K5_mean_20",
-        ))
+        pool_results.append(
+            meta_selector_pool(
+                _meta_size20_candidates,
+                history_window=7,
+                scoring="mean",
+                fallback_name="lstm_staple_b1_sel17_overdue3_20",
+                name="meta_K7_mean_20",
+            )
+        )
+        pool_results.append(
+            meta_selector_pool(
+                _meta_size20_candidates,
+                history_window=7,
+                scoring="p_ge8",
+                fallback_name="lstm_staple_b1_sel17_overdue3_20",
+                name="meta_K7_pge8_20",
+            )
+        )
+        pool_results.append(
+            meta_selector_pool(
+                _meta_size20_candidates,
+                history_window=5,
+                scoring="mean",
+                fallback_name="lstm_staple_b1_sel17_overdue3_20",
+                name="meta_K5_mean_20",
+            )
+        )
         # K=10 preserves P(≥10) jackpot tail at slight mean cost
-        pool_results.append(meta_selector_pool(
-            _meta_size20_candidates,
-            history_window=10,
-            scoring="mean",
-            fallback_name="lstm_staple_b1_sel17_overdue3_20",
-            name="meta_K10_mean_20",
-        ))
+        pool_results.append(
+            meta_selector_pool(
+                _meta_size20_candidates,
+                history_window=10,
+                scoring="mean",
+                fallback_name="lstm_staple_b1_sel17_overdue3_20",
+                name="meta_K10_mean_20",
+            )
+        )
         # E83b: ensemble meta — top-3 recent winners merged via voting
-        pool_results.append(meta_ensemble_pool(
-            _meta_size20_candidates,
-            actuals,
-            history_window=7,
-            top_k=3,
-            pool_size=20,
-            fallback_name="lstm_staple_b1_sel17_overdue3_20",
-            name="meta_ens_K7_top3_20",
-        ))
-        pool_results.append(meta_ensemble_pool(
-            _meta_size20_candidates,
-            actuals,
-            history_window=7,
-            top_k=2,
-            pool_size=20,
-            fallback_name="lstm_staple_b1_sel17_overdue3_20",
-            name="meta_ens_K7_top2_20",
-        ))
+        pool_results.append(
+            meta_ensemble_pool(
+                _meta_size20_candidates,
+                actuals,
+                history_window=7,
+                top_k=3,
+                pool_size=20,
+                fallback_name="lstm_staple_b1_sel17_overdue3_20",
+                name="meta_ens_K7_top3_20",
+            )
+        )
+        pool_results.append(
+            meta_ensemble_pool(
+                _meta_size20_candidates,
+                actuals,
+                history_window=7,
+                top_k=2,
+                pool_size=20,
+                fallback_name="lstm_staple_b1_sel17_overdue3_20",
+                name="meta_ens_K7_top2_20",
+            )
+        )
         # E83c: recency-weighted meta (K=20, decay=0.3) — Pareto-dominant on mean
-        pool_results.append(meta_recency_weighted_pool(
-            _meta_size20_candidates,
-            history_window=20,
-            decay=0.3,
-            fallback_name="lstm_staple_b1_sel17_overdue3_20",
-            name="meta_K20_decay03_20",
-        ))
-        pool_results.append(meta_recency_weighted_pool(
-            _meta_size20_candidates,
-            history_window=14,
-            decay=0.3,
-            fallback_name="lstm_staple_b1_sel17_overdue3_20",
-            name="meta_K14_decay03_20",
-        ))
-        pool_results.append(meta_recency_weighted_pool(
-            _meta_size20_candidates,
-            history_window=10,
-            decay=0.3,
-            fallback_name="lstm_staple_b1_sel17_overdue3_20",
-            name="meta_K10_decay03_20",
-        ))
+        pool_results.append(
+            meta_recency_weighted_pool(
+                _meta_size20_candidates,
+                history_window=20,
+                decay=0.3,
+                fallback_name="lstm_staple_b1_sel17_overdue3_20",
+                name="meta_K20_decay03_20",
+            )
+        )
+        pool_results.append(
+            meta_recency_weighted_pool(
+                _meta_size20_candidates,
+                history_window=14,
+                decay=0.3,
+                fallback_name="lstm_staple_b1_sel17_overdue3_20",
+                name="meta_K14_decay03_20",
+            )
+        )
+        pool_results.append(
+            meta_recency_weighted_pool(
+                _meta_size20_candidates,
+                history_window=10,
+                decay=0.3,
+                fallback_name="lstm_staple_b1_sel17_overdue3_20",
+                name="meta_K10_decay03_20",
+            )
+        )
         # E83d: regime-aware meta — splits by AG concentration
-        pool_results.append(meta_regime_aware_pool(
-            _meta_size20_candidates,
-            actuals,
-            high_regime_strategy="ag_blk3_core17_ag3_20",
-            low_regime_strategy="lstm_staple_b1_sel17_overdue3_20",
-            fallback_strategy="lstm_staple_b1_sel17_overdue3_20",
-            threshold=0.403,
-            name="meta_regime_ag_20",
-        ))
+        pool_results.append(
+            meta_regime_aware_pool(
+                _meta_size20_candidates,
+                actuals,
+                high_regime_strategy="ag_blk3_core17_ag3_20",
+                low_regime_strategy="lstm_staple_b1_sel17_overdue3_20",
+                fallback_strategy="lstm_staple_b1_sel17_overdue3_20",
+                threshold=0.403,
+                name="meta_regime_ag_20",
+            )
+        )
         # E83e: jackpot-aware meta — preserves P(≥10) tail
-        pool_results.append(meta_jackpot_aware_pool(
-            _meta_size20_candidates,
-            history_window=10,
-            jackpot_bonus=2.0,
-            fallback_name="lstm_staple_b1_sel17_overdue3_20",
-            name="meta_K10_jackpot_20",
-        ))
-        pool_results.append(meta_jackpot_aware_pool(
-            _meta_size20_candidates,
-            history_window=14,
-            jackpot_bonus=2.0,
-            fallback_name="lstm_staple_b1_sel17_overdue3_20",
-            name="meta_K14_jackpot_20",
-        ))
+        pool_results.append(
+            meta_jackpot_aware_pool(
+                _meta_size20_candidates,
+                history_window=10,
+                jackpot_bonus=2.0,
+                fallback_name="lstm_staple_b1_sel17_overdue3_20",
+                name="meta_K10_jackpot_20",
+            )
+        )
+        pool_results.append(
+            meta_jackpot_aware_pool(
+                _meta_size20_candidates,
+                history_window=14,
+                jackpot_bonus=2.0,
+                fallback_name="lstm_staple_b1_sel17_overdue3_20",
+                name="meta_K14_jackpot_20",
+            )
+        )
         _meta2_size20_names = {
             "lstm_staple_b1_sel16_overdue4_20",
             "lstm_staple_b1_sel17_overdue3_20",
@@ -4699,38 +6023,44 @@ def build_analysis(date: str) -> tuple[str, dict]:
         ]
         if len(_meta2_size20_candidates) >= 2:
             # E87: second-order weighted meta over all >30% density size-20 SOTA tracks.
-            pool_results.append(meta_weighted_ensemble_pool(
-                _meta2_size20_candidates,
-                actuals,
-                history_window=10,
-                top_k=4,
-                pool_size=20,
-                scoring="mean",
-                decay=0.8,
-                weight_mode="equal",
-                fallback_name="lstm_staple_b1_sel17_overdue3_20",
-                name="meta2_K10_top4_decay08_mean_20",
-            ))
-            pool_results.append(meta_weighted_ensemble_pool(
-                _meta2_size20_candidates,
-                actuals,
-                history_window=10,
-                top_k=10,
-                pool_size=20,
-                scoring="mean",
-                decay=None,
-                weight_mode="score",
-                fallback_name="lstm_staple_b1_sel17_overdue3_20",
-                name="meta2_K10_top10_meanScore_20",
-            ))
+            pool_results.append(
+                meta_weighted_ensemble_pool(
+                    _meta2_size20_candidates,
+                    actuals,
+                    history_window=10,
+                    top_k=4,
+                    pool_size=20,
+                    scoring="mean",
+                    decay=0.8,
+                    weight_mode="equal",
+                    fallback_name="lstm_staple_b1_sel17_overdue3_20",
+                    name="meta2_K10_top4_decay08_mean_20",
+                )
+            )
+            pool_results.append(
+                meta_weighted_ensemble_pool(
+                    _meta2_size20_candidates,
+                    actuals,
+                    history_window=10,
+                    top_k=10,
+                    pool_size=20,
+                    scoring="mean",
+                    decay=None,
+                    weight_mode="score",
+                    fallback_name="lstm_staple_b1_sel17_overdue3_20",
+                    name="meta2_K10_top10_meanScore_20",
+                )
+            )
     if len(_meta_size22_candidates) >= 2:
-        pool_results.append(meta_selector_pool(
-            _meta_size22_candidates,
-            history_window=7,
-            scoring="mean",
-            fallback_name="lstm_staple_b075_sel15_overdue7_22",
-            name="meta_K7_mean_22",
-        ))
+        pool_results.append(
+            meta_selector_pool(
+                _meta_size22_candidates,
+                history_window=7,
+                scoring="mean",
+                fallback_name="lstm_staple_b075_sel15_overdue7_22",
+                name="meta_K7_mean_22",
+            )
+        )
 
     # E88: zone-rebalance wrappers — keep pool size, but enforce per-zone in [2,4].
     # Walk-forward; relies only on same-day LSTM/xLSTM votes for swap scoring.
@@ -4744,17 +6074,31 @@ def build_analysis(date: str) -> tuple[str, dict]:
         base = _by_name.get(_src)
         if base is None or base.n == 0:
             continue
-        pool_results.append(zone_rebalance_pool(
-            base,
-            [lstm_history, xlstm_history],
-            actuals,
-            min_target=2,
-            max_target=4,
-            name=f"zone24_{_src}",
-        ))
+        pool_results.append(
+            zone_rebalance_pool(
+                base,
+                [lstm_history, xlstm_history],
+                actuals,
+                min_target=2,
+                max_target=4,
+                name=f"zone24_{_src}",
+            )
+        )
     joint_results = [
-        all_vote_pool_backtest(joint_history, actuals, pool_size=20, min_history_days=0, name="joint_lstm_xlstm_all_vote20"),
-        all_vote_pool_backtest(joint_history, actuals, pool_size=25, min_history_days=0, name="joint_lstm_xlstm_all_vote25_reference"),
+        all_vote_pool_backtest(
+            joint_history,
+            actuals,
+            pool_size=20,
+            min_history_days=0,
+            name="joint_lstm_xlstm_all_vote20",
+        ),
+        all_vote_pool_backtest(
+            joint_history,
+            actuals,
+            pool_size=25,
+            min_history_days=0,
+            name="joint_lstm_xlstm_all_vote25_reference",
+        ),
     ]
 
     # E94: cross-strategy multi-pool aggregation (majority / meta-of-strategies).
@@ -4762,37 +6106,45 @@ def build_analysis(date: str) -> tuple[str, dict]:
     # (E72 / E77 / E78 / E79 / E88 / E92 / E93) and combine them.
     _multi_pool_names = [
         "zone24_meta2_K10_top4_decay08_mean_20",  # E88 size=20 mean SOTA
-        "blend_blk3_lstm_only_22",                 # E92 size=22 jackpot SOTA
-        "recency_top5_K7_20",                      # E93 daily-winner picker
-        "lstm_sel25_25",                           # E72 size=25 jackpot
-        "lstm_sel_prod_b3_25",                     # E78 prod-score size=25
-        "lstm_staple_b1_sel28_overdue7_35",        # E79 size=35 jackpot
-        "lstm_sel30_overdue5_35",                  # E77 size=35 mean
+        "blend_blk3_lstm_only_22",  # E92 size=22 jackpot SOTA
+        "recency_top5_K7_20",  # E93 daily-winner picker
+        "lstm_sel25_25",  # E72 size=25 jackpot
+        "lstm_sel_prod_b3_25",  # E78 prod-score size=25
+        "lstm_staple_b1_sel28_overdue7_35",  # E79 size=35 jackpot
+        "lstm_sel30_overdue5_35",  # E77 size=35 mean
     ]
-    _multi_pool_constituents = [
-        r for r in pool_results if r.name in _multi_pool_names
-    ]
+    _multi_pool_constituents = [r for r in pool_results if r.name in _multi_pool_names]
     if len(_multi_pool_constituents) >= 3:
         # Majority threshold sweep: K out of M=7 pools must contain a number.
         # K=4/7 gives ~25 numbers (medium-confidence jackpot candidate).
         # K=5/7 gives ~17 numbers (high-confidence smaller pool).
         # K=3/7 gives ~32 numbers (broader jackpot bet).
         for thresh, label_suffix in [(3, "K3"), (4, "K4"), (5, "K5"), (6, "K6")]:
-            pool_results.append(walk_forward_multi_pool_majority(
-                _multi_pool_constituents, actuals,
-                min_pools=thresh,
-                pool_size_cap=None,
-                name=f"multi_majority_{label_suffix}_of_M7",
-            ))
+            pool_results.append(
+                walk_forward_multi_pool_majority(
+                    _multi_pool_constituents,
+                    actuals,
+                    min_pools=thresh,
+                    pool_size_cap=None,
+                    name=f"multi_majority_{label_suffix}_of_M7",
+                )
+            )
         # Capped variants — ensure exactly N numbers (truncate by vote).
-        for thresh, cap, suffix in [(3, 30, "K3_cap30"), (4, 25, "K4_cap25"),
-                                      (5, 22, "K5_cap22"), (5, 20, "K5_cap20")]:
-            pool_results.append(walk_forward_multi_pool_majority(
-                _multi_pool_constituents, actuals,
-                min_pools=thresh,
-                pool_size_cap=cap,
-                name=f"multi_majority_{suffix}",
-            ))
+        for thresh, cap, suffix in [
+            (3, 30, "K3_cap30"),
+            (4, 25, "K4_cap25"),
+            (5, 22, "K5_cap22"),
+            (5, 20, "K5_cap20"),
+        ]:
+            pool_results.append(
+                walk_forward_multi_pool_majority(
+                    _multi_pool_constituents,
+                    actuals,
+                    min_pools=thresh,
+                    pool_size_cap=cap,
+                    name=f"multi_majority_{suffix}",
+                )
+            )
         # Meta-of-strategies — dynamically pick the recently-best constituent.
         for hw, sc, suffix in [
             (7, "mean", "K7_mean"),
@@ -4801,17 +6153,34 @@ def build_analysis(date: str) -> tuple[str, dict]:
             (10, "p_ge10", "K10_pge10"),
             (14, "p_ge8", "K14_pge8"),
         ]:
-            pool_results.append(walk_forward_meta_of_strategies_pool(
-                _multi_pool_constituents, actuals,
-                history_window=hw, scoring=sc, fallback_idx=0,
-                name=f"meta3_{suffix}",
-            ))
+            pool_results.append(
+                walk_forward_meta_of_strategies_pool(
+                    _multi_pool_constituents,
+                    actuals,
+                    history_window=hw,
+                    scoring=sc,
+                    fallback_idx=0,
+                    name=f"meta3_{suffix}",
+                )
+            )
 
     today_labels_top3, today_pool_top3 = todays_topk_pool(
-        lstm_history, today_lstm, actuals, date=date, top_k=3, pool_size=20, min_label_history=5
+        lstm_history,
+        today_lstm,
+        actuals,
+        date=date,
+        top_k=3,
+        pool_size=20,
+        min_label_history=5,
     )
     today_labels_top5, today_pool_top5 = todays_topk_pool(
-        lstm_history, today_lstm, actuals, date=date, top_k=5, pool_size=20, min_label_history=5
+        lstm_history,
+        today_lstm,
+        actuals,
+        date=date,
+        top_k=5,
+        pool_size=20,
+        min_label_history=5,
     )
     today_sweet_labels, today_sweet_pool = fixed_filter_pool(
         today_lstm,
@@ -4823,11 +6192,17 @@ def build_analysis(date: str) -> tuple[str, dict]:
         predicate=lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50},
         pool_size=20,
     )
-    today_joint_pool = build_vote_pool(today_combined, sorted(today_combined), pool_size=20) if today_combined else set()
+    today_joint_pool = (
+        build_vote_pool(today_combined, sorted(today_combined), pool_size=20)
+        if today_combined
+        else set()
+    )
 
     # E67/E68/E70: today's supplement pools at 20, 22, 25 numbers
     today_cold_numbers = _compute_cold_numbers(actuals, before_date=date, window=30)
-    today_cold_numbers_cw60 = _compute_cold_numbers(actuals, before_date=date, window=60)
+    today_cold_numbers_cw60 = _compute_cold_numbers(
+        actuals, before_date=date, window=60
+    )
     today_overdue_numbers = _compute_overdue_numbers(actuals, before_date=date)
     today_combo_core = build_vote_pool(today_lstm, today_combo_labels, pool_size=15)
     today_cold5 = [n for n in today_cold_numbers if n not in today_combo_core][:5]
@@ -4846,7 +6221,9 @@ def build_analysis(date: str) -> tuple[str, dict]:
     today_core20_cold5 = [n for n in today_cold_numbers if n not in today_core20][:5]
     today_core20_cold5_pool = today_core20 | set(today_core20_cold5)
     # E70: overdue supplement for 25号
-    today_core20_overdue5 = [n for n in today_overdue_numbers if n not in today_core20][:5]
+    today_core20_overdue5 = [n for n in today_overdue_numbers if n not in today_core20][
+        :5
+    ]
     today_core20_overdue5_25_pool = today_core20 | set(today_core20_overdue5)
 
     # E90: today's sparse statistical pools (NPTS-only, then LSTM-core + NPTS supplement).
@@ -4856,20 +6233,39 @@ def build_analysis(date: str) -> tuple[str, dict]:
     # one sparse model with non-degenerate per-number scores. The supplement
     # falls back to overdue numbers when sparse output is missing.
     today_sparse_preds = read_sparse_predictions(
-        date_dir / "sparse_predictions.csv", prefix="S",
+        date_dir / "sparse_predictions.csv",
+        prefix="S",
     )
     today_npts_preds = {
         label: nums for label, nums in today_sparse_preds.items() if "NPTS" in label
     }
-    today_sparse_all_pool = build_vote_pool(
-        today_sparse_preds, sorted(today_sparse_preds), pool_size=25,
-    ) if today_sparse_preds else set()
-    today_npts_only_20_pool = build_vote_pool(
-        today_npts_preds, sorted(today_npts_preds), pool_size=20,
-    ) if today_npts_preds else set()
-    today_npts_only_25_pool = build_vote_pool(
-        today_npts_preds, sorted(today_npts_preds), pool_size=25,
-    ) if today_npts_preds else set()
+    today_sparse_all_pool = (
+        build_vote_pool(
+            today_sparse_preds,
+            sorted(today_sparse_preds),
+            pool_size=25,
+        )
+        if today_sparse_preds
+        else set()
+    )
+    today_npts_only_20_pool = (
+        build_vote_pool(
+            today_npts_preds,
+            sorted(today_npts_preds),
+            pool_size=20,
+        )
+        if today_npts_preds
+        else set()
+    )
+    today_npts_only_25_pool = (
+        build_vote_pool(
+            today_npts_preds,
+            sorted(today_npts_preds),
+            pool_size=25,
+        )
+        if today_npts_preds
+        else set()
+    )
 
     def _today_npts_supplement_pool(core: set[int], total_size: int) -> set[int]:
         """LSTM core + NPTS-distinct numbers (fallback to overdue)."""
@@ -4891,7 +6287,8 @@ def build_analysis(date: str) -> tuple[str, dict]:
 
     today_core17_npts3_20_pool = _today_npts_supplement_pool(today_core17, 20)
     today_core15_npts5_20_pool = _today_npts_supplement_pool(
-        build_vote_pool(today_lstm, today_combo_labels, pool_size=15), 20,
+        build_vote_pool(today_lstm, today_combo_labels, pool_size=15),
+        20,
     )
     today_core20_npts5_25_pool = _today_npts_supplement_pool(today_core20, 25)
     today_core17_npts5_22_pool = _today_npts_supplement_pool(today_core17, 22)
@@ -4901,15 +6298,33 @@ def build_analysis(date: str) -> tuple[str, dict]:
     today_deepar_preds = {
         label: nums for label, nums in today_nf_preds.items() if "DeepAR" in label
     }
-    today_nf_all_vote_20_pool = build_vote_pool(
-        today_nf_preds, sorted(today_nf_preds), pool_size=20,
-    ) if today_nf_preds else set()
-    today_nf_all_vote_25_pool = build_vote_pool(
-        today_nf_preds, sorted(today_nf_preds), pool_size=25,
-    ) if today_nf_preds else set()
-    today_deepar_only_20_pool = build_vote_pool(
-        today_deepar_preds, sorted(today_deepar_preds), pool_size=20,
-    ) if today_deepar_preds else set()
+    today_nf_all_vote_20_pool = (
+        build_vote_pool(
+            today_nf_preds,
+            sorted(today_nf_preds),
+            pool_size=20,
+        )
+        if today_nf_preds
+        else set()
+    )
+    today_nf_all_vote_25_pool = (
+        build_vote_pool(
+            today_nf_preds,
+            sorted(today_nf_preds),
+            pool_size=25,
+        )
+        if today_nf_preds
+        else set()
+    )
+    today_deepar_only_20_pool = (
+        build_vote_pool(
+            today_deepar_preds,
+            sorted(today_deepar_preds),
+            pool_size=20,
+        )
+        if today_deepar_preds
+        else set()
+    )
 
     def _today_nf_supplement_pool(
         core: set[int],
@@ -4936,12 +6351,15 @@ def build_analysis(date: str) -> tuple[str, dict]:
 
     today_core17_nf3_20_pool = _today_nf_supplement_pool(today_core17, 20)
     today_core15_nf5_20_pool = _today_nf_supplement_pool(
-        build_vote_pool(today_lstm, today_combo_labels, pool_size=15), 20,
+        build_vote_pool(today_lstm, today_combo_labels, pool_size=15),
+        20,
     )
     today_core20_nf5_25_pool = _today_nf_supplement_pool(today_core20, 25)
     today_core17_nf5_22_pool = _today_nf_supplement_pool(today_core17, 22)
     today_core17_deepar3_20_pool = _today_nf_supplement_pool(
-        today_core17, 20, nf_subset=today_deepar_preds,
+        today_core17,
+        20,
+        nf_subset=today_deepar_preds,
     )
     # E70: mixed cold3+overdue2 for 25号
     _today_cold3_set: set[int] = set()
@@ -4956,7 +6374,9 @@ def build_analysis(date: str) -> tuple[str, dict]:
             break
         if n not in today_core20 and n not in _today_cold3_set:
             _today_overdue2_set.add(n)
-    today_core20_cold3_overdue2_25_pool = today_core20 | _today_cold3_set | _today_overdue2_set
+    today_core20_cold3_overdue2_25_pool = (
+        today_core20 | _today_cold3_set | _today_overdue2_set
+    )
     # E70: recent-10 scoring for 25号 (rank by last-10 ge8)
     _recent10_hits: dict[str, list[int]] = defaultdict(list)
     for d in sorted(lstm_history):
@@ -4966,10 +6386,14 @@ def build_analysis(date: str) -> tuple[str, dict]:
         if not actual_d:
             continue
         for label, nums in lstm_history[d].items():
-            if _label_predicate(label, lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50}):
+            if _label_predicate(
+                label, lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50}
+            ):
                 _recent10_hits[label].append(len(nums & actual_d))
     # keep only last 10 per label
-    _recent10_hits_trimmed: dict[str, list[int]] = {k: v[-10:] for k, v in _recent10_hits.items()}
+    _recent10_hits_trimmed: dict[str, list[int]] = {
+        k: v[-10:] for k, v in _recent10_hits.items()
+    }
     _recent_scored = sorted(
         (
             (sum(1 for h in hits if h >= 8) / len(hits), sum(hits) / len(hits), label)
@@ -4978,49 +6402,100 @@ def build_analysis(date: str) -> tuple[str, dict]:
         ),
         reverse=True,
     )
-    today_recent_labels = [label for _, _, label in _recent_scored] if _recent_scored else today_combo_labels
+    today_recent_labels = (
+        [label for _, _, label in _recent_scored]
+        if _recent_scored
+        else today_combo_labels
+    )
     today_recent_core20 = build_vote_pool(today_lstm, today_recent_labels, pool_size=20)
-    today_recent_cold5 = [n for n in today_cold_numbers if n not in today_recent_core20][:5]
+    today_recent_cold5 = [
+        n for n in today_cold_numbers if n not in today_recent_core20
+    ][:5]
     today_recent10_core20_cold5_25_pool = today_recent_core20 | set(today_recent_cold5)
     # E70: joint LSTM+xLSTM core + cold for 25号
     _joint_combo_labels = sorted(
-        label for label in today_combined
-        if _label_predicate(label, lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50})
+        label
+        for label in today_combined
+        if _label_predicate(
+            label, lambda cfg: cfg.hidden in {256, 512} or cfg.window in {15, 50}
+        )
     )
-    today_joint_core20 = build_vote_pool(today_combined, _joint_combo_labels, pool_size=20) if _joint_combo_labels else today_core20
-    today_joint_cold5_25 = [n for n in today_cold_numbers if n not in today_joint_core20][:5]
+    today_joint_core20 = (
+        build_vote_pool(today_combined, _joint_combo_labels, pool_size=20)
+        if _joint_combo_labels
+        else today_core20
+    )
+    today_joint_cold5_25 = [
+        n for n in today_cold_numbers if n not in today_joint_core20
+    ][:5]
     today_joint_core20_cold5_25_pool = today_joint_core20 | set(today_joint_cold5_25)
     # E70: h=256 all windows vote to 25
-    _h256_labels = sorted(label for label in today_lstm if _label_predicate(label, lambda cfg: cfg.hidden == 256))
-    today_h256_all_vote25_pool = build_vote_pool(today_lstm, _h256_labels, pool_size=25) if _h256_labels else set()
+    _h256_labels = sorted(
+        label
+        for label in today_lstm
+        if _label_predicate(label, lambda cfg: cfg.hidden == 256)
+    )
+    today_h256_all_vote25_pool = (
+        build_vote_pool(today_lstm, _h256_labels, pool_size=25)
+        if _h256_labels
+        else set()
+    )
     # E70: h=256/512/1024 vote to 25
     _h256_512_1024_labels = sorted(
-        label for label in today_lstm if _label_predicate(label, lambda cfg: cfg.hidden in {256, 512, 1024})
+        label
+        for label in today_lstm
+        if _label_predicate(label, lambda cfg: cfg.hidden in {256, 512, 1024})
     )
-    today_h256_512_1024_vote25_pool = build_vote_pool(today_lstm, _h256_512_1024_labels, pool_size=25) if _h256_512_1024_labels else set()
+    today_h256_512_1024_vote25_pool = (
+        build_vote_pool(today_lstm, _h256_512_1024_labels, pool_size=25)
+        if _h256_512_1024_labels
+        else set()
+    )
     # E70: core22 + cold3 for 25号
     today_core22 = build_vote_pool(today_lstm, today_combo_labels, pool_size=22)
-    today_cold3_for_core22 = [n for n in today_cold_numbers if n not in today_core22][:3]
+    today_cold3_for_core22 = [n for n in today_cold_numbers if n not in today_core22][
+        :3
+    ]
     today_core22_cold3_25_pool = today_core22 | set(today_cold3_for_core22)
     # E70: cold window=60 for 25号
-    today_core20_cw60_cold5 = [n for n in today_cold_numbers_cw60 if n not in today_core20][:5]
+    today_core20_cw60_cold5 = [
+        n for n in today_cold_numbers_cw60 if n not in today_core20
+    ][:5]
     today_core20_cold5_cw60_25_pool = today_core20 | set(today_core20_cw60_cold5)
     # E70: 22号 overdue supplement
-    today_core17_overdue5 = [n for n in today_overdue_numbers if n not in today_core17][:5]
+    today_core17_overdue5 = [n for n in today_overdue_numbers if n not in today_core17][
+        :5
+    ]
     today_core17_overdue5_22_pool = today_core17 | set(today_core17_overdue5)
     # E70: 22号 recent-10 scoring + cold supplement
     today_recent_core17 = build_vote_pool(today_lstm, today_recent_labels, pool_size=17)
-    today_recent_cold5_22 = [n for n in today_cold_numbers if n not in today_recent_core17][:5]
-    today_recent10_core17_cold5_22_pool = today_recent_core17 | set(today_recent_cold5_22)
+    today_recent_cold5_22 = [
+        n for n in today_cold_numbers if n not in today_recent_core17
+    ][:5]
+    today_recent10_core17_cold5_22_pool = today_recent_core17 | set(
+        today_recent_cold5_22
+    )
     # E70: 22号 joint LSTM+xLSTM core + cold
-    today_joint_core17 = build_vote_pool(today_combined, _joint_combo_labels, pool_size=17) if _joint_combo_labels else today_core17
-    today_joint_cold5_22 = [n for n in today_cold_numbers if n not in today_joint_core17][:5]
+    today_joint_core17 = (
+        build_vote_pool(today_combined, _joint_combo_labels, pool_size=17)
+        if _joint_combo_labels
+        else today_core17
+    )
+    today_joint_cold5_22 = [
+        n for n in today_cold_numbers if n not in today_joint_core17
+    ][:5]
     today_joint_core17_cold5_22_pool = today_joint_core17 | set(today_joint_cold5_22)
     # E70: vote-replace strategies (today)
-    _today_vote25_ordered, _ = build_vote_pool_ordered(today_lstm, today_combo_labels, pool_size=25)
-    _today_vote22_ordered, _ = build_vote_pool_ordered(today_lstm, today_combo_labels, pool_size=22)
+    _today_vote25_ordered, _ = build_vote_pool_ordered(
+        today_lstm, today_combo_labels, pool_size=25
+    )
+    _today_vote22_ordered, _ = build_vote_pool_ordered(
+        today_lstm, today_combo_labels, pool_size=22
+    )
 
-    def _today_replace_pool(ordered: list[int], n_replace: int, source: str, pool_size: int) -> set[int]:
+    def _today_replace_pool(
+        ordered: list[int], n_replace: int, source: str, pool_size: int
+    ) -> set[int]:
         keep = set(ordered[: pool_size - n_replace])
         replaceable = set(ordered[pool_size - n_replace :])
         candidates = today_cold_numbers if source == "cold" else today_overdue_numbers
@@ -5037,54 +6512,105 @@ def build_analysis(date: str) -> tuple[str, dict]:
             pool.add(n)
         return pool
 
-    today_vote25_replace3_cold_pool = _today_replace_pool(_today_vote25_ordered, 3, "cold", 25)
-    today_vote25_replace5_cold_pool = _today_replace_pool(_today_vote25_ordered, 5, "cold", 25)
-    today_vote25_replace3_overdue_pool = _today_replace_pool(_today_vote25_ordered, 3, "overdue", 25)
-    today_vote22_replace3_cold_pool = _today_replace_pool(_today_vote22_ordered, 3, "cold", 22)
+    today_vote25_replace3_cold_pool = _today_replace_pool(
+        _today_vote25_ordered, 3, "cold", 25
+    )
+    today_vote25_replace5_cold_pool = _today_replace_pool(
+        _today_vote25_ordered, 5, "cold", 25
+    )
+    today_vote25_replace3_overdue_pool = _today_replace_pool(
+        _today_vote25_ordered, 3, "overdue", 25
+    )
+    today_vote22_replace3_cold_pool = _today_replace_pool(
+        _today_vote22_ordered, 3, "cold", 22
+    )
     # E71: precision-weighted today's pool
-    _today_prec = _compute_precision_weights(lstm_history, actuals, before_date=date, shrink_alpha=0.7)
-    _today_prec_a05 = _compute_precision_weights(lstm_history, actuals, before_date=date, shrink_alpha=0.5)
-    def _today_prec_pool(labels: list[str], preds: dict[str, set[int]], pool_size: int, prec_w: dict[int, float]) -> set[int]:
+    _today_prec = _compute_precision_weights(
+        lstm_history, actuals, before_date=date, shrink_alpha=0.7
+    )
+    _today_prec_a05 = _compute_precision_weights(
+        lstm_history, actuals, before_date=date, shrink_alpha=0.5
+    )
+
+    def _today_prec_pool(
+        labels: list[str],
+        preds: dict[str, set[int]],
+        pool_size: int,
+        prec_w: dict[int, float],
+    ) -> set[int]:
         wt: Counter = Counter()
         for label in labels:
             for n in preds.get(label, set()):
                 wt[n] += prec_w[n]
         ordered = sorted(wt, key=lambda n: (-wt[n], n))
         return set(ordered[:pool_size])
-    today_prec_weighted_25_pool = _today_prec_pool(today_combo_labels, today_lstm, 25, _today_prec)
-    today_prec_weighted_25_a05_pool = _today_prec_pool(today_combo_labels, today_lstm, 25, _today_prec_a05)
-    today_prec_weighted_22_pool = _today_prec_pool(today_combo_labels, today_lstm, 22, _today_prec)
 
-    def _today_prec_filter_pool(labels: list[str], preds: dict[str, set[int]], pool_size: int, min_p: float, prec_w: dict[int, float]) -> set[int]:
+    today_prec_weighted_25_pool = _today_prec_pool(
+        today_combo_labels, today_lstm, 25, _today_prec
+    )
+    today_prec_weighted_25_a05_pool = _today_prec_pool(
+        today_combo_labels, today_lstm, 25, _today_prec_a05
+    )
+    today_prec_weighted_22_pool = _today_prec_pool(
+        today_combo_labels, today_lstm, 22, _today_prec
+    )
+
+    def _today_prec_filter_pool(
+        labels: list[str],
+        preds: dict[str, set[int]],
+        pool_size: int,
+        min_p: float,
+        prec_w: dict[int, float],
+    ) -> set[int]:
         _top, _ranked = build_vote_pool_ordered(preds, labels, pool_size=pool_size + 20)
         pool: list[int] = []
         for n in _top + [x for x in _ranked if x not in _top]:
-            if len(pool) >= pool_size: break
-            if n not in pool and prec_w[n] >= min_p: pool.append(n)
+            if len(pool) >= pool_size:
+                break
+            if n not in pool and prec_w[n] >= min_p:
+                pool.append(n)
         for n in _ranked:
-            if len(pool) >= pool_size: break
-            if n not in pool: pool.append(n)
+            if len(pool) >= pool_size:
+                break
+            if n not in pool:
+                pool.append(n)
         return set(pool[:pool_size])
-    today_prec_filter20_25_pool = _today_prec_filter_pool(today_combo_labels, today_lstm, 25, 0.20, _today_prec)
-    today_prec_filter22_25_pool = _today_prec_filter_pool(today_combo_labels, today_lstm, 25, 0.22, _today_prec)
-    today_prec_filter20_22_pool = _today_prec_filter_pool(today_combo_labels, today_lstm, 22, 0.20, _today_prec)
+
+    today_prec_filter20_25_pool = _today_prec_filter_pool(
+        today_combo_labels, today_lstm, 25, 0.20, _today_prec
+    )
+    today_prec_filter22_25_pool = _today_prec_filter_pool(
+        today_combo_labels, today_lstm, 25, 0.22, _today_prec
+    )
+    today_prec_filter20_22_pool = _today_prec_filter_pool(
+        today_combo_labels, today_lstm, 22, 0.20, _today_prec
+    )
 
     # E72: selectivity pool — today's computation
-    _sota_pred = lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50}
+    _sota_pred = lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {
+        10,
+        15,
+        40,
+        50,
+    }
     _sota_labels_e72 = sorted(l for l in today_lstm if _label_predicate(l, _sota_pred))
     _n_sota = len(_sota_labels_e72)
-    _n_all  = len(today_lstm)
+    _n_all = len(today_lstm)
     _sota_v: Counter[int] = Counter()
-    _all_v:  Counter[int] = Counter()
+    _all_v: Counter[int] = Counter()
     for _l in _sota_labels_e72:
         _sota_v.update(today_lstm[_l])
     for _l in today_lstm:
         _all_v.update(today_lstm[_l])
     _sel_score = {
-        n: (_sota_v[n] / _n_sota) * (1.0 - _all_v[n] / _n_all) if _n_sota and _n_all else 0.0
+        n: (_sota_v[n] / _n_sota) * (1.0 - _all_v[n] / _n_all)
+        if _n_sota and _n_all
+        else 0.0
         for n in range(1, NUMBER_UNIVERSE + 1)
     }
-    _sel_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_sel_score[n], n))
+    _sel_ordered = sorted(
+        range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_sel_score[n], n)
+    )
     _cold_today = _compute_cold_numbers(actuals, before_date=date)
 
     def _today_sel_pool(core_size: int, n_cold: int) -> set[int]:
@@ -5094,7 +6620,7 @@ def build_analysis(date: str) -> tuple[str, dict]:
 
     today_sel20_cold5_25_pool = _today_sel_pool(20, 5)
     today_sel22_cold3_25_pool = _today_sel_pool(22, 3)
-    today_sel25_25_pool       = _today_sel_pool(25, 0)
+    today_sel25_25_pool = _today_sel_pool(25, 0)
     today_sel17_cold5_22_pool = _today_sel_pool(17, 5)
     today_sel20_cold2_22_pool = _today_sel_pool(20, 2)
 
@@ -5103,10 +6629,14 @@ def build_analysis(date: str) -> tuple[str, dict]:
     today_sparse_scores = read_score_csv(date_dir / "sparse_scores.csv")
     _today_ag_rate_for_blend = _load_ag_rate(date_dir)
     _today_persistence_for_blend = _compute_prediction_persistence(
-        lstm_history, before_date=date,
+        lstm_history,
+        before_date=date,
     )
     _today_neg_edge_for_blend = _compute_negative_edge_score(
-        lstm_history, actuals, before_date=date, lookback_draws=60,
+        lstm_history,
+        actuals,
+        before_date=date,
+        lookback_draws=60,
     )
 
     def _today_blend_pool(
@@ -5124,15 +6654,20 @@ def build_analysis(date: str) -> tuple[str, dict]:
         n_l_all = _n_all or 1
         if blacklist_size > 0:
             blacklist = set(
-                sorted(_today_neg_edge_for_blend, key=lambda n: (-_today_neg_edge_for_blend[n], n))[:blacklist_size]
+                sorted(
+                    _today_neg_edge_for_blend,
+                    key=lambda n: (-_today_neg_edge_for_blend[n], n),
+                )[:blacklist_size]
             )
         else:
             blacklist = set()
         lstm_raw = {
             n: (
-                (_sota_v[n] / n_l_sota) * (1.0 - _all_v[n] / n_l_all)
+                (_sota_v[n] / n_l_sota)
+                * (1.0 - _all_v[n] / n_l_all)
                 * _staple_penalty_factor(
-                    _today_persistence_for_blend[n], penalty=persistence_penalty,
+                    _today_persistence_for_blend[n],
+                    penalty=persistence_penalty,
                 )
             )
             for n in range(1, NUMBER_UNIVERSE + 1)
@@ -5163,19 +6698,54 @@ def build_analysis(date: str) -> tuple[str, dict]:
         return set(ordered[:pool_size])
 
     today_blend_blk3_lstm_only_22_pool = _today_blend_pool(
-        22, 1.0, 0.0, 0.0, 0.0, 0.0, persistence_penalty=0.75, blacklist_size=3,
+        22,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        persistence_penalty=0.75,
+        blacklist_size=3,
     )
     today_blend_blk3_lstm_only_20_pool = _today_blend_pool(
-        20, 1.0, 0.0, 0.0, 0.0, 0.0, persistence_penalty=0.75, blacklist_size=3,
+        20,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        persistence_penalty=0.75,
+        blacklist_size=3,
     )
     today_blend_blk3_lstm_nf_22_pool = _today_blend_pool(
-        22, 1.0, 0.5, 0.3, 0.0, 0.0, persistence_penalty=0.75, blacklist_size=3,
+        22,
+        1.0,
+        0.5,
+        0.3,
+        0.0,
+        0.0,
+        persistence_penalty=0.75,
+        blacklist_size=3,
     )
     today_blend_lstm_nf_npts_25_pool = _today_blend_pool(
-        25, 1.0, 0.5, 0.3, 0.2, 0.0, persistence_penalty=1.0, blacklist_size=0,
+        25,
+        1.0,
+        0.5,
+        0.3,
+        0.2,
+        0.0,
+        persistence_penalty=1.0,
+        blacklist_size=0,
     )
     today_blend_lstm_only_22_pool = _today_blend_pool(
-        22, 1.0, 0.0, 0.0, 0.0, 0.0, persistence_penalty=1.0, blacklist_size=0,
+        22,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        persistence_penalty=1.0,
+        blacklist_size=0,
     )
 
     # E93: today's recency-winner pools — pick top-K LSTM configs by mean
@@ -5191,10 +6761,18 @@ def build_analysis(date: str) -> tuple[str, dict]:
         sum_hits: dict[str, int] = {}
         n_seen: dict[str, int] = {}
         sota_filter = (
-            (lambda lab: any(  # noqa: E731
-                _label_predicate(lab, lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50})
-                for _ in [1]
-            )) if sota_only else None
+            (
+                lambda lab: any(  # noqa: E731
+                    _label_predicate(
+                        lab,
+                        lambda cfg: cfg.hidden in {256, 512, 1024}
+                        and cfg.window in {10, 15, 40, 50},
+                    )
+                    for _ in [1]
+                )
+            )
+            if sota_only
+            else None
         )
         for d in prior_dates:
             actual_d = actuals.get(d)
@@ -5206,7 +6784,10 @@ def build_analysis(date: str) -> tuple[str, dict]:
                         cfg = parse_cfg(label)
                     except ValueError:
                         continue
-                    if not (cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50}):
+                    if not (
+                        cfg.hidden in {256, 512, 1024}
+                        and cfg.window in {10, 15, 40, 50}
+                    ):
                         continue
                 sum_hits[label] = sum_hits.get(label, 0) + len(nums & actual_d)
                 n_seen[label] = n_seen.get(label, 0) + 1
@@ -5225,14 +6806,30 @@ def build_analysis(date: str) -> tuple[str, dict]:
         pool = build_vote_pool(today_lstm, picked, pool_size=pool_size)
         return picked, pool
 
-    today_recency_top5_K7_20_labels, today_recency_top5_K7_20_pool = _today_recency_winner_pool(5, 7, 20)
-    today_recency_top5_K14_20_labels, today_recency_top5_K14_20_pool = _today_recency_winner_pool(5, 14, 20)
-    today_recency_top7_K7_20_labels, today_recency_top7_K7_20_pool = _today_recency_winner_pool(7, 7, 20)
-    today_recency_top5_K7_22_labels, today_recency_top5_K7_22_pool = _today_recency_winner_pool(5, 7, 22)
-    today_recency_top7_K7_25_labels, today_recency_top7_K7_25_pool = _today_recency_winner_pool(7, 7, 25)
-    today_recency_top10_K10_25_labels, today_recency_top10_K10_25_pool = _today_recency_winner_pool(10, 10, 25)
-    today_recency_top1_K3_20_labels, today_recency_top1_K3_20_pool = _today_recency_winner_pool(1, 3, 20)
-    today_recency_top3_K10_20_labels, today_recency_top3_K10_20_pool = _today_recency_winner_pool(3, 10, 20)
+    today_recency_top5_K7_20_labels, today_recency_top5_K7_20_pool = (
+        _today_recency_winner_pool(5, 7, 20)
+    )
+    today_recency_top5_K14_20_labels, today_recency_top5_K14_20_pool = (
+        _today_recency_winner_pool(5, 14, 20)
+    )
+    today_recency_top7_K7_20_labels, today_recency_top7_K7_20_pool = (
+        _today_recency_winner_pool(7, 7, 20)
+    )
+    today_recency_top5_K7_22_labels, today_recency_top5_K7_22_pool = (
+        _today_recency_winner_pool(5, 7, 22)
+    )
+    today_recency_top7_K7_25_labels, today_recency_top7_K7_25_pool = (
+        _today_recency_winner_pool(7, 7, 25)
+    )
+    today_recency_top10_K10_25_labels, today_recency_top10_K10_25_pool = (
+        _today_recency_winner_pool(10, 10, 25)
+    )
+    today_recency_top1_K3_20_labels, today_recency_top1_K3_20_pool = (
+        _today_recency_winner_pool(1, 3, 20)
+    )
+    today_recency_top3_K10_20_labels, today_recency_top3_K10_20_pool = (
+        _today_recency_winner_pool(3, 10, 20)
+    )
 
     # E75: overdue supplement to selectivity core
     _today_overdue_numbers_for_sel = _compute_overdue_numbers(actuals, before_date=date)
@@ -5242,15 +6839,19 @@ def build_analysis(date: str) -> tuple[str, dict]:
         supp: set[int] = set()
         if n_c > 0:
             for n in _cold_today:
-                if len(supp) >= n_c: break
-                if n not in core: supp.add(n)
+                if len(supp) >= n_c:
+                    break
+                if n not in core:
+                    supp.add(n)
         for n in _today_overdue_numbers_for_sel:
-            if len(supp) >= n_c + n_ov: break
-            if n not in core and n not in supp: supp.add(n)
+            if len(supp) >= n_c + n_ov:
+                break
+            if n not in core and n not in supp:
+                supp.add(n)
         return core | supp
 
-    today_sel22_overdue3_25_pool      = _today_sel_overdue_pool(22, 3, 0)
-    today_sel20_overdue5_25_pool      = _today_sel_overdue_pool(20, 5, 0)
+    today_sel22_overdue3_25_pool = _today_sel_overdue_pool(22, 3, 0)
+    today_sel20_overdue5_25_pool = _today_sel_overdue_pool(20, 5, 0)
     today_sel20_cold2_overdue3_25_pool = _today_sel_overdue_pool(20, 3, 2)
 
     # E76: expanded pool sizes (28/30) — selectivity tail adds real value
@@ -5267,17 +6868,24 @@ def build_analysis(date: str) -> tuple[str, dict]:
     today_sel32_overdue3_35_pool = _today_sel_overdue_pool(32, 3, 0)
 
     # E79: cross-day staple penalty on top of E72 selectivity.
-    _today_prediction_persistence = _compute_prediction_persistence(lstm_history, before_date=date)
+    _today_prediction_persistence = _compute_prediction_persistence(
+        lstm_history, before_date=date
+    )
 
-    def _today_staple_sel_overdue_pool(core_size: int, n_ov: int, penalty: float) -> set[int]:
+    def _today_staple_sel_overdue_pool(
+        core_size: int, n_ov: int, penalty: float
+    ) -> set[int]:
         staple_score = {
-            n: _sel_score[n] * _staple_penalty_factor(
+            n: _sel_score[n]
+            * _staple_penalty_factor(
                 _today_prediction_persistence[n],
                 penalty=penalty,
             )
             for n in range(1, NUMBER_UNIVERSE + 1)
         }
-        staple_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-staple_score[n], n))
+        staple_ordered = sorted(
+            range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-staple_score[n], n)
+        )
         core = set(staple_ordered[:core_size])
         supp: set[int] = set()
         for n in _today_overdue_numbers_for_sel:
@@ -5288,11 +6896,19 @@ def build_analysis(date: str) -> tuple[str, dict]:
         return core | supp
 
     today_staple_b1_sel15_overdue5_20_pool = _today_staple_sel_overdue_pool(15, 5, 1.0)
-    today_staple_b075_sel15_overdue7_22_pool = _today_staple_sel_overdue_pool(15, 7, 0.75)
-    today_staple_b075_sel21_overdue7_28_pool = _today_staple_sel_overdue_pool(21, 7, 0.75)
+    today_staple_b075_sel15_overdue7_22_pool = _today_staple_sel_overdue_pool(
+        15, 7, 0.75
+    )
+    today_staple_b075_sel21_overdue7_28_pool = _today_staple_sel_overdue_pool(
+        21, 7, 0.75
+    )
     today_staple_b2_sel23_overdue7_30_pool = _today_staple_sel_overdue_pool(23, 7, 2.0)
-    today_staple_b075_sel25_overdue7_32_pool = _today_staple_sel_overdue_pool(25, 7, 0.75)
-    today_staple_b025_sel28_overdue7_35_pool = _today_staple_sel_overdue_pool(28, 7, 0.25)
+    today_staple_b075_sel25_overdue7_32_pool = _today_staple_sel_overdue_pool(
+        25, 7, 0.75
+    )
+    today_staple_b025_sel28_overdue7_35_pool = _today_staple_sel_overdue_pool(
+        28, 7, 0.25
+    )
     today_staple_b1_sel28_overdue7_35_pool = _today_staple_sel_overdue_pool(28, 7, 1.0)
 
     # E80: hard blacklist top-K negative-edge staples (persistence × max(0, baseline - hit_rate)).
@@ -5304,14 +6920,19 @@ def build_analysis(date: str) -> tuple[str, dict]:
         edge_lookback: int = 60,
     ) -> set[int]:
         neg_edge = _compute_negative_edge_score(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             before_date=date,
             lookback_draws=edge_lookback,
         )
-        blacklist = set(sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size])
+        blacklist = set(
+            sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size]
+        )
         scores = {
-            n: _sel_score[n] * _staple_penalty_factor(
-                _today_prediction_persistence[n], penalty=penalty,
+            n: _sel_score[n]
+            * _staple_penalty_factor(
+                _today_prediction_persistence[n],
+                penalty=penalty,
             )
             for n in range(1, NUMBER_UNIVERSE + 1)
             if n not in blacklist
@@ -5331,10 +6952,14 @@ def build_analysis(date: str) -> tuple[str, dict]:
     today_blk8_sel15_overdue5_20_pool = _today_blacklist_pool(15, 5, 8, 1.0)
     today_blk5_sel15_overdue7_22_pool = _today_blacklist_pool(15, 7, 5, 0.75)
     today_blk8_sel15_overdue7_22_pool = _today_blacklist_pool(15, 7, 8, 0.75)
-    today_blk5_lb30_sel15_overdue7_22_pool = _today_blacklist_pool(15, 7, 5, 0.75, edge_lookback=30)
+    today_blk5_lb30_sel15_overdue7_22_pool = _today_blacklist_pool(
+        15, 7, 5, 0.75, edge_lookback=30
+    )
     today_blk6_sel18_overdue7_25_pool = _today_blacklist_pool(18, 7, 6, 0.5)
     today_blk10_sel18_overdue7_25_pool = _today_blacklist_pool(18, 7, 10, 0.5)
-    today_blk6_lb30_sel18_overdue7_25_pool = _today_blacklist_pool(18, 7, 6, 0.5, edge_lookback=30)
+    today_blk6_lb30_sel18_overdue7_25_pool = _today_blacklist_pool(
+        18, 7, 6, 0.5, edge_lookback=30
+    )
     today_blk6_sel21_overdue7_28_pool = _today_blacklist_pool(21, 7, 6, 0.5)
     today_blk10_sel21_overdue7_28_pool = _today_blacklist_pool(21, 7, 10, 0.5)
     today_blk8_sel23_overdue7_30_pool = _today_blacklist_pool(23, 7, 8, 0.75)
@@ -5368,29 +6993,43 @@ def build_analysis(date: str) -> tuple[str, dict]:
         penalty: float,
     ) -> set[int]:
         staple_scores = {
-            n: _sel_score[n] * _staple_penalty_factor(_today_prediction_persistence[n], penalty=penalty)
+            n: _sel_score[n]
+            * _staple_penalty_factor(_today_prediction_persistence[n], penalty=penalty)
             for n in range(1, NUMBER_UNIVERSE + 1)
         }
         if n_ag_supp > 0:
             # Mode B: LSTM core + AG supplement
-            core = set(sorted(staple_scores, key=lambda n: (-staple_scores[n], n))[:core_size])
+            core = set(
+                sorted(staple_scores, key=lambda n: (-staple_scores[n], n))[:core_size]
+            )
             ag_supp: set[int] = set()
             if today_ag_rate:
-                ag_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-today_ag_rate.get(n, 0.0), n))
+                ag_ordered = sorted(
+                    range(1, NUMBER_UNIVERSE + 1),
+                    key=lambda n: (-today_ag_rate.get(n, 0.0), n),
+                )
                 for n in ag_ordered:
                     if len(ag_supp) >= n_ag_supp:
                         break
                     if n not in core:
                         ag_supp.add(n)
             else:
-                extra = sorted(staple_scores, key=lambda n: (-staple_scores[n], n))[core_size:core_size + n_ag_supp]
+                extra = sorted(staple_scores, key=lambda n: (-staple_scores[n], n))[
+                    core_size : core_size + n_ag_supp
+                ]
                 ag_supp = set(extra)
         else:
             # Mode A: multiplicative AG boost
             if today_ag_rate and ag_beta > 0.0:
                 baseline = 0.25
                 scores = {
-                    n: staple_scores[n] * (1.0 + ag_beta * max(0.0, today_ag_rate.get(n, baseline) - baseline) / baseline)
+                    n: staple_scores[n]
+                    * (
+                        1.0
+                        + ag_beta
+                        * max(0.0, today_ag_rate.get(n, baseline) - baseline)
+                        / baseline
+                    )
                     for n in range(1, NUMBER_UNIVERSE + 1)
                 }
             else:
@@ -5410,10 +7049,10 @@ def build_analysis(date: str) -> tuple[str, dict]:
     today_ag_lstm_beta10_sel17_ov3_20_pool = _today_ag_joint_pool(17, 0, 3, 1.0, 1.0)
     today_ag_lstm_beta20_sel17_ov3_20_pool = _today_ag_joint_pool(17, 0, 3, 2.0, 1.0)
     # Mode B: LSTM core + AG supplement
-    today_ag_lstm_core16_ag4_20_pool       = _today_ag_joint_pool(16, 4, 0, 0.0, 1.0)
-    today_ag_lstm_core15_ag5_20_pool       = _today_ag_joint_pool(15, 5, 0, 0.0, 1.0)
-    today_ag_lstm_core14_ag3_ov3_20_pool   = _today_ag_joint_pool(14, 3, 3, 0.0, 1.0)
-    today_ag_lstm_core16_ag2_ov2_20_pool   = _today_ag_joint_pool(16, 2, 2, 0.0, 1.0)
+    today_ag_lstm_core16_ag4_20_pool = _today_ag_joint_pool(16, 4, 0, 0.0, 1.0)
+    today_ag_lstm_core15_ag5_20_pool = _today_ag_joint_pool(15, 5, 0, 0.0, 1.0)
+    today_ag_lstm_core14_ag3_ov3_20_pool = _today_ag_joint_pool(14, 3, 3, 0.0, 1.0)
+    today_ag_lstm_core16_ag2_ov2_20_pool = _today_ag_joint_pool(16, 2, 2, 0.0, 1.0)
 
     # E82c: E80 blacklist + AG supplement today pools
     def _today_ag_blacklist_pool(
@@ -5425,16 +7064,23 @@ def build_analysis(date: str) -> tuple[str, dict]:
         edge_lookback: int = 60,
         pool_size: int | None = None,
     ) -> set[int]:
-        target_size = pool_size if pool_size is not None else (core_size + n_ag_supp + n_ov)
+        target_size = (
+            pool_size if pool_size is not None else (core_size + n_ag_supp + n_ov)
+        )
         neg_edge = _compute_negative_edge_score(
-            lstm_history, actuals,
+            lstm_history,
+            actuals,
             before_date=date,
             lookback_draws=edge_lookback,
         )
-        blacklist = set(sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size])
+        blacklist = set(
+            sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size]
+        )
         scores = {
-            n: _sel_score[n] * _staple_penalty_factor(
-                _today_prediction_persistence[n], penalty=penalty,
+            n: _sel_score[n]
+            * _staple_penalty_factor(
+                _today_prediction_persistence[n],
+                penalty=penalty,
             )
             for n in range(1, NUMBER_UNIVERSE + 1)
             if n not in blacklist
@@ -5443,7 +7089,10 @@ def build_analysis(date: str) -> tuple[str, dict]:
         core = set(ordered[:core_size])
         ag_supp: set[int] = set()
         if today_ag_rate and n_ag_supp > 0:
-            ag_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-today_ag_rate.get(n, 0.0), n))
+            ag_ordered = sorted(
+                range(1, NUMBER_UNIVERSE + 1),
+                key=lambda n: (-today_ag_rate.get(n, 0.0), n),
+            )
             for n in ag_ordered:
                 if len(ag_supp) >= n_ag_supp:
                     break
@@ -5475,14 +7124,14 @@ def build_analysis(date: str) -> tuple[str, dict]:
                     pool.add(n)
         return pool
 
-    today_ag_blk3_core15_ag5_20_pool      = _today_ag_blacklist_pool(15, 5, 0, 3, 0.75)
-    today_ag_blk3_core15_ag3_ov2_20_pool  = _today_ag_blacklist_pool(15, 3, 2, 3, 0.75)
-    today_ag_blk3_core17_ag3_20_pool      = _today_ag_blacklist_pool(17, 3, 0, 3, 0.75)
-    today_ag_blk4_core14_ag4_ov2_20_pool  = _today_ag_blacklist_pool(14, 4, 2, 4, 0.75)
-    today_ag_blk5_core15_ag3_ov2_20_pool  = _today_ag_blacklist_pool(15, 3, 2, 5, 0.75)
-    today_ag_blk5_core15_ag5_20_pool      = _today_ag_blacklist_pool(15, 5, 0, 5, 0.75)
-    today_ag_blk3_core15_ag5_ov2_22_pool  = _today_ag_blacklist_pool(15, 5, 2, 3, 0.75)
-    today_ag_blk5_core15_ag4_ov3_22_pool  = _today_ag_blacklist_pool(15, 4, 3, 5, 0.75)
+    today_ag_blk3_core15_ag5_20_pool = _today_ag_blacklist_pool(15, 5, 0, 3, 0.75)
+    today_ag_blk3_core15_ag3_ov2_20_pool = _today_ag_blacklist_pool(15, 3, 2, 3, 0.75)
+    today_ag_blk3_core17_ag3_20_pool = _today_ag_blacklist_pool(17, 3, 0, 3, 0.75)
+    today_ag_blk4_core14_ag4_ov2_20_pool = _today_ag_blacklist_pool(14, 4, 2, 4, 0.75)
+    today_ag_blk5_core15_ag3_ov2_20_pool = _today_ag_blacklist_pool(15, 3, 2, 5, 0.75)
+    today_ag_blk5_core15_ag5_20_pool = _today_ag_blacklist_pool(15, 5, 0, 5, 0.75)
+    today_ag_blk3_core15_ag5_ov2_22_pool = _today_ag_blacklist_pool(15, 5, 2, 3, 0.75)
+    today_ag_blk5_core15_ag4_ov3_22_pool = _today_ag_blacklist_pool(15, 4, 3, 5, 0.75)
 
     # E82e: AG-rate as Bayesian prior weight on LSTM selectivity-staple
     def _today_ag_weighted_pool(
@@ -5496,25 +7145,32 @@ def build_analysis(date: str) -> tuple[str, dict]:
     ) -> set[int]:
         if blacklist_size > 0:
             neg_edge = _compute_negative_edge_score(
-                lstm_history, actuals,
+                lstm_history,
+                actuals,
                 before_date=date,
                 lookback_draws=edge_lookback,
             )
-            blacklist = set(sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size])
+            blacklist = set(
+                sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size]
+            )
         else:
             blacklist = set()
         max_ag = max(today_ag_rate.values()) if today_ag_rate else 0.0
         ag_norm = (
-            {n: today_ag_rate.get(n, 0.0) / max_ag for n in range(1, NUMBER_UNIVERSE + 1)}
-            if max_ag > 0 else
-            {n: 0.0 for n in range(1, NUMBER_UNIVERSE + 1)}
+            {
+                n: today_ag_rate.get(n, 0.0) / max_ag
+                for n in range(1, NUMBER_UNIVERSE + 1)
+            }
+            if max_ag > 0
+            else {n: 0.0 for n in range(1, NUMBER_UNIVERSE + 1)}
         )
         scores = {}
         for n in range(1, NUMBER_UNIVERSE + 1):
             if n in blacklist:
                 continue
             staple = _sel_score[n] * _staple_penalty_factor(
-                _today_prediction_persistence[n], penalty=penalty,
+                _today_prediction_persistence[n],
+                penalty=penalty,
             )
             scores[n] = staple * (ag_prior_alpha + ag_prior_beta * ag_norm[n])
         ordered = sorted(scores, key=lambda n: (-scores[n], n))
@@ -5527,26 +7183,42 @@ def build_analysis(date: str) -> tuple[str, dict]:
                 ov_supp.add(n)
         return core | ov_supp
 
-    today_ag_weighted_a05b15_sel17_ov3_20_pool = _today_ag_weighted_pool(17, 3, 0, 1.0, 0.5, 1.5)
-    today_ag_weighted_a03b20_sel17_ov3_20_pool = _today_ag_weighted_pool(17, 3, 0, 1.0, 0.3, 2.0)
-    today_ag_w_blk3_a05b15_sel15_ov5_20_pool   = _today_ag_weighted_pool(15, 5, 3, 0.75, 0.5, 1.5)
-    today_ag_w_blk3_a05b15_sel17_ov5_22_pool   = _today_ag_weighted_pool(17, 5, 3, 0.75, 0.5, 1.5)
+    today_ag_weighted_a05b15_sel17_ov3_20_pool = _today_ag_weighted_pool(
+        17, 3, 0, 1.0, 0.5, 1.5
+    )
+    today_ag_weighted_a03b20_sel17_ov3_20_pool = _today_ag_weighted_pool(
+        17, 3, 0, 1.0, 0.3, 2.0
+    )
+    today_ag_w_blk3_a05b15_sel15_ov5_20_pool = _today_ag_weighted_pool(
+        15, 5, 3, 0.75, 0.5, 1.5
+    )
+    today_ag_w_blk3_a05b15_sel17_ov5_22_pool = _today_ag_weighted_pool(
+        17, 5, 3, 0.75, 0.5, 1.5
+    )
 
     # E82f: tight pools (size=16, 18)
     today_lstm_blk3_sel15_overdue3_18_pool = _today_blacklist_pool(15, 3, 3, 0.75)
     today_lstm_blk3_sel16_overdue2_18_pool = _today_blacklist_pool(16, 2, 3, 0.75)
-    today_lstm_staple_b1_sel16_overdue2_18_pool = _today_staple_sel_overdue_pool(16, 2, 1.0)
-    today_lstm_staple_b1_sel14_overdue2_16_pool = _today_staple_sel_overdue_pool(14, 2, 1.0)
+    today_lstm_staple_b1_sel16_overdue2_18_pool = _today_staple_sel_overdue_pool(
+        16, 2, 1.0
+    )
+    today_lstm_staple_b1_sel14_overdue2_16_pool = _today_staple_sel_overdue_pool(
+        14, 2, 1.0
+    )
     today_lstm_blk3_sel14_overdue2_16_pool = _today_blacklist_pool(14, 2, 3, 0.75)
     today_ag_blk3_core15_ag3_18_pool = _today_ag_blacklist_pool(15, 3, 0, 3, 0.75)
     today_ag_blk3_core14_ag2_16_pool = _today_ag_blacklist_pool(14, 2, 0, 3, 0.75)
 
     # E85: Coverage-augmented today pools — force-include under-predicted high-hit-rate numbers
     _today_cov_score = _compute_coverage_gap_score(
-        lstm_history, actuals, before_date=date, lookback_draws=60,
+        lstm_history,
+        actuals,
+        before_date=date,
+        lookback_draws=60,
     )
-    _today_cov_ordered = sorted(range(1, NUMBER_UNIVERSE + 1),
-                                key=lambda n: (-_today_cov_score[n], n))
+    _today_cov_ordered = sorted(
+        range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_today_cov_score[n], n)
+    )
 
     def _today_coverage_pool(
         pool_size: int,
@@ -5557,14 +7229,21 @@ def build_analysis(date: str) -> tuple[str, dict]:
     ) -> set[int]:
         if blacklist_size > 0:
             neg_edge = _compute_negative_edge_score(
-                lstm_history, actuals, before_date=date, lookback_draws=60,
+                lstm_history,
+                actuals,
+                before_date=date,
+                lookback_draws=60,
             )
-            blacklist = set(sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size])
+            blacklist = set(
+                sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size]
+            )
         else:
             blacklist = set()
         scores = {
-            n: _sel_score[n] * _staple_penalty_factor(
-                _today_prediction_persistence[n], penalty=penalty,
+            n: _sel_score[n]
+            * _staple_penalty_factor(
+                _today_prediction_persistence[n],
+                penalty=penalty,
             )
             for n in range(1, NUMBER_UNIVERSE + 1)
             if n not in blacklist
@@ -5599,25 +7278,34 @@ def build_analysis(date: str) -> tuple[str, dict]:
 
     today_cov2_blk3_sel13_ov2_20_pool = _today_coverage_pool(20, 2, 2, 3, 0.75)
     today_cov3_blk3_sel12_ov2_20_pool = _today_coverage_pool(20, 3, 2, 3, 0.75)
-    today_cov2_sel18_20_pool          = _today_coverage_pool(20, 2, 0, 0, 1.0)
-    today_cov3_sel17_20_pool          = _today_coverage_pool(20, 3, 0, 0, 1.0)
+    today_cov2_sel18_20_pool = _today_coverage_pool(20, 2, 0, 0, 1.0)
+    today_cov3_sel17_20_pool = _today_coverage_pool(20, 3, 0, 0, 1.0)
     today_cov3_blk3_sel14_ov2_22_pool = _today_coverage_pool(22, 3, 2, 3, 0.75)
     today_cov5_blk3_sel12_ov2_22_pool = _today_coverage_pool(22, 5, 2, 3, 0.75)
 
     # E86: Pure statistical predictor today pools
-    def _today_pure_stat_pool(method: str, pool_size: int, lookback: int, decay: float = 0.95) -> set[int]:
+    def _today_pure_stat_pool(
+        method: str, pool_size: int, lookback: int, decay: float = 0.95
+    ) -> set[int]:
         if method == "freq":
-            scores = _compute_pure_freq_score(actuals, before_date=date, lookback_draws=lookback)
+            scores = _compute_pure_freq_score(
+                actuals, before_date=date, lookback_draws=lookback
+            )
         else:
-            scores = _compute_recency_decay_score(actuals, before_date=date,
-                                                   lookback_draws=lookback, decay=decay)
+            scores = _compute_recency_decay_score(
+                actuals, before_date=date, lookback_draws=lookback, decay=decay
+            )
         ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-scores[n], n))
         return set(ordered[:pool_size])
 
-    today_freq30_pure_20_pool       = _today_pure_stat_pool("freq", 20, 30)
-    today_freq60_pure_20_pool       = _today_pure_stat_pool("freq", 20, 60)
-    today_recency_d095_pure_20_pool = _today_pure_stat_pool("recency_decay", 20, 60, 0.95)
-    today_recency_d080_pure_20_pool = _today_pure_stat_pool("recency_decay", 20, 60, 0.80)
+    today_freq30_pure_20_pool = _today_pure_stat_pool("freq", 20, 30)
+    today_freq60_pure_20_pool = _today_pure_stat_pool("freq", 20, 60)
+    today_recency_d095_pure_20_pool = _today_pure_stat_pool(
+        "recency_decay", 20, 60, 0.95
+    )
+    today_recency_d080_pure_20_pool = _today_pure_stat_pool(
+        "recency_decay", 20, 60, 0.80
+    )
 
     # E84: Triple fusion today pool — LSTM + xLSTM + AG
     today_xlstm = read_predictions(date_dir / "xlstm_predictions.csv")
@@ -5634,24 +7322,37 @@ def build_analysis(date: str) -> tuple[str, dict]:
     ) -> set[int]:
         if blacklist_size > 0:
             neg_edge = _compute_negative_edge_score(
-                lstm_history, actuals,
-                before_date=date, lookback_draws=edge_lookback,
+                lstm_history,
+                actuals,
+                before_date=date,
+                lookback_draws=edge_lookback,
             )
-            blacklist = set(sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size])
+            blacklist = set(
+                sorted(neg_edge, key=lambda n: (-neg_edge[n], n))[:blacklist_size]
+            )
         else:
             blacklist = set()
 
         # LSTM staple-aware sel
         lstm_score = {
-            n: _sel_score[n] * _staple_penalty_factor(
-                _today_prediction_persistence[n], penalty=penalty,
+            n: _sel_score[n]
+            * _staple_penalty_factor(
+                _today_prediction_persistence[n],
+                penalty=penalty,
             )
             for n in range(1, NUMBER_UNIVERSE + 1)
         }
 
         # xLSTM staple-aware sel
-        x_sota = sorted(lab for lab in today_xlstm
-                        if _label_predicate(lab, lambda cfg: cfg.hidden in {256, 512, 1024} and cfg.window in {10, 15, 40, 50}))
+        x_sota = sorted(
+            lab
+            for lab in today_xlstm
+            if _label_predicate(
+                lab,
+                lambda cfg: cfg.hidden in {256, 512, 1024}
+                and cfg.window in {10, 15, 40, 50},
+            )
+        )
         if x_sota:
             n_x_sota = len(x_sota)
             n_x_all = len(today_xlstm)
@@ -5678,7 +7379,7 @@ def build_analysis(date: str) -> tuple[str, dict]:
                 + w_ag * (today_ag_rate.get(n, 0.0) if today_ag_rate else 0.0)
             )
         ordered = sorted(scores, key=lambda n: (-scores[n], n))
-        core = set(ordered[:pool_size - n_ov])
+        core = set(ordered[: pool_size - n_ov])
         ov_supp: set[int] = set()
         for n in _today_overdue_numbers_for_sel:
             if len(ov_supp) >= n_ov:
@@ -5687,11 +7388,21 @@ def build_analysis(date: str) -> tuple[str, dict]:
                 ov_supp.add(n)
         return core | ov_supp
 
-    today_triple_eq_sel17_ov3_20_pool        = _today_triple_fusion_pool(20, 3, 0, 1.0, 1.0, 1.0, 1.0)
-    today_triple_lstmHeavy_sel17_ov3_20_pool = _today_triple_fusion_pool(20, 3, 0, 1.0, 2.0, 0.5, 0.5)
-    today_triple_agHeavy_sel17_ov3_20_pool   = _today_triple_fusion_pool(20, 3, 0, 1.0, 1.0, 0.5, 2.0)
-    today_triple_blk3_sel15_ov5_20_pool      = _today_triple_fusion_pool(20, 5, 3, 0.75, 1.0, 1.0, 1.0)
-    today_triple_blk3_sel17_ov5_22_pool      = _today_triple_fusion_pool(22, 5, 3, 0.75, 1.0, 1.0, 1.0)
+    today_triple_eq_sel17_ov3_20_pool = _today_triple_fusion_pool(
+        20, 3, 0, 1.0, 1.0, 1.0, 1.0
+    )
+    today_triple_lstmHeavy_sel17_ov3_20_pool = _today_triple_fusion_pool(
+        20, 3, 0, 1.0, 2.0, 0.5, 0.5
+    )
+    today_triple_agHeavy_sel17_ov3_20_pool = _today_triple_fusion_pool(
+        20, 3, 0, 1.0, 1.0, 0.5, 2.0
+    )
+    today_triple_blk3_sel15_ov5_20_pool = _today_triple_fusion_pool(
+        20, 5, 3, 0.75, 1.0, 1.0, 1.0
+    )
+    today_triple_blk3_sel17_ov5_22_pool = _today_triple_fusion_pool(
+        22, 5, 3, 0.75, 1.0, 1.0, 1.0
+    )
 
     # E83: meta-selector today pool — pick from candidates whichever performed
     # best on the last 7 actual draws strictly before today.
@@ -5721,13 +7432,18 @@ def build_analysis(date: str) -> tuple[str, dict]:
                 scores[c_name] = [d.hits for d in prior]
                 break
         if scoring == "mean":
-            ranked = sorted(names, key=lambda n: (-mean(scores[n]) if scores[n] else 0.0, n))
+            ranked = sorted(
+                names, key=lambda n: (-mean(scores[n]) if scores[n] else 0.0, n)
+            )
         elif scoring == "p_ge8":
-            ranked = sorted(names, key=lambda n: (
-                -(sum(1 for h in scores[n] if h >= 8) / max(len(scores[n]), 1)),
-                -(mean(scores[n]) if scores[n] else 0.0),
-                n,
-            ))
+            ranked = sorted(
+                names,
+                key=lambda n: (
+                    -(sum(1 for h in scores[n] if h >= 8) / max(len(scores[n]), 1)),
+                    -(mean(scores[n]) if scores[n] else 0.0),
+                    n,
+                ),
+            )
         else:
             raise ValueError(scoring)
         picked = ranked[0]
@@ -5738,40 +7454,50 @@ def build_analysis(date: str) -> tuple[str, dict]:
 
     _meta20_today_candidates = {
         "lstm_staple_b1_sel17_overdue3_20": today_staple_b1_sel17_overdue3_20_pool,
-        "ag_lstm_beta10_sel17_ov3_20":       today_ag_lstm_beta10_sel17_ov3_20_pool,
-        "ag_blk3_core17_ag3_20":             today_ag_blk3_core17_ag3_20_pool,
-        "ag_lstm_core14_ag3_ov3_20":         today_ag_lstm_core14_ag3_ov3_20_pool,
-        "lstm_blk3_sel15_overdue5_20":       today_blk3_sel15_overdue5_20_pool,
-        "ag_w_blk3_a05b15_sel15_ov5_20":     today_ag_w_blk3_a05b15_sel15_ov5_20_pool,
-        "triple_lstmHeavy_sel17_ov3_20":     today_triple_lstmHeavy_sel17_ov3_20_pool,
-        "cov2_sel18_20":                     today_cov2_sel18_20_pool,
+        "ag_lstm_beta10_sel17_ov3_20": today_ag_lstm_beta10_sel17_ov3_20_pool,
+        "ag_blk3_core17_ag3_20": today_ag_blk3_core17_ag3_20_pool,
+        "ag_lstm_core14_ag3_ov3_20": today_ag_lstm_core14_ag3_ov3_20_pool,
+        "lstm_blk3_sel15_overdue5_20": today_blk3_sel15_overdue5_20_pool,
+        "ag_w_blk3_a05b15_sel15_ov5_20": today_ag_w_blk3_a05b15_sel15_ov5_20_pool,
+        "triple_lstmHeavy_sel17_ov3_20": today_triple_lstmHeavy_sel17_ov3_20_pool,
+        "cov2_sel18_20": today_cov2_sel18_20_pool,
     }
     _meta22_today_candidates = {
         "lstm_staple_b075_sel15_overdue7_22": today_staple_b075_sel15_overdue7_22_pool,
-        "ag_blk3_core15_ag5_ov2_22":          today_ag_blk3_core15_ag5_ov2_22_pool,
-        "ag_w_blk3_a05b15_sel17_ov5_22":      today_ag_w_blk3_a05b15_sel17_ov5_22_pool,
-        "ag_blk5_core15_ag4_ov3_22":          today_ag_blk5_core15_ag4_ov3_22_pool,
-        "triple_blk3_sel17_ov5_22":           today_triple_blk3_sel17_ov5_22_pool,
-        "cov3_blk3_sel14_ov2_22":             today_cov3_blk3_sel14_ov2_22_pool,
+        "ag_blk3_core15_ag5_ov2_22": today_ag_blk3_core15_ag5_ov2_22_pool,
+        "ag_w_blk3_a05b15_sel17_ov5_22": today_ag_w_blk3_a05b15_sel17_ov5_22_pool,
+        "ag_blk5_core15_ag4_ov3_22": today_ag_blk5_core15_ag4_ov3_22_pool,
+        "triple_blk3_sel17_ov5_22": today_triple_blk3_sel17_ov5_22_pool,
+        "cov3_blk3_sel14_ov2_22": today_cov3_blk3_sel14_ov2_22_pool,
     }
     today_meta_K7_mean_20_picked, today_meta_K7_mean_20_pool = _today_meta_pool(
-        _meta20_today_candidates, history_window=7, scoring="mean",
+        _meta20_today_candidates,
+        history_window=7,
+        scoring="mean",
         fallback="lstm_staple_b1_sel17_overdue3_20",
     )
     today_meta_K7_pge8_20_picked, today_meta_K7_pge8_20_pool = _today_meta_pool(
-        _meta20_today_candidates, history_window=7, scoring="p_ge8",
+        _meta20_today_candidates,
+        history_window=7,
+        scoring="p_ge8",
         fallback="lstm_staple_b1_sel17_overdue3_20",
     )
     today_meta_K5_mean_20_picked, today_meta_K5_mean_20_pool = _today_meta_pool(
-        _meta20_today_candidates, history_window=5, scoring="mean",
+        _meta20_today_candidates,
+        history_window=5,
+        scoring="mean",
         fallback="lstm_staple_b1_sel17_overdue3_20",
     )
     today_meta_K10_mean_20_picked, today_meta_K10_mean_20_pool = _today_meta_pool(
-        _meta20_today_candidates, history_window=10, scoring="mean",
+        _meta20_today_candidates,
+        history_window=10,
+        scoring="mean",
         fallback="lstm_staple_b1_sel17_overdue3_20",
     )
     today_meta_K7_mean_22_picked, today_meta_K7_mean_22_pool = _today_meta_pool(
-        _meta22_today_candidates, history_window=7, scoring="mean",
+        _meta22_today_candidates,
+        history_window=7,
+        scoring="mean",
         fallback="lstm_staple_b075_sel15_overdue7_22",
     )
 
@@ -5796,9 +7522,14 @@ def build_analysis(date: str) -> tuple[str, dict]:
                 prior = [d for d in prior if d.date < date][-history_window:]
                 scores[c_name] = [d.hits for d in prior]
                 break
-        ranked = sorted(names, key=lambda n: (-mean(scores[n]) if scores[n] else 0.0, n))
+        ranked = sorted(
+            names, key=lambda n: (-mean(scores[n]) if scores[n] else 0.0, n)
+        )
         # If history_window not satisfied, fallback to top-1 of fallback
-        if all(len(scores[n]) < history_window for n in names) and fallback in candidates:
+        if (
+            all(len(scores[n]) < history_window for n in names)
+            and fallback in candidates
+        ):
             return ([fallback], set(candidates[fallback]))
         chosen = ranked[:top_k]
         votes: Counter = Counter()
@@ -5814,13 +7545,23 @@ def build_analysis(date: str) -> tuple[str, dict]:
                     pool.add(nbr)
         return (chosen, pool)
 
-    today_meta_ens_K7_top3_20_picked, today_meta_ens_K7_top3_20_pool = _today_meta_ensemble_pool(
-        _meta20_today_candidates, history_window=7, top_k=3, pool_size=20,
-        fallback="lstm_staple_b1_sel17_overdue3_20",
+    today_meta_ens_K7_top3_20_picked, today_meta_ens_K7_top3_20_pool = (
+        _today_meta_ensemble_pool(
+            _meta20_today_candidates,
+            history_window=7,
+            top_k=3,
+            pool_size=20,
+            fallback="lstm_staple_b1_sel17_overdue3_20",
+        )
     )
-    today_meta_ens_K7_top2_20_picked, today_meta_ens_K7_top2_20_pool = _today_meta_ensemble_pool(
-        _meta20_today_candidates, history_window=7, top_k=2, pool_size=20,
-        fallback="lstm_staple_b1_sel17_overdue3_20",
+    today_meta_ens_K7_top2_20_picked, today_meta_ens_K7_top2_20_pool = (
+        _today_meta_ensemble_pool(
+            _meta20_today_candidates,
+            history_window=7,
+            top_k=2,
+            pool_size=20,
+            fallback="lstm_staple_b1_sel17_overdue3_20",
+        )
     )
 
     # E83c: recency-weighted today meta
@@ -5858,14 +7599,29 @@ def build_analysis(date: str) -> tuple[str, dict]:
             picked = ranked[0]
         return (picked, set(candidates[picked]))
 
-    today_meta_K20_decay03_20_picked, today_meta_K20_decay03_20_pool = _today_meta_recency_weighted(
-        _meta20_today_candidates, 20, 0.3, "lstm_staple_b1_sel17_overdue3_20",
+    today_meta_K20_decay03_20_picked, today_meta_K20_decay03_20_pool = (
+        _today_meta_recency_weighted(
+            _meta20_today_candidates,
+            20,
+            0.3,
+            "lstm_staple_b1_sel17_overdue3_20",
+        )
     )
-    today_meta_K14_decay03_20_picked, today_meta_K14_decay03_20_pool = _today_meta_recency_weighted(
-        _meta20_today_candidates, 14, 0.3, "lstm_staple_b1_sel17_overdue3_20",
+    today_meta_K14_decay03_20_picked, today_meta_K14_decay03_20_pool = (
+        _today_meta_recency_weighted(
+            _meta20_today_candidates,
+            14,
+            0.3,
+            "lstm_staple_b1_sel17_overdue3_20",
+        )
     )
-    today_meta_K10_decay03_20_picked, today_meta_K10_decay03_20_pool = _today_meta_recency_weighted(
-        _meta20_today_candidates, 10, 0.3, "lstm_staple_b1_sel17_overdue3_20",
+    today_meta_K10_decay03_20_picked, today_meta_K10_decay03_20_pool = (
+        _today_meta_recency_weighted(
+            _meta20_today_candidates,
+            10,
+            0.3,
+            "lstm_staple_b1_sel17_overdue3_20",
+        )
     )
 
     # E83d: regime-aware today meta — split by AG concentration
@@ -5876,9 +7632,12 @@ def build_analysis(date: str) -> tuple[str, dict]:
         today_meta_regime_ag_20_picked = "ag_blk3_core17_ag3_20"
     else:
         today_meta_regime_ag_20_picked = "lstm_staple_b1_sel17_overdue3_20"
-    today_meta_regime_ag_20_pool = set(_meta20_today_candidates.get(
-        today_meta_regime_ag_20_picked, _meta20_today_candidates["lstm_staple_b1_sel17_overdue3_20"]
-    ))
+    today_meta_regime_ag_20_pool = set(
+        _meta20_today_candidates.get(
+            today_meta_regime_ag_20_picked,
+            _meta20_today_candidates["lstm_staple_b1_sel17_overdue3_20"],
+        )
+    )
 
     # E83e: jackpot-aware today meta
     def _today_meta_jackpot(
@@ -5899,10 +7658,9 @@ def build_analysis(date: str) -> tuple[str, dict]:
                 prior = [d for d in prior if d.date < date][-history_window:]
                 hits = [d.hits for d in prior]
                 if hits:
-                    scores[c_name] = (
-                        mean(hits)
-                        + jackpot_bonus * sum(1 for h in hits if h >= 10) / len(hits)
-                    )
+                    scores[c_name] = mean(hits) + jackpot_bonus * sum(
+                        1 for h in hits if h >= 10
+                    ) / len(hits)
                 else:
                     scores[c_name] = 0.0
                 break
@@ -5910,19 +7668,30 @@ def build_analysis(date: str) -> tuple[str, dict]:
             return (fallback, set(candidates[fallback]))
         # Insufficient history → fallback
         any_full = any(
-            len([d for d in (r.days if r.name == n else [])
-                 if d.date < date]) >= history_window
-            for n in names for r in pool_results
+            len([d for d in (r.days if r.name == n else []) if d.date < date])
+            >= history_window
+            for n in names
+            for r in pool_results
         )
         ranked = sorted(names, key=lambda n: -scores.get(n, 0.0))
         picked = ranked[0]
         return (picked, set(candidates[picked]))
 
-    today_meta_K10_jackpot_20_picked, today_meta_K10_jackpot_20_pool = _today_meta_jackpot(
-        _meta20_today_candidates, 10, 2.0, "lstm_staple_b1_sel17_overdue3_20",
+    today_meta_K10_jackpot_20_picked, today_meta_K10_jackpot_20_pool = (
+        _today_meta_jackpot(
+            _meta20_today_candidates,
+            10,
+            2.0,
+            "lstm_staple_b1_sel17_overdue3_20",
+        )
     )
-    today_meta_K14_jackpot_20_picked, today_meta_K14_jackpot_20_pool = _today_meta_jackpot(
-        _meta20_today_candidates, 14, 2.0, "lstm_staple_b1_sel17_overdue3_20",
+    today_meta_K14_jackpot_20_picked, today_meta_K14_jackpot_20_pool = (
+        _today_meta_jackpot(
+            _meta20_today_candidates,
+            14,
+            2.0,
+            "lstm_staple_b1_sel17_overdue3_20",
+        )
     )
 
     # E87: second-order weighted meta today pools
@@ -5930,19 +7699,19 @@ def build_analysis(date: str) -> tuple[str, dict]:
         "lstm_staple_b1_sel16_overdue4_20": today_staple_b1_sel16_overdue4_20_pool,
         "lstm_staple_b1_sel17_overdue3_20": today_staple_b1_sel17_overdue3_20_pool,
         "lstm_staple_b1_sel18_overdue2_20": today_staple_b1_sel18_overdue2_20_pool,
-        "triple_lstmHeavy_sel17_ov3_20":     today_triple_lstmHeavy_sel17_ov3_20_pool,
-        "meta_K7_mean_20":                   today_meta_K7_mean_20_pool,
-        "meta_K7_pge8_20":                   today_meta_K7_pge8_20_pool,
-        "meta_K5_mean_20":                   today_meta_K5_mean_20_pool,
-        "meta_K10_mean_20":                  today_meta_K10_mean_20_pool,
-        "meta_ens_K7_top3_20":               today_meta_ens_K7_top3_20_pool,
-        "meta_ens_K7_top2_20":               today_meta_ens_K7_top2_20_pool,
-        "meta_K20_decay03_20":               today_meta_K20_decay03_20_pool,
-        "meta_K14_decay03_20":               today_meta_K14_decay03_20_pool,
-        "meta_K10_decay03_20":               today_meta_K10_decay03_20_pool,
-        "meta_regime_ag_20":                 today_meta_regime_ag_20_pool,
-        "meta_K10_jackpot_20":               today_meta_K10_jackpot_20_pool,
-        "meta_K14_jackpot_20":               today_meta_K14_jackpot_20_pool,
+        "triple_lstmHeavy_sel17_ov3_20": today_triple_lstmHeavy_sel17_ov3_20_pool,
+        "meta_K7_mean_20": today_meta_K7_mean_20_pool,
+        "meta_K7_pge8_20": today_meta_K7_pge8_20_pool,
+        "meta_K5_mean_20": today_meta_K5_mean_20_pool,
+        "meta_K10_mean_20": today_meta_K10_mean_20_pool,
+        "meta_ens_K7_top3_20": today_meta_ens_K7_top3_20_pool,
+        "meta_ens_K7_top2_20": today_meta_ens_K7_top2_20_pool,
+        "meta_K20_decay03_20": today_meta_K20_decay03_20_pool,
+        "meta_K14_decay03_20": today_meta_K14_decay03_20_pool,
+        "meta_K10_decay03_20": today_meta_K10_decay03_20_pool,
+        "meta_regime_ag_20": today_meta_regime_ag_20_pool,
+        "meta_K10_jackpot_20": today_meta_K10_jackpot_20_pool,
+        "meta_K14_jackpot_20": today_meta_K14_jackpot_20_pool,
     }
 
     def _today_meta_weighted_ensemble_pool(
@@ -6001,29 +7770,31 @@ def build_analysis(date: str) -> tuple[str, dict]:
                     pool.add(nbr)
         return (chosen, pool)
 
-    today_meta2_K10_top4_decay08_mean_20_picked, today_meta2_K10_top4_decay08_mean_20_pool = (
-        _today_meta_weighted_ensemble_pool(
-            _meta2_today_candidates,
-            history_window=10,
-            top_k=4,
-            pool_size=20,
-            scoring="mean",
-            decay=0.8,
-            weight_mode="equal",
-            fallback="lstm_staple_b1_sel17_overdue3_20",
-        )
+    (
+        today_meta2_K10_top4_decay08_mean_20_picked,
+        today_meta2_K10_top4_decay08_mean_20_pool,
+    ) = _today_meta_weighted_ensemble_pool(
+        _meta2_today_candidates,
+        history_window=10,
+        top_k=4,
+        pool_size=20,
+        scoring="mean",
+        decay=0.8,
+        weight_mode="equal",
+        fallback="lstm_staple_b1_sel17_overdue3_20",
     )
-    today_meta2_K10_top10_meanScore_20_picked, today_meta2_K10_top10_meanScore_20_pool = (
-        _today_meta_weighted_ensemble_pool(
-            _meta2_today_candidates,
-            history_window=10,
-            top_k=10,
-            pool_size=20,
-            scoring="mean",
-            decay=None,
-            weight_mode="score",
-            fallback="lstm_staple_b1_sel17_overdue3_20",
-        )
+    (
+        today_meta2_K10_top10_meanScore_20_picked,
+        today_meta2_K10_top10_meanScore_20_pool,
+    ) = _today_meta_weighted_ensemble_pool(
+        _meta2_today_candidates,
+        history_window=10,
+        top_k=10,
+        pool_size=20,
+        scoring="mean",
+        decay=None,
+        weight_mode="score",
+        fallback="lstm_staple_b1_sel17_overdue3_20",
     )
 
     # E88: zone-rebalance today pools — wrap selected meta SOTA pools.
@@ -6036,22 +7807,31 @@ def build_analysis(date: str) -> tuple[str, dict]:
         zone_rebalance_pool_set(
             today_meta2_K10_top4_decay08_mean_20_pool,
             _today_zone_votes,
-            min_target=2, max_target=4,
-        ) if today_meta2_K10_top4_decay08_mean_20_pool else set()
+            min_target=2,
+            max_target=4,
+        )
+        if today_meta2_K10_top4_decay08_mean_20_pool
+        else set()
     )
     today_zone24_meta_K14_decay03_pool = (
         zone_rebalance_pool_set(
             today_meta_K14_decay03_20_pool,
             _today_zone_votes,
-            min_target=2, max_target=4,
-        ) if today_meta_K14_decay03_20_pool else set()
+            min_target=2,
+            max_target=4,
+        )
+        if today_meta_K14_decay03_20_pool
+        else set()
     )
     today_zone24_meta_K20_decay03_pool = (
         zone_rebalance_pool_set(
             today_meta_K20_decay03_20_pool,
             _today_zone_votes,
-            min_target=2, max_target=4,
-        ) if today_meta_K20_decay03_20_pool else set()
+            min_target=2,
+            max_target=4,
+        )
+        if today_meta_K20_decay03_20_pool
+        else set()
     )
 
     # E78: product scoring — sel × (1 + boost × overdue_frac) pools
@@ -6060,10 +7840,20 @@ def build_analysis(date: str) -> tuple[str, dict]:
 
     def _today_sel_prod_pool(pool_size: int, overdue_boost: float) -> set[int]:
         combined = {
-            n: _sel_score[n] * (1.0 + overdue_boost * (NUMBER_UNIVERSE - _today_overdue_rank[n]) / NUMBER_UNIVERSE)
+            n: _sel_score[n]
+            * (
+                1.0
+                + overdue_boost
+                * (NUMBER_UNIVERSE - _today_overdue_rank[n])
+                / NUMBER_UNIVERSE
+            )
             for n in range(1, NUMBER_UNIVERSE + 1)
         }
-        return set(sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-combined[n], n))[:pool_size])
+        return set(
+            sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-combined[n], n))[
+                :pool_size
+            ]
+        )
 
     today_sel_prod_b3_20_pool = _today_sel_prod_pool(20, 3.0)
     today_sel_prod_b5_20_pool = _today_sel_prod_pool(20, 5.0)
@@ -6140,12 +7930,20 @@ def build_analysis(date: str) -> tuple[str, dict]:
             return _today_multi_strategy_names[0], _today_multi_constituents[0]
         scores.sort(key=lambda row: (-row[0], row[1]))
         picked_idx = scores[0][1]
-        return _today_multi_strategy_names[picked_idx], _today_multi_constituents[picked_idx]
+        return _today_multi_strategy_names[picked_idx], _today_multi_constituents[
+            picked_idx
+        ]
 
-    today_meta3_K7_mean_picked, today_meta3_K7_mean_pool   = _today_meta3_pool(7, "mean")
-    today_meta3_K10_mean_picked, today_meta3_K10_mean_pool = _today_meta3_pool(10, "mean")
-    today_meta3_K10_pge10_picked, today_meta3_K10_pge10_pool = _today_meta3_pool(10, "p_ge10")
-    today_meta3_K14_pge8_picked, today_meta3_K14_pge8_pool = _today_meta3_pool(14, "p_ge8")
+    today_meta3_K7_mean_picked, today_meta3_K7_mean_pool = _today_meta3_pool(7, "mean")
+    today_meta3_K10_mean_picked, today_meta3_K10_mean_pool = _today_meta3_pool(
+        10, "mean"
+    )
+    today_meta3_K10_pge10_picked, today_meta3_K10_pge10_pool = _today_meta3_pool(
+        10, "p_ge10"
+    )
+    today_meta3_K14_pge8_picked, today_meta3_K14_pge8_pool = _today_meta3_pool(
+        14, "p_ge8"
+    )
 
     # E73: h256-focused selectivity
     _h256_pred = lambda cfg: cfg.hidden == 256 and cfg.window in {10, 15, 40, 50}
@@ -6155,19 +7953,23 @@ def build_analysis(date: str) -> tuple[str, dict]:
     for _l in _h256_sota_labels:
         _h256_v.update(today_lstm[_l])
     _h256_sel_score = {
-        n: (_h256_v[n] / _n_h256) * (1.0 - _all_v[n] / _n_all) if _n_h256 and _n_all else 0.0
+        n: (_h256_v[n] / _n_h256) * (1.0 - _all_v[n] / _n_all)
+        if _n_h256 and _n_all
+        else 0.0
         for n in range(1, NUMBER_UNIVERSE + 1)
     }
-    _h256_sel_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_h256_sel_score[n], n))
+    _h256_sel_ordered = sorted(
+        range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_h256_sel_score[n], n)
+    )
 
     def _today_h256sel_pool(core_size: int, n_cold: int) -> set[int]:
         core = _h256_sel_ordered[:core_size]
         cold = [n for n in _cold_today if n not in set(core)][:n_cold]
         return set(core) | set(cold)
 
-    today_h256sel25_25_pool       = _today_h256sel_pool(25, 0)
+    today_h256sel25_25_pool = _today_h256sel_pool(25, 0)
     today_h256sel20_cold5_25_pool = _today_h256sel_pool(20, 5)
-    today_h256sel22_22_pool       = _today_h256sel_pool(22, 0)
+    today_h256sel22_22_pool = _today_h256sel_pool(22, 0)
 
     # E73: w50-focused selectivity
     _w50_pred = lambda cfg: cfg.window == 50 and cfg.hidden in {256, 512, 1024}
@@ -6177,24 +7979,34 @@ def build_analysis(date: str) -> tuple[str, dict]:
     for _l in _w50_sota_labels:
         _w50_v.update(today_lstm[_l])
     _w50_sel_score = {
-        n: (_w50_v[n] / _n_w50) * (1.0 - _all_v[n] / _n_all) if _n_w50 and _n_all else 0.0
+        n: (_w50_v[n] / _n_w50) * (1.0 - _all_v[n] / _n_all)
+        if _n_w50 and _n_all
+        else 0.0
         for n in range(1, NUMBER_UNIVERSE + 1)
     }
-    _w50_sel_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_w50_sel_score[n], n))
+    _w50_sel_ordered = sorted(
+        range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_w50_sel_score[n], n)
+    )
     today_w50sel25_25_pool = set(_w50_sel_ordered[:25])
 
     # E73: h256+w50 combined selectivity
     _h256w50_pred = lambda cfg: cfg.hidden == 256 or cfg.window == 50
-    _h256w50_labels = sorted(l for l in today_lstm if _label_predicate(l, _h256w50_pred))
+    _h256w50_labels = sorted(
+        l for l in today_lstm if _label_predicate(l, _h256w50_pred)
+    )
     _n_h256w50 = len(_h256w50_labels)
     _h256w50_v: Counter[int] = Counter()
     for _l in _h256w50_labels:
         _h256w50_v.update(today_lstm[_l])
     _h256w50_sel_score = {
-        n: (_h256w50_v[n] / _n_h256w50) * (1.0 - _all_v[n] / _n_all) if _n_h256w50 and _n_all else 0.0
+        n: (_h256w50_v[n] / _n_h256w50) * (1.0 - _all_v[n] / _n_all)
+        if _n_h256w50 and _n_all
+        else 0.0
         for n in range(1, NUMBER_UNIVERSE + 1)
     }
-    _h256w50_sel_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_h256w50_sel_score[n], n))
+    _h256w50_sel_ordered = sorted(
+        range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_h256w50_sel_score[n], n)
+    )
     today_h256w50sel25_25_pool = set(_h256w50_sel_ordered[:25])
 
     # E75 preview: xLSTM as selectivity denominator (no backtest — only 6 days overlap)
@@ -6210,7 +8022,9 @@ def build_analysis(date: str) -> tuple[str, dict]:
         }
     else:
         _sel_xl_score = _sel_score  # fallback to E72 if no xLSTM today
-    _sel_xl_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_sel_xl_score[n], n))
+    _sel_xl_ordered = sorted(
+        range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_sel_xl_score[n], n)
+    )
     today_sel_xl25_pool = set(_sel_xl_ordered[:25])
     # xLSTM-differential + cold supplement (22 core + up to 3 cold)
     _xl_core22 = set(_sel_xl_ordered[:22])
@@ -6224,49 +8038,90 @@ def build_analysis(date: str) -> tuple[str, dict]:
         for n in range(1, NUMBER_UNIVERSE + 1)
     }
     _today_freq_sel_a10 = {
-        n: _sel_score[n] * _today_freq[n]
-        for n in range(1, NUMBER_UNIVERSE + 1)
+        n: _sel_score[n] * _today_freq[n] for n in range(1, NUMBER_UNIVERSE + 1)
     }
-    _freq_sel_a05_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_today_freq_sel_a05[n], n))
-    _freq_sel_a10_ordered = sorted(range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_today_freq_sel_a10[n], n))
+    _freq_sel_a05_ordered = sorted(
+        range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_today_freq_sel_a05[n], n)
+    )
+    _freq_sel_a10_ordered = sorted(
+        range(1, NUMBER_UNIVERSE + 1), key=lambda n: (-_today_freq_sel_a10[n], n)
+    )
 
-    def _today_freq_sel_pool(ordered: list[int], core_size: int, n_cold: int) -> set[int]:
+    def _today_freq_sel_pool(
+        ordered: list[int], core_size: int, n_cold: int
+    ) -> set[int]:
         core = ordered[:core_size]
         cold = [n for n in _cold_today if n not in set(core)][:n_cold]
         return set(core) | set(cold)
 
-    today_freq_sel25_a05_pool     = _today_freq_sel_pool(_freq_sel_a05_ordered, 25, 0)
-    today_freq_sel25_a10_pool     = _today_freq_sel_pool(_freq_sel_a10_ordered, 25, 0)
+    today_freq_sel25_a05_pool = _today_freq_sel_pool(_freq_sel_a05_ordered, 25, 0)
+    today_freq_sel25_a10_pool = _today_freq_sel_pool(_freq_sel_a10_ordered, 25, 0)
     today_freq_sel22_cold3_a05_pool = _today_freq_sel_pool(_freq_sel_a05_ordered, 22, 3)
     today_freq_sel20_cold5_a05_pool = _today_freq_sel_pool(_freq_sel_a05_ordered, 20, 5)
 
     lines: list[str] = []
     lines.append(f"# LSTM/xLSTM 20号池密度优化 — {date}")
     lines.append("")
-    lines.append("> 目标: 找 hidden/window 的 >=8 命中载体, 并优先保留 20 号池, 避免默认扩到 30 号。")
+    lines.append(
+        "> 目标: 找 hidden/window 的 >=8 命中载体, 并优先保留 20 号池, 避免默认扩到 30 号。"
+    )
     lines.append("")
     lines.append("## 1. 数据范围")
     lines.append("")
-    lines.append(f"- LSTM 历史日: {len(lstm_history)} 天 ({min(lstm_history) if lstm_history else '-'} ~ {max(lstm_history) if lstm_history else '-'})")
-    lines.append(f"- xLSTM 历史日: {len(xlstm_history)} 天 ({min(xlstm_history) if xlstm_history else '-'} ~ {max(xlstm_history) if xlstm_history else '-'})")
-    lines.append("- xLSTM 样本仍很小, 下面只把它作为近期补充信号; 主结论以 LSTM 29 天为准。")
+    lines.append(
+        f"- LSTM 历史日: {len(lstm_history)} 天 ({min(lstm_history) if lstm_history else '-'} ~ {max(lstm_history) if lstm_history else '-'})"
+    )
+    lines.append(
+        f"- xLSTM 历史日: {len(xlstm_history)} 天 ({min(xlstm_history) if xlstm_history else '-'} ~ {max(xlstm_history) if xlstm_history else '-'})"
+    )
+    lines.append(
+        "- xLSTM 样本仍很小, 下面只把它作为近期补充信号; 主结论以 LSTM 29 天为准。"
+    )
     lines.append("")
 
-    lines.extend(_render_rollup_table("## 2. LSTM hidden size 家族: 每日 max>=8 能力", hidden_rows))
-    lines.extend(_render_rollup_table("## 3. LSTM window 家族: 每日 max>=8 能力", window_rows))
-    lines.extend(_render_config_table("## 4. LSTM 精确 hidden/window config 排名 (n>=10)", lstm_stats, min_n=10, limit=20))
+    lines.extend(
+        _render_rollup_table(
+            "## 2. LSTM hidden size 家族: 每日 max>=8 能力", hidden_rows
+        )
+    )
+    lines.extend(
+        _render_rollup_table("## 3. LSTM window 家族: 每日 max>=8 能力", window_rows)
+    )
+    lines.extend(
+        _render_config_table(
+            "## 4. LSTM 精确 hidden/window config 排名 (n>=10)",
+            lstm_stats,
+            min_n=10,
+            limit=20,
+        )
+    )
 
     if xlstm_history:
-        lines.extend(_render_rollup_table("## 5. xLSTM hidden size 家族 (样本小)", x_hidden_rows))
-        lines.extend(_render_rollup_table("## 6. xLSTM window 家族 (样本小)", x_window_rows))
-        lines.extend(_render_config_table("## 7. xLSTM config 排名 (n>=3, 样本小)", xlstm_stats, min_n=3, limit=20))
+        lines.extend(
+            _render_rollup_table("## 5. xLSTM hidden size 家族 (样本小)", x_hidden_rows)
+        )
+        lines.extend(
+            _render_rollup_table("## 6. xLSTM window 家族 (样本小)", x_window_rows)
+        )
+        lines.extend(
+            _render_config_table(
+                "## 7. xLSTM config 排名 (n>=3, 样本小)", xlstm_stats, min_n=3, limit=20
+            )
+        )
 
     lines.append("## 8. 最近每日 >=8 config 载体")
     lines.append("")
-    lines.append("| date | LSTM max | LSTM >=8 configs | Top LSTM configs | xLSTM max | Top xLSTM configs |")
+    lines.append(
+        "| date | LSTM max | LSTM >=8 configs | Top LSTM configs | xLSTM max | Top xLSTM configs |"
+    )
     lines.append("|---|---:|---:|---|---:|---|")
-    lstm_daily = {row["date"]: row for row in daily_ge8_winners(day_summary, key="lstm", limit=20)}
-    xlstm_daily = {row["date"]: row for row in daily_ge8_winners(day_summary, key="xlstm", limit=20)}
+    lstm_daily = {
+        row["date"]: row for row in daily_ge8_winners(day_summary, key="lstm", limit=20)
+    }
+    xlstm_daily = {
+        row["date"]: row
+        for row in daily_ge8_winners(day_summary, key="xlstm", limit=20)
+    }
     for date_key in sorted(lstm_daily):
         lrow = lstm_daily[date_key]
         xrow = xlstm_daily.get(date_key, {"max": 0, "top": []})
@@ -6280,11 +8135,24 @@ def build_analysis(date: str) -> tuple[str, dict]:
     pool_results_20 = [r for r in pool_results if r.avg_pool_size <= 21]
     pool_results_22 = [r for r in pool_results if 21 < r.avg_pool_size <= 23]
     pool_results_25 = [r for r in pool_results if r.avg_pool_size > 23]
-    lines.extend(_render_pool_table("## 9. 固定 20 号池策略回测 (LSTM, walk-forward)", pool_results_20))
-    lines.extend(_render_pool_table("## 9b. 22 号池策略回测 (E68/E70)", pool_results_22))
-    lines.extend(_render_pool_table("## 9c. 25 号池策略回测 (E68/E70)", pool_results_25))
+    lines.extend(
+        _render_pool_table(
+            "## 9. 固定 20 号池策略回测 (LSTM, walk-forward)", pool_results_20
+        )
+    )
+    lines.extend(
+        _render_pool_table("## 9b. 22 号池策略回测 (E68/E70)", pool_results_22)
+    )
+    lines.extend(
+        _render_pool_table("## 9c. 25 号池策略回测 (E68/E70)", pool_results_25)
+    )
     if joint_results:
-        lines.extend(_render_pool_table("## 10. LSTM+xLSTM 联合 20/25 号池回测 (仅 xLSTM 可用日, 参考)", joint_results))
+        lines.extend(
+            _render_pool_table(
+                "## 10. LSTM+xLSTM 联合 20/25 号池回测 (仅 xLSTM 可用日, 参考)",
+                joint_results,
+            )
+        )
 
     lines.append("## 11. 今日号码池候选 (E67/E68/E70)")
     lines.append("")
@@ -6293,117 +8161,313 @@ def build_analysis(date: str) -> tuple[str, dict]:
     lines.append(f"| `top3_vote20` | 20 | `{fmt_nums(today_pool_top3)}` |")
     lines.append(f"| `top5_vote20` | 20 | `{fmt_nums(today_pool_top5)}` |")
     lines.append(f"| `h256_or_w50_vote20` | 20 | `{fmt_nums(today_sweet_pool)}` |")
-    lines.append(f"| `h256_512_or_w15_50_vote20` | 20 | `{fmt_nums(today_combo_pool)}` |")
-    lines.append(f"| `lstm_core15_cold5` (E67) | 20 | `{fmt_nums(today_core15_cold5_pool)}` |")
-    lines.append(f"| `lstm_h256w50_core15_cold5` (E67) | 20 | `{fmt_nums(today_h256w50_core15_cold5_pool)}` |")
+    lines.append(
+        f"| `h256_512_or_w15_50_vote20` | 20 | `{fmt_nums(today_combo_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_core15_cold5` (E67) | 20 | `{fmt_nums(today_core15_cold5_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_h256w50_core15_cold5` (E67) | 20 | `{fmt_nums(today_h256w50_core15_cold5_pool)}` |"
+    )
     lines.append(f"| `lstm_vote22` (E68) | 22 | `{fmt_nums(today_vote22_pool)}` |")
-    lines.append(f"| `lstm_core17_cold5_22` (E68 SOTA 22号) | 22 | `{fmt_nums(today_core17_cold5_pool)}` |")
-    lines.append(f"| `lstm_core17_overdue5_22` (E70) | 22 | `{fmt_nums(today_core17_overdue5_22_pool)}` |")
-    lines.append(f"| `lstm_recent10_core17_cold5_22` (E70) | 22 | `{fmt_nums(today_recent10_core17_cold5_22_pool)}` |")
-    lines.append(f"| `joint_core17_cold5_22` (E70) | 22 | `{fmt_nums(today_joint_core17_cold5_22_pool)}` |")
+    lines.append(
+        f"| `lstm_core17_cold5_22` (E68 SOTA 22号) | 22 | `{fmt_nums(today_core17_cold5_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_core17_overdue5_22` (E70) | 22 | `{fmt_nums(today_core17_overdue5_22_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_recent10_core17_cold5_22` (E70) | 22 | `{fmt_nums(today_recent10_core17_cold5_22_pool)}` |"
+    )
+    lines.append(
+        f"| `joint_core17_cold5_22` (E70) | 22 | `{fmt_nums(today_joint_core17_cold5_22_pool)}` |"
+    )
     lines.append(f"| `lstm_vote25` (E68) | 25 | `{fmt_nums(today_vote25_pool)}` |")
-    lines.append(f"| `lstm_core20_cold5_25` (E68 SOTA 25号) | 25 | `{fmt_nums(today_core20_cold5_pool)}` |")
-    lines.append(f"| `lstm_core20_overdue5_25` (E70) | 25 | `{fmt_nums(today_core20_overdue5_25_pool)}` |")
-    lines.append(f"| `lstm_core20_cold3_overdue2_25` (E70) | 25 | `{fmt_nums(today_core20_cold3_overdue2_25_pool)}` |")
-    lines.append(f"| `lstm_recent10_core20_cold5_25` (E70) | 25 | `{fmt_nums(today_recent10_core20_cold5_25_pool)}` |")
-    lines.append(f"| `joint_core20_cold5_25` (E70) | 25 | `{fmt_nums(today_joint_core20_cold5_25_pool)}` |")
-    lines.append(f"| `lstm_h256_all_vote25` (E70) | 25 | `{fmt_nums(today_h256_all_vote25_pool)}` |")
-    lines.append(f"| `lstm_h256_512_1024_vote25` (E70) | 25 | `{fmt_nums(today_h256_512_1024_vote25_pool)}` |")
-    lines.append(f"| `lstm_core22_cold3_25` (E70) | 25 | `{fmt_nums(today_core22_cold3_25_pool)}` |")
-    lines.append(f"| `lstm_core20_cold5_cw60_25` (E70) | 25 | `{fmt_nums(today_core20_cold5_cw60_25_pool)}` |")
-    lines.append(f"| `lstm_vote25_replace3_cold` (E70★ max=11) | 25 | `{fmt_nums(today_vote25_replace3_cold_pool)}` |")
-    lines.append(f"| `lstm_vote25_replace5_cold` (E70 ≡ E68) | 25 | `{fmt_nums(today_vote25_replace5_cold_pool)}` |")
-    lines.append(f"| `lstm_vote25_replace3_overdue` (E70★ mean=7.04) | 25 | `{fmt_nums(today_vote25_replace3_overdue_pool)}` |")
-    lines.append(f"| `lstm_vote22_replace3_cold` (E70 P≥10=4%) | 22 | `{fmt_nums(today_vote22_replace3_cold_pool)}` |")
-    lines.append(f"| `lstm_prec_weighted_25` (E71 precision-weighted) | 25 | `{fmt_nums(today_prec_weighted_25_pool)}` |")
-    lines.append(f"| `lstm_prec_weighted_25_a05` (E71 alpha=0.5) | 25 | `{fmt_nums(today_prec_weighted_25_a05_pool)}` |")
-    lines.append(f"| `lstm_prec_weighted_22` (E71 22号 precision) | 22 | `{fmt_nums(today_prec_weighted_22_pool)}` |")
-    lines.append(f"| `lstm_prec_filter20_25` (E71 filter prec>=0.20) | 25 | `{fmt_nums(today_prec_filter20_25_pool)}` |")
-    lines.append(f"| `lstm_prec_filter22_25` (E71 filter prec>=0.22) | 25 | `{fmt_nums(today_prec_filter22_25_pool)}` |")
-    lines.append(f"| `lstm_prec_filter20_22` (E71 22号 filter) | 22 | `{fmt_nums(today_prec_filter20_22_pool)}` |")
-    lines.append(f"| `lstm_sel20_cold5_25` (E72★ selectivity) | 25 | `{fmt_nums(today_sel20_cold5_25_pool)}` |")
-    lines.append(f"| `lstm_sel22_cold3_25` (E72 selectivity) | 25 | `{fmt_nums(today_sel22_cold3_25_pool)}` |")
-    lines.append(f"| `lstm_sel25_25` (E72 pure selectivity) | 25 | `{fmt_nums(today_sel25_25_pool)}` |")
-    lines.append(f"| `lstm_sel17_cold5_22` (E72★ 22号 selectivity) | 22 | `{fmt_nums(today_sel17_cold5_22_pool)}` |")
-    lines.append(f"| `lstm_sel20_cold2_22` (E72 22号 selectivity) | 22 | `{fmt_nums(today_sel20_cold2_22_pool)}` |")
-    lines.append(f"| `lstm_h256sel25_25` (E73★ h256-focused) | 25 | `{fmt_nums(today_h256sel25_25_pool)}` |")
-    lines.append(f"| `lstm_h256sel20_cold5_25` (E73 h256+cold) | 25 | `{fmt_nums(today_h256sel20_cold5_25_pool)}` |")
-    lines.append(f"| `lstm_h256sel22_22` (E73 h256 22号) | 22 | `{fmt_nums(today_h256sel22_22_pool)}` |")
-    lines.append(f"| `lstm_w50sel25_25` (E73 w50-focused) | 25 | `{fmt_nums(today_w50sel25_25_pool)}` |")
-    lines.append(f"| `lstm_h256w50sel25_25` (E73 h256∪w50) | 25 | `{fmt_nums(today_h256w50sel25_25_pool)}` |")
-    lines.append(f"| `lstm_freq_sel25_a05` (E74 sel×freq^0.5) | 25 | `{fmt_nums(today_freq_sel25_a05_pool)}` |")
-    lines.append(f"| `lstm_freq_sel25_a10` (E74 sel×freq^1.0) | 25 | `{fmt_nums(today_freq_sel25_a10_pool)}` |")
-    lines.append(f"| `lstm_freq_sel22_cold3_a05` (E74 22核+3冷) | 25 | `{fmt_nums(today_freq_sel22_cold3_a05_pool)}` |")
-    lines.append(f"| `lstm_freq_sel20_cold5_a05` (E74 20核+5冷) | 25 | `{fmt_nums(today_freq_sel20_cold5_a05_pool)}` |")
-    lines.append(f"| `lstm_sel22_overdue3_25` (E75 sel+3过期) | 25 | `{fmt_nums(today_sel22_overdue3_25_pool)}` |")
-    lines.append(f"| `lstm_sel20_overdue5_25` (E75 sel+5过期) | 25 | `{fmt_nums(today_sel20_overdue5_25_pool)}` |")
-    lines.append(f"| `lstm_sel20_cold2_overdue3_25` (E75 sel混合) | 25 | `{fmt_nums(today_sel20_cold2_overdue3_25_pool)}` |")
+    lines.append(
+        f"| `lstm_core20_cold5_25` (E68 SOTA 25号) | 25 | `{fmt_nums(today_core20_cold5_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_core20_overdue5_25` (E70) | 25 | `{fmt_nums(today_core20_overdue5_25_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_core20_cold3_overdue2_25` (E70) | 25 | `{fmt_nums(today_core20_cold3_overdue2_25_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_recent10_core20_cold5_25` (E70) | 25 | `{fmt_nums(today_recent10_core20_cold5_25_pool)}` |"
+    )
+    lines.append(
+        f"| `joint_core20_cold5_25` (E70) | 25 | `{fmt_nums(today_joint_core20_cold5_25_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_h256_all_vote25` (E70) | 25 | `{fmt_nums(today_h256_all_vote25_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_h256_512_1024_vote25` (E70) | 25 | `{fmt_nums(today_h256_512_1024_vote25_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_core22_cold3_25` (E70) | 25 | `{fmt_nums(today_core22_cold3_25_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_core20_cold5_cw60_25` (E70) | 25 | `{fmt_nums(today_core20_cold5_cw60_25_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_vote25_replace3_cold` (E70★ max=11) | 25 | `{fmt_nums(today_vote25_replace3_cold_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_vote25_replace5_cold` (E70 ≡ E68) | 25 | `{fmt_nums(today_vote25_replace5_cold_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_vote25_replace3_overdue` (E70★ mean=7.04) | 25 | `{fmt_nums(today_vote25_replace3_overdue_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_vote22_replace3_cold` (E70 P≥10=4%) | 22 | `{fmt_nums(today_vote22_replace3_cold_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_prec_weighted_25` (E71 precision-weighted) | 25 | `{fmt_nums(today_prec_weighted_25_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_prec_weighted_25_a05` (E71 alpha=0.5) | 25 | `{fmt_nums(today_prec_weighted_25_a05_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_prec_weighted_22` (E71 22号 precision) | 22 | `{fmt_nums(today_prec_weighted_22_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_prec_filter20_25` (E71 filter prec>=0.20) | 25 | `{fmt_nums(today_prec_filter20_25_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_prec_filter22_25` (E71 filter prec>=0.22) | 25 | `{fmt_nums(today_prec_filter22_25_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_prec_filter20_22` (E71 22号 filter) | 22 | `{fmt_nums(today_prec_filter20_22_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_sel20_cold5_25` (E72★ selectivity) | 25 | `{fmt_nums(today_sel20_cold5_25_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_sel22_cold3_25` (E72 selectivity) | 25 | `{fmt_nums(today_sel22_cold3_25_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_sel25_25` (E72 pure selectivity) | 25 | `{fmt_nums(today_sel25_25_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_sel17_cold5_22` (E72★ 22号 selectivity) | 22 | `{fmt_nums(today_sel17_cold5_22_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_sel20_cold2_22` (E72 22号 selectivity) | 22 | `{fmt_nums(today_sel20_cold2_22_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_h256sel25_25` (E73★ h256-focused) | 25 | `{fmt_nums(today_h256sel25_25_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_h256sel20_cold5_25` (E73 h256+cold) | 25 | `{fmt_nums(today_h256sel20_cold5_25_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_h256sel22_22` (E73 h256 22号) | 22 | `{fmt_nums(today_h256sel22_22_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_w50sel25_25` (E73 w50-focused) | 25 | `{fmt_nums(today_w50sel25_25_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_h256w50sel25_25` (E73 h256∪w50) | 25 | `{fmt_nums(today_h256w50sel25_25_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_freq_sel25_a05` (E74 sel×freq^0.5) | 25 | `{fmt_nums(today_freq_sel25_a05_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_freq_sel25_a10` (E74 sel×freq^1.0) | 25 | `{fmt_nums(today_freq_sel25_a10_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_freq_sel22_cold3_a05` (E74 22核+3冷) | 25 | `{fmt_nums(today_freq_sel22_cold3_a05_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_freq_sel20_cold5_a05` (E74 20核+5冷) | 25 | `{fmt_nums(today_freq_sel20_cold5_a05_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_sel22_overdue3_25` (E75 sel+3过期) | 25 | `{fmt_nums(today_sel22_overdue3_25_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_sel20_overdue5_25` (E75 sel+5过期) | 25 | `{fmt_nums(today_sel20_overdue5_25_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_sel20_cold2_overdue3_25` (E75 sel混合) | 25 | `{fmt_nums(today_sel20_cold2_overdue3_25_pool)}` |"
+    )
     if _n_xlstm_all > 0:
-        lines.append(f"| `lstm_sel_xl25` (E75★ xLSTM差异selectivity, 无回测) | 25 | `{fmt_nums(today_sel_xl25_pool)}` |")
-        lines.append(f"| `lstm_sel_xl22_cold3` (E75 xLSTM差异+3冷) | 25 | `{fmt_nums(today_sel_xl22_cold3_pool)}` |")
+        lines.append(
+            f"| `lstm_sel_xl25` (E75★ xLSTM差异selectivity, 无回测) | 25 | `{fmt_nums(today_sel_xl25_pool)}` |"
+        )
+        lines.append(
+            f"| `lstm_sel_xl22_cold3` (E75 xLSTM差异+3冷) | 25 | `{fmt_nums(today_sel_xl22_cold3_pool)}` |"
+        )
     # E76: size=28/30
-    lines.append(f"| `lstm_sel25_overdue3_28` (E76★ mean=7.88 P≥8=48.5%) | 28 | `{fmt_nums(today_sel25_overdue3_28_pool)}` |")
-    lines.append(f"| `lstm_sel23_overdue5_28` (E76 P≥8=54.5%) | 28 | `{fmt_nums(today_sel23_overdue5_28_pool)}` |")
-    lines.append(f"| `lstm_sel27_overdue3_30` (E76★★ mean=8.33 P≥8=63.6%) | 30 | `{fmt_nums(today_sel27_overdue3_30_pool)}` |")
-    lines.append(f"| `lstm_sel25_overdue5_30` (E76★★ mean=8.33 P≥8=60.6%) | 30 | `{fmt_nums(today_sel25_overdue5_30_pool)}` |")
+    lines.append(
+        f"| `lstm_sel25_overdue3_28` (E76★ mean=7.88 P≥8=48.5%) | 28 | `{fmt_nums(today_sel25_overdue3_28_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_sel23_overdue5_28` (E76 P≥8=54.5%) | 28 | `{fmt_nums(today_sel23_overdue5_28_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_sel27_overdue3_30` (E76★★ mean=8.33 P≥8=63.6%) | 30 | `{fmt_nums(today_sel27_overdue3_30_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_sel25_overdue5_30` (E76★★ mean=8.33 P≥8=60.6%) | 30 | `{fmt_nums(today_sel25_overdue5_30_pool)}` |"
+    )
     # E77: size=32/35
-    lines.append(f"| `lstm_sel29_overdue3_32` (E77 size=32) | 32 | `{fmt_nums(today_sel29_overdue3_32_pool)}` |")
-    lines.append(f"| `lstm_sel27_overdue5_32` (E77★ mean=8.85 P≥8=78.8%) | 32 | `{fmt_nums(today_sel27_overdue5_32_pool)}` |")
-    lines.append(f"| `lstm_sel30_overdue2_32` (E77 size=32) | 32 | `{fmt_nums(today_sel30_overdue2_32_pool)}` |")
-    lines.append(f"| `lstm_sel30_overdue5_35` (E77★★★ mean=9.49 P≥8=84.9% P≥10=48.5%) | 35 | `{fmt_nums(today_sel30_overdue5_35_pool)}` |")
-    lines.append(f"| `lstm_sel32_overdue3_35` (E77★★ mean=9.42 P≥8=84.9% max=14) | 35 | `{fmt_nums(today_sel32_overdue3_35_pool)}` |")
+    lines.append(
+        f"| `lstm_sel29_overdue3_32` (E77 size=32) | 32 | `{fmt_nums(today_sel29_overdue3_32_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_sel27_overdue5_32` (E77★ mean=8.85 P≥8=78.8%) | 32 | `{fmt_nums(today_sel27_overdue5_32_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_sel30_overdue2_32` (E77 size=32) | 32 | `{fmt_nums(today_sel30_overdue2_32_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_sel30_overdue5_35` (E77★★★ mean=9.49 P≥8=84.9% P≥10=48.5%) | 35 | `{fmt_nums(today_sel30_overdue5_35_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_sel32_overdue3_35` (E77★★ mean=9.42 P≥8=84.9% max=14) | 35 | `{fmt_nums(today_sel32_overdue3_35_pool)}` |"
+    )
     # E79: cross-day staple penalty
-    lines.append(f"| `lstm_staple_b1_sel15_overdue5_20` (E79 staple penalty size=20) | 20 | `{fmt_nums(today_staple_b1_sel15_overdue5_20_pool)}` |")
-    lines.append(f"| `lstm_staple_b075_sel15_overdue7_22` (E79 staple penalty size=22) | 22 | `{fmt_nums(today_staple_b075_sel15_overdue7_22_pool)}` |")
-    lines.append(f"| `lstm_staple_b075_sel21_overdue7_28` (E79 staple penalty size=28) | 28 | `{fmt_nums(today_staple_b075_sel21_overdue7_28_pool)}` |")
-    lines.append(f"| `lstm_staple_b2_sel23_overdue7_30` (E79 staple penalty size=30) | 30 | `{fmt_nums(today_staple_b2_sel23_overdue7_30_pool)}` |")
-    lines.append(f"| `lstm_staple_b075_sel25_overdue7_32` (E79 staple penalty size=32) | 32 | `{fmt_nums(today_staple_b075_sel25_overdue7_32_pool)}` |")
-    lines.append(f"| `lstm_staple_b025_sel28_overdue7_35` (E79★★★ density size=35) | 35 | `{fmt_nums(today_staple_b025_sel28_overdue7_35_pool)}` |")
-    lines.append(f"| `lstm_staple_b1_sel28_overdue7_35` (E79 jackpot size=35) | 35 | `{fmt_nums(today_staple_b1_sel28_overdue7_35_pool)}` |")
+    lines.append(
+        f"| `lstm_staple_b1_sel15_overdue5_20` (E79 staple penalty size=20) | 20 | `{fmt_nums(today_staple_b1_sel15_overdue5_20_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_staple_b075_sel15_overdue7_22` (E79 staple penalty size=22) | 22 | `{fmt_nums(today_staple_b075_sel15_overdue7_22_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_staple_b075_sel21_overdue7_28` (E79 staple penalty size=28) | 28 | `{fmt_nums(today_staple_b075_sel21_overdue7_28_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_staple_b2_sel23_overdue7_30` (E79 staple penalty size=30) | 30 | `{fmt_nums(today_staple_b2_sel23_overdue7_30_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_staple_b075_sel25_overdue7_32` (E79 staple penalty size=32) | 32 | `{fmt_nums(today_staple_b075_sel25_overdue7_32_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_staple_b025_sel28_overdue7_35` (E79★★★ density size=35) | 35 | `{fmt_nums(today_staple_b025_sel28_overdue7_35_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_staple_b1_sel28_overdue7_35` (E79 jackpot size=35) | 35 | `{fmt_nums(today_staple_b1_sel28_overdue7_35_pool)}` |"
+    )
     # E81: size=20 density sweep
-    lines.append(f"| `lstm_staple_b15_sel15_overdue5_20` (E81 b=1.5 sel15+ov5) | 20 | `{fmt_nums(today_staple_b15_sel15_overdue5_20_pool)}` |")
-    lines.append(f"| `lstm_staple_b2_sel15_overdue5_20` (E81 b=2.0 sel15+ov5) | 20 | `{fmt_nums(today_staple_b2_sel15_overdue5_20_pool)}` |")
-    lines.append(f"| `lstm_staple_b1_sel16_overdue4_20` (E81 b=1.0 sel16+ov4) | 20 | `{fmt_nums(today_staple_b1_sel16_overdue4_20_pool)}` |")
-    lines.append(f"| `lstm_staple_b1_sel17_overdue3_20` (E81 b=1.0 sel17+ov3) | 20 | `{fmt_nums(today_staple_b1_sel17_overdue3_20_pool)}` |")
-    lines.append(f"| `lstm_staple_b1_sel14_overdue6_20` (E81 b=1.0 sel14+ov6) | 20 | `{fmt_nums(today_staple_b1_sel14_overdue6_20_pool)}` |")
-    lines.append(f"| `lstm_staple_b15_sel16_overdue4_20` (E81 b=1.5 sel16+ov4) | 20 | `{fmt_nums(today_staple_b15_sel16_overdue4_20_pool)}` |")
-    lines.append(f"| `lstm_staple_b15_sel17_overdue3_20` (E81 b=1.5 sel17+ov3) | 20 | `{fmt_nums(today_staple_b15_sel17_overdue3_20_pool)}` |")
-    lines.append(f"| `lstm_staple_b1_sel18_overdue2_20` (E81 b=1.0 sel18+ov2) | 20 | `{fmt_nums(today_staple_b1_sel18_overdue2_20_pool)}` |")
-    lines.append(f"| `lstm_staple_b1_sel20_20` (E81 pure selectivity no overdue) | 20 | `{fmt_nums(today_staple_b1_sel20_20_pool)}` |")
-    lines.append(f"| `lstm_blk3_sel15_overdue5_20` (E81 blk=3 sel15+ov5) | 20 | `{fmt_nums(today_blk3_sel15_overdue5_20_pool)}` |")
-    lines.append(f"| `lstm_blk4_sel15_overdue5_20` (E81 blk=4 sel15+ov5) | 20 | `{fmt_nums(today_blk4_sel15_overdue5_20_pool)}` |")
+    lines.append(
+        f"| `lstm_staple_b15_sel15_overdue5_20` (E81 b=1.5 sel15+ov5) | 20 | `{fmt_nums(today_staple_b15_sel15_overdue5_20_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_staple_b2_sel15_overdue5_20` (E81 b=2.0 sel15+ov5) | 20 | `{fmt_nums(today_staple_b2_sel15_overdue5_20_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_staple_b1_sel16_overdue4_20` (E81 b=1.0 sel16+ov4) | 20 | `{fmt_nums(today_staple_b1_sel16_overdue4_20_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_staple_b1_sel17_overdue3_20` (E81 b=1.0 sel17+ov3) | 20 | `{fmt_nums(today_staple_b1_sel17_overdue3_20_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_staple_b1_sel14_overdue6_20` (E81 b=1.0 sel14+ov6) | 20 | `{fmt_nums(today_staple_b1_sel14_overdue6_20_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_staple_b15_sel16_overdue4_20` (E81 b=1.5 sel16+ov4) | 20 | `{fmt_nums(today_staple_b15_sel16_overdue4_20_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_staple_b15_sel17_overdue3_20` (E81 b=1.5 sel17+ov3) | 20 | `{fmt_nums(today_staple_b15_sel17_overdue3_20_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_staple_b1_sel18_overdue2_20` (E81 b=1.0 sel18+ov2) | 20 | `{fmt_nums(today_staple_b1_sel18_overdue2_20_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_staple_b1_sel20_20` (E81 pure selectivity no overdue) | 20 | `{fmt_nums(today_staple_b1_sel20_20_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_blk3_sel15_overdue5_20` (E81 blk=3 sel15+ov5) | 20 | `{fmt_nums(today_blk3_sel15_overdue5_20_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_blk4_sel15_overdue5_20` (E81 blk=4 sel15+ov5) | 20 | `{fmt_nums(today_blk4_sel15_overdue5_20_pool)}` |"
+    )
     # E78: product scoring + smaller tight pools
-    lines.append(f"| `lstm_sel_prod_b3_20` (E78 product boost=3 size=20) | 20 | `{fmt_nums(today_sel_prod_b3_20_pool)}` |")
-    lines.append(f"| `lstm_sel_prod_b5_20` (E78 product boost=5 size=20) | 20 | `{fmt_nums(today_sel_prod_b5_20_pool)}` |")
-    lines.append(f"| `lstm_sel_prod_b3_22` (E78 product boost=3 size=22) | 22 | `{fmt_nums(today_sel_prod_b3_22_pool)}` |")
-    lines.append(f"| `lstm_sel_prod_b5_22` (E78 product boost=5 size=22) | 22 | `{fmt_nums(today_sel_prod_b5_22_pool)}` |")
-    lines.append(f"| `lstm_sel_prod_b3_25` (E78 product boost=3 size=25) | 25 | `{fmt_nums(today_sel_prod_b3_25_pool)}` |")
-    lines.append(f"| `lstm_sel15_overdue5_20` (E78 tight sel15+ov5=20) | 20 | `{fmt_nums(today_sel15_overdue5_20_pool)}` |")
-    lines.append(f"| `lstm_sel17_overdue3_20` (E78 sel17+ov3=20) | 20 | `{fmt_nums(today_sel17_overdue3_20_pool)}` |")
-    lines.append(f"| `lstm_sel17_overdue5_22` (E78 sel17+ov5=22) | 22 | `{fmt_nums(today_sel17_overdue5_22_pool)}` |")
+    lines.append(
+        f"| `lstm_sel_prod_b3_20` (E78 product boost=3 size=20) | 20 | `{fmt_nums(today_sel_prod_b3_20_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_sel_prod_b5_20` (E78 product boost=5 size=20) | 20 | `{fmt_nums(today_sel_prod_b5_20_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_sel_prod_b3_22` (E78 product boost=3 size=22) | 22 | `{fmt_nums(today_sel_prod_b3_22_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_sel_prod_b5_22` (E78 product boost=5 size=22) | 22 | `{fmt_nums(today_sel_prod_b5_22_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_sel_prod_b3_25` (E78 product boost=3 size=25) | 25 | `{fmt_nums(today_sel_prod_b3_25_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_sel15_overdue5_20` (E78 tight sel15+ov5=20) | 20 | `{fmt_nums(today_sel15_overdue5_20_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_sel17_overdue3_20` (E78 sel17+ov3=20) | 20 | `{fmt_nums(today_sel17_overdue3_20_pool)}` |"
+    )
+    lines.append(
+        f"| `lstm_sel17_overdue5_22` (E78 sel17+ov5=22) | 22 | `{fmt_nums(today_sel17_overdue5_22_pool)}` |"
+    )
     if today_joint_pool:
-        lines.append(f"| `joint_lstm_xlstm_all_vote20` | 20 | `{fmt_nums(today_joint_pool)}` |")
+        lines.append(
+            f"| `joint_lstm_xlstm_all_vote20` | 20 | `{fmt_nums(today_joint_pool)}` |"
+        )
     lines.append("")
 
     lines.append("## 12. 落地结论")
     lines.append("")
-    lines.append("1. hidden size 维度优先看 `256 / 512 / 1024`, 其中 `256` 和 `512` 的 >=8 日级覆盖更稳; `1024` 有 13-hit 尾部, 但更偏偶发。")
-    lines.append("2. window 维度优先看 `50 / 15 / 10 / 40`, 其中 `w50` 和 `w15` 是当前最值得保留的 20号池载体。")
-    lines.append("3. 不建议为追 >=8 默认扩到 30 号; 本报告主推 exact-20 的 `h256_or_w50_vote20` / `top3_vote20` / `top5_vote20`。30 号池只作为命中概率上限参考。")
-    lines.append("4. **E67**: `lstm_core15_cold5` = h256/512/w15/50 家族前15高共识号 + 5个近30期最冷号。")
-    lines.append("5. **E68**: 22号 `lstm_core17_cold5_vote22` P(≥8)=33.3% (2.67×); 25号 `lstm_core20_cold5_vote25` P(≥8)=45.8% (1.91×).")
-    lines.append("6. **E70 新增 (12策略扫描)**: overdue supplement / mixed cold+overdue / recent-10 scoring / joint LSTM+xLSTM / h256-all / h256/512/1024 / core22+cold3 / cold-window60 — 见 9b/9c 回测表选新 SOTA。")
-    lines.append("7. **E71 精度校准 (反直觉发现)**: per-number 经验命中率重加权正确移除 22/43/47, 引入 69/34/31。但 P(≥8) 不升反降 (30% vs E70 48%): cold supplement 是 ≥8 密度关键而非精度重权。`prec_filter22_25` 创 max=12 (新纪录)。**E70 SOTA 不变**。")
-    lines.append("8. **E72 selectivity pool**: 每个号码 sel = (SOTA预测率) × (1 - 全体预测率); 压制万年常客 (sel<0.05), 提升选择性信号 (sel>0.25)。`sel25_25`: mean=7.07, P(≥10)=22.6% (对比 E70 22.6%→12%, jackpot 频率 2×)。")
-    lines.append("9. **E73 负发现**: h256-only selectivity (4 configs) 比 E72 (12 configs) 更差 — 样本过小导致选择性估计不稳定; w50-focused P(≥10)仅 6.9%, max=12 待验证。**E72 sel25_25 仍是 mean/P(≥10) 最优**。")
-    lines.append("10. **三轨 SOTA (size=25)**: P(≥8)密度 → `lstm_core20_cold5_vote25` (46.2%, E70); 极端jackpot/P(≥10) → `lstm_sel25_25` (P(≥10)=22.6%, E72); **mean最优 → `lstm_sel22_overdue3_25` (mean=7.42★新SOTA, E75)**.")
-    lines.append("11. **E74 负发现 — freq×sel 互斥**: `combined_score = sel × freq_lift^alpha` 回测: alpha=0.5 → P(≥10)=16.1% (-6.5pp vs E72); alpha=1.0 → P(≥10)=12.9% (-9.7pp). **E74 不上线**。")
-    lines.append("12. **E75 selectivity+overdue 新SOTA**: `sel22_overdue3_25` mean=7.42★ (新最高均值). 机制: overdue号真正处于空白区, cold号可能被全体LSTM共识过滤. xLSTM差异sel待≥20天回测.")
-    lines.append("13. **E76 扩大池 size=28/30**: `sel25_overdue3_28` Pareto-dominate 所有 size=25 策略; `sel27_overdue3_30` mean=8.33 P(≥8)=63.6%; `sel25_overdue5_30` mean=8.33 P(≥8)=60.6%. 机制: selectivity排名23-30位仍有正得分, overdue补充提供正交多样性。")
-    lines.append("14. **E77 继续扩大至 size=32/35 — 新SOTA**: `sel30_overdue5_35` mean=9.49★★★ P(≥7)=100% P(≥8)=84.9% P(≥10)=48.5% max=13; `sel32_overdue3_35` mean=9.42 max=14 (新纪录); `sel27_overdue5_32` mean=8.85 P(≥8)=78.8%. 规律: size每增加5, mean+1.0; selectivity排名31-35号仍有正信号. **五轨 SOTA**: size=32 → `sel27_overdue5_32`; size=35 → `sel30_overdue5_35`.")
-    lines.append("15. **E78 产品评分 + 更小池**: 新策略 `walk_forward_sel_product_pool` 和更小池. 关键结果: `sel15_overdue5_20` mean=5.90 P(≥8)=19.4% (2.04×) **Pareto-dominate 所有 size=20 先前策略** (E67 h256w50: mean=5.58, P≥8=19.2%); `sel17_overdue3_20` 首破 30% 密度 (mean=6.00). size=22: `sel_prod_b5_22` mean=6.45 > sel20_cold2_22 (6.36) 于同 P≥8=25.8%. **反直觉: product scoring 在 size=20 下 P≥8 跌至 6.5% (低于随机 9.5%!) — overdue 权重过大压制精确 sel 信号; size=22/25 product 有边际收益**.")
-    lines.append("16. **选 SOTA 规则**: 同池大小内 Pareto-dominate (mean + P≥8 + P≥10 全面不劣) 且 lift > 随机基线 (size=N → random_mean=N/4).")
-    lines.append("17. **E79 跨日常客惩罚**: 在 E72 当日 selectivity 外, 对历史预测率高于 25% 随机基线的万年常客加中性/向下惩罚, 不奖励低频号. 结果: size=35 `staple_b025_sel28_overdue7` mean=9.77 P(≥8)=87.1% P(≥10)=64.5%; `staple_b1_sel28_overdue7` P(≥10)=67.7% max=15. 这是对 04-30 观察到的 4/7/11/15/19/23/27/31/50/54/58/73/77 跨日高频现象的直接修正; xLSTM 同样显示常客问题, 但历史仅 6 天, 暂只作为观察不进回测权重.")
+    lines.append(
+        "1. hidden size 维度优先看 `256 / 512 / 1024`, 其中 `256` 和 `512` 的 >=8 日级覆盖更稳; `1024` 有 13-hit 尾部, 但更偏偶发。"
+    )
+    lines.append(
+        "2. window 维度优先看 `50 / 15 / 10 / 40`, 其中 `w50` 和 `w15` 是当前最值得保留的 20号池载体。"
+    )
+    lines.append(
+        "3. 不建议为追 >=8 默认扩到 30 号; 本报告主推 exact-20 的 `h256_or_w50_vote20` / `top3_vote20` / `top5_vote20`。30 号池只作为命中概率上限参考。"
+    )
+    lines.append(
+        "4. **E67**: `lstm_core15_cold5` = h256/512/w15/50 家族前15高共识号 + 5个近30期最冷号。"
+    )
+    lines.append(
+        "5. **E68**: 22号 `lstm_core17_cold5_vote22` P(≥8)=33.3% (2.67×); 25号 `lstm_core20_cold5_vote25` P(≥8)=45.8% (1.91×)."
+    )
+    lines.append(
+        "6. **E70 新增 (12策略扫描)**: overdue supplement / mixed cold+overdue / recent-10 scoring / joint LSTM+xLSTM / h256-all / h256/512/1024 / core22+cold3 / cold-window60 — 见 9b/9c 回测表选新 SOTA。"
+    )
+    lines.append(
+        "7. **E71 精度校准 (反直觉发现)**: per-number 经验命中率重加权正确移除 22/43/47, 引入 69/34/31。但 P(≥8) 不升反降 (30% vs E70 48%): cold supplement 是 ≥8 密度关键而非精度重权。`prec_filter22_25` 创 max=12 (新纪录)。**E70 SOTA 不变**。"
+    )
+    lines.append(
+        "8. **E72 selectivity pool**: 每个号码 sel = (SOTA预测率) × (1 - 全体预测率); 压制万年常客 (sel<0.05), 提升选择性信号 (sel>0.25)。`sel25_25`: mean=7.07, P(≥10)=22.6% (对比 E70 22.6%→12%, jackpot 频率 2×)。"
+    )
+    lines.append(
+        "9. **E73 负发现**: h256-only selectivity (4 configs) 比 E72 (12 configs) 更差 — 样本过小导致选择性估计不稳定; w50-focused P(≥10)仅 6.9%, max=12 待验证。**E72 sel25_25 仍是 mean/P(≥10) 最优**。"
+    )
+    lines.append(
+        "10. **三轨 SOTA (size=25)**: P(≥8)密度 → `lstm_core20_cold5_vote25` (46.2%, E70); 极端jackpot/P(≥10) → `lstm_sel25_25` (P(≥10)=22.6%, E72); **mean最优 → `lstm_sel22_overdue3_25` (mean=7.42★新SOTA, E75)**."
+    )
+    lines.append(
+        "11. **E74 负发现 — freq×sel 互斥**: `combined_score = sel × freq_lift^alpha` 回测: alpha=0.5 → P(≥10)=16.1% (-6.5pp vs E72); alpha=1.0 → P(≥10)=12.9% (-9.7pp). **E74 不上线**。"
+    )
+    lines.append(
+        "12. **E75 selectivity+overdue 新SOTA**: `sel22_overdue3_25` mean=7.42★ (新最高均值). 机制: overdue号真正处于空白区, cold号可能被全体LSTM共识过滤. xLSTM差异sel待≥20天回测."
+    )
+    lines.append(
+        "13. **E76 扩大池 size=28/30**: `sel25_overdue3_28` Pareto-dominate 所有 size=25 策略; `sel27_overdue3_30` mean=8.33 P(≥8)=63.6%; `sel25_overdue5_30` mean=8.33 P(≥8)=60.6%. 机制: selectivity排名23-30位仍有正得分, overdue补充提供正交多样性。"
+    )
+    lines.append(
+        "14. **E77 继续扩大至 size=32/35 — 新SOTA**: `sel30_overdue5_35` mean=9.49★★★ P(≥7)=100% P(≥8)=84.9% P(≥10)=48.5% max=13; `sel32_overdue3_35` mean=9.42 max=14 (新纪录); `sel27_overdue5_32` mean=8.85 P(≥8)=78.8%. 规律: size每增加5, mean+1.0; selectivity排名31-35号仍有正信号. **五轨 SOTA**: size=32 → `sel27_overdue5_32`; size=35 → `sel30_overdue5_35`."
+    )
+    lines.append(
+        "15. **E78 产品评分 + 更小池**: 新策略 `walk_forward_sel_product_pool` 和更小池. 关键结果: `sel15_overdue5_20` mean=5.90 P(≥8)=19.4% (2.04×) **Pareto-dominate 所有 size=20 先前策略** (E67 h256w50: mean=5.58, P≥8=19.2%); `sel17_overdue3_20` 首破 30% 密度 (mean=6.00). size=22: `sel_prod_b5_22` mean=6.45 > sel20_cold2_22 (6.36) 于同 P≥8=25.8%. **反直觉: product scoring 在 size=20 下 P≥8 跌至 6.5% (低于随机 9.5%!) — overdue 权重过大压制精确 sel 信号; size=22/25 product 有边际收益**."
+    )
+    lines.append(
+        "16. **选 SOTA 规则**: 同池大小内 Pareto-dominate (mean + P≥8 + P≥10 全面不劣) 且 lift > 随机基线 (size=N → random_mean=N/4)."
+    )
+    lines.append(
+        "17. **E79 跨日常客惩罚**: 在 E72 当日 selectivity 外, 对历史预测率高于 25% 随机基线的万年常客加中性/向下惩罚, 不奖励低频号. 结果: size=35 `staple_b025_sel28_overdue7` mean=9.77 P(≥8)=87.1% P(≥10)=64.5%; `staple_b1_sel28_overdue7` P(≥10)=67.7% max=15. 这是对 04-30 观察到的 4/7/11/15/19/23/27/31/50/54/58/73/77 跨日高频现象的直接修正; xLSTM 同样显示常客问题, 但历史仅 6 天, 暂只作为观察不进回测权重."
+    )
     lines.append("")
 
     payload = {
@@ -6432,189 +8496,654 @@ def build_analysis(date: str) -> tuple[str, dict]:
             for result in pool_results + joint_results
         ],
         "today_candidates": {
-            "top3_vote20": {"labels": today_labels_top3, "pool": sorted(today_pool_top3)},
-            "top5_vote20": {"labels": today_labels_top5, "pool": sorted(today_pool_top5)},
-            "h256_or_w50_vote20": {"labels": today_sweet_labels, "pool": sorted(today_sweet_pool)},
-            "h256_512_or_w15_50_vote20": {"labels": today_combo_labels, "pool": sorted(today_combo_pool)},
-            "lstm_core15_cold5_vote20": {"labels": today_combo_labels, "pool": sorted(today_core15_cold5_pool)},
-            "lstm_h256w50_core15_cold5": {"labels": today_sweet_labels, "pool": sorted(today_h256w50_core15_cold5_pool)},
-            "joint_lstm_xlstm_all_vote20": {"labels": sorted(today_combined), "pool": sorted(today_joint_pool)},
+            "top3_vote20": {
+                "labels": today_labels_top3,
+                "pool": sorted(today_pool_top3),
+            },
+            "top5_vote20": {
+                "labels": today_labels_top5,
+                "pool": sorted(today_pool_top5),
+            },
+            "h256_or_w50_vote20": {
+                "labels": today_sweet_labels,
+                "pool": sorted(today_sweet_pool),
+            },
+            "h256_512_or_w15_50_vote20": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_combo_pool),
+            },
+            "lstm_core15_cold5_vote20": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_core15_cold5_pool),
+            },
+            "lstm_h256w50_core15_cold5": {
+                "labels": today_sweet_labels,
+                "pool": sorted(today_h256w50_core15_cold5_pool),
+            },
+            "joint_lstm_xlstm_all_vote20": {
+                "labels": sorted(today_combined),
+                "pool": sorted(today_joint_pool),
+            },
             # E68
-            "lstm_core17_cold5_22": {"labels": today_combo_labels, "pool": sorted(today_core17_cold5_pool)},
-            "lstm_core20_cold5_25": {"labels": today_combo_labels, "pool": sorted(today_core20_cold5_pool)},
+            "lstm_core17_cold5_22": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_core17_cold5_pool),
+            },
+            "lstm_core20_cold5_25": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_core20_cold5_pool),
+            },
             # E70: 25号 new strategies
-            "lstm_core20_overdue5_25": {"labels": today_combo_labels, "pool": sorted(today_core20_overdue5_25_pool)},
-            "lstm_core20_cold3_overdue2_25": {"labels": today_combo_labels, "pool": sorted(today_core20_cold3_overdue2_25_pool)},
-            "lstm_recent10_core20_cold5_25": {"labels": today_recent_labels[:20], "pool": sorted(today_recent10_core20_cold5_25_pool)},
-            "joint_core20_cold5_25": {"labels": _joint_combo_labels, "pool": sorted(today_joint_core20_cold5_25_pool)},
-            "lstm_h256_all_vote25": {"labels": _h256_labels, "pool": sorted(today_h256_all_vote25_pool)},
-            "lstm_h256_512_1024_vote25": {"labels": _h256_512_1024_labels, "pool": sorted(today_h256_512_1024_vote25_pool)},
-            "lstm_core22_cold3_25": {"labels": today_combo_labels, "pool": sorted(today_core22_cold3_25_pool)},
-            "lstm_core20_cold5_cw60_25": {"labels": today_combo_labels, "pool": sorted(today_core20_cold5_cw60_25_pool)},
+            "lstm_core20_overdue5_25": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_core20_overdue5_25_pool),
+            },
+            "lstm_core20_cold3_overdue2_25": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_core20_cold3_overdue2_25_pool),
+            },
+            "lstm_recent10_core20_cold5_25": {
+                "labels": today_recent_labels[:20],
+                "pool": sorted(today_recent10_core20_cold5_25_pool),
+            },
+            "joint_core20_cold5_25": {
+                "labels": _joint_combo_labels,
+                "pool": sorted(today_joint_core20_cold5_25_pool),
+            },
+            "lstm_h256_all_vote25": {
+                "labels": _h256_labels,
+                "pool": sorted(today_h256_all_vote25_pool),
+            },
+            "lstm_h256_512_1024_vote25": {
+                "labels": _h256_512_1024_labels,
+                "pool": sorted(today_h256_512_1024_vote25_pool),
+            },
+            "lstm_core22_cold3_25": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_core22_cold3_25_pool),
+            },
+            "lstm_core20_cold5_cw60_25": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_core20_cold5_cw60_25_pool),
+            },
             # E70: 22号 new strategies
-            "lstm_core17_overdue5_22": {"labels": today_combo_labels, "pool": sorted(today_core17_overdue5_22_pool)},
-            "lstm_recent10_core17_cold5_22": {"labels": today_recent_labels[:20], "pool": sorted(today_recent10_core17_cold5_22_pool)},
-            "joint_core17_cold5_22": {"labels": _joint_combo_labels, "pool": sorted(today_joint_core17_cold5_22_pool)},
+            "lstm_core17_overdue5_22": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_core17_overdue5_22_pool),
+            },
+            "lstm_recent10_core17_cold5_22": {
+                "labels": today_recent_labels[:20],
+                "pool": sorted(today_recent10_core17_cold5_22_pool),
+            },
+            "joint_core17_cold5_22": {
+                "labels": _joint_combo_labels,
+                "pool": sorted(today_joint_core17_cold5_22_pool),
+            },
             # E70: vote-replace strategies
-            "lstm_vote25_replace3_cold": {"labels": today_combo_labels, "pool": sorted(today_vote25_replace3_cold_pool)},
-            "lstm_vote25_replace5_cold": {"labels": today_combo_labels, "pool": sorted(today_vote25_replace5_cold_pool)},
-            "lstm_vote25_replace3_overdue": {"labels": today_combo_labels, "pool": sorted(today_vote25_replace3_overdue_pool)},
-            "lstm_vote22_replace3_cold": {"labels": today_combo_labels, "pool": sorted(today_vote22_replace3_cold_pool)},
+            "lstm_vote25_replace3_cold": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_vote25_replace3_cold_pool),
+            },
+            "lstm_vote25_replace5_cold": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_vote25_replace5_cold_pool),
+            },
+            "lstm_vote25_replace3_overdue": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_vote25_replace3_overdue_pool),
+            },
+            "lstm_vote22_replace3_cold": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_vote22_replace3_cold_pool),
+            },
             # E71: precision-weighted/filtered pools
-            "lstm_prec_weighted_25": {"labels": today_combo_labels, "pool": sorted(today_prec_weighted_25_pool)},
-            "lstm_prec_weighted_25_a05": {"labels": today_combo_labels, "pool": sorted(today_prec_weighted_25_a05_pool)},
-            "lstm_prec_weighted_22": {"labels": today_combo_labels, "pool": sorted(today_prec_weighted_22_pool)},
-            "lstm_prec_filter20_25": {"labels": today_combo_labels, "pool": sorted(today_prec_filter20_25_pool)},
-            "lstm_prec_filter22_25": {"labels": today_combo_labels, "pool": sorted(today_prec_filter22_25_pool)},
-            "lstm_prec_filter20_22": {"labels": today_combo_labels, "pool": sorted(today_prec_filter20_22_pool)},
+            "lstm_prec_weighted_25": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_prec_weighted_25_pool),
+            },
+            "lstm_prec_weighted_25_a05": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_prec_weighted_25_a05_pool),
+            },
+            "lstm_prec_weighted_22": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_prec_weighted_22_pool),
+            },
+            "lstm_prec_filter20_25": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_prec_filter20_25_pool),
+            },
+            "lstm_prec_filter22_25": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_prec_filter22_25_pool),
+            },
+            "lstm_prec_filter20_22": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_prec_filter20_22_pool),
+            },
             # E72: selectivity pools
-            "lstm_sel20_cold5_25": {"labels": _sota_labels_e72, "pool": sorted(today_sel20_cold5_25_pool)},
-            "lstm_sel22_cold3_25": {"labels": _sota_labels_e72, "pool": sorted(today_sel22_cold3_25_pool)},
-            "lstm_sel25_25":       {"labels": _sota_labels_e72, "pool": sorted(today_sel25_25_pool)},
-            "lstm_sel17_cold5_22": {"labels": _sota_labels_e72, "pool": sorted(today_sel17_cold5_22_pool)},
-            "lstm_sel20_cold2_22": {"labels": _sota_labels_e72, "pool": sorted(today_sel20_cold2_22_pool)},
+            "lstm_sel20_cold5_25": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel20_cold5_25_pool),
+            },
+            "lstm_sel22_cold3_25": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel22_cold3_25_pool),
+            },
+            "lstm_sel25_25": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel25_25_pool),
+            },
+            "lstm_sel17_cold5_22": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel17_cold5_22_pool),
+            },
+            "lstm_sel20_cold2_22": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel20_cold2_22_pool),
+            },
             # E73: h256/w50-focused selectivity
-            "lstm_h256sel25_25":       {"labels": _h256_sota_labels, "pool": sorted(today_h256sel25_25_pool)},
-            "lstm_h256sel20_cold5_25": {"labels": _h256_sota_labels, "pool": sorted(today_h256sel20_cold5_25_pool)},
-            "lstm_h256sel22_22":       {"labels": _h256_sota_labels, "pool": sorted(today_h256sel22_22_pool)},
-            "lstm_w50sel25_25":        {"labels": _w50_sota_labels,  "pool": sorted(today_w50sel25_25_pool)},
-            "lstm_h256w50sel25_25":    {"labels": _h256w50_labels,   "pool": sorted(today_h256w50sel25_25_pool)},
+            "lstm_h256sel25_25": {
+                "labels": _h256_sota_labels,
+                "pool": sorted(today_h256sel25_25_pool),
+            },
+            "lstm_h256sel20_cold5_25": {
+                "labels": _h256_sota_labels,
+                "pool": sorted(today_h256sel20_cold5_25_pool),
+            },
+            "lstm_h256sel22_22": {
+                "labels": _h256_sota_labels,
+                "pool": sorted(today_h256sel22_22_pool),
+            },
+            "lstm_w50sel25_25": {
+                "labels": _w50_sota_labels,
+                "pool": sorted(today_w50sel25_25_pool),
+            },
+            "lstm_h256w50sel25_25": {
+                "labels": _h256w50_labels,
+                "pool": sorted(today_h256w50sel25_25_pool),
+            },
             # E74: freq × selectivity combined
-            "lstm_freq_sel25_a05":      {"labels": _sota_labels_e72, "pool": sorted(today_freq_sel25_a05_pool)},
-            "lstm_freq_sel25_a10":      {"labels": _sota_labels_e72, "pool": sorted(today_freq_sel25_a10_pool)},
-            "lstm_freq_sel22_cold3_a05": {"labels": _sota_labels_e72, "pool": sorted(today_freq_sel22_cold3_a05_pool)},
-            "lstm_freq_sel20_cold5_a05": {"labels": _sota_labels_e72, "pool": sorted(today_freq_sel20_cold5_a05_pool)},
+            "lstm_freq_sel25_a05": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_freq_sel25_a05_pool),
+            },
+            "lstm_freq_sel25_a10": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_freq_sel25_a10_pool),
+            },
+            "lstm_freq_sel22_cold3_a05": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_freq_sel22_cold3_a05_pool),
+            },
+            "lstm_freq_sel20_cold5_a05": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_freq_sel20_cold5_a05_pool),
+            },
             # E75: overdue supplement to selectivity
-            "lstm_sel22_overdue3_25":      {"labels": _sota_labels_e72, "pool": sorted(today_sel22_overdue3_25_pool)},
-            "lstm_sel20_overdue5_25":      {"labels": _sota_labels_e72, "pool": sorted(today_sel20_overdue5_25_pool)},
-            "lstm_sel20_cold2_overdue3_25": {"labels": _sota_labels_e72, "pool": sorted(today_sel20_cold2_overdue3_25_pool)},
+            "lstm_sel22_overdue3_25": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel22_overdue3_25_pool),
+            },
+            "lstm_sel20_overdue5_25": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel20_overdue5_25_pool),
+            },
+            "lstm_sel20_cold2_overdue3_25": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel20_cold2_overdue3_25_pool),
+            },
             # E75 preview: xLSTM-differential selectivity (today only, no backtest)
-            "lstm_sel_xl25":       {"labels": _sota_labels_e72, "pool": sorted(today_sel_xl25_pool)},
-            "lstm_sel_xl22_cold3": {"labels": _sota_labels_e72, "pool": sorted(today_sel_xl22_cold3_pool)},
+            "lstm_sel_xl25": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel_xl25_pool),
+            },
+            "lstm_sel_xl22_cold3": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel_xl22_cold3_pool),
+            },
             # E76: expanded pool sizes (28/30) — selectivity tail Pareto-dominates size=25
-            "lstm_sel25_overdue3_28": {"labels": _sota_labels_e72, "pool": sorted(today_sel25_overdue3_28_pool)},
-            "lstm_sel23_overdue5_28": {"labels": _sota_labels_e72, "pool": sorted(today_sel23_overdue5_28_pool)},
-            "lstm_sel27_overdue3_30": {"labels": _sota_labels_e72, "pool": sorted(today_sel27_overdue3_30_pool)},
-            "lstm_sel25_overdue5_30": {"labels": _sota_labels_e72, "pool": sorted(today_sel25_overdue5_30_pool)},
+            "lstm_sel25_overdue3_28": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel25_overdue3_28_pool),
+            },
+            "lstm_sel23_overdue5_28": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel23_overdue5_28_pool),
+            },
+            "lstm_sel27_overdue3_30": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel27_overdue3_30_pool),
+            },
+            "lstm_sel25_overdue5_30": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel25_overdue5_30_pool),
+            },
             # E77: expanded pool sizes (32/35) — testing selectivity tail beyond position 30
-            "lstm_sel29_overdue3_32": {"labels": _sota_labels_e72, "pool": sorted(today_sel29_overdue3_32_pool)},
-            "lstm_sel27_overdue5_32": {"labels": _sota_labels_e72, "pool": sorted(today_sel27_overdue5_32_pool)},
-            "lstm_sel30_overdue2_32": {"labels": _sota_labels_e72, "pool": sorted(today_sel30_overdue2_32_pool)},
-            "lstm_sel30_overdue5_35": {"labels": _sota_labels_e72, "pool": sorted(today_sel30_overdue5_35_pool)},
-            "lstm_sel32_overdue3_35": {"labels": _sota_labels_e72, "pool": sorted(today_sel32_overdue3_35_pool)},
+            "lstm_sel29_overdue3_32": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel29_overdue3_32_pool),
+            },
+            "lstm_sel27_overdue5_32": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel27_overdue5_32_pool),
+            },
+            "lstm_sel30_overdue2_32": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel30_overdue2_32_pool),
+            },
+            "lstm_sel30_overdue5_35": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel30_overdue5_35_pool),
+            },
+            "lstm_sel32_overdue3_35": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel32_overdue3_35_pool),
+            },
             # E79: cross-day staple penalty
-            "lstm_staple_b1_sel15_overdue5_20": {"labels": _sota_labels_e72, "pool": sorted(today_staple_b1_sel15_overdue5_20_pool)},
-            "lstm_staple_b075_sel15_overdue7_22": {"labels": _sota_labels_e72, "pool": sorted(today_staple_b075_sel15_overdue7_22_pool)},
-            "lstm_staple_b075_sel21_overdue7_28": {"labels": _sota_labels_e72, "pool": sorted(today_staple_b075_sel21_overdue7_28_pool)},
-            "lstm_staple_b2_sel23_overdue7_30": {"labels": _sota_labels_e72, "pool": sorted(today_staple_b2_sel23_overdue7_30_pool)},
-            "lstm_staple_b075_sel25_overdue7_32": {"labels": _sota_labels_e72, "pool": sorted(today_staple_b075_sel25_overdue7_32_pool)},
-            "lstm_staple_b025_sel28_overdue7_35": {"labels": _sota_labels_e72, "pool": sorted(today_staple_b025_sel28_overdue7_35_pool)},
-            "lstm_staple_b1_sel28_overdue7_35": {"labels": _sota_labels_e72, "pool": sorted(today_staple_b1_sel28_overdue7_35_pool)},
+            "lstm_staple_b1_sel15_overdue5_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_staple_b1_sel15_overdue5_20_pool),
+            },
+            "lstm_staple_b075_sel15_overdue7_22": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_staple_b075_sel15_overdue7_22_pool),
+            },
+            "lstm_staple_b075_sel21_overdue7_28": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_staple_b075_sel21_overdue7_28_pool),
+            },
+            "lstm_staple_b2_sel23_overdue7_30": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_staple_b2_sel23_overdue7_30_pool),
+            },
+            "lstm_staple_b075_sel25_overdue7_32": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_staple_b075_sel25_overdue7_32_pool),
+            },
+            "lstm_staple_b025_sel28_overdue7_35": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_staple_b025_sel28_overdue7_35_pool),
+            },
+            "lstm_staple_b1_sel28_overdue7_35": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_staple_b1_sel28_overdue7_35_pool),
+            },
             # E80: hard blacklist top-K negative-edge staples
-            "lstm_blk5_sel15_overdue5_20":  {"labels": _sota_labels_e72, "pool": sorted(today_blk5_sel15_overdue5_20_pool)},
-            "lstm_blk8_sel15_overdue5_20":  {"labels": _sota_labels_e72, "pool": sorted(today_blk8_sel15_overdue5_20_pool)},
-            "lstm_blk5_sel15_overdue7_22":  {"labels": _sota_labels_e72, "pool": sorted(today_blk5_sel15_overdue7_22_pool)},
-            "lstm_blk8_sel15_overdue7_22":  {"labels": _sota_labels_e72, "pool": sorted(today_blk8_sel15_overdue7_22_pool)},
-            "lstm_blk5_lb30_sel15_overdue7_22": {"labels": _sota_labels_e72, "pool": sorted(today_blk5_lb30_sel15_overdue7_22_pool)},
-            "lstm_blk6_sel18_overdue7_25":  {"labels": _sota_labels_e72, "pool": sorted(today_blk6_sel18_overdue7_25_pool)},
-            "lstm_blk10_sel18_overdue7_25": {"labels": _sota_labels_e72, "pool": sorted(today_blk10_sel18_overdue7_25_pool)},
-            "lstm_blk6_lb30_sel18_overdue7_25": {"labels": _sota_labels_e72, "pool": sorted(today_blk6_lb30_sel18_overdue7_25_pool)},
-            "lstm_blk6_sel21_overdue7_28":  {"labels": _sota_labels_e72, "pool": sorted(today_blk6_sel21_overdue7_28_pool)},
-            "lstm_blk10_sel21_overdue7_28": {"labels": _sota_labels_e72, "pool": sorted(today_blk10_sel21_overdue7_28_pool)},
-            "lstm_blk8_sel23_overdue7_30":  {"labels": _sota_labels_e72, "pool": sorted(today_blk8_sel23_overdue7_30_pool)},
-            "lstm_blk12_sel23_overdue7_30": {"labels": _sota_labels_e72, "pool": sorted(today_blk12_sel23_overdue7_30_pool)},
-            "lstm_blk10_sel25_overdue7_32": {"labels": _sota_labels_e72, "pool": sorted(today_blk10_sel25_overdue7_32_pool)},
-            "lstm_blk14_sel25_overdue7_32": {"labels": _sota_labels_e72, "pool": sorted(today_blk14_sel25_overdue7_32_pool)},
-            "lstm_blk10_sel28_overdue7_35": {"labels": _sota_labels_e72, "pool": sorted(today_blk10_sel28_overdue7_35_pool)},
-            "lstm_blk14_sel28_overdue7_35": {"labels": _sota_labels_e72, "pool": sorted(today_blk14_sel28_overdue7_35_pool)},
+            "lstm_blk5_sel15_overdue5_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blk5_sel15_overdue5_20_pool),
+            },
+            "lstm_blk8_sel15_overdue5_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blk8_sel15_overdue5_20_pool),
+            },
+            "lstm_blk5_sel15_overdue7_22": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blk5_sel15_overdue7_22_pool),
+            },
+            "lstm_blk8_sel15_overdue7_22": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blk8_sel15_overdue7_22_pool),
+            },
+            "lstm_blk5_lb30_sel15_overdue7_22": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blk5_lb30_sel15_overdue7_22_pool),
+            },
+            "lstm_blk6_sel18_overdue7_25": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blk6_sel18_overdue7_25_pool),
+            },
+            "lstm_blk10_sel18_overdue7_25": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blk10_sel18_overdue7_25_pool),
+            },
+            "lstm_blk6_lb30_sel18_overdue7_25": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blk6_lb30_sel18_overdue7_25_pool),
+            },
+            "lstm_blk6_sel21_overdue7_28": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blk6_sel21_overdue7_28_pool),
+            },
+            "lstm_blk10_sel21_overdue7_28": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blk10_sel21_overdue7_28_pool),
+            },
+            "lstm_blk8_sel23_overdue7_30": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blk8_sel23_overdue7_30_pool),
+            },
+            "lstm_blk12_sel23_overdue7_30": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blk12_sel23_overdue7_30_pool),
+            },
+            "lstm_blk10_sel25_overdue7_32": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blk10_sel25_overdue7_32_pool),
+            },
+            "lstm_blk14_sel25_overdue7_32": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blk14_sel25_overdue7_32_pool),
+            },
+            "lstm_blk10_sel28_overdue7_35": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blk10_sel28_overdue7_35_pool),
+            },
+            "lstm_blk14_sel28_overdue7_35": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blk14_sel28_overdue7_35_pool),
+            },
             # E78: product scoring (sel × overdue unified) + smaller tight pools
-            "lstm_sel_prod_b3_20": {"labels": _sota_labels_e72, "pool": sorted(today_sel_prod_b3_20_pool)},
-            "lstm_sel_prod_b5_20": {"labels": _sota_labels_e72, "pool": sorted(today_sel_prod_b5_20_pool)},
-            "lstm_sel_prod_b3_22": {"labels": _sota_labels_e72, "pool": sorted(today_sel_prod_b3_22_pool)},
-            "lstm_sel_prod_b5_22": {"labels": _sota_labels_e72, "pool": sorted(today_sel_prod_b5_22_pool)},
-            "lstm_sel_prod_b3_25": {"labels": _sota_labels_e72, "pool": sorted(today_sel_prod_b3_25_pool)},
-            "lstm_sel15_overdue5_20": {"labels": _sota_labels_e72, "pool": sorted(today_sel15_overdue5_20_pool)},
-            "lstm_sel17_overdue3_20": {"labels": _sota_labels_e72, "pool": sorted(today_sel17_overdue3_20_pool)},
+            "lstm_sel_prod_b3_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel_prod_b3_20_pool),
+            },
+            "lstm_sel_prod_b5_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel_prod_b5_20_pool),
+            },
+            "lstm_sel_prod_b3_22": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel_prod_b3_22_pool),
+            },
+            "lstm_sel_prod_b5_22": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel_prod_b5_22_pool),
+            },
+            "lstm_sel_prod_b3_25": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel_prod_b3_25_pool),
+            },
+            "lstm_sel15_overdue5_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel15_overdue5_20_pool),
+            },
+            "lstm_sel17_overdue3_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel17_overdue3_20_pool),
+            },
             # E81: size=20 density sweep
-            "lstm_staple_b15_sel15_overdue5_20": {"labels": _sota_labels_e72, "pool": sorted(today_staple_b15_sel15_overdue5_20_pool)},
-            "lstm_staple_b2_sel15_overdue5_20":  {"labels": _sota_labels_e72, "pool": sorted(today_staple_b2_sel15_overdue5_20_pool)},
-            "lstm_staple_b3_sel15_overdue5_20":  {"labels": _sota_labels_e72, "pool": sorted(today_staple_b3_sel15_overdue5_20_pool)},
-            "lstm_staple_b1_sel16_overdue4_20":  {"labels": _sota_labels_e72, "pool": sorted(today_staple_b1_sel16_overdue4_20_pool)},
-            "lstm_staple_b1_sel17_overdue3_20":  {"labels": _sota_labels_e72, "pool": sorted(today_staple_b1_sel17_overdue3_20_pool)},
-            "lstm_staple_b1_sel14_overdue6_20":  {"labels": _sota_labels_e72, "pool": sorted(today_staple_b1_sel14_overdue6_20_pool)},
-            "lstm_staple_b15_sel16_overdue4_20": {"labels": _sota_labels_e72, "pool": sorted(today_staple_b15_sel16_overdue4_20_pool)},
-            "lstm_staple_b15_sel17_overdue3_20": {"labels": _sota_labels_e72, "pool": sorted(today_staple_b15_sel17_overdue3_20_pool)},
-            "lstm_staple_b1_sel18_overdue2_20":  {"labels": _sota_labels_e72, "pool": sorted(today_staple_b1_sel18_overdue2_20_pool)},
-            "lstm_staple_b1_sel20_20":           {"labels": _sota_labels_e72, "pool": sorted(today_staple_b1_sel20_20_pool)},
-            "lstm_blk3_sel15_overdue5_20":       {"labels": _sota_labels_e72, "pool": sorted(today_blk3_sel15_overdue5_20_pool)},
-            "lstm_blk4_sel15_overdue5_20":       {"labels": _sota_labels_e72, "pool": sorted(today_blk4_sel15_overdue5_20_pool)},
-            "lstm_sel17_overdue5_22": {"labels": _sota_labels_e72, "pool": sorted(today_sel17_overdue5_22_pool)},
+            "lstm_staple_b15_sel15_overdue5_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_staple_b15_sel15_overdue5_20_pool),
+            },
+            "lstm_staple_b2_sel15_overdue5_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_staple_b2_sel15_overdue5_20_pool),
+            },
+            "lstm_staple_b3_sel15_overdue5_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_staple_b3_sel15_overdue5_20_pool),
+            },
+            "lstm_staple_b1_sel16_overdue4_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_staple_b1_sel16_overdue4_20_pool),
+            },
+            "lstm_staple_b1_sel17_overdue3_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_staple_b1_sel17_overdue3_20_pool),
+            },
+            "lstm_staple_b1_sel14_overdue6_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_staple_b1_sel14_overdue6_20_pool),
+            },
+            "lstm_staple_b15_sel16_overdue4_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_staple_b15_sel16_overdue4_20_pool),
+            },
+            "lstm_staple_b15_sel17_overdue3_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_staple_b15_sel17_overdue3_20_pool),
+            },
+            "lstm_staple_b1_sel18_overdue2_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_staple_b1_sel18_overdue2_20_pool),
+            },
+            "lstm_staple_b1_sel20_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_staple_b1_sel20_20_pool),
+            },
+            "lstm_blk3_sel15_overdue5_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blk3_sel15_overdue5_20_pool),
+            },
+            "lstm_blk4_sel15_overdue5_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blk4_sel15_overdue5_20_pool),
+            },
+            "lstm_sel17_overdue5_22": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_sel17_overdue5_22_pool),
+            },
             # E82: AG-LSTM joint pools (multiplicative AG boost / AG-supplement)
-            "ag_lstm_beta05_sel17_ov3_20":  {"labels": _sota_labels_e72, "pool": sorted(today_ag_lstm_beta05_sel17_ov3_20_pool)},
-            "ag_lstm_beta10_sel17_ov3_20":  {"labels": _sota_labels_e72, "pool": sorted(today_ag_lstm_beta10_sel17_ov3_20_pool)},
-            "ag_lstm_beta20_sel17_ov3_20":  {"labels": _sota_labels_e72, "pool": sorted(today_ag_lstm_beta20_sel17_ov3_20_pool)},
-            "ag_lstm_core16_ag4_20":        {"labels": _sota_labels_e72, "pool": sorted(today_ag_lstm_core16_ag4_20_pool)},
-            "ag_lstm_core15_ag5_20":        {"labels": _sota_labels_e72, "pool": sorted(today_ag_lstm_core15_ag5_20_pool)},
-            "ag_lstm_core14_ag3_ov3_20":    {"labels": _sota_labels_e72, "pool": sorted(today_ag_lstm_core14_ag3_ov3_20_pool)},
-            "ag_lstm_core16_ag2_ov2_20":    {"labels": _sota_labels_e72, "pool": sorted(today_ag_lstm_core16_ag2_ov2_20_pool)},
+            "ag_lstm_beta05_sel17_ov3_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_ag_lstm_beta05_sel17_ov3_20_pool),
+            },
+            "ag_lstm_beta10_sel17_ov3_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_ag_lstm_beta10_sel17_ov3_20_pool),
+            },
+            "ag_lstm_beta20_sel17_ov3_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_ag_lstm_beta20_sel17_ov3_20_pool),
+            },
+            "ag_lstm_core16_ag4_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_ag_lstm_core16_ag4_20_pool),
+            },
+            "ag_lstm_core15_ag5_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_ag_lstm_core15_ag5_20_pool),
+            },
+            "ag_lstm_core14_ag3_ov3_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_ag_lstm_core14_ag3_ov3_20_pool),
+            },
+            "ag_lstm_core16_ag2_ov2_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_ag_lstm_core16_ag2_ov2_20_pool),
+            },
             # E82c: E80 blacklist + AG supplement
-            "ag_blk3_core15_ag5_20":      {"labels": _sota_labels_e72, "pool": sorted(today_ag_blk3_core15_ag5_20_pool)},
-            "ag_blk3_core15_ag3_ov2_20":  {"labels": _sota_labels_e72, "pool": sorted(today_ag_blk3_core15_ag3_ov2_20_pool)},
-            "ag_blk3_core17_ag3_20":      {"labels": _sota_labels_e72, "pool": sorted(today_ag_blk3_core17_ag3_20_pool)},
-            "ag_blk4_core14_ag4_ov2_20":  {"labels": _sota_labels_e72, "pool": sorted(today_ag_blk4_core14_ag4_ov2_20_pool)},
-            "ag_blk5_core15_ag3_ov2_20":  {"labels": _sota_labels_e72, "pool": sorted(today_ag_blk5_core15_ag3_ov2_20_pool)},
-            "ag_blk5_core15_ag5_20":      {"labels": _sota_labels_e72, "pool": sorted(today_ag_blk5_core15_ag5_20_pool)},
-            "ag_blk3_core15_ag5_ov2_22":  {"labels": _sota_labels_e72, "pool": sorted(today_ag_blk3_core15_ag5_ov2_22_pool)},
-            "ag_blk5_core15_ag4_ov3_22":  {"labels": _sota_labels_e72, "pool": sorted(today_ag_blk5_core15_ag4_ov3_22_pool)},
+            "ag_blk3_core15_ag5_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_ag_blk3_core15_ag5_20_pool),
+            },
+            "ag_blk3_core15_ag3_ov2_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_ag_blk3_core15_ag3_ov2_20_pool),
+            },
+            "ag_blk3_core17_ag3_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_ag_blk3_core17_ag3_20_pool),
+            },
+            "ag_blk4_core14_ag4_ov2_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_ag_blk4_core14_ag4_ov2_20_pool),
+            },
+            "ag_blk5_core15_ag3_ov2_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_ag_blk5_core15_ag3_ov2_20_pool),
+            },
+            "ag_blk5_core15_ag5_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_ag_blk5_core15_ag5_20_pool),
+            },
+            "ag_blk3_core15_ag5_ov2_22": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_ag_blk3_core15_ag5_ov2_22_pool),
+            },
+            "ag_blk5_core15_ag4_ov3_22": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_ag_blk5_core15_ag4_ov3_22_pool),
+            },
             # E82e: AG Bayesian prior weighting
-            "ag_weighted_a05b15_sel17_ov3_20": {"labels": _sota_labels_e72, "pool": sorted(today_ag_weighted_a05b15_sel17_ov3_20_pool)},
-            "ag_weighted_a03b20_sel17_ov3_20": {"labels": _sota_labels_e72, "pool": sorted(today_ag_weighted_a03b20_sel17_ov3_20_pool)},
-            "ag_w_blk3_a05b15_sel15_ov5_20":   {"labels": _sota_labels_e72, "pool": sorted(today_ag_w_blk3_a05b15_sel15_ov5_20_pool)},
-            "ag_w_blk3_a05b15_sel17_ov5_22":   {"labels": _sota_labels_e72, "pool": sorted(today_ag_w_blk3_a05b15_sel17_ov5_22_pool)},
+            "ag_weighted_a05b15_sel17_ov3_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_ag_weighted_a05b15_sel17_ov3_20_pool),
+            },
+            "ag_weighted_a03b20_sel17_ov3_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_ag_weighted_a03b20_sel17_ov3_20_pool),
+            },
+            "ag_w_blk3_a05b15_sel15_ov5_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_ag_w_blk3_a05b15_sel15_ov5_20_pool),
+            },
+            "ag_w_blk3_a05b15_sel17_ov5_22": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_ag_w_blk3_a05b15_sel17_ov5_22_pool),
+            },
             # E82f: tight pools (size 16, 18)
-            "lstm_blk3_sel15_overdue3_18":      {"labels": _sota_labels_e72, "pool": sorted(today_lstm_blk3_sel15_overdue3_18_pool)},
-            "lstm_blk3_sel16_overdue2_18":      {"labels": _sota_labels_e72, "pool": sorted(today_lstm_blk3_sel16_overdue2_18_pool)},
-            "lstm_staple_b1_sel16_overdue2_18": {"labels": _sota_labels_e72, "pool": sorted(today_lstm_staple_b1_sel16_overdue2_18_pool)},
-            "lstm_staple_b1_sel14_overdue2_16": {"labels": _sota_labels_e72, "pool": sorted(today_lstm_staple_b1_sel14_overdue2_16_pool)},
-            "lstm_blk3_sel14_overdue2_16":      {"labels": _sota_labels_e72, "pool": sorted(today_lstm_blk3_sel14_overdue2_16_pool)},
-            "ag_blk3_core15_ag3_18":            {"labels": _sota_labels_e72, "pool": sorted(today_ag_blk3_core15_ag3_18_pool)},
-            "ag_blk3_core14_ag2_16":            {"labels": _sota_labels_e72, "pool": sorted(today_ag_blk3_core14_ag2_16_pool)},
+            "lstm_blk3_sel15_overdue3_18": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_lstm_blk3_sel15_overdue3_18_pool),
+            },
+            "lstm_blk3_sel16_overdue2_18": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_lstm_blk3_sel16_overdue2_18_pool),
+            },
+            "lstm_staple_b1_sel16_overdue2_18": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_lstm_staple_b1_sel16_overdue2_18_pool),
+            },
+            "lstm_staple_b1_sel14_overdue2_16": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_lstm_staple_b1_sel14_overdue2_16_pool),
+            },
+            "lstm_blk3_sel14_overdue2_16": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_lstm_blk3_sel14_overdue2_16_pool),
+            },
+            "ag_blk3_core15_ag3_18": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_ag_blk3_core15_ag3_18_pool),
+            },
+            "ag_blk3_core14_ag2_16": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_ag_blk3_core14_ag2_16_pool),
+            },
             # E85: Coverage-augmented pools — break 71% union coverage ceiling
-            "cov2_blk3_sel13_ov2_20": {"labels": _sota_labels_e72, "pool": sorted(today_cov2_blk3_sel13_ov2_20_pool)},
-            "cov3_blk3_sel12_ov2_20": {"labels": _sota_labels_e72, "pool": sorted(today_cov3_blk3_sel12_ov2_20_pool)},
-            "cov2_sel18_20":          {"labels": _sota_labels_e72, "pool": sorted(today_cov2_sel18_20_pool)},
-            "cov3_sel17_20":          {"labels": _sota_labels_e72, "pool": sorted(today_cov3_sel17_20_pool)},
-            "cov3_blk3_sel14_ov2_22": {"labels": _sota_labels_e72, "pool": sorted(today_cov3_blk3_sel14_ov2_22_pool)},
-            "cov5_blk3_sel12_ov2_22": {"labels": _sota_labels_e72, "pool": sorted(today_cov5_blk3_sel12_ov2_22_pool)},
+            "cov2_blk3_sel13_ov2_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_cov2_blk3_sel13_ov2_20_pool),
+            },
+            "cov3_blk3_sel12_ov2_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_cov3_blk3_sel12_ov2_20_pool),
+            },
+            "cov2_sel18_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_cov2_sel18_20_pool),
+            },
+            "cov3_sel17_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_cov3_sel17_20_pool),
+            },
+            "cov3_blk3_sel14_ov2_22": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_cov3_blk3_sel14_ov2_22_pool),
+            },
+            "cov5_blk3_sel12_ov2_22": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_cov5_blk3_sel12_ov2_22_pool),
+            },
             # E86: pure statistical baselines (uncorrelated signal source)
-            "freq30_pure_20":       {"labels": ["freq30"],       "pool": sorted(today_freq30_pure_20_pool)},
-            "freq60_pure_20":       {"labels": ["freq60"],       "pool": sorted(today_freq60_pure_20_pool)},
-            "recency_d095_pure_20": {"labels": ["recency_d095"], "pool": sorted(today_recency_d095_pure_20_pool)},
-            "recency_d080_pure_20": {"labels": ["recency_d080"], "pool": sorted(today_recency_d080_pure_20_pool)},
+            "freq30_pure_20": {
+                "labels": ["freq30"],
+                "pool": sorted(today_freq30_pure_20_pool),
+            },
+            "freq60_pure_20": {
+                "labels": ["freq60"],
+                "pool": sorted(today_freq60_pure_20_pool),
+            },
+            "recency_d095_pure_20": {
+                "labels": ["recency_d095"],
+                "pool": sorted(today_recency_d095_pure_20_pool),
+            },
+            "recency_d080_pure_20": {
+                "labels": ["recency_d080"],
+                "pool": sorted(today_recency_d080_pure_20_pool),
+            },
             # E84: Triple fusion (LSTM + xLSTM + AG WeightedEnsemble)
-            "triple_eq_sel17_ov3_20":        {"labels": _sota_labels_e72, "pool": sorted(today_triple_eq_sel17_ov3_20_pool)},
-            "triple_lstmHeavy_sel17_ov3_20": {"labels": _sota_labels_e72, "pool": sorted(today_triple_lstmHeavy_sel17_ov3_20_pool)},
-            "triple_agHeavy_sel17_ov3_20":   {"labels": _sota_labels_e72, "pool": sorted(today_triple_agHeavy_sel17_ov3_20_pool)},
-            "triple_blk3_sel15_ov5_20":      {"labels": _sota_labels_e72, "pool": sorted(today_triple_blk3_sel15_ov5_20_pool)},
-            "triple_blk3_sel17_ov5_22":      {"labels": _sota_labels_e72, "pool": sorted(today_triple_blk3_sel17_ov5_22_pool)},
+            "triple_eq_sel17_ov3_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_triple_eq_sel17_ov3_20_pool),
+            },
+            "triple_lstmHeavy_sel17_ov3_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_triple_lstmHeavy_sel17_ov3_20_pool),
+            },
+            "triple_agHeavy_sel17_ov3_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_triple_agHeavy_sel17_ov3_20_pool),
+            },
+            "triple_blk3_sel15_ov5_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_triple_blk3_sel15_ov5_20_pool),
+            },
+            "triple_blk3_sel17_ov5_22": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_triple_blk3_sel17_ov5_22_pool),
+            },
             # E83: meta-selector adaptive pools (picks best of past 7 days)
-            "meta_K7_mean_20": {"labels": [today_meta_K7_mean_20_picked], "pool": sorted(today_meta_K7_mean_20_pool)},
-            "meta_K7_pge8_20": {"labels": [today_meta_K7_pge8_20_picked], "pool": sorted(today_meta_K7_pge8_20_pool)},
-            "meta_K5_mean_20": {"labels": [today_meta_K5_mean_20_picked], "pool": sorted(today_meta_K5_mean_20_pool)},
-            "meta_K10_mean_20": {"labels": [today_meta_K10_mean_20_picked], "pool": sorted(today_meta_K10_mean_20_pool)},
-            "meta_K7_mean_22": {"labels": [today_meta_K7_mean_22_picked], "pool": sorted(today_meta_K7_mean_22_pool)},
+            "meta_K7_mean_20": {
+                "labels": [today_meta_K7_mean_20_picked],
+                "pool": sorted(today_meta_K7_mean_20_pool),
+            },
+            "meta_K7_pge8_20": {
+                "labels": [today_meta_K7_pge8_20_picked],
+                "pool": sorted(today_meta_K7_pge8_20_pool),
+            },
+            "meta_K5_mean_20": {
+                "labels": [today_meta_K5_mean_20_picked],
+                "pool": sorted(today_meta_K5_mean_20_pool),
+            },
+            "meta_K10_mean_20": {
+                "labels": [today_meta_K10_mean_20_picked],
+                "pool": sorted(today_meta_K10_mean_20_pool),
+            },
+            "meta_K7_mean_22": {
+                "labels": [today_meta_K7_mean_22_picked],
+                "pool": sorted(today_meta_K7_mean_22_pool),
+            },
             # E83b: ensemble meta — top-K recent winners merged
-            "meta_ens_K7_top3_20": {"labels": today_meta_ens_K7_top3_20_picked, "pool": sorted(today_meta_ens_K7_top3_20_pool)},
-            "meta_ens_K7_top2_20": {"labels": today_meta_ens_K7_top2_20_picked, "pool": sorted(today_meta_ens_K7_top2_20_pool)},
+            "meta_ens_K7_top3_20": {
+                "labels": today_meta_ens_K7_top3_20_picked,
+                "pool": sorted(today_meta_ens_K7_top3_20_pool),
+            },
+            "meta_ens_K7_top2_20": {
+                "labels": today_meta_ens_K7_top2_20_picked,
+                "pool": sorted(today_meta_ens_K7_top2_20_pool),
+            },
             # E83c: recency-weighted meta
-            "meta_K20_decay03_20": {"labels": [today_meta_K20_decay03_20_picked], "pool": sorted(today_meta_K20_decay03_20_pool)},
-            "meta_K14_decay03_20": {"labels": [today_meta_K14_decay03_20_picked], "pool": sorted(today_meta_K14_decay03_20_pool)},
-            "meta_K10_decay03_20": {"labels": [today_meta_K10_decay03_20_picked], "pool": sorted(today_meta_K10_decay03_20_pool)},
+            "meta_K20_decay03_20": {
+                "labels": [today_meta_K20_decay03_20_picked],
+                "pool": sorted(today_meta_K20_decay03_20_pool),
+            },
+            "meta_K14_decay03_20": {
+                "labels": [today_meta_K14_decay03_20_picked],
+                "pool": sorted(today_meta_K14_decay03_20_pool),
+            },
+            "meta_K10_decay03_20": {
+                "labels": [today_meta_K10_decay03_20_picked],
+                "pool": sorted(today_meta_K10_decay03_20_pool),
+            },
             # E83d: regime-aware meta — splits by AG concentration
-            "meta_regime_ag_20":   {"labels": [today_meta_regime_ag_20_picked], "pool": sorted(today_meta_regime_ag_20_pool)},
+            "meta_regime_ag_20": {
+                "labels": [today_meta_regime_ag_20_picked],
+                "pool": sorted(today_meta_regime_ag_20_pool),
+            },
             # E83e: jackpot-aware meta
-            "meta_K10_jackpot_20": {"labels": [today_meta_K10_jackpot_20_picked], "pool": sorted(today_meta_K10_jackpot_20_pool)},
-            "meta_K14_jackpot_20": {"labels": [today_meta_K14_jackpot_20_picked], "pool": sorted(today_meta_K14_jackpot_20_pool)},
+            "meta_K10_jackpot_20": {
+                "labels": [today_meta_K10_jackpot_20_picked],
+                "pool": sorted(today_meta_K10_jackpot_20_pool),
+            },
+            "meta_K14_jackpot_20": {
+                "labels": [today_meta_K14_jackpot_20_picked],
+                "pool": sorted(today_meta_K14_jackpot_20_pool),
+            },
             # E87: second-order weighted meta over trackable size-20 SOTA pools
             "meta2_K10_top4_decay08_mean_20": {
                 "labels": today_meta2_K10_top4_decay08_mean_20_picked,
@@ -6626,7 +9155,8 @@ def build_analysis(date: str) -> tuple[str, dict]:
             },
             # E88: zone-rebalance wrappers (target 2..4 per zone, vote-aware swaps)
             "zone24_meta2_K10_top4_decay08_mean_20": {
-                "labels": ["zone_rebal[2,4]"] + list(today_meta2_K10_top4_decay08_mean_20_picked or []),
+                "labels": ["zone_rebal[2,4]"]
+                + list(today_meta2_K10_top4_decay08_mean_20_picked or []),
                 "pool": sorted(today_zone24_meta2_K10_top4_pool),
             },
             "zone24_meta_K14_decay03_20": {
@@ -6638,49 +9168,166 @@ def build_analysis(date: str) -> tuple[str, dict]:
                 "pool": sorted(today_zone24_meta_K20_decay03_pool),
             },
             # E90: sparse statistical predictor pools (Croston/ADIDA/IMAPA/NPTS)
-            "sparse_all_vote_25":  {"labels": sorted(today_sparse_preds), "pool": sorted(today_sparse_all_pool)},
-            "sparse_npts_only_20": {"labels": sorted(today_npts_preds),   "pool": sorted(today_npts_only_20_pool)},
-            "sparse_npts_only_25": {"labels": sorted(today_npts_preds),   "pool": sorted(today_npts_only_25_pool)},
-            "lstm_core17_npts3_20": {"labels": today_combo_labels, "pool": sorted(today_core17_npts3_20_pool)},
-            "lstm_core15_npts5_20": {"labels": today_combo_labels, "pool": sorted(today_core15_npts5_20_pool)},
-            "lstm_core20_npts5_25": {"labels": today_combo_labels, "pool": sorted(today_core20_npts5_25_pool)},
-            "lstm_core17_npts5_22": {"labels": today_combo_labels, "pool": sorted(today_core17_npts5_22_pool)},
+            "sparse_all_vote_25": {
+                "labels": sorted(today_sparse_preds),
+                "pool": sorted(today_sparse_all_pool),
+            },
+            "sparse_npts_only_20": {
+                "labels": sorted(today_npts_preds),
+                "pool": sorted(today_npts_only_20_pool),
+            },
+            "sparse_npts_only_25": {
+                "labels": sorted(today_npts_preds),
+                "pool": sorted(today_npts_only_25_pool),
+            },
+            "lstm_core17_npts3_20": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_core17_npts3_20_pool),
+            },
+            "lstm_core15_npts5_20": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_core15_npts5_20_pool),
+            },
+            "lstm_core20_npts5_25": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_core20_npts5_25_pool),
+            },
+            "lstm_core17_npts5_22": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_core17_npts5_22_pool),
+            },
             # E91: NeuralForecast deep models (DeepAR Bernoulli + NHITS + PatchTST)
-            "nf_all_vote_20":     {"labels": sorted(today_nf_preds),     "pool": sorted(today_nf_all_vote_20_pool)},
-            "nf_all_vote_25":     {"labels": sorted(today_nf_preds),     "pool": sorted(today_nf_all_vote_25_pool)},
-            "nf_deepar_only_20":  {"labels": sorted(today_deepar_preds), "pool": sorted(today_deepar_only_20_pool)},
-            "lstm_core17_nf3_20":     {"labels": today_combo_labels, "pool": sorted(today_core17_nf3_20_pool)},
-            "lstm_core15_nf5_20":     {"labels": today_combo_labels, "pool": sorted(today_core15_nf5_20_pool)},
-            "lstm_core20_nf5_25":     {"labels": today_combo_labels, "pool": sorted(today_core20_nf5_25_pool)},
-            "lstm_core17_nf5_22":     {"labels": today_combo_labels, "pool": sorted(today_core17_nf5_22_pool)},
-            "lstm_core17_deepar3_20": {"labels": today_combo_labels, "pool": sorted(today_core17_deepar3_20_pool)},
+            "nf_all_vote_20": {
+                "labels": sorted(today_nf_preds),
+                "pool": sorted(today_nf_all_vote_20_pool),
+            },
+            "nf_all_vote_25": {
+                "labels": sorted(today_nf_preds),
+                "pool": sorted(today_nf_all_vote_25_pool),
+            },
+            "nf_deepar_only_20": {
+                "labels": sorted(today_deepar_preds),
+                "pool": sorted(today_deepar_only_20_pool),
+            },
+            "lstm_core17_nf3_20": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_core17_nf3_20_pool),
+            },
+            "lstm_core15_nf5_20": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_core15_nf5_20_pool),
+            },
+            "lstm_core20_nf5_25": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_core20_nf5_25_pool),
+            },
+            "lstm_core17_nf5_22": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_core17_nf5_22_pool),
+            },
+            "lstm_core17_deepar3_20": {
+                "labels": today_combo_labels,
+                "pool": sorted(today_core17_deepar3_20_pool),
+            },
             # E92: continuous-score blend (LSTM-sel-staple ± NF / sparse / AG, z-normalised)
-            "blend_blk3_lstm_only_20":   {"labels": _sota_labels_e72, "pool": sorted(today_blend_blk3_lstm_only_20_pool)},
-            "blend_blk3_lstm_only_22":   {"labels": _sota_labels_e72, "pool": sorted(today_blend_blk3_lstm_only_22_pool)},
-            "blend_lstm_only_22":        {"labels": _sota_labels_e72, "pool": sorted(today_blend_lstm_only_22_pool)},
-            "blend_blk3_lstm_nf_22":     {"labels": _sota_labels_e72, "pool": sorted(today_blend_blk3_lstm_nf_22_pool)},
-            "blend_lstm_nf_npts_25":     {"labels": _sota_labels_e72, "pool": sorted(today_blend_lstm_nf_npts_25_pool)},
+            "blend_blk3_lstm_only_20": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blend_blk3_lstm_only_20_pool),
+            },
+            "blend_blk3_lstm_only_22": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blend_blk3_lstm_only_22_pool),
+            },
+            "blend_lstm_only_22": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blend_lstm_only_22_pool),
+            },
+            "blend_blk3_lstm_nf_22": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blend_blk3_lstm_nf_22_pool),
+            },
+            "blend_lstm_nf_npts_25": {
+                "labels": _sota_labels_e72,
+                "pool": sorted(today_blend_lstm_nf_npts_25_pool),
+            },
             # E93: recency-winner config picker (top-K configs by recent raw hits, vote-merge)
-            "recency_top5_K7_20":   {"labels": today_recency_top5_K7_20_labels,   "pool": sorted(today_recency_top5_K7_20_pool)},
-            "recency_top5_K14_20":  {"labels": today_recency_top5_K14_20_labels,  "pool": sorted(today_recency_top5_K14_20_pool)},
-            "recency_top7_K7_20":   {"labels": today_recency_top7_K7_20_labels,   "pool": sorted(today_recency_top7_K7_20_pool)},
-            "recency_top5_K7_22":   {"labels": today_recency_top5_K7_22_labels,   "pool": sorted(today_recency_top5_K7_22_pool)},
-            "recency_top7_K7_25":   {"labels": today_recency_top7_K7_25_labels,   "pool": sorted(today_recency_top7_K7_25_pool)},
-            "recency_top10_K10_25": {"labels": today_recency_top10_K10_25_labels, "pool": sorted(today_recency_top10_K10_25_pool)},
-            "recency_top1_K3_20":   {"labels": today_recency_top1_K3_20_labels,   "pool": sorted(today_recency_top1_K3_20_pool)},
-            "recency_top3_K10_20":  {"labels": today_recency_top3_K10_20_labels,  "pool": sorted(today_recency_top3_K10_20_pool)},
+            "recency_top5_K7_20": {
+                "labels": today_recency_top5_K7_20_labels,
+                "pool": sorted(today_recency_top5_K7_20_pool),
+            },
+            "recency_top5_K14_20": {
+                "labels": today_recency_top5_K14_20_labels,
+                "pool": sorted(today_recency_top5_K14_20_pool),
+            },
+            "recency_top7_K7_20": {
+                "labels": today_recency_top7_K7_20_labels,
+                "pool": sorted(today_recency_top7_K7_20_pool),
+            },
+            "recency_top5_K7_22": {
+                "labels": today_recency_top5_K7_22_labels,
+                "pool": sorted(today_recency_top5_K7_22_pool),
+            },
+            "recency_top7_K7_25": {
+                "labels": today_recency_top7_K7_25_labels,
+                "pool": sorted(today_recency_top7_K7_25_pool),
+            },
+            "recency_top10_K10_25": {
+                "labels": today_recency_top10_K10_25_labels,
+                "pool": sorted(today_recency_top10_K10_25_pool),
+            },
+            "recency_top1_K3_20": {
+                "labels": today_recency_top1_K3_20_labels,
+                "pool": sorted(today_recency_top1_K3_20_pool),
+            },
+            "recency_top3_K10_20": {
+                "labels": today_recency_top3_K10_20_labels,
+                "pool": sorted(today_recency_top3_K10_20_pool),
+            },
             # E94: cross-strategy multi-pool aggregation (majority vote / meta-of-strategies)
-            "multi_majority_K3_of_M7": {"labels": _today_multi_strategy_names, "pool": sorted(today_multi_majority_K3_of_M7_pool)},
-            "multi_majority_K4_of_M7": {"labels": _today_multi_strategy_names, "pool": sorted(today_multi_majority_K4_of_M7_pool)},
-            "multi_majority_K5_of_M7": {"labels": _today_multi_strategy_names, "pool": sorted(today_multi_majority_K5_of_M7_pool)},
-            "multi_majority_K3_cap30": {"labels": _today_multi_strategy_names, "pool": sorted(today_multi_majority_K3_cap30_pool)},
-            "multi_majority_K4_cap25": {"labels": _today_multi_strategy_names, "pool": sorted(today_multi_majority_K4_cap25_pool)},
-            "multi_majority_K5_cap22": {"labels": _today_multi_strategy_names, "pool": sorted(today_multi_majority_K5_cap22_pool)},
-            "multi_majority_K5_cap20": {"labels": _today_multi_strategy_names, "pool": sorted(today_multi_majority_K5_cap20_pool)},
-            "meta3_K7_mean":   {"labels": [today_meta3_K7_mean_picked],   "pool": sorted(today_meta3_K7_mean_pool)},
-            "meta3_K10_mean":  {"labels": [today_meta3_K10_mean_picked],  "pool": sorted(today_meta3_K10_mean_pool)},
-            "meta3_K10_pge10": {"labels": [today_meta3_K10_pge10_picked], "pool": sorted(today_meta3_K10_pge10_pool)},
-            "meta3_K14_pge8":  {"labels": [today_meta3_K14_pge8_picked],  "pool": sorted(today_meta3_K14_pge8_pool)},
+            "multi_majority_K3_of_M7": {
+                "labels": _today_multi_strategy_names,
+                "pool": sorted(today_multi_majority_K3_of_M7_pool),
+            },
+            "multi_majority_K4_of_M7": {
+                "labels": _today_multi_strategy_names,
+                "pool": sorted(today_multi_majority_K4_of_M7_pool),
+            },
+            "multi_majority_K5_of_M7": {
+                "labels": _today_multi_strategy_names,
+                "pool": sorted(today_multi_majority_K5_of_M7_pool),
+            },
+            "multi_majority_K3_cap30": {
+                "labels": _today_multi_strategy_names,
+                "pool": sorted(today_multi_majority_K3_cap30_pool),
+            },
+            "multi_majority_K4_cap25": {
+                "labels": _today_multi_strategy_names,
+                "pool": sorted(today_multi_majority_K4_cap25_pool),
+            },
+            "multi_majority_K5_cap22": {
+                "labels": _today_multi_strategy_names,
+                "pool": sorted(today_multi_majority_K5_cap22_pool),
+            },
+            "multi_majority_K5_cap20": {
+                "labels": _today_multi_strategy_names,
+                "pool": sorted(today_multi_majority_K5_cap20_pool),
+            },
+            "meta3_K7_mean": {
+                "labels": [today_meta3_K7_mean_picked],
+                "pool": sorted(today_meta3_K7_mean_pool),
+            },
+            "meta3_K10_mean": {
+                "labels": [today_meta3_K10_mean_picked],
+                "pool": sorted(today_meta3_K10_mean_pool),
+            },
+            "meta3_K10_pge10": {
+                "labels": [today_meta3_K10_pge10_picked],
+                "pool": sorted(today_meta3_K10_pge10_pool),
+            },
+            "meta3_K14_pge8": {
+                "labels": [today_meta3_K14_pge8_picked],
+                "pool": sorted(today_meta3_K14_pge8_pool),
+            },
         },
     }
 
@@ -6695,7 +9342,9 @@ def run(date: str, *, write: bool = False) -> tuple[str, dict]:
         md_path = out_dir / "LSTM_DENSITY_OPTIMIZER.md"
         json_path = out_dir / "lstm_density_optimizer.json"
         md_path.write_text(report, encoding="utf-8")
-        json_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        json_path.write_text(
+            json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
         print(f"Wrote: {md_path}")
         print(f"Wrote: {json_path}")
     return report, payload

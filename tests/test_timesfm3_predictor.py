@@ -352,3 +352,40 @@ def test_end_to_end_smoke(tmp_path, monkeypatch, tfm_module):
     assert (out_dir / "foundation_predictions.csv").exists()
     assert (out_dir / "foundation_scores.csv").exists()
     assert (out_dir / "FOUNDATION_PREDICTIONS.md").exists()
+
+
+def test_scores_use_the_quantile_mean_not_the_median(tfm_module):
+    """E152: the median of a Bernoulli(0.25) forecast is 0, so ranking by it is noise.
+
+    Production scores averaged 0.002-0.009 per number (expected ~0.25). The
+    score must be the mean of the sorted quantile heads.
+    """
+    import torch
+
+    # two numbers, horizon 1, 9 quantile heads; second has an unsorted head
+    logits = torch.tensor(
+        [
+            [[[0, 0, 0, 0, 0, 0, 0, 1, 1]]],
+            [[[0, 0, 0, 0.2, 0.1, 1, 1, 1, 1]]],
+        ],
+        dtype=torch.float32,
+    )
+    values = tfm_module.quantile_mean_scores(logits)
+    assert values == pytest.approx([2 / 9, 4.3 / 9])
+
+
+def test_scores_are_clipped_to_probability_range(tfm_module):
+    import torch
+
+    logits = torch.tensor([[[[-0.5] * 4 + [0.0] + [1.5] * 4]]], dtype=torch.float32)
+    assert tfm_module.quantile_mean_scores(logits) == pytest.approx([4 / 9])
+
+
+def test_markdown_flags_scores_that_are_not_probabilities(tmp_path, tfm_module):
+    """A model whose 80 scores sum far below 20 is not a probability forecast."""
+    scores = {
+        "ok": {n: 0.25 for n in range(1, 81)},
+        "median_like": {n: 0.003 for n in range(1, 81)},
+    }
+    assert tfm_module.score_mass_ok(scores["ok"])
+    assert not tfm_module.score_mass_ok(scores["median_like"])
