@@ -330,10 +330,12 @@ def run_forecasting(
         freq="ns",
     )
 
+    excluded_models = statsforecast_excluded_models()
     predictor.fit(
         train_data=ts_data,
         presets=preset,
         time_limit=1800,
+        excluded_model_types=excluded_models or None,
         num_val_windows=2,  # nvw=2: 对照实验证明nvw效应仅-3.3pp, known_cov修复是关键
         # E96 (2026-05-04): 启用 high_quality 预设的全部默认模型 — 不再 exclude AutoETS / DynamicOptimizedTheta.
         # 之前的排除是历史遗留性能调优, 在当前数据规模下两者训练时间已可接受;
@@ -521,6 +523,51 @@ def report_forecast_diagnostics(predictor, ts_data, output_dir, n_cutoffs=30):
         print(f"  Saved: {path}")
 
     return diagnostics
+
+
+# E152: AutoGluon 里由 statsforecast 实现的模型。statsforecast 依赖 numba,
+# numba 一旦拒绝当前 NumPy (0.63.1 vs NumPy 2.4 就是如此), 这些模型对每条序列都
+# 失败, AutoGluon 只打 warning 并改用 SeasonalNaive —— 输出名字照旧、条目数照旧,
+# 健康检查看不出来。2026-08-09 到 2026-11-06 的 AG_AutoETS_* /
+# AG_DynamicOptimizedTheta_* 全是 SeasonalNaive 的副本。
+STATSFORECAST_PRESET_MODELS = (
+    "AutoETS",
+    "DynamicOptimizedTheta",
+    "AutoARIMA",
+    "AutoCES",
+    "ETS",
+    "Theta",
+    "ARIMA",
+    "ADIDA",
+    "Croston",
+    "IMAPA",
+    "Zero",
+)
+
+
+def _import_statsforecast_models():
+    importlib.import_module("statsforecast.models")
+
+
+def statsforecast_excluded_models(import_fn=_import_statsforecast_models):
+    """训练前检查 statsforecast 后端; 不可用就排除这些模型并大声报错。
+
+    排除而不是让它们回退: 回退会产出冒名的 SeasonalNaive 副本; 排除则让模型从
+    日报里消失, ``pipeline_health.py`` 的"整模型缺失"检查会告警。
+    """
+    try:
+        import_fn()
+    except Exception as exc:  # ImportError, 也包括 numba 初始化时的其他异常
+        print(
+            "  [ERROR] statsforecast 后端不可用, 排除 "
+            f"{', '.join(STATSFORECAST_PRESET_MODELS)}: {type(exc).__name__}: {exc}"
+        )
+        print(
+            "  [ERROR] 修复: 安装与当前 NumPy 兼容的 numba, "
+            "再跑 Tools/check_env_after_upgrade.py"
+        )
+        return list(STATSFORECAST_PRESET_MODELS)
+    return []
 
 
 def patch_lightning_matmul_check():

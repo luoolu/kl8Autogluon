@@ -68,13 +68,20 @@ EWM_SPANS: tuple[int, ...] = (10, 20, 40)
 # degenerate to "repeat last observation" on 0/1 binary series (the root cause
 # of the "always copies last draw" bug). Theta/ETS produce meaningful forecasts
 # on the smoothed EWM target; NPTS provides an independent non-parametric signal.
+#
+# E152: every model disables AutoGluon's SeasonalNaive fallback. With verbosity=0
+# a failed Theta/ETS (statsforecast could not import under NumPy 2.4) silently
+# became SeasonalNaive — ETS_s20 and Theta_s20 emitted identical pools. Without
+# the fallback a failure raises, the model is skipped with a [WARN], and the
+# Sparse entry count drops, which pipeline_health.py flags.
+_NO_FALLBACK = {"use_fallback_model": False}
 SPARSE_MODELS: tuple[tuple[str, str, dict], ...] = (
-    ("Theta_s10", "Theta", {"seasonal_period": 1}),
-    ("Theta_s20", "Theta", {"seasonal_period": 1}),
-    ("Theta_s40", "Theta", {"seasonal_period": 1}),
-    ("ETS_s20", "ETS", {}),
-    ("NPTS_s20", "NPTS", {}),
-    ("NPTS_s40", "NPTS", {}),
+    ("Theta_s10", "Theta", {"seasonal_period": 1, **_NO_FALLBACK}),
+    ("Theta_s20", "Theta", {"seasonal_period": 1, **_NO_FALLBACK}),
+    ("Theta_s40", "Theta", {"seasonal_period": 1, **_NO_FALLBACK}),
+    ("ETS_s20", "ETS", {**_NO_FALLBACK}),
+    ("NPTS_s20", "NPTS", {**_NO_FALLBACK}),
+    ("NPTS_s40", "NPTS", {**_NO_FALLBACK}),
 )
 
 # Map model label → EWM span index (into EWM_SPANS)

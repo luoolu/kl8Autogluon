@@ -18,7 +18,9 @@ CHECKS: list[tuple[str, str]] = [
     ("neuralforecast", "NeuralForecast (E91)"),
     ("xlstm", "xLSTM (E55)"),
     ("mlforecast", "MLForecast"),
-    ("statsforecast", "StatsForecast (E90 稀疏)"),
+    # E152: 不是"休眠"依赖 —— AG 的 AutoETS/DynamicOptimizedTheta 与 E90 的 Theta/ETS
+    # 都靠它; 导入失败时 AG 会静默回退 SeasonalNaive。
+    ("statsforecast", "StatsForecast (AG AutoETS/Theta + E90 稀疏)"),
     ("lightning", "Lightning"),
     ("gluonts", "GluonTS"),
     ("transformers", "Transformers"),

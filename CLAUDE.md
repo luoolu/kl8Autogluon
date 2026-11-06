@@ -31,8 +31,12 @@ imports and AutoGluon silently dropped TFT/DeepAR/Chronos2/Chronos2SmallFineTune
 (19 → 11 `AG_*` model entries) with no failed step. Avoid `uv sync` / `uv run` in this venv.
 After any dependency change: reinstall the matching torchvision from the cu130 index, run
 `python Tools/check_env_after_upgrade.py`, and confirm `ALL_METHODS_PREDICTIONS.json` still has
-19 `AG_*` model entries (incl. `_qmean`). `statsforecast` does not import under numpy 2.4 (numba
-needs ≤ 2.3); dormant since 2026-08-09 because nothing in `Tools/` imports it.
+19 `AG_*` model entries (incl. `_qmean`). `statsforecast` is **not** dormant: AutoGluon's `AutoETS` / `DynamicOptimizedTheta` (high_quality preset)
+and the E90 sparse Theta/ETS import it. Under numba 0.63.1 it failed to import with numpy 2.4. The cron log shows
+AutoETS/Theta falling back to SeasonalNaive on 100% of series in every run from its first entry (2026-05-06) to
+2026-11-06, so every `AG_AutoETS_*` / `AG_DynamicOptimizedTheta_*` entry was a silent SeasonalNaive copy (E152).
+Fixed with `numba==0.64.0` (accepts numpy <2.5, keeps llvmlite 0.46). Training now pre-checks the import and
+excludes those models loudly instead of letting them impersonate SeasonalNaive.
 1.6 brings `Toto2` into the default `high_quality` model set and adds the
 `MQL` / `MAEB` / `WAPEB` / `BIAS` metrics.
 
@@ -47,7 +51,7 @@ skippable with `run_daily.py --skip-timesfm3` when there is no GPU / no HF acces
 **Research-only foundation-model packages (E151, 2026-10-10)** also live in the main `.venv`:
 `tirex-ts 1.4.2`, `tirex-2 0.3.1` (its `flashrnn 1.0.8` sLSTM kernels were compiled locally with nvcc),
 `tinycast 1.0.0` (git) and `nanoforecast 0.2.0`. None of them moved torch/torchvision;
-`check_env_after_upgrade.py` still reports only the dormant `statsforecast` item. Weights are cached under
+`check_env_after_upgrade.py` reported only the `statsforecast` item (fixed in E152; it now passes). Weights are cached under
 `~/.cache/huggingface` (`NX-AI/TiRex-2`, `raws-labs/tinycast`, `eulogik/nanoforecast-500k`). The shell exports
 `ALL_PROXY=socks://…`, which `huggingface_hub`'s httpx rejects — run HF downloads with `env -u ALL_PROXY -u all_proxy`
 (or `HF_HUB_OFFLINE=1` once cached). Nothing in `Tools/` imports these packages.
