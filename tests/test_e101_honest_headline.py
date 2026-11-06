@@ -129,4 +129,4 @@ def test_build_headline_md_contains_key_sections():
     assert "2026-05-30" in md
     assert "lstm_core15_cold5" in md
     assert "max-of-3" in md
-    assert "71%" in md  # EV cap honesty note
+    assert "57.5%" in md and "71%" not in md  # EV cap honesty note (E139 measured)

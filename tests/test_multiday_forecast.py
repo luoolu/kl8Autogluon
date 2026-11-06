@@ -158,4 +158,4 @@ class TestRendering:
         md = mf.render_md(block)
         assert md.strip()
         assert "25%" in md
-        assert "71%" in md
+        assert "57.5%" in md and "71%" not in md  # E139 measured return rate

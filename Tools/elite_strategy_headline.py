@@ -1239,8 +1239,31 @@ def _fmt_count(res: Optional[dict], key: str, default: str = "—") -> str:
 
 
 def _binom_tail_ge(p: float, threshold: int, n: int = 20) -> float:
+    """P(hits >= threshold) for a size-n pool whose numbers each hit w.p. ``p``.
+
+    E152: at the null p=0.25 hits are Hypergeom(80, 20, n), not Binomial(n, p):
+    a draw has exactly 20 numbers, so the binomial overstated P(>=12) ninefold
+    (0.0009 vs 1.0e-4). For p != 0.25 there is no exact model of a pool that
+    beats the draw, so the binomial stays a labelled what-if.
+    """
     from math import comb
+
+    if abs(p - 0.25) < 1e-12:
+        total = comb(80, 20)
+        return sum(
+            comb(n, k) * comb(80 - n, 20 - k) for k in range(threshold, min(n, 20) + 1)
+        ) / total
     return sum(comb(n, k) * (p ** k) * ((1 - p) ** (n - k)) for k in range(threshold, n + 1))
+
+
+def _random_baseline_row(n_days: int, size: int = 20) -> str:
+    """Expected counts of >=8..>=12 days for a random size-20 pool over n_days (E152).
+
+    The old row was a hard-coded 1.4 / 0.36 / ... that matched no window length.
+    """
+    cells = [f"{n_days * _binom_tail_ge(0.25, t, size):.2f}" for t in (8, 9, 10, 11)]
+    cells.append(f"{n_days * _binom_tail_ge(0.25, 12, size):.3f}")
+    return f"| 随机基线 (n={n_days} 天期望) | {size} | 5.00 | " + " | ".join(cells) + " | — |"
 
 
 def render_headline_md(rec: dict) -> str:
@@ -1434,7 +1457,7 @@ def render_headline_md(rec: dict) -> str:
                     f"{_fmt_count(res_v23, 'ge10')} | {_fmt_count(res_v23, 'ge11')} | "
                     f"{_fmt_count(res_v23, 'ge12')} | {_fmt_count(res_v23, 'max')} |"
                 )
-            lines.append("| 随机基线 | 20 | 5.00 | 1.4 | 0.36 | 0.08 | 0.014 | 0.0017 | — |")
+            lines.append(_random_baseline_row(int((res_a or {}).get("n", 0) or 0)))
             lines.append("")
 
         lines.append("## 🎯 命中 ≥12 的统计上限分析")

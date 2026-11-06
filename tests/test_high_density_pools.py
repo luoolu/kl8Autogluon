@@ -102,7 +102,7 @@ def test_build_block_math_is_honest():
     assert block["pool_size"] == 12
     p1 = hdp.p_rate_ge(12, 0.5)
     assert abs(block["p_single_50"] - p1) < 1e-12
-    assert abs(block["p_any_50"] - (1 - (1 - p1) ** 5)) < 1e-9
+    assert abs(block["p_any_50"] - 0.1972406734929405) < 1e-12  # exact, not 1-(1-p)^5
     assert block["p_any_50"] > block["p_single_50"]
     # 60% tail is also reported
     assert 0 < block["p_any_60"] < block["p_any_50"]
@@ -146,8 +146,8 @@ def test_size_tradeoff_caps_pools_at_universe():
 def test_size_tradeoff_p_any_matches_closed_form():
     rows = hdp.size_tradeoff(sizes=(12,), n_pools=5)
     row = rows[0]
-    p1 = hdp.p_rate_ge(12, 0.5)
-    assert abs(row["p_any_50"] - (1 - (1 - p1) ** 5)) < 1e-9
+    # E152: exact (disjoint pools are negatively correlated), not 1-(1-p)^5 = 18.61%
+    assert abs(row["p_any_50"] - 0.1972406734929405) < 1e-12
 
 
 def test_render_md_includes_selection_guide():

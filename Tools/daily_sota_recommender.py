@@ -690,7 +690,7 @@ def render(date: str, items: list[dict], *args, **kwargs) -> str:
         lines.append("> (1) `multi_majority_K_of_M7` — 至少 K 个池都包含的号码; ")
         lines.append("> (2) `meta3_*` — 每日按近 K 天表现 pick 最佳单池. ")
         lines.append("> **关键发现**: E79 alone (size=35) P(≥10)=59.5% 已是长期≥10 ceiling, picker 反 hurt; "
-                     "**`multi_majority_K3_of_M7` 在 size~31 P(≥10)=31.2% 是 size=30 类新 SOTA** (vs E76 25.0%).")
+                     "E152 复核: `multi_majority_K3_of_M7` 实测 P(≥10)=19.6%, 同 size 随机 19.4%, 没有优势 (旧文 31.2% 已撤回).")
         lines.append("")
         by_size: dict[int, list[dict]] = {}
         for it in multi_items:

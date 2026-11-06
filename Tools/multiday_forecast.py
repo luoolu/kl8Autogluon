@@ -19,7 +19,7 @@ Data/kl8_data.csv 的冷号/热号/遗漏规律, 给出『今日 + 未来 N 期�
   未过 5% 显著线);
 - 未来期 (offset ≥ 1) 没有真实开奖, N>1 的滚动候选是**覆盖性布置**而非概率增益;
   无泄漏回测只对今日 (offset=0) 做, N>1 明确标注为外推。
-- KL8 返奖率 ~71%, 任何暗示 EV>71% 的方案都是错的。
+- KL8 返奖率 ~57.5%, 任何暗示 EV>57.5% 的方案都是错的。
 
 输出: Forecasted/kl8/<date>/MULTIDAY_FORECAST.md + multiday_forecast.json
 """
@@ -286,7 +286,9 @@ def build(
         print(f"[multiday_forecast] no today pools for {target_date}; skip")
         return None
     today_methods = set(today_pools)
-    trend = build_method_trend_table(ctx["per_day"], ctx["dates"], today_methods)
+    # E152: strictly before the target, or a re-run after the draw leaks it.
+    prior_dates = [d for d in ctx["dates"] if d < target_date]
+    trend = build_method_trend_table(ctx["per_day"], prior_dates, today_methods)
     features = fuse_cold_hot_overdue(ctx["draw_seq"])
     per_period = forecast_horizon(
         today_pools, trend["predicted_methods"], features, n=horizon
@@ -312,7 +314,7 @@ def build(
         "per_period": per_period,
         "honesty": (
             "逐号事前恒 25% (i.i.d. Bernoulli(0.25)); 交集为覆盖重叠非概率边 "
-            "(E130 审计 p=0.067); N>1 为覆盖性外推, 非概率增益; KL8 返奖率 ~71%。"
+            "(E130 审计 p=0.067); N>1 为覆盖性外推, 非概率增益; KL8 返奖率 ~57.5%。"
         ),
     }
 
@@ -330,7 +332,7 @@ def render_md(block: dict) -> str:
         "不是概率边 (E130 max-of-34 审计 p=0.067, 未过 5% 显著线)。冷热/遗漏仅作"
         "**标注与次级排序**, 桶级 gap 无独立预测力。未来期 (offset≥1) 无真实开奖, "
         "为**覆盖性外推**而非概率增益; 无泄漏回测只对今日 (offset=0)。KL8 返奖率 "
-        "**~71%**, 任何暗示 EV>71% 的方案都是错的。",
+        "**~57.5%**, 任何暗示 EV>57.5% 的方案都是错的。",
         "",
         "---",
         "",

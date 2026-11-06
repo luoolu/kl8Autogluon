@@ -419,7 +419,7 @@ def render_markdown(result: PickResult) -> str:
         "",
         "## 结果池",
         "",
-        f"### 🔒 Bonferroni 极严格池 (p < {result.alpha_bonferroni:.5f}): {len(result.strict_bonferroni)} 个号码",
+        f"### 🔒 高票集中号 (名义 p < {result.alpha_bonferroni:.5f}, 非显著性): {len(result.strict_bonferroni)} 个号码",
         "",
         f"`{', '.join(f'{n:02d}' for n in result.strict_bonferroni)}`" if result.strict_bonferroni else "_(空 — 今日无号码通过 Bonferroni)_",
         "",

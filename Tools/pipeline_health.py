@@ -26,6 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOT = "ALL_METHODS_PREDICTIONS.json"
 HEALTH_FILE = "pipeline_health.json"
+SNAPSHOT_FILE = "ALL_METHODS_PREDICTIONS.json"
 WINDOW = 14
 STABLE_WINDOW = 7
 MIN_HISTORY = 3
@@ -39,6 +40,8 @@ BASELINE_RESETS: dict[str, str] = {
     "AutoGluon": "2026-08-09",
     # E152: NF_PatchTST_MAE became NF_PatchTST_Bernoulli (median loss removed).
     "NeuralForecast": "2026-11-07",
+    # E152: the size-0 ranked_seeds "pool" is gone; E57 is newly ingested.
+    "E97_Hyper": "2026-11-07",
 }
 
 
@@ -222,6 +225,12 @@ def render(date, result):
     ]
     if result.get("error"):
         lines += [f"错误：`{result['error']}`", ""]
+    if result.get("previous_draw_snapshot_missing"):
+        lines += [
+            f"**警告：上一期开奖日 {result['previous_draw_snapshot_missing']} 没有快照。**"
+            "依赖“昨日快照”的报表 (昨日命中、趋势、共高交集等) 实际用的是更早的一份，标注的“昨日”不准确。",
+            "",
+        ]
     if "today" in result:
         flagged = {i["category"]: i for i in result["issues"]}
         baseline = result.get("baseline", {})
@@ -258,6 +267,25 @@ def render(date, result):
     return "\n".join(lines) + "\n"
 
 
+DRAWS_CSV = ROOT / "Data" / "kl8_data.csv"
+
+
+def missing_previous_draw_snapshot(forecast_dir, date, draws_csv=DRAWS_CSV):
+    """Date of the last draw before ``date`` if it has no snapshot folder, else None."""
+    import csv
+
+    try:
+        with open(draws_csv, newline="") as fh:
+            prev = [row["date"] for row in csv.DictReader(fh) if row.get("date", "") < date]
+    except OSError:
+        return None
+    if not prev:
+        return None
+    last = max(prev)
+    folder = Path(forecast_dir) / last
+    return None if (folder / SNAPSHOT_FILE).exists() else last
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--date", required=True)
@@ -277,6 +305,11 @@ def main(argv=None):
         }
     result["date"] = args.date
     result["history_dates"] = [day for day, _ in history]
+    missing = missing_previous_draw_snapshot(args.forecast_dir, args.date, DRAWS_CSV)
+    # E152: 2026-11-05 had a draw but no snapshot; downstream reports silently
+    # treated 11-04 as "yesterday" and this check still said ok. Reported in its
+    # own field so today's (healthy) snapshot still enters later baselines.
+    result["previous_draw_snapshot_missing"] = missing
     folder.mkdir(parents=True, exist_ok=True)
     (folder / HEALTH_FILE).write_text(
         json.dumps(result, ensure_ascii=False, indent=2) + "\n"

@@ -8,7 +8,7 @@
    融合 (投票/概率平均/专家路由) 一律不改期望 —— E137 实测 6 种融合规则
    全部 CI 含 0.25, 无一通过 BH-FDR。
 2. **可动的是组合几何**: N 个**两两不相交**的池, 未命中概率相乘 →
-   P(至少一池 ≥ 50%) 随 N 上升 (E115: 5×size-12 → 18.6%)。
+   P(至少一池 ≥ 50%) 随 N 上升 (E115: 5×size-12 → 19.72%)。
 3. **本模块要解决的坑**: 推荐 N 个方法池 ≠ N 次独立机会。E137 实测
    LSTM 家族**内部**平均两两 Jaccard = 0.478 —— 8 个 LSTM 配置只值约
    **1.5 个**独立池; 8 个跨架构配置值约 **3.6 个**。不做这个折算,
@@ -120,6 +120,40 @@ def p_rate_ge(size: int, rate: float) -> float:
     )
 
 
+MC_DRAWS = 20_000
+MC_SEED = 20261106
+
+
+def p_any_monte_carlo(
+    pools: list[set], rate: float, n_draws: int = MC_DRAWS, seed: int = MC_SEED
+) -> float:
+    """P(at least one pool reaches ``rate``) for these exact pools, by simulation.
+
+    E152: the K_eff interpolation said 1.75% for >=50% across today's pools;
+    in the last 100 real draws some pool reached 50% on 53 days. Overlap does
+    not shrink the union the way K_eff assumes, so the answer must come from
+    the pools themselves: draw uniform 20-of-80 sets and check every pool.
+    """
+    import numpy as np
+
+    if not pools:
+        return 0.0
+    member = np.zeros((len(pools), N_UNIVERSE), dtype=np.int16)
+    for i, pool in enumerate(pools):
+        member[i, [n - 1 for n in pool]] = 1
+    need = np.array([ceil(rate * len(p)) for p in pools])
+    rng = np.random.default_rng(seed)
+    hits_any = 0
+    for lo in range(0, n_draws, 2000):
+        m = min(2000, n_draws - lo)
+        draws = np.zeros((m, N_UNIVERSE), dtype=np.int16)
+        idx = rng.random((m, N_UNIVERSE)).argsort(axis=1)[:, :N_DRAWN]
+        np.put_along_axis(draws, idx, 1, axis=1)
+        hits = draws @ member.T  # (m, n_pools)
+        hits_any += int((hits >= need).any(axis=1).sum())
+    return hits_any / n_draws
+
+
 def portfolio_tail(pools: list[set], rate: float = 0.5) -> dict:
     """按 **有效** 池数折算的组合尾概率, 并给出未折算的名义值作对照。
 
@@ -141,6 +175,7 @@ def portfolio_tail(pools: list[set], rate: float = 0.5) -> dict:
             "p_single_pool": 0.0,
             "p_any": 0.0,
             "p_any_naive": 0.0,
+            "p_any_mc": 0.0,
         }
     per_pool = [p_rate_ge(len(p), rate) for p in pools]
     p_bar = sum(per_pool) / len(per_pool)
@@ -158,6 +193,7 @@ def portfolio_tail(pools: list[set], rate: float = 0.5) -> dict:
         "p_single_pool": p_bar,
         "p_any": p_any,
         "p_any_naive": p_any_naive,
+        "p_any_mc": p_any_monte_carlo(pools, rate),
     }
 
 
@@ -338,25 +374,24 @@ def render_diversity_audit_md(report: dict, target_date: str) -> str:
         )
     lines += [
         "",
-        "## 🎯 组合尾概率 (按有效池数折算)",
+        "## 🎯 组合尾概率",
         "",
-        "| 门槛 | 单池概率 | 名义 K 组合 | **有效 K_eff 组合** | 高估幅度 |",
-        "|------|---------|------------|--------------------|---------|",
+        "| 门槛 | 单池概率 | 名义 K (假装独立) | **真实 (按今日池模拟)** | K_eff 插值 (已弃用) |",
+        "|------|---------|------------------|------------------------|--------------------|",
     ]
     for key, t in report["tails"].items():
         pct = int(t["rate"] * 100)
-        over = t["p_any_naive"] - t["p_any"]
         lines.append(
             f"| ≥{pct}% | {t['p_single_pool'] * 100:.2f}% | "
-            f"{t['p_any_naive'] * 100:.2f}% | **{t['p_any'] * 100:.2f}%** | "
-            f"+{over * 100:.2f}pp |"
+            f"{t['p_any_naive'] * 100:.2f}% | **{t.get('p_any_mc', 0.0) * 100:.2f}%** | "
+            f"{t['p_any'] * 100:.2f}% |"
         )
     lines += [
         "",
-        "> 「名义 K 组合」假装各池两两独立; 池子重叠时它是虚高的。",
-        "> 右边两列的差就是「以为分散了、其实没分散」的部分。",
-        "> 注: `K_eff` 折算是设计效应插值 —— 两两不相交与完全相同两个端点精确,",
-        "> 中间是单调近似, 看**量级**(高估了多少)即可, 不是可下注的精确概率。",
+        f"> 「真实」= 用今日这些池对 {MC_DRAWS:,} 次均匀随机开奖逐一判定, 是可直接引用的数。",
+        "> 「名义 K」假装各池独立, 偏高; 「K_eff 插值」严重偏低 (E152: 它给 ≥50% 1.75%,",
+        "> 实测近 100 期有 53 期至少一池 ≥50%), 只保留作对照, 勿引用。",
+        "> 无论哪一列, 都是**随机开奖下**的概率: 池子多所以总有一个高, 不代表任何池有优势。",
         "",
         "## 🏷 分组冗余度",
         "",
@@ -394,7 +429,7 @@ def render_diversity_audit_md(report: dict, target_date: str) -> str:
         ]
         for key, t in sub["tails"].items():
             lines.append(
-                f"- P(至少一池 ≥{int(t['rate'] * 100)}%) = **{t['p_any'] * 100:.2f}%**"
+                f"- P(至少一池 ≥{int(t['rate'] * 100)}%) = **{t.get('p_any_mc', 0.0) * 100:.2f}%** (模拟)"
             )
         lines += [
             "",

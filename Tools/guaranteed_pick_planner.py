@@ -7,14 +7,14 @@
 数学诚实 (E106-E130, i.i.d. Bernoulli(0.25); 复用 pick_k_planner 的组合学基座):
 - 单注选 k 全中概率固定 P1 = C(20,k)/C(80,k), 与选号方法无关, **无法真正保证**;
 - 唯一诚实的杠杆是**组合学**: 用时间 (多期) 或全包 (多注) 把『至少一次全中』的
-  累计概率推高 —— 用钱/时间换概率, EV 不变 (KL8 返奖率 ~71%, 长期为负);
+  累计概率推高 —— 用钱/时间换概率, EV 不变 (KL8 返奖率 ~57.5%, 长期为负);
 - 『全中』的诚实措辞: ①『坚持 T 期内至少一次全中』累计概率 P=1-(1-p)^T;
   ②全包一个 m 号池时『池内实际命中 ≥ k 必出全中』(组合学保证, 超几何 P(X≥k))。
 
 本工具三件事:
   1. group_full_hit_prob(k, g): g 组独立固定组合下单期『至少一组全中』概率;
   2. time_to_hit_table: 一周(≈7期)/一月(≈30期)/半年(≈180期)累计概率 + 期望等待
-     期数 (1/p) + 期望花费 + 对照 71% 返奖率的期望回本;
+     期数 (1/p) + 期望花费 + 对照 57.5% 返奖率的期望回本;
   3. covering_design(k, m_range): 全包 m 号池 C(m,k) 注数/成本/P(池内≥k)。
   4. fixed_groups(target_date): 从置信核 / 高密度池取号给出 ≤5 组 10/9/8 具体组合。
 
@@ -40,7 +40,7 @@ from pick_k_planner import (
 K_TARGETS = (10, 9, 8)  # 用户要的三档
 MAX_GROUPS = 5  # 五组以内
 HORIZONS = (("一周", 7), ("一月", 30), ("半年", 180))
-RETURN_RATE = 0.71  # KL8 长期返奖率
+RETURN_RATE = 0.575  # KL8 长期返奖率 (E139 实测 57.48%; 旧值 0.71 有误)
 
 
 # --------------------------------------------------------------------------- #
@@ -61,8 +61,8 @@ def time_to_hit_table(k: int, g: int, horizons: tuple = HORIZONS) -> dict:
     """坚持 g 组 × T 期的『至少一次全中』累计概率 / 期望等待 / 花费 / 回本.
 
     p = 单期至少一组全中概率; T 期累计 P=1-(1-p)^T (几何分布尾)。
-    期望等待期数 = 1/p; 期望花费 = g × TICKET_PRICE × 期数; 期望回本按 71%
-    返奖率 (EV = 花费 × 0.71, 长期为负)。"""
+    期望等待期数 = 1/p; 期望花费 = g × TICKET_PRICE × 期数; 期望回本按 57.5%
+    返奖率 (EV = 花费 × 0.575, 长期为负)。"""
     p = group_full_hit_prob(k, g)
     exp_periods = (1.0 / p) if p > 0 else float("inf")
     cost_per_period = g * TICKET_PRICE
@@ -81,7 +81,7 @@ def time_to_hit_table(k: int, g: int, horizons: tuple = HORIZONS) -> dict:
         "exp_periods": exp_periods,
         "cost_per_period": cost_per_period,
         "exp_cost_to_hit": exp_cost,
-        "exp_return_71pct": (exp_cost * RETURN_RATE) if p > 0 else float("inf"),
+        "exp_return": (exp_cost * RETURN_RATE) if p > 0 else float("inf"),
         "prize_full": PRIZE[k],
         "horizons": rows,
     }
@@ -189,7 +189,7 @@ def build(target_date: str, forecast_dir: Path = FORECAST_DIR) -> dict:
         "plans": plans,
         "honesty": (
             "单注全中 P=C(20,k)/C(80,k) 固定, 无法真正保证; 组合学只能用时间/钱把"
-            "『至少一次全中』累计概率推高, EV≈71% 长期为负; '全中'=①坚持 T 期累计 "
+            "『至少一次全中』累计概率推高, EV≈57.5% 长期为负; '全中'=①坚持 T 期累计 "
             "P=1-(1-p)^T, 或 ②全包 m 号池时池内命中≥k 的组合学保证。"
         ),
     }
@@ -214,7 +214,7 @@ def render_md(block: dict) -> str:
         "『保证』**。唯一诚实的杠杆是**组合学**: 用时间 (坚持多期) 或全包 (多注) 把"
         "『至少一次全中』的累计概率 **P=1-(1-p)^T** 推高 —— 用钱/时间换概率, "
         f"**EV 不变** (KL8 返奖率 **~{int(block['return_rate'] * 100)}%**, 长期为负, "
-        "任何暗示 EV>71% 的方案都是错的)。『全中』的两种诚实含义: ①坚持 T 期内至少"
+        "任何暗示 EV>57.5% 的方案都是错的)。『全中』的两种诚实含义: ①坚持 T 期内至少"
         "一次; ②全包一个 m 号池时**池内实际命中 ≥ k 必出全中**。",
         "",
     ]
@@ -230,7 +230,7 @@ def render_md(block: dict) -> str:
             "### 时间-预算-概率表 (坚持 g 组固定组合)",
             "",
             "| 组数 g | 单期至少一组全中 p | 一周(7期)累计 | 一月(30期)累计 | "
-            "半年(180期)累计 | 期望等待(期) | 期望花费到中(元) | 对照71%回本(元) |",
+            "半年(180期)累计 | 期望等待(期) | 期望花费到中(元) | 对照57.5%回本(元) |",
             "|---:|---:|---:|---:|---:|---:|---:|---:|",
         ]
         for gp in plan["group_plans"]:
@@ -240,7 +240,7 @@ def render_md(block: dict) -> str:
                 f"| {h['一月']['cum_prob']:.3%} | {h['半年']['cum_prob']:.3%} "
                 f"| {_fmt_money(gp['exp_periods'])} "
                 f"| {_fmt_money(gp['exp_cost_to_hit'])} "
-                f"| {_fmt_money(gp['exp_return_71pct'])} |"
+                f"| {_fmt_money(gp['exp_return'])} |"
             )
         lines += [
             "",

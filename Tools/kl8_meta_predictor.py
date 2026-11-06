@@ -13,7 +13,7 @@ Design rules (per project memory):
 - **Tail metrics dominate** — ranked by ge8/ge9/ge10+ frequency, never by mean.
 - **Single-threshold, single-signal philosophy** — logistic regression is a linear
   blend; calibration curve + precision floor picks the threshold τ.
-- **71% payout ceiling** — this strategy cannot beat EV. It targets *confidence
+- **57.5% payout ceiling** — this strategy cannot beat EV. It targets *confidence
   calibration* and tail-hit frequency, nothing more.
 - **WeightedEnsemble excluded** from features (it double-counts TFT in this file).
 
@@ -41,7 +41,7 @@ VALID_NUMBERS: range = range(1, 81)  # KL8 = 1..80
 BASE_HIT_RATE = 20.0 / 80.0  # = 0.25
 
 CEILING_DISCLAIMER = (
-    "KL8 payout ceiling ≈ 71%; no strategy wins on EV. "
+    "KL8 payout ceiling ≈57.5%; no strategy wins on EV. "
     "This tool optimizes calibration and tail-hit frequency only."
 )
 

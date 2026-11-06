@@ -29,7 +29,7 @@
   仅 ~30, 且经过了网格挑选 (多重比较), 大概率是小样本波动 — 本工具持续
   前向追踪该信号, 只有长期稳定显著才值得升级结论;
 - 全历史"近7期未出"冷号基线 = 25.4% ≈ 25%, 冷号本身没有边 (赌徒谬误);
-- 任何解读都不改变 KL8 返奖率 ~71%; 这是**排序/缩票观察面板**, 不是概率优势。
+- 任何解读都不改变 KL8 返奖率 ~57.5%; 这是**排序/缩票观察面板**, 不是概率优势。
 
 输出: Forecasted/kl8/<date>/LSTM_COV_VISUAL.md + lstm_cov_visual.json
       + lstm_cov_heatmap.png + lstm_cov_position_curves.png
@@ -487,7 +487,7 @@ def build(target_date: str, forecast_dir: Path = FORECAST_DIR) -> dict | None:
         "n_days_panel": len(days),
         "config_stability": stability,
         "signals_today": {k: sorted(v) for k, v in sig_today.items()},
-        "signal_backtest": backtest_signals(days, panel, draws),
+        "signal_backtest": backtest_signals(days[:idx], panel, draws),  # E152: < target
         "candidates": today_candidates(days, panel, draws, target_date),
         "position_bands": position_bands(panel[target_date]),
         "position_hist": historical_position_stats(draws, target_date),
@@ -515,7 +515,7 @@ def render_md(
         "> ⚠️ **诚实声明**: 逐号事前命中率恒 25% (i.i.d., E104+ 20+ 次确认); "
         "全历史冷7基线 25.4% ≈ 25% — 冷号本身没有边。下表个别信号高于 25% 且 "
         "p 值小, 但样本量小且经过组合挑选 (多重比较), 应视为**待前向验证的观察**"
-        "而非概率优势; KL8 返奖率 ~71% 不变。",
+        "而非概率优势; KL8 返奖率 ~57.5% 不变。",
         "",
         "## 🎯 今日信号号码 (交点 / 多日交集 / 遗漏点 / 冷热叠加)",
         "",

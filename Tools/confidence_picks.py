@@ -19,7 +19,7 @@
 - 逐号事前命中率恒 25%, 与投票权重/冷热/遗漏无关; 选k单注全中概率固定为
   C(20,k)/C(80,k), 任何选号方法都不能提高它 (回放实测应落在理论附近);
 - 本看板是**排序/缩票参考**: 高权重号更可能落在高命中池的覆盖里 (覆盖效应,
-  E126/E128), 不是开奖概率优势; KL8 返奖率 ~71%, 任何暗示 EV>71% 的解读都错。
+  E126/E128), 不是开奖概率优势; KL8 返奖率 ~57.5%, 任何暗示 EV>57.5% 的解读都错。
 
 输出: Forecasted/kl8/<date>/CONFIDENCE_PICKS.md + confidence_picks.json
 """
@@ -206,7 +206,8 @@ def build(target_date: str, forecast_dir: Path = FORECAST_DIR) -> dict | None:
     if len(ranked) < K_MAX:
         print(f"[confidence_picks] fewer than {K_MAX} candidates; skip")
         return None
-    bt = backtest(per_day, dates, draws)
+    # E152: never score the target draw, even on a re-run after it is known.
+    bt = backtest(per_day, prior, draws)
     return {
         "date": target_date,
         "prev_date": prev_d,
@@ -235,7 +236,7 @@ def render_md(block: dict) -> str:
         "> ⚠️ **诚实声明**: 逐号事前命中率恒 25% (i.i.d., E104-E132 20+ 次确认); "
         "选k单注全中概率固定 = C(20,k)/C(80,k), 任何选号方法都无法提高 — 下表回放"
         "实测全中频率应≈理论值, 高出部分是运气不是边。加权/冷热/遗漏只是**排序与"
-        "缩票参考** (覆盖效应); KL8 返奖率 ~71%, 任何暗示 EV>71% 的解读都是错的。",
+        "缩票参考** (覆盖效应); KL8 返奖率 ~57.5%, 任何暗示 EV>57.5% 的解读都是错的。",
         "",
         "## 🎯 今日置信排序 Top-10 (选k = 前 k 号)",
         "",

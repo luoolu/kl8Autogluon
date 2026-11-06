@@ -55,6 +55,14 @@ def _merge_methods(*lists: list[dict]) -> list[dict]:
     return merged
 
 
+FDR_MAX = 0.05
+
+
+def _passes_fdr(m: dict, bar: float = RANDOM_BAR) -> bool:
+    """CI_lo above the bar *and* a BH q below FDR_MAX; a missing q never passes."""
+    return m.get("ci_lo", 0.0) > bar and m.get("fdr_q", 1.0) < FDR_MAX
+
+
 def proven_optimal(
     top_methods: list[dict], min_n: int = LONG_MIN_N, bar: float = RANDOM_BAR
 ) -> dict | None:
@@ -63,7 +71,9 @@ def proven_optimal(
     if not cands:
         return None
     best = max(cands, key=lambda m: m.get("ci_lo", 0.0))
-    return {**best, "proven": best.get("ci_lo", 0.0) > bar}
+    # E152: an unadjusted CI_lo over 491 methods clears the bar by chance alone.
+    passed = _passes_fdr(best, bar)
+    return {**best, "proven": passed}
 
 
 def best_available_short(
@@ -103,7 +113,7 @@ def determine(method_stats: dict) -> dict:
             for m in pool
             if m.get("n_days", 0) >= LONG_MIN_N
             and _alive(m)
-            and m.get("ci_lo", 0) > RANDOM_BAR
+            and _passes_fdr(m)
         ),
     }
 
@@ -132,23 +142,23 @@ def build_optimal_md(det: dict) -> str:
         "",
         f"> 评估 {det.get('eval_days', 0)} 天 / {det.get('n_methods', 0)} 方法。"
         f"诚实判定: KL8 ≈ i.i.d. Bernoulli(0.25); 公平样本(n≥{LONG_MIN_N})下 "
-        f"**仅 {det.get('n_proven', 0)} 个方法 CI 下界 > 0.25**。",
+        f"**{det.get('n_proven', 0)} 个方法通过全方法 FDR 校正**。",
         "",
-        "## ① 命中率最优 (统计已证实)"
+        "## ① 命中率最优 (通过多重校正, 仍需前向复现)"
         if proven
-        else "## ① 命中率最优 (仍未证实超随机)",
+        else "## ① 命中率最优 (未通过多重校正, 与随机无差别)",
         "",
         f"- {_fmt_method(hr)}",
         (
-            "- **判定**: CI 下界 > 0.25 → **统计上证实优于随机** (当前唯一可证实的真 edge, 幅度极小)。"
+            "- **判定**: CI 下界 > 0.25 且 FDR q<0.05 → 回看样本内通过多重校正; 这不是前向证据, 下注前应先冻结复现。"
             if proven
-            else "- **判定**: CI 下界 ≤ 0.25 → 未能证实优于随机。"
+            else "- **判定**: 未通过全方法 FDR 校正 → 这是从几百个方法中挑出的最大值, 不能说优于随机。"
         ),
         "",
         "## ② 短历史最佳可得 (点估计高, 未证实)",
         "",
         f"- {_fmt_method(short)}",
-        "- **判定**: 样本仅 ~10 天, CI 含随机 → **最佳可得但非已证实 edge**, 高方差; 需更多天积累才能定论。",
+        "- **判定**: 短样本且未校正 → 只是当前点估计最高, 不是优势。",
         "",
     ]
     mt = det.get("multi_ticket")
@@ -179,7 +189,7 @@ def build_optimal_md(det: dict) -> str:
         "## 说明",
         "- 该结论每日随 `method_stats.json` 自动更新 (按 CI 下界排名, 剔除 dead 方法)。",
         "- 报告中任何 n=5 的 “P(≥8)=80%” 类数字是小样本噪声; 以本结论的 CI 判定为准。",
-        "- KL8 长期返奖率 ≈ 71%; 任何构造净负 EV — 娱乐级方差塑形, 非投资。",
+        "- KL8 长期返奖率 ≈57.5%; 任何构造净负 EV — 娱乐级方差塑形, 非投资。",
         _END,
         "",
     ]
@@ -191,7 +201,7 @@ def banner(det: dict) -> str:
     hr = det.get("hit_rate_optimal") or {}
     short = det.get("short_horizon_best") or {}
     proven = bool(hr.get("proven"))
-    tag = "统计已证实" if proven else "未证实超随机"
+    tag = "通过多重校正" if proven else "未通过多重校正"
     return (
         f"{_BEGIN}\n"
         f"> 🏆 **最优选号器 ({det.get('date', '')})** — 命中率最优({tag}): "
@@ -239,7 +249,12 @@ def main(argv: list[str] | None = None) -> int:
     for report in ("PRECISION_REPORT.md", "DAILY_SOTA.md"):
         rp = os.path.join(date_dir, report)
         if os.path.exists(rp):
-            open(rp, "w").write(prepend_block(open(rp).read(), bn))
+            # E152: read before opening for write; "w" truncates first, which
+            # erased these reports down to this banner every day since 2026-06-01.
+            with open(rp) as fh:
+                existing = fh.read()
+            with open(rp, "w") as fh:
+                fh.write(prepend_block(existing, bn))
             print(f"prepended optimal-picker banner to {rp}")
     return 0
 

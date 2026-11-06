@@ -7,8 +7,8 @@
 1. 池子越小, P(命中率 ≥ 50%) 的尾概率越高 (相对方差上升):
    size-20 ≈ 0.47%, size-12 ≈ 4.04%, size-10 ≈ 6.47%, size-8 ≈ 10.23%。
 2. N 个两两不相交的池子, 未命中概率相乘:
-   P(当日至少一池 ≥ 50%) = 1 - Π(1 - p_i), 随 N 严格上升。
-   例: 5 × size-12 → 1-(1-0.0404)^5 ≈ 18.6% —— 单池 size-20 (0.47%) 的 ~39 倍。
+   P(当日至少一池 ≥ 50%) 用精确多项式系数算 (p_any_disjoint), 随 N 严格上升。
+   例: 5 × size-12 → 19.72% —— 单池 size-20 (0.47%) 的 ~42 倍 (E152 前用独立近似 18.6%)。
 
 池子成分按当日全方法投票热度排序 (不声称有预测力, 仅作确定性且可复现的
 排序依据), round-robin 分发保证去相关 (两两不相交)。
@@ -60,6 +60,33 @@ def p_rate_ge(size: int, rate: float) -> float:
     )
 
 
+def p_any_disjoint(size: int, n_pools: int, rate: float) -> float:
+    """Exact P(at least one of n disjoint size-``size`` pools reaches ``rate``).
+
+    E152: disjoint pools are negatively correlated, so 1-Π(1-p) understates
+    this (18.61% vs the exact 19.72% for 5 x size-12). The count of draws where
+    no pool reaches the threshold is the x^20 coefficient of
+    (Σ_{h<t} C(size,h) x^h)^n (1+x)^(80-n·size).
+    """
+    if n_pools <= 0 or size <= 0:
+        return 0.0
+    t = ceil(rate * size)
+    rest = N_UNIVERSE - size * n_pools
+    if rest < 0:
+        raise ValueError("pools do not fit in the universe")
+    poly = [comb(rest, k) if k <= rest else 0 for k in range(N_DRAWN + 1)]
+    block = [comb(size, h) if h < t and h <= size else 0 for h in range(N_DRAWN + 1)]
+    for _ in range(n_pools):
+        next_poly = [0] * (N_DRAWN + 1)
+        for i, a in enumerate(poly):
+            if a:
+                for j, b in enumerate(block):
+                    if b and i + j <= N_DRAWN:
+                        next_poly[i + j] += a * b
+        poly = next_poly
+    return 1.0 - poly[N_DRAWN] / comb(N_UNIVERSE, N_DRAWN)
+
+
 def p_any(probs: list[float]) -> float:
     """P(至少一池达标) = 1 - Π(1-p)。对不相交池是保守下界 (实际为负相关,
     一池未中反而略抬高其余池的条件命中率)。"""
@@ -96,8 +123,8 @@ def size_tradeoff(
                 "p_single_60": p60,
                 "n_pools": n,
                 "max_pools": max_pools,
-                "p_any_50": p_any([p50] * n),
-                "p_any_60": p_any([p60] * n),
+                "p_any_50": p_any_disjoint(size, n, 0.5),
+                "p_any_60": p_any_disjoint(size, n, 0.6),
                 "total_numbers": size * n,
             }
         )
@@ -181,7 +208,7 @@ def replay_history(
     全方法投票按**完全相同的规则**构建不相交多池, 对照当晚开奖, 统计
     '至少一池 ≥50%/60%' 的观测频率。
 
-    组合数学正确 ⇒ 观测频率应与理论吻合 (E115: 174 天 19.0% vs 理论 18.6%);
+    组合数学正确 ⇒ 观测频率应与理论吻合 (E115: 174 天 19.0% vs 精确理论 19.72%);
     若明显偏离, 说明构建或数据出了问题 — 这是对报表声称概率的持续审计,
     不是任何形式的 edge。"""
     draws = load_draws(data_csv)
@@ -241,8 +268,8 @@ def build_block(
         "pool_size": pool_size,
         "p_single_50": p50,
         "p_single_60": p60,
-        "p_any_50": p_any([p50] * len(pools)),
-        "p_any_60": p_any([p60] * len(pools)),
+        "p_any_50": p_any_disjoint(pool_size, len(pools), 0.5),
+        "p_any_60": p_any_disjoint(pool_size, len(pools), 0.6),
         "p_single_50_size20": p_rate_ge(20, 0.5),
         "pools": entries,
         "size_tradeoff": size_tradeoff(n_pools=n_pools),
@@ -273,8 +300,8 @@ def build_shrink_blocks(
                 "n_pools": len(pools),
                 "p_single_50": p50,
                 "p_single_60": p60,
-                "p_any_50": p_any([p50] * len(pools)),
-                "p_any_60": p_any([p60] * len(pools)),
+                "p_any_50": p_any_disjoint(size, len(pools), 0.5),
+                "p_any_60": p_any_disjoint(size, len(pools), 0.6),
                 "pools": [
                     {
                         "name": f"S{size}-{chr(65 + i)}",
@@ -421,7 +448,7 @@ def render_md(block: dict, target_date: str) -> str:
         f"({_pct(block['p_single_50_size20'])}) 的 "
         f"~{block['p_any_50'] / max(block['p_single_50_size20'], 1e-12):.0f} 倍。",
         "- 诚实声明: 期望命中率恒为 25%, 这里提升的是 **观测到 50+/60+ 的频率** "
-        "(方差杠杆), 不是期望值; KL8 长期返奖率 ~71%, 任何 EV>71% 的暗示都是错的。",
+        "(方差杠杆), 不是期望值; KL8 长期返奖率 ~57.5%, 任何 EV>57.5% 的暗示都是错的。",
     ]
     if block.get("replay"):
         lines += _render_replay(block["replay"], block)

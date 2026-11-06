@@ -875,7 +875,7 @@ def run_pipeline(lottery_type, args):
 
     # 长周期全中组规划 (E132, kl8 only): 选10/9/8、≤5 组的『时间-预算-概率』表
     # (一周/一月/半年 time-to-hit) + 全包覆盖设计。单注全中概率固定无法保证;
-    # 组合学只能用时间/钱换累计概率, EV≈71% 长期为负。
+    # 组合学只能用时间/钱换累计概率, EV≈57.5% 长期为负。
     if lottery_type == "kl8":
         try:
             _sp.run(

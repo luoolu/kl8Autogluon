@@ -32,10 +32,10 @@ imports and AutoGluon silently dropped TFT/DeepAR/Chronos2/Chronos2SmallFineTune
 After any dependency change: reinstall the matching torchvision from the cu130 index, run
 `python Tools/check_env_after_upgrade.py`, and confirm `ALL_METHODS_PREDICTIONS.json` still has
 19 `AG_*` model entries (incl. `_qmean`). `statsforecast` is **not** dormant: AutoGluon's `AutoETS` / `DynamicOptimizedTheta` (high_quality preset)
-and the E90 sparse Theta/ETS import it. Under numba 0.63.1 it failed to import with numpy 2.4. The cron log shows
-AutoETS/Theta falling back to SeasonalNaive on 100% of series in every run from its first entry (2026-05-06) to
-2026-11-06, so every `AG_AutoETS_*` / `AG_DynamicOptimizedTheta_*` entry was a silent SeasonalNaive copy (E152).
-Fixed with `numba==0.64.0` (accepts numpy <2.5, keeps llvmlite 0.46). Training now pre-checks the import and
+and the E90 sparse Theta/ETS import it. After the numpy 2.4 upgrade (2026-08-09) numba 0.63.1 refused to load, so from
+2026-08-10 to 2026-11-06 every `AG_AutoETS_*` / `AG_DynamicOptimizedTheta_*` pool is byte-identical to `AG_SeasonalNaive_*`
+(E152; `Tools/fallback_aliases.py` drops them from history). Earlier runs also logged validation-window fallbacks, but
+their delivered pools differed from SeasonalNaive. Fixed with `numba==0.64.0` (accepts numpy <2.5, keeps llvmlite 0.46). Training now pre-checks the import and
 excludes those models loudly instead of letting them impersonate SeasonalNaive.
 1.6 brings `Toto2` into the default `high_quality` model set and adds the
 `MQL` / `MAEB` / `WAPEB` / `BIAS` metrics.

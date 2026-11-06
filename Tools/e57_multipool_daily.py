@@ -135,11 +135,13 @@ def render_md(out: dict, target_date: str) -> str:
     lines.append("")
     lines.append("## 总览")
     lines.append("")
-    lines.append("| 方案 | size | 18天均值 | 18天最差 | 18天最好 | 适合场景 |")
-    lines.append("|------|------|---------|---------|---------|---------|")
-    lines.append("| **稳态主轨** (5 跨家族 vote) | 20 | 5.33 | 2 | 10 | 每天稳稳拿 4-7 |")
-    lines.append("| **增益主轨** (anti-overfit) | 20 | 5.44 | 3 | 8 | 长期 +mean, 接受波动 |")
-    lines.append("| **大注上限** (top-5 池 vote) | 25 | 6.50 | 4 | 8 | 大注、追绝对命中数 |")
+    lines.append("| 方案 | size | 随机期望 | 适合场景 |")
+    lines.append("|------|------|---------|---------|")
+    lines.append("| **稳态主轨** (5 跨家族 vote) | 20 | 5.00 | 单票 |")
+    lines.append("| **增益主轨** (anti-overfit) | 20 | 5.00 | 单票 |")
+    lines.append("| **大注上限** (top-5 池 vote) | 25 | 6.25 | 更大的池 |")
+    lines.append("")
+    lines.append("> E152: 旧表的 18 天均值 (5.33/5.44/6.50) 已删除。162 份快照实测 5.04/4.99/6.57, 与随机一致。")
     lines.append("")
 
     for key, title in [

@@ -25,6 +25,7 @@ _TOP = [
         "n_days": 136,
         "hit_rate": 0.265,
         "ci_lo": 0.2515,
+        "fdr_q": 0.01,
         "ci_hi": 0.2794,
         "dead": False,
     },
@@ -34,6 +35,7 @@ _TOP = [
         "n_days": 136,
         "hit_rate": 0.264,
         "ci_lo": 0.2507,
+        "fdr_q": 0.01,
         "ci_hi": 0.2776,
         "dead": False,
     },
@@ -135,8 +137,8 @@ def test_build_optimal_md_has_markers_and_honest_labels():
     md = build_optimal_md(det)
     assert "OPTIMAL-PICKER-BEGIN" in md and "OPTIMAL-PICKER-END" in md
     assert "AG_Chronos2_q0.4" in md
-    assert "统计已证实" in md  # proven branch
-    assert "71%" in md
+    assert "通过多重校正" in md  # proven branch (E152: FDR-gated wording)
+    assert "57.5%" in md and "71%" not in md
 
 
 def test_banner_is_compact_and_marked():
@@ -208,6 +210,7 @@ _REAL_RELIABLE = [
         "n_days": 139,
         "hit_rate": 0.266,
         "ci_lo": 0.2521,
+        "fdr_q": 0.02,
         "ci_hi": 0.2806,
         "dead": False,
     },
@@ -216,6 +219,7 @@ _REAL_RELIABLE = [
         "n_days": 139,
         "hit_rate": 0.266,
         "ci_lo": 0.2514,
+        "fdr_q": 0.02,
         "ci_hi": 0.2802,
         "dead": False,
     },

@@ -151,21 +151,31 @@ def generate_summary(target_date: str):
     if os.path.exists(path):
         with open(path) as f:
             e57 = json.load(f)
-        for plan in e57.get('plans', []):
-            results.append({'method': f"E57_{plan['name']}",
-                            'category': 'E57_MultiPool', 'size': len(plan['pool']),
-                            'numbers': sorted(plan['pool'])})
+        # E152: the file has never had a 'plans' key, so E57 was never ingested.
+        for name in ('steady_20', 'anti_overfit_20', 'top5_25'):
+            plan = e57.get(name)
+            pool = plan.get('picked') if isinstance(plan, dict) else None
+            if pool:
+                results.append({'method': f"E57_{name}",
+                                'category': 'E57_MultiPool', 'size': len(pool),
+                                'numbers': sorted(int(n) for n in pool)})
 
     # 11. E97 Hyper
     path = f"{base}/e97_hyper_consensus.json"
     if os.path.exists(path):
         with open(path) as f:
             e97 = json.load(f)
-        for name, pool in e97.get('pools', e97).items():
-            if isinstance(pool, list):
-                results.append({'method': f"E97_{name}",
-                                'category': 'E97_Hyper', 'size': len(pool),
-                                'numbers': sorted(pool)})
+        # E152: only intersections / unions / supplement_pools hold number pools.
+        # The old loop took every top-level list, so 'ranked_seeds' (method
+        # *names*) became a pool: size 0 when empty, a crash in int() otherwise.
+        for group in ('intersections', 'unions', 'supplement_pools'):
+            for name, pool in (e97.get(group) or {}).items():
+                if isinstance(pool, list) and pool and all(
+                    isinstance(n, (int, float)) for n in pool
+                ):
+                    results.append({'method': f"E97_{group}_{name}",
+                                    'category': 'E97_Hyper', 'size': len(pool),
+                                    'numbers': sorted(int(n) for n in pool)})
 
     # --- Output ---
     cats = Counter(r['category'] for r in results)

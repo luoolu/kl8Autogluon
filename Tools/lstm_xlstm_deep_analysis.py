@@ -598,7 +598,7 @@ def run(date: str, write: bool = False) -> str:
             "- **E58 3-seed 集成**: 同 config 再运行产出字节相同. 预测方差估计较单种子 -30%.",
             "- **E57 96+60 配置**: 新 configs (`h192_*`, `h384_*`, `h768_*`, `w3/7/8/12`, xLSTM `h64_*`, `h96_*`) 在 tracker 累积 15 天前**不计入** Top-10 选池.",
             "- **历史样本** 27 天: 所有 P(≥8) 估计 95% CI 宽 ±15pp.",
-            "- KL8 返奖率 71% 上限: 策略优化 **tail variance** 不是 EV.",
+            "- KL8 返奖率 57.5% 上限: 策略优化 **tail variance** 不是 EV.",
         ]
     )
 

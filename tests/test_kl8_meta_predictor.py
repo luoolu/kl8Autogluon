@@ -106,8 +106,8 @@ class TestConstants(unittest.TestCase):
         self.assertIsInstance(self.mod.META_VERSION, str)
         self.assertTrue(self.mod.META_VERSION.startswith("v"))
 
-    def test_71_percent_ceiling_disclaimer_present(self):
-        self.assertIn("71", self.mod.CEILING_DISCLAIMER)
+    def test_payout_ceiling_disclaimer_uses_measured_rate(self):
+        self.assertIn("57.5", self.mod.CEILING_DISCLAIMER)  # E139, not the old 71%
 
 
 # ─────────────────────────── loaders ───────────────────────────

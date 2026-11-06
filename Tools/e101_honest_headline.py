@@ -16,7 +16,7 @@ So the honest headline (a) leads with the density family, (b) reports day-level
 walk-forward CI rather than inflated small-n point estimates, (c) demotes the
 staple consensus, (d) surfaces the de-correlated max-of-3 multi-ticket as the
 only "more hits" lever (a mechanical max-over-k effect, not a per-ticket edge),
-and (e) caps expectations (KL8 long-run return ~71%; entertainment-grade).
+and (e) caps expectations (KL8 long-run return ~57.5%; entertainment-grade).
 
 This module keeps pure logic (scoring / de-correlation / markdown) separate from
 IO so the recommendation construction is unit-tested.
@@ -209,7 +209,7 @@ def build_headline_md(
         "```",
         "",
         f"- 策略: `{primary.pool_name}`",
-        f"- 10 日日级回测: 均值 **{primary.mean_hits:.2f}/{primary.size}** "
+        f"- 全部历史日级回测: 均值 **{primary.mean_hits:.2f}/{primary.size}** "
         f"(命中率 {primary.hit_rate:.1%}), 95%CI [{primary.ci_lo:.1%}, {primary.ci_hi:.1%}] — "
         f"**{primary.verdict}**",
         f"- 逐日命中: {list(primary.hits)} (高方差; 单日范围 {min(primary.hits)}–{max(primary.hits)})",
@@ -226,7 +226,7 @@ def build_headline_md(
         "",
         f"- **3 注并集 ({len(multiticket.union)} 号, 尾部覆盖)**: `{format_pool(multiticket.union)}`",
         "",
-        "## 📊 其它构造 (10 日日级回测对照)",
+        "## 📊 其它构造 (全部历史日级回测对照)",
         "",
         "| 策略 | size | 均值 | 命中率 | 95%CI | 判定 |",
         "|---|---:|---:|---:|---|---|",
@@ -241,10 +241,10 @@ def build_headline_md(
         "",
         "## 💡 诚实说明",
         "",
-        "- **不推 staple 共识**: 原 `top5_vote20` / 7-池硬投票 10 日命中率 ≈ 23.5% **低于随机** "
+        "- **不推 staple 共识**: 原 `top5_vote20` / 7-池硬投票 早期样本命中率 ≈ 23.5% **低于随机** "
         "(E80 负 edge 常客问题) — 已从头版降级。",
         "- **小样本警告**: 报告中 n=5 的 “P(≥8)=80%” 类数字是噪声, 勿当真。",
-        "- **EV 上限**: KL8 长期返奖率 ≈ 71%, 任何构造净负 EV; 这是娱乐级方差塑形, 不是投资 edge。",
+        "- **EV 上限**: KL8 长期返奖率 ≈57.5%, 任何构造净负 EV; 这是娱乐级方差塑形, 不是投资 edge。",
         _END,
         "",
     ]
@@ -358,7 +358,10 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     date_dir = os.path.join(args.pred_base, args.date)
-    actuals = load_actuals_by_date(args.data)
+    # E152: only draws before the target, so a re-run after the draw cannot leak it.
+    actuals = {
+        d: a for d, a in load_actuals_by_date(args.data).items() if d < args.date
+    }
 
     primary_today = _candidate_pool(date_dir, PRIMARY_POOL) or []
     pools, acts = collect_daily(args.pred_base, PRIMARY_POOL, actuals)

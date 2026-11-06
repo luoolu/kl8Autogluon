@@ -76,7 +76,7 @@ v6.11.0: E49 多策略对决 + calibrated_combo 上线 (2026-04-18)
   =====================================================================
   E49 测试 7 种新策略 vs 随机, 发现 calibrated_combo (E48 模板 ∪ CM_q0.6_ge8 信号)
   在 N=10 B=25 获得 **tail lift 7.32×** (3 jackpot 命中 vs 随机期望 0.41, p≈0.008).
-  EV lift CI 跨 1.0 不显著 (天花板 71%), 但 jackpot 频率显著提升.
+  EV lift CI 跨 1.0 不显著 (天花板 57.5%), 但 jackpot 频率显著提升.
 
   新增:
   1. `Tools/we_grid_picker.py::pick_calibrated_combo(date, budget=25, N=10)`
@@ -2339,7 +2339,7 @@ def generate_report(target_date, save=True):
                    for label, _ in n_hits)
     if _has_cm:
         _conf_label = "★★ 强推荐日"
-        _conf_desc = "CM_q0.6_ge8触发 (回测35.5%精度, 仅21%天出现)"
+        _conf_desc = "CM_q0.6_ge8触发 (旧回测35.5%未复现, 跟踪实测25.1%)"
     elif _has_wc:
         _conf_label = "★ 中推荐日"
         _conf_desc = "WC_q0.6_ge7触发 (回测30%精度)"
@@ -3083,7 +3083,7 @@ def generate_report(target_date, save=True):
         p("> - DOW: Sunday lift 2.36× (1 jackpot 主导), Tue/Wed/Thu/Fri/Sat 均显著 < 1")
         p("> - 多策略 (E49): freq_vote/recency/intersection lift 0.24-0.59 显著负 (摧毁多样性)")
         p("> ⚠ **diversification fix (2026-04-18)**: 修复后 q0.6/q0.7/q0.8 阈值差异消失, 一律 lift 1.05")
-        p("> 🎯 **核心洞见**: KL8 71% 返奖率天花板; **N=9 calibrated_combo 是当前最强 (lift 2.32×)** 但 CI 宽")
+        p("> 🎯 **核心洞见**: KL8 57.5% 返奖率天花板; **N=9 calibrated_combo 是当前最强 (lift 2.32×)** 但 CI 宽")
         p("> 📦 **建议使用**: 选10 first ¥50 + 选9 first ¥50 + N=10 cc ¥50 + **N=9 cc ¥50 = ¥200/天**")
         p("> 📚 完整: `experiments/e48b_/e49_/e50_/e51_results/`")
         p()

@@ -3753,7 +3753,8 @@ def _render_pool_table(title: str, results: list[PoolBacktest]) -> list[str]:
 
 
 def build_analysis(date: str) -> tuple[str, dict]:
-    actuals = load_actuals()
+    # E152: only draws before the target date; a re-run after the draw leaked it.
+    actuals = {d: a for d, a in load_actuals().items() if d < date}
     lstm_history = load_prediction_history(
         filename="lstm_predictions.csv", actuals=actuals
     )
@@ -8323,10 +8324,10 @@ def build_analysis(date: str) -> tuple[str, dict]:
         f"| `lstm_sel30_overdue2_32` (E77 size=32) | 32 | `{fmt_nums(today_sel30_overdue2_32_pool)}` |"
     )
     lines.append(
-        f"| `lstm_sel30_overdue5_35` (E77★★★ mean=9.49 P≥8=84.9% P≥10=48.5%) | 35 | `{fmt_nums(today_sel30_overdue5_35_pool)}` |"
+        f"| `lstm_sel30_overdue5_35` (E77; size=35 随机 mean 8.75, E152 实测 8.75) | 35 | `{fmt_nums(today_sel30_overdue5_35_pool)}` |"
     )
     lines.append(
-        f"| `lstm_sel32_overdue3_35` (E77★★ mean=9.42 P≥8=84.9% max=14) | 35 | `{fmt_nums(today_sel32_overdue3_35_pool)}` |"
+        f"| `lstm_sel32_overdue3_35` (E77; size=35 随机 mean 8.75) | 35 | `{fmt_nums(today_sel32_overdue3_35_pool)}` |"
     )
     # E79: cross-day staple penalty
     lines.append(
@@ -8457,7 +8458,7 @@ def build_analysis(date: str) -> tuple[str, dict]:
         "13. **E76 扩大池 size=28/30**: `sel25_overdue3_28` Pareto-dominate 所有 size=25 策略; `sel27_overdue3_30` mean=8.33 P(≥8)=63.6%; `sel25_overdue5_30` mean=8.33 P(≥8)=60.6%. 机制: selectivity排名23-30位仍有正得分, overdue补充提供正交多样性。"
     )
     lines.append(
-        "14. **E77 继续扩大至 size=32/35 — 新SOTA**: `sel30_overdue5_35` mean=9.49★★★ P(≥7)=100% P(≥8)=84.9% P(≥10)=48.5% max=13; `sel32_overdue3_35` mean=9.42 max=14 (新纪录); `sel27_overdue5_32` mean=8.85 P(≥8)=78.8%. 规律: size每增加5, mean+1.0; selectivity排名31-35号仍有正信号. **五轨 SOTA**: size=32 → `sel27_overdue5_32`; size=35 → `sel30_overdue5_35`."
+        "14. **E77 继续扩大至 size=32/35 — 新SOTA**: E152 复核: `sel30_overdue5_35` 实测 mean 8.75 P(≥8) 75.5%, 与随机 size-35 的 8.75 / 74.1% 一致; 当年的 9.49 / 84.9% 是窗口选择. 规律: size每增加5, mean+1.25 (E105 定理, 与选号无关). **五轨 SOTA**: size=32 → `sel27_overdue5_32`; size=35 → `sel30_overdue5_35`."
     )
     lines.append(
         "15. **E78 产品评分 + 更小池**: 新策略 `walk_forward_sel_product_pool` 和更小池. 关键结果: `sel15_overdue5_20` mean=5.90 P(≥8)=19.4% (2.04×) **Pareto-dominate 所有 size=20 先前策略** (E67 h256w50: mean=5.58, P≥8=19.2%); `sel17_overdue3_20` 首破 30% 密度 (mean=6.00). size=22: `sel_prod_b5_22` mean=6.45 > sel20_cold2_22 (6.36) 于同 P≥8=25.8%. **反直觉: product scoring 在 size=20 下 P≥8 跌至 6.5% (低于随机 9.5%!) — overdue 权重过大压制精确 sel 信号; size=22/25 product 有边际收益**."

@@ -7,7 +7,7 @@
 - 单注选k全中概率固定: P = C(20,k)/C(80,k), 与选号方法无关;
 - 唯一可操作的杠杆是**组合学**: 把 m 个候选号"全包"成 C(m,k) 注, 则
   P(至少一注全中) = P(池内命中数 X ≥ k), X ~ Hypergeom(80, 20, m) —
-  用钱换概率, EV 不变 (KL8 返奖率 ~71%);
+  用钱换概率, EV 不变 (KL8 返奖率 ~57.5%);
 - 本工具做三件事: ① 每档 k 给出当日单式推荐 (全方法投票 top-k, drop_yesterday,
   与 CONFIDENCE_CORE 同源); ② 给出全包池成本-概率表 (m 从 k 到 k+8);
   ③ 用全部历史预测日做无泄漏回测, 展示该策略各命中数的真实频率 vs 理论值。
@@ -74,14 +74,24 @@ def load_votes(day: str, forecast_dir: Path = FORECAST_DIR) -> Counter:
     votes: Counter = Counter()
     if not f.exists():
         return votes
+    seen: set[tuple[int, ...]] = set()
     for p in json.load(open(f)).get("predictions", []):
+        pool = []
         for x in p.get("numbers", []):
             try:
                 v = int(round(float(x)))
             except (TypeError, ValueError):
                 continue
             if 1 <= v <= N_UNIVERSE:
-                votes[v] += 1
+                pool.append(v)
+        key = tuple(sorted(set(pool)))
+        # E152: byte-identical pools under different names are one vote, not many
+        # (492 entries held 419 distinct pools; 73 aliases were double-counted).
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        for v in key:
+            votes[v] += 1
     return votes
 
 
@@ -180,8 +190,8 @@ def render_md(block: dict) -> str:
         "> **诚实声明**: 每号 i.i.d. Bernoulli(0.25) (20 次独立确认, 含 E117 出球顺序、"
         "E118 多彩种迁移)。单注选 k 全中概率与选号方法无关, 固定为 C(20,k)/C(80,k)。"
         "**唯一可操作的杠杆是组合学**: 全包一个 m 号小池, 用 C(m,k) 注把『池内命中 ≥ k』"
-        "全部兑换成全中 —— 概率按下表用钱购买, EV 不变 (KL8 返奖率 ~71%, 任何暗示 "
-        "EV>71% 的方案都是错的)。",
+        "全部兑换成全中 —— 概率按下表用钱购买, EV 不变 (KL8 返奖率 ~57.5%, 任何暗示 "
+        "EV>57.5% 的方案都是错的)。",
         "",
     ]
     for k, plan in sorted(block["plans"].items(), key=lambda kv: int(kv[0])):

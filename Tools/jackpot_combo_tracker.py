@@ -265,7 +265,7 @@ def render_markdown(today: str) -> str:
             lines.append("")
 
     lines.append("> **用法**: 150 组全下 = ¥750/天 (¥5/组), 48 天实证 P(≥7)=35% ± 12pp, P(≥8)=4% (漂移风险). "
-                 "与 LSTM 独立 (r=−0.06/+0.23), 可作单注 LSTM/WE10 补充. 不追求 EV (KL8 71% 返奖率天花板).")
+                 "与 LSTM 独立 (r=−0.06/+0.23), 可作单注 LSTM/WE10 补充. 不追求 EV (KL8 57.5% 返奖率天花板).")
     lines.append("")
     return "\n".join(lines)
 

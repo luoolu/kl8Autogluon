@@ -49,7 +49,7 @@ class TestTimeToHitTable:
 
     def test_expected_return_is_71_percent_of_cost(self) -> None:
         tbl = gp.time_to_hit_table(8, 4)
-        assert tbl["exp_return_71pct"] == pytest.approx(
+        assert tbl["exp_return"] == pytest.approx(
             tbl["exp_cost_to_hit"] * gp.RETURN_RATE
         )
 
@@ -112,7 +112,7 @@ class TestRendering:
         md = gp.render_md(block)
         assert md.strip()
         assert "25%" in md or "0.25" in md or "Bernoulli(0.25)" in md
-        assert "71%" in md
+        assert "57.5%" in md and "71%" not in md  # E139 measured return rate
         for k in gp.K_TARGETS:
             assert f"选{k}" in md
 

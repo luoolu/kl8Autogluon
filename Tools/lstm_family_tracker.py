@@ -476,7 +476,7 @@ def build_candidate_md(
     lines.append(
         "- 样本数以本次 walk-forward 表为准；策略经过历史筛选，仍需独立留出集或前瞻记录验证。"
     )
-    lines.append("- KL8 返奖率约 71%, 即便 ≥8 命中也不保证 EV>0.")
+    lines.append("- KL8 返奖率约 57.5%, 即便 ≥8 命中也不保证 EV>0.")
     lines.append(
         "- 多组最大命中频率上升可能来自尝试次数增加，不代表单池命中率或收益提高。"
     )
@@ -566,7 +566,8 @@ def main() -> None:
     args = ap.parse_args()
     target = args.date
 
-    actuals = load_actuals()
+    # E152: only draws before the target (a re-run after the draw used to leak it).
+    actuals = {d: a for d, a in load_actuals().items() if d < target}
     lstm_day, xlstm_day = collect_history(actuals)
 
     L = config_stats(lstm_day)
