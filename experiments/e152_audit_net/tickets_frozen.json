@@ -1,0 +1,583 @@
+{
+ "experiment": "E152",
+ "frozen_at": "2026-11-06T18:23:25+08:00",
+ "cutoff_issue": 2026295,
+ "target_issues": [
+  2026296,
+  2026325
+ ],
+ "scope": "not a prediction: any partition of 1..80 into eight 10-sets has the same jackpot probability; the camp preferences only choose which partition",
+ "constraints": {
+  "partition_of_1_80": true,
+  "no_consecutive_pair_in_ticket": true,
+  "max_per_slip_row_decade": 3,
+  "max_per_slip_column_last_digit": 3
+ },
+ "camps": {
+  "LSTM": {
+   "categories": [
+    "LSTM"
+   ],
+   "unique_pools": 48
+  },
+  "LSTM_Cov": {
+   "categories": [
+    "LSTM_Cov"
+   ],
+   "unique_pools": 48
+  },
+  "xLSTM": {
+   "categories": [
+    "xLSTM"
+   ],
+   "unique_pools": 40
+  },
+  "xLSTM_Cov": {
+   "categories": [
+    "xLSTM_Cov"
+   ],
+   "unique_pools": 40
+  },
+  "AutoGluon": {
+   "categories": [
+    "AutoGluon"
+   ],
+   "unique_pools": 82
+  },
+  "NF+Sparse+FoundationTS": {
+   "categories": [
+    "NeuralForecast",
+    "Sparse",
+    "FoundationTS"
+   ],
+   "unique_pools": 11
+  },
+  "DensityOptimizer": {
+   "categories": [
+    "DensityOptimizer"
+   ],
+   "unique_pools": 152
+  },
+  "Frequency_30_90_365": {
+   "windows": [
+    30,
+    90,
+    365
+   ],
+   "cutoff_issue": 2026295
+  }
+ },
+ "excluded_fallback_copies": [
+  "AG_AutoETS_",
+  "AG_DynamicOptimizedTheta_"
+ ],
+ "objective_vs_unconstrained_bound": [
+  65.0604,
+  66.6
+ ],
+ "tickets": [
+  {
+   "group": 1,
+   "camp": "LSTM",
+   "pick10": [
+    2,
+    10,
+    32,
+    34,
+    37,
+    50,
+    53,
+    59,
+    64,
+    73
+   ],
+   "pick9": [
+    2,
+    10,
+    34,
+    37,
+    50,
+    53,
+    59,
+    64,
+    73
+   ],
+   "pick8": [
+    2,
+    34,
+    37,
+    50,
+    53,
+    59,
+    64,
+    73
+   ],
+   "pick7": [
+    2,
+    34,
+    50,
+    53,
+    59,
+    64,
+    73
+   ],
+   "mean_camp_percentile": 0.7606,
+   "max_run": 1,
+   "n_le_31": 2,
+   "decades": [
+    2,
+    0,
+    0,
+    3,
+    1,
+    2,
+    1,
+    1
+   ]
+  },
+  {
+   "group": 2,
+   "camp": "LSTM_Cov",
+   "pick10": [
+    1,
+    5,
+    7,
+    12,
+    15,
+    18,
+    41,
+    52,
+    62,
+    71
+   ],
+   "pick9": [
+    1,
+    5,
+    7,
+    12,
+    15,
+    41,
+    52,
+    62,
+    71
+   ],
+   "pick8": [
+    1,
+    5,
+    7,
+    12,
+    15,
+    41,
+    52,
+    71
+   ],
+   "pick7": [
+    5,
+    7,
+    12,
+    15,
+    41,
+    52,
+    71
+   ],
+   "mean_camp_percentile": 0.8119,
+   "max_run": 1,
+   "n_le_31": 6,
+   "decades": [
+    3,
+    3,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "group": 3,
+   "camp": "xLSTM",
+   "pick10": [
+    4,
+    9,
+    13,
+    27,
+    35,
+    43,
+    56,
+    65,
+    68,
+    74
+   ],
+   "pick9": [
+    9,
+    13,
+    27,
+    35,
+    43,
+    56,
+    65,
+    68,
+    74
+   ],
+   "pick8": [
+    9,
+    13,
+    27,
+    35,
+    43,
+    56,
+    65,
+    68
+   ],
+   "pick7": [
+    9,
+    13,
+    27,
+    35,
+    43,
+    56,
+    65
+   ],
+   "mean_camp_percentile": 0.8219,
+   "max_run": 1,
+   "n_le_31": 4,
+   "decades": [
+    2,
+    1,
+    1,
+    1,
+    1,
+    1,
+    2,
+    1
+   ]
+  },
+  {
+   "group": 4,
+   "camp": "xLSTM_Cov",
+   "pick10": [
+    30,
+    36,
+    40,
+    49,
+    54,
+    63,
+    69,
+    72,
+    78,
+    80
+   ],
+   "pick9": [
+    30,
+    36,
+    40,
+    49,
+    54,
+    63,
+    69,
+    72,
+    80
+   ],
+   "pick8": [
+    30,
+    36,
+    40,
+    49,
+    54,
+    63,
+    69,
+    72
+   ],
+   "pick7": [
+    30,
+    36,
+    49,
+    54,
+    63,
+    69,
+    72
+   ],
+   "mean_camp_percentile": 0.7906,
+   "max_run": 1,
+   "n_le_31": 1,
+   "decades": [
+    0,
+    0,
+    1,
+    2,
+    1,
+    1,
+    2,
+    3
+   ]
+  },
+  {
+   "group": 5,
+   "camp": "AutoGluon",
+   "pick10": [
+    6,
+    8,
+    14,
+    23,
+    29,
+    31,
+    38,
+    42,
+    46,
+    67
+   ],
+   "pick9": [
+    6,
+    8,
+    14,
+    23,
+    29,
+    31,
+    42,
+    46,
+    67
+   ],
+   "pick8": [
+    6,
+    8,
+    23,
+    29,
+    31,
+    42,
+    46,
+    67
+   ],
+   "pick7": [
+    8,
+    23,
+    29,
+    31,
+    42,
+    46,
+    67
+   ],
+   "mean_camp_percentile": 0.8475,
+   "max_run": 1,
+   "n_le_31": 6,
+   "decades": [
+    2,
+    1,
+    2,
+    2,
+    2,
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "group": 6,
+   "camp": "NF+Sparse+FoundationTS",
+   "pick10": [
+    11,
+    16,
+    21,
+    25,
+    33,
+    44,
+    47,
+    58,
+    61,
+    75
+   ],
+   "pick9": [
+    11,
+    16,
+    21,
+    25,
+    33,
+    44,
+    58,
+    61,
+    75
+   ],
+   "pick8": [
+    11,
+    16,
+    21,
+    25,
+    33,
+    44,
+    61,
+    75
+   ],
+   "pick7": [
+    11,
+    16,
+    21,
+    25,
+    44,
+    61,
+    75
+   ],
+   "mean_camp_percentile": 0.9113,
+   "max_run": 1,
+   "n_le_31": 4,
+   "decades": [
+    0,
+    2,
+    2,
+    1,
+    2,
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "group": 7,
+   "camp": "DensityOptimizer",
+   "pick10": [
+    20,
+    26,
+    28,
+    39,
+    45,
+    48,
+    57,
+    70,
+    77,
+    79
+   ],
+   "pick9": [
+    20,
+    26,
+    28,
+    39,
+    45,
+    48,
+    57,
+    70,
+    77
+   ],
+   "pick8": [
+    20,
+    28,
+    39,
+    45,
+    48,
+    57,
+    70,
+    77
+   ],
+   "pick7": [
+    20,
+    28,
+    39,
+    48,
+    57,
+    70,
+    77
+   ],
+   "mean_camp_percentile": 0.9,
+   "max_run": 1,
+   "n_le_31": 3,
+   "decades": [
+    0,
+    1,
+    2,
+    1,
+    2,
+    1,
+    1,
+    2
+   ]
+  },
+  {
+   "group": 8,
+   "camp": "Frequency_30_90_365",
+   "pick10": [
+    3,
+    17,
+    19,
+    22,
+    24,
+    51,
+    55,
+    60,
+    66,
+    76
+   ],
+   "pick9": [
+    3,
+    17,
+    19,
+    24,
+    51,
+    55,
+    60,
+    66,
+    76
+   ],
+   "pick8": [
+    3,
+    17,
+    19,
+    24,
+    51,
+    55,
+    60,
+    66
+   ],
+   "pick7": [
+    3,
+    17,
+    19,
+    24,
+    51,
+    60,
+    66
+   ],
+   "mean_camp_percentile": 0.6623,
+   "max_run": 1,
+   "n_le_31": 5,
+   "decades": [
+    1,
+    2,
+    2,
+    0,
+    0,
+    3,
+    1,
+    1
+   ]
+  }
+ ],
+ "exact_odds": {
+  "10": {
+   "one_ticket_per_draw_one_in": 8911711,
+   "any_of_8_per_draw_one_in": 1113964,
+   "any_of_8_in_30_draws": 2.693050428814736e-05,
+   "any_of_8_in_30_draws_one_in": 37133
+  },
+  "9": {
+   "one_ticket_per_draw_one_in": 1380688,
+   "any_of_8_per_draw_one_in": 172586,
+   "any_of_8_in_30_draws": 0.0001738118227666563,
+   "any_of_8_in_30_draws_one_in": 5753
+  },
+  "8": {
+   "one_ticket_per_draw_one_in": 230115,
+   "any_of_8_per_draw_one_in": 28764,
+   "any_of_8_in_30_draws": 0.0010424328276997796,
+   "any_of_8_in_30_draws_one_in": 959
+  },
+  "7": {
+   "one_ticket_per_draw_one_in": 40979,
+   "any_of_8_per_draw_one_in": 5122,
+   "any_of_8_in_30_draws": 0.005840043856797927,
+   "any_of_8_in_30_draws_one_in": 171
+  }
+ },
+ "inputs_sha256": {
+  "Forecasted/kl8/2026-11-06/ALL_METHODS_PREDICTIONS.json": "b6a12f343ef6cc71950adfa3eb62f5ec21826aa67c04bcba3d83529ab4b87fce",
+  "kl8_draws_through_cutoff": "502532779a8e0bbc156d1dd94d6d354682f86a45036c0d96271bfbe1faac1924"
+ },
+ "sha256": "b82f047b8437e78475d0ddcb6fd9e061e027f745acae43a24d3e0376ac1a0e68"
+}
