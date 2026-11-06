@@ -1,5 +1,14 @@
 # Changelog
 
+## [4.74.0] - 2026-11-06
+
+### E152 — 全方法用法审计 + 8 组选十
+
+修复：AutoETS/DynamicOptimizedTheta 与 E90 Theta/ETS 静默回退 SeasonalNaive (numba 0.64.0 + 训练前预检)；TimesFM3 按分位均值而非中位数排序；PatchTST 改 Bernoulli；移除 NHITS；`_cov` 共用种子；OOM 误报；MSE 默认损失。
+报表：`PRECISION_REPORT`/`DAILY_SOTA` 每日被清空；reliable+ 加 BH-FDR (20 → 0)；剔除副本历史；E57/E97 入库；超几何尾概率；按池模拟的多池概率；精确不相交概率；投票去重；返奖率 57.5%；删除过期硬编码数字；补跑泄漏；缺失快照告警。
+新增 `experiments/e152_audit_net/` (精确概率、冻结票、前向审计、TimesFM3 复核)。1149 passed / 3 skipped。
+
+
 ## [4.73.1] - 2026-09-27
 
 ### E150 固定票跟踪：输入缺失时不冻结一次性分析
