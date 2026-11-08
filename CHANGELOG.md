@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.75.0] - 2026-11-08
+
+### E154 — AutoGluon 1.6.3 + paperswithcode 新方法
+
+AutoGluon 1.6.1 → 1.6.3 (`--no-deps`，同数据 107/108 池相同)；env 检查加 AG 版本与 torch/torchvision 配对。预注册回放 Timestral-209M / PathFM-125M / KGO 6 臂 + 融合 150 期：0/7 通过 (最小 q .88)，Brier 技能全负。新增 `Tools/timestral_predictor.py` 追踪流 (`FM_Timestral_*`，`--skip-timestral`)。8 组选十保持 E152 划分。1162 passed / 3 skipped。
+
+
 ## [4.74.1] - 2026-11-08
 
 ### E153 — 第二轮方法审计
