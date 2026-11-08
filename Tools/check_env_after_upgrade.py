@@ -1,6 +1,9 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""升级 AutoGluon 1.5.0 -> 1.6.1 后的依赖冒烟测试.
+"""AutoGluon 升级后的依赖冒烟测试 (1.5.0 -> 1.6.1 -> 1.6.3).
+
+E154 (2026-11-08): 1.6.3 只以 `--no-deps` 升级 7 个 autogluon.* 包 (其依赖上限与 1.6.1
+完全相同, 照常装会把 torch 2.14 降回 <2.14 并破坏 torchvision 配对)。
 
 这次升级连带换掉了 torch (2.9.1+cu128 -> 2.13+cu130)、transformers、gluonts,
 而 LSTM/xLSTM/NeuralForecast 整条日报管线都吃 torch。跑这个脚本确认它们没被搞坏,
@@ -11,6 +14,9 @@ from __future__ import annotations
 
 import sys
 import traceback
+
+MIN_AUTOGLUON = (1, 6, 3)
+TORCHVISION_FOR_TORCH = {"2.14": "0.29", "2.13": "0.28"}
 
 CHECKS: list[tuple[str, str]] = [
     ("autogluon.timeseries", "AutoGluon TimeSeries"),
@@ -43,6 +49,30 @@ def main() -> int:
         except Exception as exc:  # noqa: BLE001
             failed.append(mod_name)
             print(f"  FAIL {label:28s} {mod_name}: {type(exc).__name__}: {exc}")
+
+    try:
+        import autogluon.timeseries as agts
+        import torch
+        import torchvision
+
+        ag = tuple(int(x) for x in agts.__version__.split(".")[:3])
+        if ag < MIN_AUTOGLUON:
+            failed.append("autogluon-version")
+            print(f"  FAIL AutoGluon {agts.__version__} < 要求 {MIN_AUTOGLUON}")
+        tv_need = TORCHVISION_FOR_TORCH.get(".".join(torch.__version__.split(".")[:2]))
+        if tv_need and not torchvision.__version__.startswith(tv_need):
+            failed.append("torchvision-pair")
+            print(
+                f"  FAIL torch {torch.__version__} 需要 torchvision {tv_need}.x, "
+                f"实际 {torchvision.__version__} (见 2026-09-18 静默回归)"
+            )
+        else:
+            print(
+                f"  OK   torch {torch.__version__} / torchvision {torchvision.__version__}"
+            )
+    except Exception as exc:  # noqa: BLE001
+        failed.append("version-pins")
+        print(f"  FAIL 版本检查: {type(exc).__name__}: {exc}")
 
     print("\n=== CUDA ===")
     try:
@@ -117,7 +147,16 @@ def main() -> int:
             }
         )
         nf = NeuralForecast(
-            models=[NHITS(h=1, input_size=16, max_steps=2, enable_progress_bar=False)],
+            # devices=1: NF 默认用全部 GPU, 双卡时是 2 进程 DDP, 会把本脚本整个重跑一遍 (生产同理, 见 E152)
+            models=[
+                NHITS(
+                    h=1,
+                    input_size=16,
+                    max_steps=2,
+                    enable_progress_bar=False,
+                    devices=1,
+                )
+            ],
             freq=1,
         )
         nf.fit(df, verbose=False)
@@ -131,7 +170,11 @@ def main() -> int:
     if failed:
         print(f"存在问题: {failed}")
         return 1
-    print("全部通过 — LSTM/xLSTM/NeuralForecast 栈在 1.6.1 下完好")
+    import autogluon.timeseries as agts
+
+    print(
+        f"全部通过 — LSTM/xLSTM/NeuralForecast 栈在 AutoGluon {agts.__version__} 下完好"
+    )
     return 0
 
 

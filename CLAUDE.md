@@ -22,7 +22,10 @@ python Tools/run_daily.py --skip-fetch --skip-train
 
 Python: **3.11.4** (venv at `.venv/`). pytest and ruff are pre-installed.
 
-**AutoGluon 1.6.1+ is required** (upgraded from 1.5.0 on 2026-08-09; 1.5 is no longer supported).
+**AutoGluon 1.6.3+ is required** (1.5.0 → 1.6.1 on 2026-08-09; 1.6.1 → 1.6.3 on 2026-11-08, E154).
+1.6.3 was installed with `pip install --no-deps` on the seven `autogluon.*` packages: its dependency bounds are
+identical to 1.6.1, including `torch<2.14`, which the venv already exceeds (torch 2.14 works). A plain install would
+downgrade torch and break the torchvision pairing. Validation: same 11 models / 108 rows, 107/108 pools identical to 1.6.1.
 The stack is now `torch 2.14.0+cu130` + `torchvision 0.29.0+cu130` / `numpy 2.4.2` /
 `transformers 5.14` / `gluonts 0.17`. **torchvision must match torch and is not a declared
 dependency**: on 2026-09-18 a uv lock/sync (uv.lock rewritten 17:09, torch upgraded 17:12) moved

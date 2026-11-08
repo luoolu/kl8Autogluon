@@ -1,0 +1,13 @@
+{
+ "date": "2026-11-08",
+ "from": "autogluon 1.6.1",
+ "to": "autogluon 1.6.3 (pip --no-deps, 7 packages) + nltk 3.10.2 -> 3.10.3",
+ "unchanged": "torch 2.14.0+cu130, torchvision 0.29.0+cu130, numpy 2.4.2, transformers 5.14.1, gluonts 0.17.0, statsforecast 2.0.1, numba 0.64.0",
+ "reason_no_deps": "1.6.1 and 1.6.3 declare identical bounds for timeseries/common/features (incl. torch<2.14, already exceeded and working); a plain install would downgrade torch",
+ "target": "2026-11-08 (same data as the 05:00 production run)",
+ "models_trained": ["SeasonalNaive", "RecursiveTabular", "DirectTabular", "DynamicOptimizedTheta", "Chronos2", "Chronos2SmallFineTuned", "AutoETS", "Toto2", "TemporalFusionTransformer", "DeepAR", "WeightedEnsemble"],
+ "prediction_rows": {"1.6.1": 108, "1.6.3": 108},
+ "pools_identical": "107/108 (WeightedEnsemble q0.8 differs by 1 number)",
+ "statsforecast_fallback_warnings": 0,
+ "check_env_after_upgrade": "all OK"
+}
