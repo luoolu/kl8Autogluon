@@ -51,6 +51,11 @@ new transitive deps beyond the existing torch. The weights
 LoRA adapters cache under the gitignored `timesfm3_models/`; the daily step is
 skippable with `run_daily.py --skip-timesfm3` when there is no GPU / no HF access.
 
+**Timestral / PathFM (E154, 2026-11-08)** are installed with `pip install --no-deps` from GitHub
+(`mistralai/timestral`, `autogluon/PathFM`); neither moved torch. `Tools/timestral_predictor.py` is a daily
+tracking stream (`FM_Timestral_*`, NEGATIVE in replay; skip with `run_daily.py --skip-timestral`). PathFM weights are
+CC-BY-NC-4.0 and it is research-only (it echoes the previous draw on 0/1 data). Sources live in `~/ext_src/`.
+
 **Research-only foundation-model packages (E151, 2026-10-10)** also live in the main `.venv`:
 `tirex-ts 1.4.2`, `tirex-2 0.3.1` (its `flashrnn 1.0.8` sLSTM kernels were compiled locally with nvcc),
 `tinycast 1.0.0` (git) and `nanoforecast 0.2.0`. None of them moved torch/torchvision;
