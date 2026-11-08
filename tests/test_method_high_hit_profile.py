@@ -515,3 +515,37 @@ class TestRenderWindowedHighHit:
             }
         )
         assert isinstance(md, str) and "高命中" in md
+
+
+class TestSizeAwareNull:
+    """E153: one rate bar is 10-100x harder for big pools (P(>=45%): size 20 2.1%,
+    size 35 0.02%), so raw counts rank pools by size. Each window now carries the
+    random-pool expectation for the pool sizes it actually saw, and the tracked
+    list is ordered by the excess over that expectation."""
+
+    def test_null_tail_prob_matches_exact_hypergeometric(self):
+        assert abs(hp.null_tail_prob(20, 0.45) - 0.021024) < 1e-5  # P(X>=9)
+        assert abs(hp.null_tail_prob(20, 0.50) - 0.004743) < 1e-5  # P(X>=10)
+        assert abs(hp.null_tail_prob(35, 0.45) - 0.000191) < 1e-5  # P(X>=16)
+        assert hp.null_tail_prob(0, 0.45) == 0.0
+
+    def test_window_reports_null_expected_counts_by_actual_sizes(self):
+        hist = [("d1", 9, 20), ("d2", 3, 20), ("d3", 16, 35)]
+        w = hp.windowed_threshold_counts(hist, windows=(("all", 3),))["all"]
+        exp45 = 2 * hp.null_tail_prob(20, 0.45) + hp.null_tail_prob(35, 0.45)
+        assert abs(w["null_expected"]["45+"] - round(exp45, 4)) < 1e-9
+        assert w["counts"]["45+"] == 2
+
+    def test_tracked_sorted_by_excess_over_size_matched_null(self):
+        big = [(f"2026-01-{i + 1:02d}", 2, 35) for i in range(28)] + [
+            ("2026-01-29", 14, 35),
+            ("2026-01-30", 14, 35),
+        ]  # 2x40%+ at size 35: expected ~0.21
+        small = _hist([0.2] * 28 + [0.4, 0.4])  # 2x40%+ at size 20: expected ~2.1
+        stat = {"n_days": 30, "hit_rate": 0.25, "ci_lo": 0.2, "dead": False}
+        block = hp.build_windowed_high_hit_tracking(
+            {"small": small, "big": big}, {"small": stat, "big": stat}
+        )
+        assert [e["method"] for e in block["tracked"]] == ["big", "small"]
+        md = hp.render_windowed_high_hit_md(block)
+        assert "随机期望" in md

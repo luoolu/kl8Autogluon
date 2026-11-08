@@ -250,3 +250,37 @@ def test_every_model_predicts_a_probability_not_a_median(nf_module):
         assert model.loss.distribution == "Bernoulli", model.alias
         assert model.alias.endswith("_Bernoulli"), model.alias
     assert {m.alias for m in models} == {"DeepAR_Bernoulli", "PatchTST_Bernoulli"}
+
+
+def test_patchtst_returns_exact_probability_and_trains_to_calibration(nf_module):
+    """E153: PatchTST at max_steps=100 still sat near its sigmoid init (mean
+    probability 0.41, should be 0.25), and its alias column is the mean of 1000
+    Bernoulli samples: Spearman with the model's own probability was 0.39-0.89,
+    so the top 20 was largely Monte Carlo noise. Expose the exact probability
+    (``return_params``) and train PatchTST long enough to reach 0.25."""
+    models = nf_module._build_neural_forecast_models(max_steps=1)
+    for model in models:
+        assert model.loss.return_params is True, model.alias
+    patch = next(m for m in models if m.alias == "PatchTST_Bernoulli")
+    assert patch.max_steps >= nf_module.PATCHTST_MIN_STEPS >= 1000
+
+
+def test_extract_scores_prefers_exact_probability_column(nf_module):
+    preds = pd.DataFrame(
+        {
+            "unique_id": ["num_001", "num_002"],
+            "PatchTST_Bernoulli": [0.300, 0.200],  # sampled mean (noisy)
+            "PatchTST_Bernoulli-logits": [
+                0.21,
+                0.29,
+            ],  # NF names the prob column "-logits"
+        }
+    )
+    assert nf_module._extract_scores(preds, "PatchTST_Bernoulli") == {1: 0.21, 2: 0.29}
+
+
+def test_uncalibrated_models_are_dropped_loudly(nf_module, capsys):
+    ok = {n: 0.25 for n in range(1, 81)}
+    bad = {n: 0.41 for n in range(1, 81)}  # sums to 32.8, expected ~20
+    kept, dropped = nf_module.filter_uncalibrated_models({"A": ok, "B": bad})
+    assert set(kept) == {"A"} and dropped == ["B"]

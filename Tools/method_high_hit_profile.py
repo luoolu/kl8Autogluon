@@ -21,6 +21,8 @@ axis; missing predictions never shorten windows or become next-draw outcomes.
 
 from __future__ import annotations
 
+import math
+
 BASELINE = 0.25
 LOW = 0.40  # "40+" — i.e. >=8/20 (the broadest high-hit tier the user tracks)
 HIGH = 0.45  # "45+" — i.e. >=9/20
@@ -40,6 +42,26 @@ TREND_SHORT = 7  # recent-form short window (draws)
 TREND_LONG = 30  # longer baseline window (draws)
 TREND_EPS = 0.03  # |Δrate| below this reads as "flat"
 MIN_OCCURRENCES = 2  # "多次出现" = appeared at least this many times in a window
+
+
+UNIVERSE, DRAWN = 80, 20
+
+
+def null_tail_prob(size: int, threshold: float) -> float:
+    """P(a random size-``size`` pool reaches ``hits/size >= threshold``) — exact
+    hypergeometric (80 numbers, 20 drawn). E153: the same rate bar is 10-100x
+    harder for big pools (45%: size 20 -> 2.1%, size 35 -> 0.02%)."""
+    if size <= 0:
+        return 0.0
+    k_min = math.ceil(threshold * size - 1e-9)
+    total = math.comb(UNIVERSE, size)
+    return (
+        sum(
+            math.comb(DRAWN, k) * math.comb(UNIVERSE - DRAWN, size - k)
+            for k in range(max(k_min, 0), min(size, DRAWN) + 1)
+        )
+        / total
+    )
 
 
 def hit_rates_from_history(history: list[tuple]) -> list[float]:
@@ -310,7 +332,8 @@ def windowed_threshold_counts(
     """
     out: dict = {}
     for wlabel, w in windows:
-        seg = hit_rates_from_history(trailing_draw_history(history, w, draw_dates))
+        rows = trailing_draw_history(history, w, draw_dates)
+        seg = hit_rates_from_history(rows)
         expected = min(w, len(draw_dates)) if draw_dates is not None else len(seg)
         out[wlabel] = {
             "n": len(seg),
@@ -321,6 +344,11 @@ def windowed_threshold_counts(
             if seg
             else (None if draw_dates is not None else 0.0),
             "counts": {tl: sum(1 for r in seg if r >= tv) for tl, tv in thresholds},
+            # E153: expected count for random pools of the sizes actually seen.
+            "null_expected": {
+                tl: round(sum(null_tail_prob(row[2], tv) for row in rows), 4)
+                for tl, tv in thresholds
+            },
         }
     return out
 
@@ -438,11 +466,18 @@ def build_windowed_high_hit_tracking(
     def _month_counts(e: dict) -> dict:
         return e["windows"].get(month_label, {}).get("counts", {})
 
+    def _month_excess(e: dict, tier: str) -> float:
+        """Observed minus size-matched random expectation (E153)."""
+        w = e["windows"].get(month_label, {})
+        return w.get("counts", {}).get(tier, 0) - w.get("null_expected", {}).get(
+            tier, 0.0
+        )
+
     tracked.sort(
         key=lambda e: (
-            -_month_counts(e).get("50+", 0),
-            -_month_counts(e).get("45+", 0),
-            -_month_counts(e).get("40+", 0),
+            -round(_month_excess(e, "50+"), 6),
+            -round(_month_excess(e, "45+"), 6),
+            -round(_month_excess(e, "40+"), 6),
             -(
                 e["trend"]["rate_short"]
                 if e["trend"]["rate_short"] is not None
@@ -553,13 +588,16 @@ def render_windowed_high_hit_md(block: dict, top: int = 30) -> str:
     if tracked:
         shown = min(len(tracked), top)
         lines.append(
-            f"### 多次高命中明细 (共 {n_tracked} 个方法符合, 按高命中次数取前 {shown}; "
-            "每格 `50+/45+/40+` 次数)\n"
+            f"### 多次高命中明细 (共 {n_tracked} 个方法符合, 前 {shown}; "
+            "每格 `50+/45+/40+` 次数)\n\n"
+            "> 同一命中率门槛对不同大小的池难度差 10–100 倍 (≥45%: 20 号池随机 2.1%, "
+            "35 号池 0.02%)。「随机期望」= 同样大小的随机池在近1月的期望次数 (精确超几何); "
+            "排序按 实际−随机期望, 依次比较 50+→45+→40+ (E153)。\n"
         )
         head = "| 方法 | 类别 | " + " | ".join(w["label"] for w in windows)
-        head += " | 命中趋势(7v30) | 历史均 | CI下界 | 判定 |"
+        head += f" | {windows[-1]['label']}随机期望 | 命中趋势(7v30) | 历史均 | CI下界 | 判定 |"
         sep = "|------|------|" + "|".join([":---:"] * len(windows))
-        sep += "|------|------:|------:|------|"
+        sep += "|:---:|------|------:|------:|------|"
         lines.append(head)
         lines.append(sep)
         _lab = {
@@ -579,6 +617,12 @@ def render_windowed_high_hit_md(block: dict, top: int = 30) -> str:
                 cells.append(
                     f"{cc.get('50+', 0)}/{cc.get('45+', 0)}/{cc.get('40+', 0)}{coverage}"
                 )
+            ne = e["windows"].get(windows[-1]["label"], {}).get("null_expected", {})
+            null_cell = (
+                f"{ne.get('50+', 0):.2f}/{ne.get('45+', 0):.2f}/{ne.get('40+', 0):.2f}"
+                if ne
+                else "—"
+            )
             tr = e.get("trend", {})
             trend_cell = (
                 (
@@ -591,7 +635,7 @@ def render_windowed_high_hit_md(block: dict, top: int = 30) -> str:
             lines.append(
                 f"| {e['method'][:34]} | {e.get('category', '')} | "
                 + " | ".join(cells)
-                + f" | {trend_cell} | {e.get('hit_rate', 0):.1%} | "
+                + f" | {null_cell} | {trend_cell} | {e.get('hit_rate', 0):.1%} | "
                 f"{e.get('ci_lo', 0):.1%} | "
                 f"{_lab.get(e.get('label', ''), e.get('label', ''))} |"
             )

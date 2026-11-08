@@ -13,13 +13,16 @@ else 0``. Raw 0/1 targets cause Croston/ADIDA/IMAPA/Theta to degenerate into
 
 **Fix (v2)**: We smooth the binary series with Exponential Weighted Moving
 Average (EWM) at multiple spans (10, 20, 40) to produce continuous probability
-targets. Theta/ETS/NPTS then forecast the smoothed trend, producing meaningful
-predictions that don't simply copy the last draw.
+targets. Theta/NPTS then forecast the smoothed series.
 
-Models trained (AG 1.5.0):
-    - Theta (spans 10/20/40) — trend extrapolation on smoothed probability
-    - ETS (span 20) — exponential smoothing state-space model
-    - NPTS (spans 20/40) — non-parametric time series sampling
+E153 (measured): on an already smoothed series Theta forecasts about its last
+value, so Theta_sN ranks numbers by EWM(span N) itself (Spearman >= .996).
+Theta_s10 shares ~12/20 with the previous draw because a span-10 EWM weights
+the last draw at 18%. ETS_s20 equalled Theta_s20 every day and was removed.
+
+Models trained:
+    - Theta (spans 10/20/40) — in effect the EWM(span) ranking, see above
+    - NPTS (spans 20/40) — non-parametric sampling, 5000 samples (E153)
 
 Outputs (per target date):
     - ``sparse_predictions.csv``  — top-20 numbers per model row
@@ -66,8 +69,8 @@ EWM_SPANS: tuple[int, ...] = (10, 20, 40)
 
 # Models trained per EWM span. Croston/ADIDA/IMAPA are removed because they
 # degenerate to "repeat last observation" on 0/1 binary series (the root cause
-# of the "always copies last draw" bug). Theta/ETS produce meaningful forecasts
-# on the smoothed EWM target; NPTS provides an independent non-parametric signal.
+# of the "always copies last draw" bug). On the EWM target Theta reduces to the EWM ranking (E153);
+# NPTS provides a non-parametric signal.
 #
 # E152: every model disables AutoGluon's SeasonalNaive fallback. With verbosity=0
 # a failed Theta/ETS (statsforecast could not import under NumPy 2.4) silently
@@ -75,13 +78,20 @@ EWM_SPANS: tuple[int, ...] = (10, 20, 40)
 # the fallback a failure raises, the model is skipped with a [WARN], and the
 # Sparse entry count drops, which pipeline_health.py flags.
 _NO_FALLBACK = {"use_fallback_model": False}
+# E153: AutoGluon's NPTS reseeds np.random with 123 before every series and
+# averages 100 samples. With 100 samples the seed chose the pool (other seeds
+# kept 6-12 of the top 20, Spearman .31-.65), which is also why NPTS_s40 was the
+# most day-to-day stable pool in the library. 5000 samples: 15-18/20, rho >= .97.
+NPTS_SAMPLES = 5000
 SPARSE_MODELS: tuple[tuple[str, str, dict], ...] = (
     ("Theta_s10", "Theta", {"seasonal_period": 1, **_NO_FALLBACK}),
     ("Theta_s20", "Theta", {"seasonal_period": 1, **_NO_FALLBACK}),
     ("Theta_s40", "Theta", {"seasonal_period": 1, **_NO_FALLBACK}),
-    ("ETS_s20", "ETS", {**_NO_FALLBACK}),
-    ("NPTS_s20", "NPTS", {**_NO_FALLBACK}),
-    ("NPTS_s40", "NPTS", {**_NO_FALLBACK}),
+    # E153: ETS_s20 removed — its pool equalled Theta_s20 on every day checked.
+    # Theta/ETS on an already EWM-smoothed series forecast ~its last value, so
+    # Theta_sN ranks numbers by EWM(span N) (Spearman >= .996 with the EWM itself).
+    ("NPTS_s20", "NPTS", {"num_samples": NPTS_SAMPLES, **_NO_FALLBACK}),
+    ("NPTS_s40", "NPTS", {"num_samples": NPTS_SAMPLES, **_NO_FALLBACK}),
 )
 
 # Map model label → EWM span index (into EWM_SPANS)
@@ -89,7 +99,6 @@ _MODEL_SPAN: dict[str, int] = {
     "Theta_s10": 10,
     "Theta_s20": 20,
     "Theta_s40": 40,
-    "ETS_s20": 20,
     "NPTS_s20": 20,
     "NPTS_s40": 40,
 }
@@ -369,7 +378,7 @@ def write_sparse_markdown(
     lines: list[str] = []
     lines.append(f"# KL8 Sparse Statistical Predictions — {target_date}\n")
     lines.append(
-        "Models: AutoGluon TimeSeries — Theta + ETS + NPTS on EWM-smoothed targets\n"
+        "Models: AutoGluon TimeSeries — Theta + NPTS on EWM-smoothed targets\n"
     )
     lines.append(f"Training rows used: {n_draws_used} draws\n\n")
     lines.append(
@@ -424,8 +433,8 @@ def write_sparse_markdown(
     lines.append(
         "\n> Sparse statistical models use EWM-smoothed targets (not raw 0/1) to avoid\n"
         "> the Croston-family degeneration of repeating the last draw.\n> "
-        "Theta/ETS forecast the smoothed probability trend; NPTS provides\n> "
-        "a non-parametric independent signal.\n> "
+        "Theta_sN is in effect the EWM(span N) ranking (Spearman >= .996, E153); "
+        "NPTS averages 5000 samples of the smoothed history.\n> "
         "These signals are **uncorrelated by construction with LSTM/xLSTM** — "
         "useful for fusion & diversity testing.\n"
     )

@@ -42,6 +42,8 @@ BASELINE_RESETS: dict[str, str] = {
     "NeuralForecast": "2026-11-07",
     # E152: the size-0 ranked_seeds "pool" is gone; E57 is newly ingested.
     "E97_Hyper": "2026-11-07",
+    # E153: Sparse_ETS_s20 removed (pool identical to Sparse_Theta_s20).
+    "Sparse": "2026-11-09",
 }
 
 
@@ -276,7 +278,9 @@ def missing_previous_draw_snapshot(forecast_dir, date, draws_csv=DRAWS_CSV):
 
     try:
         with open(draws_csv, newline="") as fh:
-            prev = [row["date"] for row in csv.DictReader(fh) if row.get("date", "") < date]
+            prev = [
+                row["date"] for row in csv.DictReader(fh) if row.get("date", "") < date
+            ]
     except OSError:
         return None
     if not prev:

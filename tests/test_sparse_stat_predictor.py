@@ -10,6 +10,7 @@ These tests do **not** train AutoGluon models (too slow for CI) — they cover:
 The actual AG fit/predict path is exercised via an end-to-end smoke run gated
 by the ``KL8_RUN_SLOW`` env var.
 """
+
 from __future__ import annotations
 
 import csv
@@ -30,9 +31,7 @@ PRED_PATH = REPO_ROOT / "Tools" / "sparse_stat_predictor.py"
 @pytest.fixture(scope="module")
 def sparse_module(tmp_path_factory):
     """Load sparse_stat_predictor with DATA_FILE pointed to a synthetic csv."""
-    spec = importlib.util.spec_from_file_location(
-        "sparse_stat_predictor", PRED_PATH
-    )
+    spec = importlib.util.spec_from_file_location("sparse_stat_predictor", PRED_PATH)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -106,7 +105,9 @@ def test_build_timeseries_dataframe_structure(tmp_path, sparse_module):
 def test_sparse_timeseries_dataframe_uses_issue_numbers(tmp_path, sparse_module):
     csv_path = tmp_path / "synthetic_kl8.csv"
     _write_synthetic_kl8(csv_path, n_draws=80, seed=123)
-    binary, _, issues = sparse_module.load_kl8_binary_matrix_with_issues(data_path=csv_path)
+    binary, _, issues = sparse_module.load_kl8_binary_matrix_with_issues(
+        data_path=csv_path
+    )
 
     ts_df, _ = sparse_module.build_timeseries_dataframe(binary, time_index=issues)
     timestamps = ts_df.index.get_level_values("timestamp")
@@ -131,7 +132,7 @@ def test_top_k_handles_empty_scores(sparse_module):
 def test_write_sparse_predictions_csv_matches_lstm_schema(tmp_path, sparse_module):
     scores_by_model = {
         "Theta_s10": {n: float(81 - n) for n in range(1, 81)},  # top = 1,2,3,...
-        "NPTS_s20":  {n: float(n) for n in range(1, 81)},        # top = 80,79,...
+        "NPTS_s20": {n: float(n) for n in range(1, 81)},  # top = 80,79,...
     }
     out_path = sparse_module.write_sparse_predictions_csv(tmp_path, scores_by_model)
 
@@ -168,19 +169,29 @@ def test_write_sparse_scores_csv_has_80_number_cols(tmp_path, sparse_module):
         assert abs(recovered - (0.123 + n * 0.001)) < 1e-5
 
 
-def test_sparse_models_constant_lists_six_distinct_labels(sparse_module):
-    """The model registry should expose exactly 6 distinct labels (Theta×3, ETS, NPTS×2)."""
+def test_sparse_models_registry_has_no_duplicate_model(sparse_module):
+    """E153: ETS_s20 emitted exactly the Theta_s20 pool every day (both reduce to
+    the EWM-20 ranking, Spearman >= .996), so it was a duplicate vote. Five labels."""
     labels = [label for label, *_ in sparse_module.SPARSE_MODELS]
-    assert len(labels) == 6
-    assert len(set(labels)) == 6
-    assert {"NPTS_s20", "NPTS_s40", "ETS_s20"}.issubset(labels)
+    assert len(labels) == len(set(labels)) == 5
+    assert "ETS_s20" not in labels
+    assert {"NPTS_s20", "NPTS_s40"}.issubset(labels)
     assert sum(1 for label in labels if label.startswith("Theta_")) == 3
+
+
+def test_npts_uses_enough_samples_that_the_seed_does_not_pick_the_pool(sparse_module):
+    """E153: AutoGluon reseeds NPTS with 123 for every series and averages 100
+    samples. Other seeds kept only 6-12 of the top 20 (random: 5); at 5000
+    samples the top 20 kept 15-18 and Spearman rose from .31-.65 to >= .97."""
+    for label, key, hp in sparse_module.SPARSE_MODELS:
+        if key == "NPTS":
+            assert hp.get("num_samples", 100) >= 5000, label
 
 
 def test_write_sparse_markdown_includes_consensus_section(tmp_path, sparse_module):
     scores_by_model = {
         "Theta_s10": {n: float(n in {2, 6, 12, 13}) for n in range(1, 81)},
-        "NPTS_s20":  {n: float(n in {2, 5, 24, 27}) for n in range(1, 81)},
+        "NPTS_s20": {n: float(n in {2, 5, 24, 27}) for n in range(1, 81)},
     }
     md_path = sparse_module.write_sparse_markdown(
         tmp_path, "2026-05-02", scores_by_model, n_draws_used=1500
@@ -197,7 +208,9 @@ def test_write_sparse_markdown_includes_consensus_section(tmp_path, sparse_modul
     os.environ.get("KL8_RUN_SLOW") != "1",
     reason="end-to-end AG fit is slow; gated by KL8_RUN_SLOW=1",
 )
-def test_end_to_end_fit_predict_produces_real_outputs(tmp_path, monkeypatch, sparse_module):
+def test_end_to_end_fit_predict_produces_real_outputs(
+    tmp_path, monkeypatch, sparse_module
+):
     """Slow integration: fit a single Theta on 200 synthetic draws with EWM target."""
     csv_path = tmp_path / "synthetic_kl8.csv"
     _write_synthetic_kl8(csv_path, n_draws=200, seed=11)

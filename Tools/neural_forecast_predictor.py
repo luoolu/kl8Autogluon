@@ -76,6 +76,29 @@ NUMBER_UNIVERSE = 80
 TOP_K_OUT = 20
 
 
+# E153: PatchTST at max_steps=100 had barely left its sigmoid init (mean
+# probability 0.41 against 0.25). At 1000 steps it reaches 0.245 (about 13 s).
+PATCHTST_MIN_STEPS = 1000
+# A calibrated Bernoulli forecast over 80 numbers sums to about 20.
+SCORE_SUM_RANGE = (10.0, 30.0)
+# NF names the Bernoulli parameter column "-logits", but bernoulli_scale_decouple
+# has already applied the sigmoid: the column holds the probability itself.
+PROB_PARAM_SUFFIX = "-logits"
+
+
+def _bernoulli_loss():
+    """Bernoulli likelihood that also returns the exact predicted probability.
+
+    E153: the alias column is the mean of ``num_samples`` (1000) Bernoulli
+    draws. PatchTST's 80 probabilities differ by less than that Monte Carlo
+    noise in the bulk, so ranking by the sampled mean (Spearman 0.39-0.89
+    against the exact probability) chose the top 20 largely at random.
+    """
+    from neuralforecast.losses.pytorch import DistributionLoss
+
+    return DistributionLoss(distribution="Bernoulli", level=[80], return_params=True)
+
+
 def _build_neural_forecast_models(
     *, max_steps: int, hist_exog_list: list[str] | None = None
 ):
@@ -108,7 +131,7 @@ def _build_neural_forecast_models(
             lstm_n_layers=2,
             lstm_hidden_size=64,
             trajectory_samples=200,
-            loss=DistributionLoss(distribution="Bernoulli", level=[80]),
+            loss=_bernoulli_loss(),
             valid_loss=DistributionLoss(distribution="Bernoulli", level=[80]),
             alias="DeepAR_Bernoulli",
         ),
@@ -120,7 +143,7 @@ def _build_neural_forecast_models(
         # NeuralForecast 3.1.x: PatchTST/DeepAR raise on hist_exog_list even
         # though docstring suggests support. Only NHITS gets per-number covs.
         PatchTST(
-            **common,
+            **{**common, "max_steps": max(max_steps, PATCHTST_MIN_STEPS)},
             patch_len=4,
             stride=2,
             hidden_size=32,
@@ -128,7 +151,7 @@ def _build_neural_forecast_models(
             encoder_layers=2,
             # E152: was MAE (median ~0; scores averaged 0.115 and overlapped the
             # previous draw 11.3/20 vs 5.0 by chance).
-            loss=DistributionLoss(distribution="Bernoulli", level=[80]),
+            loss=_bernoulli_loss(),
             valid_loss=DistributionLoss(distribution="Bernoulli", level=[80]),
             alias="PatchTST_Bernoulli",
         ),
@@ -251,11 +274,15 @@ def load_kl8_binary_matrix_with_issues(
 def _extract_scores(preds_df: pd.DataFrame, model_alias: str) -> dict[int, float]:
     """Pull per-number expected next-step value from NF prediction frame.
 
+    E153: prefers ``<alias>-logits``, the exact Bernoulli probability returned
+    with ``return_params=True``, over the alias column (a sampled mean).
     DeepAR with DistributionLoss exposes a column equal to the alias (mean) —
     this is the per-number P(drawn) estimate. Point-forecast models like
     NHITS / PatchTST expose the same alias column with a continuous score.
     """
-    if model_alias not in preds_df.columns:
+    if model_alias + PROB_PARAM_SUFFIX in preds_df.columns:
+        col = model_alias + PROB_PARAM_SUFFIX
+    elif model_alias not in preds_df.columns:
         # Some NF distributions append "" suffix; fall back to first column starting with alias
         candidates = [c for c in preds_df.columns if c.startswith(model_alias)]
         if not candidates:
@@ -322,6 +349,26 @@ def last_draw_numbers(binary: np.ndarray) -> set[int]:
     if binary.shape[0] == 0:
         return set()
     return {i + 1 for i, flag in enumerate(binary[-1]) if int(flag) == 1}
+
+
+def filter_uncalibrated_models(
+    scores_by_model: dict[str, dict[int, float]],
+    score_range: tuple[float, float] = SCORE_SUM_RANGE,
+) -> tuple[dict[str, dict[int, float]], list[str]]:
+    """Drop models whose 80 probabilities do not sum to roughly 20 (E153)."""
+    lo, hi = score_range
+    kept, dropped = {}, []
+    for label, scores in scores_by_model.items():
+        total = float(sum(scores.values()))
+        if lo <= total <= hi:
+            kept[label] = scores
+        else:
+            dropped.append(label)
+            print(
+                f"  [ERROR] {label}: 80 probabilities sum to {total:.2f} "
+                f"(expected ~20) — not calibrated, dropped"
+            )
+    return kept, dropped
 
 
 def filter_persistence_echo_models(
@@ -486,6 +533,10 @@ def run_predictions(
     )
     if not scores_by_model:
         print("  [ERROR] All models failed.")
+        return None
+    scores_by_model, _uncalibrated = filter_uncalibrated_models(scores_by_model)
+    if not scores_by_model:
+        print("  [ERROR] No NF model produced calibrated probabilities.")
         return None
     scores_by_model, echo_models = filter_persistence_echo_models(
         scores_by_model,
