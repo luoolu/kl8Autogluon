@@ -23,6 +23,24 @@ def _numbers_from_row(row, cols):
     return sorted(nums)
 
 
+def load_timestral_predictions(base):
+    """E154: Timestral-209M tracking stream (FoundationTS, NEGATIVE in replay)."""
+    path = os.path.join(base, "timestral_predictions.csv")
+    if not os.path.exists(path):
+        return []
+    df = pd.read_csv(path)
+    cols = [c for c in df.columns if c.startswith("num_")]
+    return [
+        {
+            "method": f"FM_{row['model']}",
+            "category": "FoundationTS",
+            "size": len(_numbers_from_row(row, cols)),
+            "numbers": _numbers_from_row(row, cols),
+        }
+        for _, row in df.iterrows()
+    ]
+
+
 def duplicate_pool_groups(results):
     """Return exact duplicate number-pool groups across all methods.
 
@@ -135,6 +153,8 @@ def generate_summary(target_date: str):
             nums = _numbers_from_row(row, cols)
             results.append({'method': f"FM_{label}",
                             'category': 'FoundationTS', 'size': len(nums), 'numbers': nums})
+
+    results.extend(load_timestral_predictions(base))
 
     # 9. Density Optimizer strategies
     path = f"{base}/lstm_density_optimizer.json"

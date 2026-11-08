@@ -441,6 +441,20 @@ def run_pipeline(lottery_type, args):
             run_step("E142 TimesFM 3.0 预测 (零样本 + LoRA 微调)", tfm3_cmd)
         else:
             log("跳过 TimesFM 3.0 预测", "SKIP")
+        # E154: Timestral-209M (Mistral) 零样本, 单变量 + 多变量 → timestral_predictions.csv。
+        # 回放 NEGATIVE (top-10 2.507, BH q .88), 只作追踪流。
+        if not getattr(args, "skip_timestral", False):
+            timestral_cmd = [
+                sys.executable,
+                str(TOOLS_DIR / "timestral_predictor.py"),
+                "--date",
+                target_date,
+                "--cutoff",
+                target_date,
+            ]
+            run_step("E154 Timestral-209M 预测 (追踪流)", timestral_cmd)
+        else:
+            log("跳过 Timestral 预测", "SKIP")
         # 合并 LSTM+xLSTM SOTA configs (h256/512/1024 × w10/15/40/50) 到单独 CSV
         write_sota_configs_csv(target_date, config["pred_base"])
         # E67-E75: LSTM 密度优化器 (walk-forward 回测 + 今日号码池)
@@ -1048,6 +1062,11 @@ def main():
         "--skip-timesfm3",
         action="store_true",
         help="跳过 TimesFM 3.0 预测 (无 GPU / HuggingFace 不可达时使用)",
+    )
+    parser.add_argument(
+        "--skip-timestral",
+        action="store_true",
+        help="跳过 Timestral-209M 预测 (E154 追踪流; 未安装 timestral 或权重时使用)",
     )
     parser.add_argument(
         "--date", type=str, default=None, help="指定目标日期 (YYYY-MM-DD)"
