@@ -359,7 +359,11 @@ def run_pipeline(lottery_type, args):
                     _parts.append(f"{_short}={_st}")
                 log("信号健康: " + ", ".join(_parts[:6]))
             if _report.get("high_confidence_day"):
-                log(f"🔥 高置信日 — 连续命中{_report.get('hit_streak', '?')}天")
+                # 连续命中是事后描述: 开奖独立, 连中几天都不改变今天的概率 (E111)
+                log(
+                    f"Top-5 已连续 {_report.get('hit_streak', '?')} 天高于 25% 基线 "
+                    "(描述性, 不预示今日)"
+                )
         except Exception:
             pass
 
@@ -683,6 +687,28 @@ def run_pipeline(lottery_type, args):
             log(f"固定票跟踪:    {pred_dir / 'FIXED_TICKETS.md'}")
         except Exception as e:
             log(f"固定票跟踪失败 (见当日 FIXED_TICKETS.md), 继续其他报告: {e}", "ERROR")
+
+    # E155 选十分层网 (kl8 only): 冻结的 64 注 (8 层 × 8 注) 逐期结算, 并给出打 1..8 层的
+    # 精确头奖概率与同预算缩短周期的打法。不是预测, 只读开奖数据与冻结文件。
+    if lottery_type == "kl8":
+        try:
+            _sp.run(
+                [
+                    sys.executable,
+                    str(TOOLS_DIR / "jackpot_net.py"),
+                    "--date",
+                    target_date,
+                    "--data",
+                    str(data_file),
+                    "--forecast-dir",
+                    str(pred_base),
+                ],
+                check=True,
+                cwd=str(PROJECT_ROOT),
+            )
+            log(f"选十分层网:    {pred_dir / 'JACKPOT_NET.md'}")
+        except Exception as e:
+            log(f"选十分层网页面生成失败, 继续其他报告: {e}", "ERROR")
 
     # 命中趋势推荐 (E110, kl8 only): 捕获所有方法的多窗口命中趋势, surface 近期最热,
     # 并按目标分轨给出诚实组合方案 (冲命中数 vs 博命中率, 附 size-matched 概率)。
