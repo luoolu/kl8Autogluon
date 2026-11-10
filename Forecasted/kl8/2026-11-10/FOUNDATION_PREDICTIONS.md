@@ -39,4 +39,4 @@ Near-zero **score-variance** means the model assigns essentially the same probab
 - **≥2/4 models**: (27 numbers) 02, 03, 07, 09, 11, 12, 16, 18, 19, 21, 25, 27, 33, 35, 37, 41, 44, 49, 50, 51, 56, 60, 62, 66, 72, 73, 76
 
 
-> **Tracked signal stream — not wired into SOTA pool selection.** E112/E115/E135-E136/E141 have confirmed 29 times that KL8 per-number draws are indistinguishable from i.i.d. Bernoulli(0.25); a bigger or newer foundation model cannot extract signal that is not in a fair draw. Promotion requires the pre-registered E142 verdict (`experiments/e142_timesfm3/`) to clear a bootstrap 95% CI lower bound above 0.25 — nothing less.
+> **Tracked for the record — no evidence of signal.** The pre-registered E142 verdict (`experiments/e142_timesfm3/`) is NEGATIVE and the later walk-forward replays (E152/E153) likewise found no information beyond chance; these pools still enter the downstream cross-method tracking and rankings, and appearing there is not evidence of signal.

@@ -6,7 +6,7 @@
   "trend_window_k": 10,
   "iid_baseline": 0.25,
   "honesty": {
-    "pooled_rate": 0.2488,
+    "pooled_rate": 0.2519,
     "forward_hot_next_day": "≈0.25 (hot does not predict tomorrow)",
     "conflict": "10+ hits and 40%+ density can coincide as tail events: P(>=10/20)≈0.474%, P(>=10/25)≈3.7% under the random baseline. Larger pools raise expected hit count, while expected density remains 25%.",
     "combination_value": "size effect only (E105); hot-union ≈ random-union density."
@@ -32,6 +32,66 @@
       ],
       "aliases": [
         "xLSTM_cov_h64_w10cov"
+      ],
+      "alias_count": 1
+    },
+    {
+      "method": "AG_AutoETS_q0.3",
+      "category": "AG",
+      "n_days": 3,
+      "rate_5": 0.317,
+      "rate_10": 0.317,
+      "rate_20": 0.317,
+      "slope": -0.075,
+      "arrow": "📉",
+      "streak_40": 0,
+      "last_hits": [
+        6,
+        10,
+        3
+      ],
+      "aliases": [
+        "AG_AutoETS_q0.3"
+      ],
+      "alias_count": 1
+    },
+    {
+      "method": "AG_AutoETS_q0.1",
+      "category": "AG",
+      "n_days": 3,
+      "rate_5": 0.317,
+      "rate_10": 0.317,
+      "rate_20": 0.317,
+      "slope": -0.075,
+      "arrow": "📉",
+      "streak_40": 0,
+      "last_hits": [
+        8,
+        6,
+        5
+      ],
+      "aliases": [
+        "AG_AutoETS_q0.1"
+      ],
+      "alias_count": 1
+    },
+    {
+      "method": "AG_DynamicOptimizedTheta_q0.3",
+      "category": "AG",
+      "n_days": 3,
+      "rate_5": 0.317,
+      "rate_10": 0.317,
+      "rate_20": 0.317,
+      "slope": -0.125,
+      "arrow": "📉",
+      "streak_40": 0,
+      "last_hits": [
+        7,
+        10,
+        2
+      ],
+      "aliases": [
+        "AG_DynamicOptimizedTheta_q0.3"
       ],
       "alias_count": 1
     },
@@ -240,29 +300,6 @@
       ],
       "aliases": [
         "LSTM_h64_w15"
-      ],
-      "alias_count": 1
-    },
-    {
-      "method": "AG_AutoETS_q0.1",
-      "category": "AG",
-      "n_days": 20,
-      "rate_5": 0.35,
-      "rate_10": 0.295,
-      "rate_20": 0.268,
-      "slope": 0.0023,
-      "arrow": "→",
-      "streak_40": 0,
-      "last_hits": [
-        4,
-        8,
-        8,
-        8,
-        6,
-        5
-      ],
-      "aliases": [
-        "AG_AutoETS_q0.1"
       ],
       "alias_count": 1
     },
@@ -545,56 +582,10 @@
         "LSTM_h256_w60"
       ],
       "alias_count": 1
-    },
-    {
-      "method": "xLSTM_cov_h96_w10cov",
-      "category": "xLSTM",
-      "n_days": 20,
-      "rate_5": 0.3,
-      "rate_10": 0.29,
-      "rate_20": 0.275,
-      "slope": 0.001,
-      "arrow": "→",
-      "streak_40": 0,
-      "last_hits": [
-        0,
-        2,
-        9,
-        6,
-        6,
-        7
-      ],
-      "aliases": [
-        "xLSTM_cov_h96_w10cov"
-      ],
-      "alias_count": 1
-    },
-    {
-      "method": "xLSTM_cov_h128_w60cov",
-      "category": "xLSTM",
-      "n_days": 20,
-      "rate_5": 0.29,
-      "rate_10": 0.29,
-      "rate_20": 0.283,
-      "slope": 0.0004,
-      "arrow": "→",
-      "streak_40": 0,
-      "last_hits": [
-        4,
-        6,
-        4,
-        5,
-        8,
-        6
-      ],
-      "aliases": [
-        "xLSTM_cov_h128_w60cov"
-      ],
-      "alias_count": 1
     }
   ],
   "tldr": [
-    "- 🤝 **最互补的两个方法**: `xLSTM_h128_w15` + `xLSTM_cov_h256_w20cov` (重叠仅 1 号, 并集 39 号) — 想宽网冲命中**数**就并它俩.",
+    "- 🤝 **最互补的两个方法**: `AG_DynamicOptimizedTheta_q0.3` + `AG_TemporalFusion...ormer_q0.5` (重叠仅 0 号, 并集 40 号) — 想宽网冲命中**数**就并它俩.",
     "- 🔁 **没有“持续高命中”的方法**: 热连击平均只 **1.6 天** (=随机的 1.6 天), 高命中次日回落到 **25%** ≈ 25%. 追昨日热 = 追随机.",
     "- 🎯 **想博高命中率**: 主推小池 `rate_best_shot_8` (选 8, P(命中率≥35%)=**32%**; 期望命中率仍 25%, ≥35% 是幸运日).",
     "- 🎫 **想多中几个号**: 副轨 `count_chaser_40` (选 40, 期望命中 **10**, P(≥10)=**60%**; 命中率仍 ≈25%)."
@@ -602,19 +593,19 @@
   "persistence": {
     "hot_threshold": 0.3,
     "pooled": {
-      "n_methods": 326,
-      "n_runs": 14495,
-      "run_mean": 1.631,
+      "n_methods": 310,
+      "n_runs": 13863,
+      "run_mean": 1.632,
       "run_median": 1.0,
       "run_max": 10,
-      "p_run1": 0.606,
-      "p_run_ge3": 0.146,
+      "p_run1": 0.605,
+      "p_run_ge3": 0.147,
       "p_run_ge5": 0.02,
-      "lag1_autocorr": -0.0165,
+      "lag1_autocorr": -0.0149,
       "hot_day_prob": 0.3744,
       "iid_run_mean": 1.598,
-      "day_after_high_rate": 0.2525,
-      "day_after_high_n": 4435,
+      "day_after_high_rate": 0.2524,
+      "day_after_high_n": 4242,
       "overall_next_rate": 0.2528,
       "high_rate_threshold": 0.4
     },
@@ -720,6 +711,22 @@
   "complementary_pairs": {
     "complementary": [
       {
+        "method_a": "AG_DynamicOptimizedTheta_q0.3",
+        "method_b": "AG_TemporalFusionTransformer_q0.5",
+        "jaccard": 0.0,
+        "overlap": 0,
+        "union_size": 40,
+        "expected_union_hits": 10.0
+      },
+      {
+        "method_a": "AG_DynamicOptimizedTheta_q0.3",
+        "method_b": "AG_WeightedEnsemble_q0.3",
+        "jaccard": 0.026,
+        "overlap": 1,
+        "union_size": 39,
+        "expected_union_hits": 9.75
+      },
+      {
         "method_a": "xLSTM_h128_w15",
         "method_b": "xLSTM_cov_h256_w20cov",
         "jaccard": 0.026,
@@ -752,32 +759,16 @@
         "expected_union_hits": 9.5
       },
       {
-        "method_a": "AG_TemporalFusionTransformer_q0.5",
-        "method_b": "AG_TemporalFusionTransformer_q0.1",
+        "method_a": "AG_AutoETS_q0.1",
+        "method_b": "xLSTM_h96_w30",
         "jaccard": 0.053,
         "overlap": 2,
         "union_size": 38,
         "expected_union_hits": 9.5
       },
       {
-        "method_a": "AG_TemporalFusionTransformer_q0.5",
-        "method_b": "AG_Toto2_q0.3",
-        "jaccard": 0.053,
-        "overlap": 2,
-        "union_size": 38,
-        "expected_union_hits": 9.5
-      },
-      {
-        "method_a": "AG_WeightedEnsemble_q0.3",
-        "method_b": "xLSTM_h256_w20",
-        "jaccard": 0.053,
-        "overlap": 2,
-        "union_size": 38,
-        "expected_union_hits": 9.5
-      },
-      {
-        "method_a": "xLSTM_cov_h64_w10cov",
-        "method_b": "LSTM_h256_w30",
+        "method_a": "AG_DynamicOptimizedTheta_q0.3",
+        "method_b": "xLSTM_h64_w30",
         "jaccard": 0.053,
         "overlap": 2,
         "union_size": 38,
@@ -868,12 +859,12 @@
     ],
     "pooled": {
       "n_days": 293,
-      "n_methods": 318,
+      "n_methods": 310,
       "days_any_ge": 116,
-      "total_cells_ge": 319,
-      "mean_winners_on_hit_days": 2.75,
+      "total_cells_ge": 313,
+      "mean_winners_on_hit_days": 2.7,
       "max_winners_one_day": 33,
-      "per_cell_rate": 0.00559,
+      "per_cell_rate": 0.00555,
       "single_cell_rate": 0.0047,
       "iid_cell_rate": 2.2492686837538908e-05,
       "threshold": 10
@@ -897,7 +888,7 @@
     "multi": 2,
     "next_period_high_prob": 0.021024,
     "next_period_veryhigh_prob": 0.004743,
-    "n_tracked": 317,
+    "n_tracked": 305,
     "buckets": {
       "一周内": [
         {
@@ -989,91 +980,91 @@
           }
         },
         {
-          "method": "AG_DynamicOptimizedTheta_q0.3",
-          "category": "AG",
-          "windows": {
-            "一周内": {
-              "n": 6,
-              "expected_n": 7,
-              "missing_n": 1,
-              "coverage": 0.8571,
-              "n45": 1,
-              "n50": 1
-            },
-            "两周内": {
-              "n": 13,
-              "expected_n": 14,
-              "missing_n": 1,
-              "coverage": 0.9286,
-              "n45": 1,
-              "n50": 1
-            },
-            "一个月内": {
-              "n": 27,
-              "expected_n": 30,
-              "missing_n": 3,
-              "coverage": 0.9,
-              "n45": 1,
-              "n50": 1
-            }
-          },
-          "n45": 12,
-          "n50": 5,
-          "n_days": 166,
-          "avg_gap_days": 13.8,
-          "base_rate": 0.0723,
-          "draws_since_last": 1,
-          "trend": {
-            "arrow": "→",
-            "rate_short": 0.275,
-            "rate_long": 0.25,
-            "delta": 0.025,
-            "n_short": 6,
-            "n_long": 27
-          }
-        },
-        {
           "method": "AG_AutoETS_q0.3",
           "category": "AG",
           "windows": {
             "一周内": {
-              "n": 6,
+              "n": 3,
               "expected_n": 7,
-              "missing_n": 1,
-              "coverage": 0.8571,
+              "missing_n": 4,
+              "coverage": 0.4286,
               "n45": 1,
               "n50": 1
             },
             "两周内": {
-              "n": 13,
+              "n": 3,
               "expected_n": 14,
-              "missing_n": 1,
-              "coverage": 0.9286,
+              "missing_n": 11,
+              "coverage": 0.2143,
               "n45": 1,
               "n50": 1
             },
             "一个月内": {
-              "n": 27,
+              "n": 3,
               "expected_n": 30,
-              "missing_n": 3,
-              "coverage": 0.9,
+              "missing_n": 27,
+              "coverage": 0.1,
               "n45": 1,
               "n50": 1
             }
           },
-          "n45": 11,
-          "n50": 5,
-          "n_days": 166,
-          "avg_gap_days": 15.1,
-          "base_rate": 0.0663,
+          "n45": 1,
+          "n50": 1,
+          "n_days": 3,
+          "avg_gap_days": 3.0,
+          "base_rate": 0.3333,
           "draws_since_last": 1,
           "trend": {
             "arrow": "→",
-            "rate_short": 0.275,
-            "rate_long": 0.25,
-            "delta": 0.025,
-            "n_short": 6,
-            "n_long": 27
+            "rate_short": 0.3167,
+            "rate_long": 0.3167,
+            "delta": 0.0,
+            "n_short": 3,
+            "n_long": 3
+          }
+        },
+        {
+          "method": "AG_DynamicOptimizedTheta_q0.3",
+          "category": "AG",
+          "windows": {
+            "一周内": {
+              "n": 3,
+              "expected_n": 7,
+              "missing_n": 4,
+              "coverage": 0.4286,
+              "n45": 1,
+              "n50": 1
+            },
+            "两周内": {
+              "n": 3,
+              "expected_n": 14,
+              "missing_n": 11,
+              "coverage": 0.2143,
+              "n45": 1,
+              "n50": 1
+            },
+            "一个月内": {
+              "n": 3,
+              "expected_n": 30,
+              "missing_n": 27,
+              "coverage": 0.1,
+              "n45": 1,
+              "n50": 1
+            }
+          },
+          "n45": 1,
+          "n50": 1,
+          "n_days": 3,
+          "avg_gap_days": 3.0,
+          "base_rate": 0.3333,
+          "draws_since_last": 1,
+          "trend": {
+            "arrow": "→",
+            "rate_short": 0.3167,
+            "rate_long": 0.3167,
+            "delta": 0.0,
+            "n_short": 3,
+            "n_long": 3
           }
         },
         {
@@ -1607,91 +1598,91 @@
           }
         },
         {
-          "method": "AG_DynamicOptimizedTheta_q0.3",
-          "category": "AG",
-          "windows": {
-            "一周内": {
-              "n": 6,
-              "expected_n": 7,
-              "missing_n": 1,
-              "coverage": 0.8571,
-              "n45": 1,
-              "n50": 1
-            },
-            "两周内": {
-              "n": 13,
-              "expected_n": 14,
-              "missing_n": 1,
-              "coverage": 0.9286,
-              "n45": 1,
-              "n50": 1
-            },
-            "一个月内": {
-              "n": 27,
-              "expected_n": 30,
-              "missing_n": 3,
-              "coverage": 0.9,
-              "n45": 1,
-              "n50": 1
-            }
-          },
-          "n45": 12,
-          "n50": 5,
-          "n_days": 166,
-          "avg_gap_days": 13.8,
-          "base_rate": 0.0723,
-          "draws_since_last": 1,
-          "trend": {
-            "arrow": "→",
-            "rate_short": 0.275,
-            "rate_long": 0.25,
-            "delta": 0.025,
-            "n_short": 6,
-            "n_long": 27
-          }
-        },
-        {
           "method": "AG_AutoETS_q0.3",
           "category": "AG",
           "windows": {
             "一周内": {
-              "n": 6,
+              "n": 3,
               "expected_n": 7,
-              "missing_n": 1,
-              "coverage": 0.8571,
+              "missing_n": 4,
+              "coverage": 0.4286,
               "n45": 1,
               "n50": 1
             },
             "两周内": {
-              "n": 13,
+              "n": 3,
               "expected_n": 14,
-              "missing_n": 1,
-              "coverage": 0.9286,
+              "missing_n": 11,
+              "coverage": 0.2143,
               "n45": 1,
               "n50": 1
             },
             "一个月内": {
-              "n": 27,
+              "n": 3,
               "expected_n": 30,
-              "missing_n": 3,
-              "coverage": 0.9,
+              "missing_n": 27,
+              "coverage": 0.1,
               "n45": 1,
               "n50": 1
             }
           },
-          "n45": 11,
-          "n50": 5,
-          "n_days": 166,
-          "avg_gap_days": 15.1,
-          "base_rate": 0.0663,
+          "n45": 1,
+          "n50": 1,
+          "n_days": 3,
+          "avg_gap_days": 3.0,
+          "base_rate": 0.3333,
           "draws_since_last": 1,
           "trend": {
             "arrow": "→",
-            "rate_short": 0.275,
-            "rate_long": 0.25,
-            "delta": 0.025,
-            "n_short": 6,
-            "n_long": 27
+            "rate_short": 0.3167,
+            "rate_long": 0.3167,
+            "delta": 0.0,
+            "n_short": 3,
+            "n_long": 3
+          }
+        },
+        {
+          "method": "AG_DynamicOptimizedTheta_q0.3",
+          "category": "AG",
+          "windows": {
+            "一周内": {
+              "n": 3,
+              "expected_n": 7,
+              "missing_n": 4,
+              "coverage": 0.4286,
+              "n45": 1,
+              "n50": 1
+            },
+            "两周内": {
+              "n": 3,
+              "expected_n": 14,
+              "missing_n": 11,
+              "coverage": 0.2143,
+              "n45": 1,
+              "n50": 1
+            },
+            "一个月内": {
+              "n": 3,
+              "expected_n": 30,
+              "missing_n": 27,
+              "coverage": 0.1,
+              "n45": 1,
+              "n50": 1
+            }
+          },
+          "n45": 1,
+          "n50": 1,
+          "n_days": 3,
+          "avg_gap_days": 3.0,
+          "base_rate": 0.3333,
+          "draws_since_last": 1,
+          "trend": {
+            "arrow": "→",
+            "rate_short": 0.3167,
+            "rate_long": 0.3167,
+            "delta": 0.0,
+            "n_short": 3,
+            "n_long": 3
           }
         },
         {
@@ -4283,7 +4274,7 @@
     "threshold": 0.35,
     "n_methods_today": 385,
     "n_unique_pools_today": 334,
-    "n_methods_ge35": 4,
+    "n_methods_ge35": 3,
     "best_recent_rate": 0.38,
     "best_shot_size": 8,
     "best_shot_p35": 0.3171
@@ -4294,10 +4285,10 @@
       "goal": "主推: 最大化 P(命中率≥35%) 的小池 (选8; 期望仍25%, ≥35%=幸运日)",
       "pool": [
         2,
-        6,
         9,
         12,
-        13,
+        27,
+        35,
         50,
         63,
         71
@@ -4309,6 +4300,9 @@
       "p_40pct": 0.1023,
       "methods_used": [
         "xLSTM_cov_h64_w10cov",
+        "AG_AutoETS_q0.3",
+        "AG_AutoETS_q0.1",
+        "AG_DynamicOptimizedTheta_q0.3",
         "xLSTM_h96_w50",
         "xLSTM_h128_w7",
         "LSTM_cov_h192_w40",
@@ -4318,11 +4312,8 @@
         "xLSTM_h64_w60",
         "xLSTM_h64_w30",
         "LSTM_h64_w15",
-        "AG_AutoETS_q0.1",
         "xLSTM_h64_w5",
-        "AG_TemporalFusionTransformer_q0.5",
-        "FM_TimesFM3_ft",
-        "xLSTM_h64_w15"
+        "AG_TemporalFusionTransformer_q0.5"
       ]
     },
     {
@@ -4330,23 +4321,23 @@
       "goal": "标准 size-20 单注 (P(≥35%)≈18%; 期望命中率仍25%)",
       "pool": [
         2,
+        5,
         6,
         7,
         9,
         12,
         13,
-        14,
+        15,
         21,
-        24,
         27,
         35,
-        37,
         39,
-        41,
         50,
+        53,
         54,
         56,
         57,
+        58,
         63,
         71
       ],
@@ -4357,6 +4348,9 @@
       "p_40pct": 0.0709,
       "methods_used": [
         "xLSTM_cov_h64_w10cov",
+        "AG_AutoETS_q0.3",
+        "AG_AutoETS_q0.1",
+        "AG_DynamicOptimizedTheta_q0.3",
         "xLSTM_h96_w50",
         "xLSTM_h128_w7",
         "LSTM_cov_h192_w40",
@@ -4366,11 +4360,8 @@
         "xLSTM_h64_w60",
         "xLSTM_h64_w30",
         "LSTM_h64_w15",
-        "AG_AutoETS_q0.1",
         "xLSTM_h64_w5",
-        "AG_TemporalFusionTransformer_q0.5",
-        "FM_TimesFM3_ft",
-        "xLSTM_h64_w15"
+        "AG_TemporalFusionTransformer_q0.5"
       ]
     },
     {
@@ -4379,44 +4370,44 @@
       "pool": [
         1,
         2,
-        3,
-        4,
+        5,
         6,
         7,
+        8,
         9,
         11,
         12,
         13,
         14,
         15,
+        16,
         18,
+        19,
         21,
-        24,
+        22,
+        23,
+        25,
         27,
         29,
+        31,
         33,
         35,
-        36,
-        38,
+        37,
         39,
         40,
         41,
         43,
-        44,
+        45,
+        47,
         50,
-        53,
         54,
-        55,
         57,
-        62,
+        58,
         63,
         64,
-        65,
-        66,
         67,
-        69,
         71,
-        72
+        75
       ],
       "size": 40,
       "expected_hits": 10.0,
@@ -4425,8 +4416,8 @@
       "p_40pct": 0.0019,
       "methods_used": [
         "xLSTM_cov_h64_w10cov",
-        "xLSTM_h96_w50",
-        "xLSTM_h128_w7"
+        "AG_AutoETS_q0.3",
+        "AG_AutoETS_q0.1"
       ]
     }
   ],
@@ -4522,24 +4513,24 @@
     {
       "strategy": "hot_top1",
       "kind": "事前可选 (单一最热方法)",
-      "mean_rate": 0.2516,
-      "days_ge40": 0.0683,
-      "days_ge50": 0.0072,
+      "mean_rate": 0.2502,
+      "days_ge40": 0.0647,
+      "days_ge50": 0.0036,
       "n_days": 278
     },
     {
       "strategy": "hot_consensus20",
       "kind": "事前可选 (热门共识投票)",
-      "mean_rate": 0.2516,
-      "days_ge40": 0.0719,
-      "days_ge50": 0.0036,
+      "mean_rate": 0.2531,
+      "days_ge40": 0.0683,
+      "days_ge50": 0.0108,
       "n_days": 278
     },
     {
       "strategy": "global_vote20",
       "kind": "事前可选 (全方法共识投票)",
-      "mean_rate": 0.2549,
-      "days_ge40": 0.0576,
+      "mean_rate": 0.2534,
+      "days_ge40": 0.054,
       "days_ge50": 0.0072,
       "n_days": 278
     },

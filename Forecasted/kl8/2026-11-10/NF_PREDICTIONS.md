@@ -5,7 +5,7 @@ Models: NeuralForecast — DeepAR / PatchTST, Bernoulli likelihood
 Training rows used: 2120 draws
 
 
-Time index: original KL8 issue number (`issue`) with integer `freq=1`
+Time index: KL8 issue ordinal (期号序位 — the rank of `issue`, not the raw issue number) with integer `freq=1`
 
 
 ## Top-20 by model
@@ -22,4 +22,4 @@ Time index: original KL8 issue number (`issue`) with integer `freq=1`
 - **≥1/2 models**: (34 numbers) 02, 07, 08, 13, 15, 20, 21, 24, 25, 30, 32, 33, 35, 36, 38, 42, 43, 44, 45, 48, 49, 50, 51, 54, 57, 59, 64, 65, 67, 70, 71, 72, 76, 77
 
 
-> **Preview signal — not yet integrated into SOTA recommender.** DeepAR / NHITS / PatchTST are deep models with very different inductive biases from BiLSTM / mLSTM. We accumulate ≥30 days of history before deciding whether they add value beyond E88 SOTA.
+> **Tracked for the record — no evidence of signal.** The scored daily record of these NeuralForecast streams and the E153 PatchTST replay (after the E152 usage audit) found no information beyond chance; their pools still enter the downstream cross-method tracking and rankings, and appearing there is not evidence of signal.

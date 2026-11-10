@@ -3,17 +3,6 @@
  "horizon": 5,
  "method_trend_top": [
   {
-   "method": "AG_DynamicOptimizedTheta_q0.3",
-   "category": "AG",
-   "n_days": 166,
-   "freq_45": 0.0723,
-   "freq_50": 0.0301,
-   "n45": 12,
-   "n50": 5,
-   "avg_gap_days": 13.8,
-   "trend": "→"
-  },
-  {
    "method": "AG_Toto2_q0.6",
    "category": "AG",
    "n_days": 85,
@@ -22,17 +11,6 @@
    "n45": 6,
    "n50": 0,
    "avg_gap_days": 14.2,
-   "trend": "→"
-  },
-  {
-   "method": "AG_AutoETS_q0.3",
-   "category": "AG",
-   "n_days": 166,
-   "freq_45": 0.0663,
-   "freq_50": 0.0301,
-   "n45": 11,
-   "n50": 5,
-   "avg_gap_days": 15.1,
    "trend": "→"
   },
   {
@@ -133,98 +111,104 @@
    "n50": 2,
    "avg_gap_days": 20.8,
    "trend": "📈"
+  },
+  {
+   "method": "LSTM_cov_h192_w40",
+   "category": "LSTM",
+   "n_days": 166,
+   "freq_45": 0.0482,
+   "freq_50": 0.006,
+   "n45": 8,
+   "n50": 1,
+   "avg_gap_days": 20.8,
+   "trend": "📈"
+  },
+  {
+   "method": "xLSTM_cov_h64_w7cov",
+   "category": "xLSTM",
+   "n_days": 166,
+   "freq_45": 0.0482,
+   "freq_50": 0.006,
+   "n45": 8,
+   "n50": 1,
+   "avg_gap_days": 20.8,
+   "trend": "→"
   }
  ],
  "predicted_methods": [
-  "AG_DynamicOptimizedTheta_q0.3",
   "AG_Toto2_q0.6",
-  "AG_AutoETS_q0.3",
   "FM_TimesFM3_zeroshot",
   "xLSTM_h64_w7",
   "DensityOpt_lstm_core15_cold5_vote20",
   "xLSTM_h64_w15",
-  "xLSTM_cov_h256_w60cov"
+  "xLSTM_cov_h256_w60cov",
+  "xLSTM_h128_w15",
+  "LSTM_cov_h128_w5"
  ],
+ "n_methods_ranked": 358,
+ "min_history_days": 60,
+ "null_freq_45": 0.021024050306786765,
  "per_period": [
   {
    "offset": 0,
    "intersection": [
-    27,
-    2,
     12,
-    19,
-    71,
+    27,
+    54,
+    63,
+    2,
     7,
     9,
-    11,
-    16,
-    54,
-    58,
-    62,
-    63,
-    72,
-    5,
-    14,
     15,
+    16,
+    34,
+    41,
+    53,
+    71,
+    72,
+    6,
+    11,
+    14,
+    18,
+    19,
     20,
     24,
     25,
-    36,
-    38,
+    33,
     44,
-    53,
+    57,
+    62,
     65,
     66,
-    75,
-    6,
-    18,
-    22,
-    23,
-    31,
-    33,
-    34,
-    35,
+    73,
+    79,
+    5,
+    10,
+    36,
+    38,
     40,
-    41,
     43,
-    46,
-    47,
-    49,
+    48,
     50,
     52,
     56,
-    67,
-    73,
-    78,
-    79
+    58,
+    69,
+    78
    ],
    "high_density": [
     {
      "n": 27,
-     "votes": 6,
-     "temp": "hot",
-     "overdue": 1,
-     "score": 6.15
-    },
-    {
-     "n": 2,
      "votes": 5,
      "temp": "hot",
      "overdue": 1,
      "score": 5.15
     },
     {
-     "n": 19,
+     "n": 63,
      "votes": 5,
      "temp": "hot",
-     "overdue": 3,
-     "score": 5.15
-    },
-    {
-     "n": 71,
-     "votes": 5,
-     "temp": "hot",
-     "overdue": 3,
+     "overdue": 0,
      "score": 5.15
     },
     {
@@ -233,6 +217,20 @@
      "temp": "cold",
      "overdue": 1,
      "score": 5.0
+    },
+    {
+     "n": 54,
+     "votes": 5,
+     "temp": "mid",
+     "overdue": 3,
+     "score": 5.0
+    },
+    {
+     "n": 2,
+     "votes": 4,
+     "temp": "hot",
+     "overdue": 1,
+     "score": 4.15
     },
     {
      "n": 7,
@@ -249,13 +247,6 @@
      "score": 4.15
     },
     {
-     "n": 11,
-     "votes": 4,
-     "temp": "hot",
-     "overdue": 2,
-     "score": 4.15
-    },
-    {
      "n": 16,
      "votes": 4,
      "temp": "hot",
@@ -263,17 +254,24 @@
      "score": 4.15
     },
     {
-     "n": 58,
+     "n": 34,
      "votes": 4,
      "temp": "hot",
-     "overdue": 1,
+     "overdue": 3,
      "score": 4.15
     },
     {
-     "n": 63,
+     "n": 41,
      "votes": 4,
      "temp": "hot",
-     "overdue": 0,
+     "overdue": 2,
+     "score": 4.15
+    },
+    {
+     "n": 71,
+     "votes": 4,
+     "temp": "hot",
+     "overdue": 3,
      "score": 4.15
     },
     {
@@ -284,24 +282,31 @@
      "score": 4.15
     },
     {
-     "n": 54,
+     "n": 15,
      "votes": 4,
-     "temp": "mid",
+     "temp": "cold",
      "overdue": 3,
      "score": 4.0
     },
     {
-     "n": 62,
+     "n": 53,
      "votes": 4,
      "temp": "cold",
      "overdue": 6,
      "score": 4.0
     },
     {
-     "n": 5,
+     "n": 11,
      "votes": 3,
      "temp": "hot",
-     "overdue": 1,
+     "overdue": 2,
+     "score": 3.15
+    },
+    {
+     "n": 19,
+     "votes": 3,
+     "temp": "hot",
+     "overdue": 3,
      "score": 3.15
     },
     {
@@ -309,13 +314,6 @@
      "votes": 3,
      "temp": "hot",
      "overdue": 0,
-     "score": 3.15
-    },
-    {
-     "n": 36,
-     "votes": 3,
-     "temp": "hot",
-     "overdue": 1,
      "score": 3.15
     },
     {
@@ -333,10 +331,10 @@
      "score": 3.15
     },
     {
-     "n": 75,
+     "n": 73,
      "votes": 3,
      "temp": "hot",
-     "overdue": 1,
+     "overdue": 0,
      "score": 3.15
     }
    ],
@@ -346,82 +344,63 @@
   {
    "offset": 1,
    "intersection": [
-    27,
-    2,
     12,
-    19,
-    71,
+    27,
+    54,
+    63,
+    2,
     7,
     9,
-    11,
-    16,
-    54,
-    58,
-    62,
-    63,
-    72,
-    5,
-    14,
     15,
+    16,
+    34,
+    41,
+    53,
+    71,
+    72,
+    6,
+    11,
+    14,
+    18,
+    19,
     20,
     24,
     25,
-    36,
-    38,
+    33,
     44,
-    53,
+    57,
+    62,
     65,
     66,
-    75,
-    6,
-    18,
-    22,
-    23,
-    31,
-    33,
-    34,
-    35,
+    73,
+    79,
+    5,
+    10,
+    36,
+    38,
     40,
-    41,
     43,
-    46,
-    47,
-    49,
+    48,
     50,
     52,
     56,
-    67,
-    73,
-    78,
-    79
+    58,
+    69,
+    78
    ],
    "high_density": [
     {
      "n": 27,
-     "votes": 6,
-     "temp": "hot",
-     "overdue": 1,
-     "score": 6.15
-    },
-    {
-     "n": 2,
      "votes": 5,
      "temp": "hot",
      "overdue": 1,
      "score": 5.15
     },
     {
-     "n": 19,
+     "n": 63,
      "votes": 5,
      "temp": "hot",
-     "overdue": 3,
-     "score": 5.15
-    },
-    {
-     "n": 71,
-     "votes": 5,
-     "temp": "hot",
-     "overdue": 3,
+     "overdue": 0,
      "score": 5.15
     },
     {
@@ -430,6 +409,20 @@
      "temp": "cold",
      "overdue": 1,
      "score": 5.0
+    },
+    {
+     "n": 54,
+     "votes": 5,
+     "temp": "mid",
+     "overdue": 3,
+     "score": 5.0
+    },
+    {
+     "n": 2,
+     "votes": 4,
+     "temp": "hot",
+     "overdue": 1,
+     "score": 4.15
     },
     {
      "n": 7,
@@ -446,13 +439,6 @@
      "score": 4.15
     },
     {
-     "n": 11,
-     "votes": 4,
-     "temp": "hot",
-     "overdue": 2,
-     "score": 4.15
-    },
-    {
      "n": 16,
      "votes": 4,
      "temp": "hot",
@@ -460,17 +446,24 @@
      "score": 4.15
     },
     {
-     "n": 58,
+     "n": 34,
      "votes": 4,
      "temp": "hot",
-     "overdue": 1,
+     "overdue": 3,
      "score": 4.15
     },
     {
-     "n": 63,
+     "n": 41,
      "votes": 4,
      "temp": "hot",
-     "overdue": 0,
+     "overdue": 2,
+     "score": 4.15
+    },
+    {
+     "n": 71,
+     "votes": 4,
+     "temp": "hot",
+     "overdue": 3,
      "score": 4.15
     },
     {
@@ -481,24 +474,31 @@
      "score": 4.15
     },
     {
-     "n": 54,
+     "n": 15,
      "votes": 4,
-     "temp": "mid",
+     "temp": "cold",
      "overdue": 3,
      "score": 4.0
     },
     {
-     "n": 62,
+     "n": 53,
      "votes": 4,
      "temp": "cold",
      "overdue": 6,
      "score": 4.0
     },
     {
-     "n": 5,
+     "n": 11,
      "votes": 3,
      "temp": "hot",
-     "overdue": 1,
+     "overdue": 2,
+     "score": 3.15
+    },
+    {
+     "n": 19,
+     "votes": 3,
+     "temp": "hot",
+     "overdue": 3,
      "score": 3.15
     },
     {
@@ -506,13 +506,6 @@
      "votes": 3,
      "temp": "hot",
      "overdue": 0,
-     "score": 3.15
-    },
-    {
-     "n": 36,
-     "votes": 3,
-     "temp": "hot",
-     "overdue": 1,
      "score": 3.15
     },
     {
@@ -530,95 +523,76 @@
      "score": 3.15
     },
     {
-     "n": 75,
+     "n": 73,
      "votes": 3,
      "temp": "hot",
-     "overdue": 1,
+     "overdue": 0,
      "score": 3.15
     }
    ],
    "n_source_pools": 8,
-   "note": "未来第 1 期: 覆盖性外推 (无真实开奖), 逐号仍恒 25%, 非概率增益。"
+   "note": "未来第 1 期: 沿用今日候选 (没有新开奖可用于更新), 覆盖性外推, 逐号仍恒 25%, 非概率增益。"
   },
   {
    "offset": 2,
    "intersection": [
-    27,
-    2,
     12,
-    19,
-    71,
+    27,
+    54,
+    63,
+    2,
     7,
     9,
-    11,
-    16,
-    54,
-    58,
-    62,
-    63,
-    72,
-    5,
-    14,
     15,
+    16,
+    34,
+    41,
+    53,
+    71,
+    72,
+    6,
+    11,
+    14,
+    18,
+    19,
     20,
     24,
     25,
-    36,
-    38,
+    33,
     44,
-    53,
+    57,
+    62,
     65,
     66,
-    75,
-    6,
-    18,
-    22,
-    23,
-    31,
-    33,
-    34,
-    35,
+    73,
+    79,
+    5,
+    10,
+    36,
+    38,
     40,
-    41,
     43,
-    46,
-    47,
-    49,
+    48,
     50,
     52,
     56,
-    67,
-    73,
-    78,
-    79
+    58,
+    69,
+    78
    ],
    "high_density": [
     {
      "n": 27,
-     "votes": 6,
-     "temp": "hot",
-     "overdue": 1,
-     "score": 6.15
-    },
-    {
-     "n": 2,
      "votes": 5,
      "temp": "hot",
      "overdue": 1,
      "score": 5.15
     },
     {
-     "n": 19,
+     "n": 63,
      "votes": 5,
      "temp": "hot",
-     "overdue": 3,
-     "score": 5.15
-    },
-    {
-     "n": 71,
-     "votes": 5,
-     "temp": "hot",
-     "overdue": 3,
+     "overdue": 0,
      "score": 5.15
     },
     {
@@ -627,6 +601,20 @@
      "temp": "cold",
      "overdue": 1,
      "score": 5.0
+    },
+    {
+     "n": 54,
+     "votes": 5,
+     "temp": "mid",
+     "overdue": 3,
+     "score": 5.0
+    },
+    {
+     "n": 2,
+     "votes": 4,
+     "temp": "hot",
+     "overdue": 1,
+     "score": 4.15
     },
     {
      "n": 7,
@@ -643,13 +631,6 @@
      "score": 4.15
     },
     {
-     "n": 11,
-     "votes": 4,
-     "temp": "hot",
-     "overdue": 2,
-     "score": 4.15
-    },
-    {
      "n": 16,
      "votes": 4,
      "temp": "hot",
@@ -657,17 +638,24 @@
      "score": 4.15
     },
     {
-     "n": 58,
+     "n": 34,
      "votes": 4,
      "temp": "hot",
-     "overdue": 1,
+     "overdue": 3,
      "score": 4.15
     },
     {
-     "n": 63,
+     "n": 41,
      "votes": 4,
      "temp": "hot",
-     "overdue": 0,
+     "overdue": 2,
+     "score": 4.15
+    },
+    {
+     "n": 71,
+     "votes": 4,
+     "temp": "hot",
+     "overdue": 3,
      "score": 4.15
     },
     {
@@ -678,24 +666,31 @@
      "score": 4.15
     },
     {
-     "n": 54,
+     "n": 15,
      "votes": 4,
-     "temp": "mid",
+     "temp": "cold",
      "overdue": 3,
      "score": 4.0
     },
     {
-     "n": 62,
+     "n": 53,
      "votes": 4,
      "temp": "cold",
      "overdue": 6,
      "score": 4.0
     },
     {
-     "n": 5,
+     "n": 11,
      "votes": 3,
      "temp": "hot",
-     "overdue": 1,
+     "overdue": 2,
+     "score": 3.15
+    },
+    {
+     "n": 19,
+     "votes": 3,
+     "temp": "hot",
+     "overdue": 3,
      "score": 3.15
     },
     {
@@ -703,13 +698,6 @@
      "votes": 3,
      "temp": "hot",
      "overdue": 0,
-     "score": 3.15
-    },
-    {
-     "n": 36,
-     "votes": 3,
-     "temp": "hot",
-     "overdue": 1,
      "score": 3.15
     },
     {
@@ -727,95 +715,76 @@
      "score": 3.15
     },
     {
-     "n": 75,
+     "n": 73,
      "votes": 3,
      "temp": "hot",
-     "overdue": 1,
+     "overdue": 0,
      "score": 3.15
     }
    ],
    "n_source_pools": 8,
-   "note": "未来第 2 期: 覆盖性外推 (无真实开奖), 逐号仍恒 25%, 非概率增益。"
+   "note": "未来第 2 期: 沿用今日候选 (没有新开奖可用于更新), 覆盖性外推, 逐号仍恒 25%, 非概率增益。"
   },
   {
    "offset": 3,
    "intersection": [
-    27,
-    2,
     12,
-    19,
-    71,
+    27,
+    54,
+    63,
+    2,
     7,
     9,
-    11,
-    16,
-    54,
-    58,
-    62,
-    63,
-    72,
-    5,
-    14,
     15,
+    16,
+    34,
+    41,
+    53,
+    71,
+    72,
+    6,
+    11,
+    14,
+    18,
+    19,
     20,
     24,
     25,
-    36,
-    38,
+    33,
     44,
-    53,
+    57,
+    62,
     65,
     66,
-    75,
-    6,
-    18,
-    22,
-    23,
-    31,
-    33,
-    34,
-    35,
+    73,
+    79,
+    5,
+    10,
+    36,
+    38,
     40,
-    41,
     43,
-    46,
-    47,
-    49,
+    48,
     50,
     52,
     56,
-    67,
-    73,
-    78,
-    79
+    58,
+    69,
+    78
    ],
    "high_density": [
     {
      "n": 27,
-     "votes": 6,
-     "temp": "hot",
-     "overdue": 1,
-     "score": 6.15
-    },
-    {
-     "n": 2,
      "votes": 5,
      "temp": "hot",
      "overdue": 1,
      "score": 5.15
     },
     {
-     "n": 19,
+     "n": 63,
      "votes": 5,
      "temp": "hot",
-     "overdue": 3,
-     "score": 5.15
-    },
-    {
-     "n": 71,
-     "votes": 5,
-     "temp": "hot",
-     "overdue": 3,
+     "overdue": 0,
      "score": 5.15
     },
     {
@@ -824,6 +793,20 @@
      "temp": "cold",
      "overdue": 1,
      "score": 5.0
+    },
+    {
+     "n": 54,
+     "votes": 5,
+     "temp": "mid",
+     "overdue": 3,
+     "score": 5.0
+    },
+    {
+     "n": 2,
+     "votes": 4,
+     "temp": "hot",
+     "overdue": 1,
+     "score": 4.15
     },
     {
      "n": 7,
@@ -840,13 +823,6 @@
      "score": 4.15
     },
     {
-     "n": 11,
-     "votes": 4,
-     "temp": "hot",
-     "overdue": 2,
-     "score": 4.15
-    },
-    {
      "n": 16,
      "votes": 4,
      "temp": "hot",
@@ -854,17 +830,24 @@
      "score": 4.15
     },
     {
-     "n": 58,
+     "n": 34,
      "votes": 4,
      "temp": "hot",
-     "overdue": 1,
+     "overdue": 3,
      "score": 4.15
     },
     {
-     "n": 63,
+     "n": 41,
      "votes": 4,
      "temp": "hot",
-     "overdue": 0,
+     "overdue": 2,
+     "score": 4.15
+    },
+    {
+     "n": 71,
+     "votes": 4,
+     "temp": "hot",
+     "overdue": 3,
      "score": 4.15
     },
     {
@@ -875,24 +858,31 @@
      "score": 4.15
     },
     {
-     "n": 54,
+     "n": 15,
      "votes": 4,
-     "temp": "mid",
+     "temp": "cold",
      "overdue": 3,
      "score": 4.0
     },
     {
-     "n": 62,
+     "n": 53,
      "votes": 4,
      "temp": "cold",
      "overdue": 6,
      "score": 4.0
     },
     {
-     "n": 5,
+     "n": 11,
      "votes": 3,
      "temp": "hot",
-     "overdue": 1,
+     "overdue": 2,
+     "score": 3.15
+    },
+    {
+     "n": 19,
+     "votes": 3,
+     "temp": "hot",
+     "overdue": 3,
      "score": 3.15
     },
     {
@@ -900,13 +890,6 @@
      "votes": 3,
      "temp": "hot",
      "overdue": 0,
-     "score": 3.15
-    },
-    {
-     "n": 36,
-     "votes": 3,
-     "temp": "hot",
-     "overdue": 1,
      "score": 3.15
     },
     {
@@ -924,95 +907,76 @@
      "score": 3.15
     },
     {
-     "n": 75,
+     "n": 73,
      "votes": 3,
      "temp": "hot",
-     "overdue": 1,
+     "overdue": 0,
      "score": 3.15
     }
    ],
    "n_source_pools": 8,
-   "note": "未来第 3 期: 覆盖性外推 (无真实开奖), 逐号仍恒 25%, 非概率增益。"
+   "note": "未来第 3 期: 沿用今日候选 (没有新开奖可用于更新), 覆盖性外推, 逐号仍恒 25%, 非概率增益。"
   },
   {
    "offset": 4,
    "intersection": [
-    27,
-    2,
     12,
-    19,
-    71,
+    27,
+    54,
+    63,
+    2,
     7,
     9,
-    11,
-    16,
-    54,
-    58,
-    62,
-    63,
-    72,
-    5,
-    14,
     15,
+    16,
+    34,
+    41,
+    53,
+    71,
+    72,
+    6,
+    11,
+    14,
+    18,
+    19,
     20,
     24,
     25,
-    36,
-    38,
+    33,
     44,
-    53,
+    57,
+    62,
     65,
     66,
-    75,
-    6,
-    18,
-    22,
-    23,
-    31,
-    33,
-    34,
-    35,
+    73,
+    79,
+    5,
+    10,
+    36,
+    38,
     40,
-    41,
     43,
-    46,
-    47,
-    49,
+    48,
     50,
     52,
     56,
-    67,
-    73,
-    78,
-    79
+    58,
+    69,
+    78
    ],
    "high_density": [
     {
      "n": 27,
-     "votes": 6,
-     "temp": "hot",
-     "overdue": 1,
-     "score": 6.15
-    },
-    {
-     "n": 2,
      "votes": 5,
      "temp": "hot",
      "overdue": 1,
      "score": 5.15
     },
     {
-     "n": 19,
+     "n": 63,
      "votes": 5,
      "temp": "hot",
-     "overdue": 3,
-     "score": 5.15
-    },
-    {
-     "n": 71,
-     "votes": 5,
-     "temp": "hot",
-     "overdue": 3,
+     "overdue": 0,
      "score": 5.15
     },
     {
@@ -1021,6 +985,20 @@
      "temp": "cold",
      "overdue": 1,
      "score": 5.0
+    },
+    {
+     "n": 54,
+     "votes": 5,
+     "temp": "mid",
+     "overdue": 3,
+     "score": 5.0
+    },
+    {
+     "n": 2,
+     "votes": 4,
+     "temp": "hot",
+     "overdue": 1,
+     "score": 4.15
     },
     {
      "n": 7,
@@ -1037,13 +1015,6 @@
      "score": 4.15
     },
     {
-     "n": 11,
-     "votes": 4,
-     "temp": "hot",
-     "overdue": 2,
-     "score": 4.15
-    },
-    {
      "n": 16,
      "votes": 4,
      "temp": "hot",
@@ -1051,17 +1022,24 @@
      "score": 4.15
     },
     {
-     "n": 58,
+     "n": 34,
      "votes": 4,
      "temp": "hot",
-     "overdue": 1,
+     "overdue": 3,
      "score": 4.15
     },
     {
-     "n": 63,
+     "n": 41,
      "votes": 4,
      "temp": "hot",
-     "overdue": 0,
+     "overdue": 2,
+     "score": 4.15
+    },
+    {
+     "n": 71,
+     "votes": 4,
+     "temp": "hot",
+     "overdue": 3,
      "score": 4.15
     },
     {
@@ -1072,24 +1050,31 @@
      "score": 4.15
     },
     {
-     "n": 54,
+     "n": 15,
      "votes": 4,
-     "temp": "mid",
+     "temp": "cold",
      "overdue": 3,
      "score": 4.0
     },
     {
-     "n": 62,
+     "n": 53,
      "votes": 4,
      "temp": "cold",
      "overdue": 6,
      "score": 4.0
     },
     {
-     "n": 5,
+     "n": 11,
      "votes": 3,
      "temp": "hot",
-     "overdue": 1,
+     "overdue": 2,
+     "score": 3.15
+    },
+    {
+     "n": 19,
+     "votes": 3,
+     "temp": "hot",
+     "overdue": 3,
      "score": 3.15
     },
     {
@@ -1097,13 +1082,6 @@
      "votes": 3,
      "temp": "hot",
      "overdue": 0,
-     "score": 3.15
-    },
-    {
-     "n": 36,
-     "votes": 3,
-     "temp": "hot",
-     "overdue": 1,
      "score": 3.15
     },
     {
@@ -1121,15 +1099,15 @@
      "score": 3.15
     },
     {
-     "n": 75,
+     "n": 73,
      "votes": 3,
      "temp": "hot",
-     "overdue": 1,
+     "overdue": 0,
      "score": 3.15
     }
    ],
    "n_source_pools": 8,
-   "note": "未来第 4 期: 覆盖性外推 (无真实开奖), 逐号仍恒 25%, 非概率增益。"
+   "note": "未来第 4 期: 沿用今日候选 (没有新开奖可用于更新), 覆盖性外推, 逐号仍恒 25%, 非概率增益。"
   }
  ],
  "honesty": "逐号事前恒 25% (i.i.d. Bernoulli(0.25)); 交集为覆盖重叠非概率边 (E130 审计 p=0.067); N>1 为覆盖性外推, 非概率增益; KL8 返奖率 ~57.5%。"

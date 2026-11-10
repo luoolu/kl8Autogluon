@@ -54,11 +54,10 @@
         "avg_gap_days": 33.2,
         "draws_since_last": 0
       },
-      "strength": 4,
+      "strength": 3,
       "strength_reasons": [
         "昨日≥45%",
-        "近7期走强",
-        "45+频率3%超基线"
+        "近7期走强"
       ],
       "equivalent_methods": []
     },
@@ -211,10 +210,8 @@
         "avg_gap_days": 35.6,
         "draws_since_last": 26
       },
-      "strength": 2,
-      "strength_reasons": [
-        "45+频率3%超基线"
-      ],
+      "strength": 1,
+      "strength_reasons": [],
       "equivalent_methods": [
         "AG_TemporalFusionTransformer_qmean"
       ]
@@ -951,10 +948,10 @@
     "backtest": {
       "n_days": 292,
       "top_n": 10,
-      "mean_best_hit_rate": 0.1575,
-      "mean_vote_best_hit_rate": 0.1346,
-      "mean_drawn_rate": 0.2634,
-      "mean_champion_pool_rate": 0.3445,
+      "mean_best_hit_rate": 0.1579,
+      "mean_vote_best_hit_rate": 0.1387,
+      "mean_drawn_rate": 0.263,
+      "mean_champion_pool_rate": 0.3497,
       "mean_random_baseline": 0.1178
     }
   },
@@ -967,15 +964,15 @@
         "label": "昨日rate Top-5 池全交集",
         "today_numbers": [],
         "backtest": {
-          "days": 82,
+          "days": 83,
           "avg_size": 2.3,
-          "n_sel": 186,
+          "n_sel": 192,
           "n_hits": 47,
           "hit_days": 34,
-          "hit_day_rate": 0.4146,
-          "pooled_rate": 0.2527,
-          "ci_lo": 0.1957,
-          "ci_hi": 0.3197
+          "hit_day_rate": 0.4096,
+          "pooled_rate": 0.2448,
+          "ci_lo": 0.1894,
+          "ci_hi": 0.3102
         }
       },
       {
@@ -983,15 +980,15 @@
         "label": "昨日rate Top-4 池全交集",
         "today_numbers": [],
         "backtest": {
-          "days": 142,
+          "days": 139,
           "avg_size": 2.4,
-          "n_sel": 339,
+          "n_sel": 338,
           "n_hits": 89,
           "hit_days": 60,
-          "hit_day_rate": 0.4225,
-          "pooled_rate": 0.2625,
-          "ci_lo": 0.2185,
-          "ci_hi": 0.3119
+          "hit_day_rate": 0.4317,
+          "pooled_rate": 0.2633,
+          "ci_lo": 0.2192,
+          "ci_hi": 0.3127
         }
       },
       {
@@ -1002,15 +999,15 @@
           35
         ],
         "backtest": {
-          "days": 233,
+          "days": 232,
           "avg_size": 2.8,
-          "n_sel": 652,
+          "n_sel": 647,
           "n_hits": 162,
-          "hit_days": 107,
-          "hit_day_rate": 0.4592,
-          "pooled_rate": 0.2485,
-          "ci_lo": 0.2168,
-          "ci_hi": 0.283
+          "hit_days": 109,
+          "hit_day_rate": 0.4698,
+          "pooled_rate": 0.2504,
+          "ci_lo": 0.2185,
+          "ci_hi": 0.2852
         }
       },
       {
@@ -1018,15 +1015,15 @@
         "label": "昨日Top-8 今日池 ≥6 票",
         "today_numbers": [],
         "backtest": {
-          "days": 180,
+          "days": 181,
           "avg_size": 3.4,
-          "n_sel": 618,
-          "n_hits": 164,
-          "hit_days": 94,
-          "hit_day_rate": 0.5222,
-          "pooled_rate": 0.2654,
-          "ci_lo": 0.2321,
-          "ci_hi": 0.3016
+          "n_sel": 621,
+          "n_hits": 157,
+          "hit_days": 91,
+          "hit_day_rate": 0.5028,
+          "pooled_rate": 0.2528,
+          "ci_lo": 0.2202,
+          "ci_hi": 0.2885
         }
       },
       {
@@ -1039,15 +1036,15 @@
           78
         ],
         "backtest": {
-          "days": 280,
-          "avg_size": 5.3,
-          "n_sel": 1482,
-          "n_hits": 386,
-          "hit_days": 196,
-          "hit_day_rate": 0.7,
-          "pooled_rate": 0.2605,
-          "ci_lo": 0.2388,
-          "ci_hi": 0.2834
+          "days": 281,
+          "avg_size": 5.4,
+          "n_sel": 1504,
+          "n_hits": 391,
+          "hit_days": 200,
+          "hit_day_rate": 0.7117,
+          "pooled_rate": 0.26,
+          "ci_lo": 0.2384,
+          "ci_hi": 0.2827
         }
       },
       {
@@ -1064,12 +1061,12 @@
           "days": 292,
           "avg_size": 5.0,
           "n_sel": 1460,
-          "n_hits": 390,
+          "n_hits": 394,
           "hit_days": 241,
           "hit_day_rate": 0.8253,
-          "pooled_rate": 0.2671,
-          "ci_lo": 0.2451,
-          "ci_hi": 0.2904
+          "pooled_rate": 0.2699,
+          "ci_lo": 0.2477,
+          "ci_hi": 0.2932
         }
       },
       {
@@ -1091,12 +1088,12 @@
           "days": 292,
           "avg_size": 10.0,
           "n_sel": 2920,
-          "n_hits": 767,
+          "n_hits": 766,
           "hit_days": 285,
           "hit_day_rate": 0.976,
-          "pooled_rate": 0.2627,
-          "ci_lo": 0.247,
-          "ci_hi": 0.2789
+          "pooled_rate": 0.2623,
+          "ci_lo": 0.2467,
+          "ci_hi": 0.2786
         }
       }
     ]

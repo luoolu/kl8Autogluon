@@ -5,7 +5,7 @@ Models: AutoGluon TimeSeries — Theta + NPTS on EWM-smoothed targets
 Training rows used: 2120 draws
 
 
-Time index: original KL8 issue number (`issue`) with AutoGluon `freq=ns`
+Time index: KL8 issue ordinal (期号序位 — the rank of `issue`, not the raw issue number) with AutoGluon `freq=ns`
 
 EWM spans: (10, 20, 40) (exponential smoothing of 0/1 binary occurrence)
 
@@ -68,4 +68,4 @@ EWM spans: (10, 20, 40) (exponential smoothing of 0/1 binary occurrence)
 > Sparse statistical models use EWM-smoothed targets (not raw 0/1) to avoid
 > the Croston-family degeneration of repeating the last draw.
 > Theta_sN is in effect the EWM(span N) ranking (Spearman >= .996, E153); NPTS averages 5000 samples of the smoothed history.
-> These signals are **uncorrelated by construction with LSTM/xLSTM** — useful for fusion & diversity testing.
+> The Theta_sN rows are recency-weighted frequency rankings, and the NPTS pools overlap the LSTM pools well above chance (independent 20-number pools share 5 numbers on average), so none of these rows is an independent vote.
