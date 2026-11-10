@@ -10,13 +10,20 @@ chance of at least one 10/10 for 1..8 layers, what the same money buys when it
 is spent in fewer draws, and how the tickets have scored on the draws since
 they were frozen, next to what uniform draws give.
 
-Facts the page leans on (all exact, see E152 / E155):
+The page also carries the E156 "optimal ten": ten frozen tickets for playing
+exactly ten per draw (``experiments/e156_ten_tickets/ten.py``), with six more
+that keep the set optimal up to sixteen.
+
+Facts the page leans on (all exact, see E152 / E155 / E156):
 
 * any pick-10 ticket hits 10/10 with probability C(70,10)/C(80,20) =
   1/8,911,711 whatever its numbers;
 * the eight tickets of one layer cover 1..80, so their hits always total 20;
 * for K layers P(any 10/10) = [8K*C(70,10) - 28K - C(K,2)*33,184] / C(80,20),
-  within 4e-8 of the bound 8K/8,911,711 no set of 8K tickets can exceed.
+  within 4e-8 of the bound 8K/8,911,711 no set of 8K tickets can exceed;
+* for 9..16 tickets the least that overlap can waste is C(m,2) + 60*(10m-80)
+  draws, reached when every number is on one or two tickets and no two tickets
+  share more than one number (not by extending a partition).
 """
 
 from __future__ import annotations
@@ -36,6 +43,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 FROZEN_PATH = ROOT / "experiments" / "e155_ceiling_net" / "layers_frozen.json"
 FROZEN_SHA256 = "3ba51a265d0e56442a00a3129e3463ded3050930b6cc9b8e11a8ffecb57ff650"
+TEN_PATH = ROOT / "experiments" / "e156_ten_tickets" / "tickets_frozen.json"
+TEN_SHA256 = "77ae2c3b884ae44e277efbd703169aaacb849b573f4fce4b991e65cc0a14cb64"
 DATA_FILE = ROOT / "Data" / "kl8_data.csv"
 FORECAST_DIR = ROOT / "Forecasted" / "kl8"
 
@@ -67,19 +76,28 @@ class Draw:
 # ───────────────────────────── frozen tickets ─────────────────────────────
 
 
-def load_net(path: Path = FROZEN_PATH) -> dict:
-    """Read the frozen net and refuse anything but the pinned payload."""
+def _load_frozen(path: Path, pinned: str, what: str) -> dict:
     payload = json.loads(Path(path).read_text())
     body = {k: v for k, v in payload.items() if k != "sha256"}
     digest = hashlib.sha256(
         json.dumps(body, ensure_ascii=False, sort_keys=True).encode()
     ).hexdigest()
-    if digest != FROZEN_SHA256 or payload.get("sha256") != FROZEN_SHA256:
+    if digest != pinned or payload.get("sha256") != pinned:
         raise ValueError(
-            f"{path} is not the frozen E155 net (sha256 {digest[:12]}…); "
+            f"{path} is not the frozen {what} (sha256 {digest[:12]}…); "
             "frozen tickets are never edited or rebuilt"
         )
     return payload
+
+
+def load_net(path: Path = FROZEN_PATH) -> dict:
+    """Read the frozen layered net and refuse anything but the pinned payload."""
+    return _load_frozen(path, FROZEN_SHA256, "E155 net")
+
+
+def load_ten(path: Path = TEN_PATH) -> dict:
+    """Read the frozen optimal ten (E156); same rule."""
+    return _load_frozen(path, TEN_SHA256, "E156 ten tickets")
 
 
 # ───────────────────────────── exact odds ─────────────────────────────
@@ -108,6 +126,44 @@ def p_draw(n_layers: int) -> Fraction:
         - comb(n_layers, 2) * CROSS_LAYER_EXCESS
     )
     return Fraction(covered, TOTAL_DRAWS)
+
+
+def covered_draws(tickets: list[list[int]]) -> int:
+    """Draws containing at least one of ``tickets`` (any overlap pattern):
+    inclusion-exclusion over every subset whose union still fits in a draw."""
+    sets = [frozenset(t) for t in tickets]
+    total = 0
+
+    def extend(start: int, union: frozenset[int], size: int) -> None:
+        nonlocal total
+        for i in range(start, len(sets)):
+            u = union | sets[i]
+            if len(u) > DRAWN:
+                continue  # no superset fits either
+            sign = 1 if size % 2 == 0 else -1
+            total += sign * comb(UNIVERSE - len(u), DRAWN - len(u))
+            extend(i + 1, u, size + 1)
+
+    extend(0, frozenset(), 0)
+    return total
+
+
+def p_any(tickets: list[list[int]]) -> Fraction:
+    """Exact P(at least one of ``tickets`` hits 10/10 in one draw)."""
+    return Fraction(covered_draws(tickets), TOTAL_DRAWS)
+
+
+def random_pair_waste() -> Fraction:
+    """Expected draws shared by two independent random tickets: the overlap o
+    is Hypergeometric(80, 10, 10) and the pair lies together in C(60+o, o)."""
+    return sum(
+        Fraction(
+            comb(TICKET, o) * comb(UNIVERSE - TICKET, TICKET - o),
+            comb(UNIVERSE, TICKET),
+        )
+        * comb(UNIVERSE - 2 * TICKET + o, o)
+        for o in range(TICKET + 1)
+    )
 
 
 def p_within(p: Fraction | float, draws: int) -> float:
@@ -149,6 +205,13 @@ def null_best_ticket(
     """Best ticket among the first ``n_layers`` on uniform draws (simulation;
     layers overlap, so there is no closed form beyond one layer)."""
     tickets = [t for layer in layers[:n_layers] for t in layer]
+    return null_best_of(tickets, n_sim=n_sim, seed=seed)
+
+
+def null_best_of(
+    tickets: list[list[int]], n_sim: int = 200_000, seed: int = 155
+) -> dict:
+    """Best of ``tickets`` on uniform draws, by simulation."""
     member = np.zeros((len(tickets), UNIVERSE), dtype=np.int16)
     for i, t in enumerate(tickets):
         member[i, np.asarray(t) - 1] = 1
@@ -243,6 +306,38 @@ def summarize(net: dict, draws: list[Draw], draws_after_window: int = 0) -> dict
     }
 
 
+def summarize_ten(ten: dict, draws: list[Draw]) -> dict:
+    """Score the ten E156 tickets (A1..B5) on ``draws``."""
+    names = list(ten["tickets"])
+    per_draw = []
+    for d in draws:
+        hits = {
+            name: len(d.numbers.intersection(ten["tickets"][name])) for name in names
+        }
+        per_draw.append(
+            {"issue": d.issue, "date": d.date, "hits": hits, "best": max(hits.values())}
+        )
+    flat = [h for d in per_draw for h in d["hits"].values()]
+    hist = [flat.count(h) for h in range(TICKET + 1)]
+    tickets = len(names) * len(draws)
+    return {
+        "sha256": ten["sha256"],
+        "target_issues": ten["target_issues"],
+        "tickets": len(names),
+        "draws": len(draws),
+        "per_draw": per_draw,
+        "histogram": hist,
+        "at_least_7": sum(hist[7:]),
+        "expected_at_least_7": tickets * float(tail(7)),
+        "jackpots": hist[10],
+        "cost": tickets * TICKET_PRICE,
+        "prize": sum(hist[h] * prize for h, prize in PRIZES.items()),
+        "best_mean": float(np.mean([d["best"] for d in per_draw]))
+        if per_draw
+        else None,
+    }
+
+
 # ───────────────────────────── report ─────────────────────────────
 
 
@@ -254,7 +349,87 @@ def _fmt_ticket(t: list[int]) -> str:
     return " ".join(f"{v:02d}" for v in t)
 
 
-def render(target_date: str, net: dict, summary: dict) -> str:
+def _ten_section(net: dict, ten: dict, ts: dict) -> list[str]:
+    """The E156 section: ten frozen tickets, six optional more, exact odds."""
+    base = list(ten["tickets"].values())
+    extra = list(ten["extension"].values())
+    first, last = ten["target_issues"]
+    p10 = p_any(base)
+    bound = Fraction(len(base) * PER_TICKET, TOTAL_DRAWS)
+    wasted = len(base) * PER_TICKET - covered_draws(base)
+    layered = net["layers"][0] + net["layers"][1][:2]
+    wasted_layered = len(layered) * PER_TICKET - covered_draws(layered)
+    wasted_random = float(comb(len(base), 2) * random_pair_waste())
+    system_hit = comb(11, 10) * comb(UNIVERSE - 11, DRAWN - 10) + comb(
+        UNIVERSE - 11, DRAWN - 11
+    )
+    lines = [
+        "## 6. 只打 10 注: 最优 10 注 (E156)",
+        "",
+        "10 注用掉全部 80 个号: 20 个号各出现在两注上, 60 个号只出现一次; 任意两注至多共用 1 个号 "
+        "(A1–A5 互不重号, B1–B5 互不重号, A_i 与 B_j 在 i≠j 时恰好共用 1 个号)。"
+        f"这是 10 注能做到的最少浪费: 被重号浪费的开奖组合只有 {wasted:,} 种 "
+        f"(占 {float(1 - p10 / bound):.1e}), 每期至少一注 10/10 = **{_odds(float(p10))}**, "
+        f"30 期内至少一次 **{_odds(p_within(p10, 30))}** "
+        f"({len(base) * TICKET_PRICE * 30} 元)。冻结哈希 `{ten['sha256'][:8]}…{ten['sha256'][-4:]}`, "
+        f"目标期 {first}–{last}, 排布同样不读开奖数据。",
+        "",
+        "“最优”说的是结构, 不是号码: 10 注随机票平均浪费约 "
+        f"{wasted_random:,.0f} 种, 概率只在第 7 位有效数字上低一点; “第 1 层再加 2 注”浪费 "
+        f"{wasted_layered:,} 种, 同样可以忽略 (最优 10 注不是在 8 注划分上加注得到的)。"
+        "实打实的是 10 注比 8 注多出的 25%。对照: 11 码复式 (11 注 22 元) 只有 "
+        f"{_odds(system_hit / TOTAL_DRAWS)}, 不如这 10 注。",
+        "",
+        "```",
+    ]
+    lines += [f"{name}  {_fmt_ticket(t)}" for name, t in ten["tickets"].items()]
+    lines += [
+        "```",
+        "",
+        "想加到 11–16 注时依次加 C1…C6 (各取上面每注的一个独占号, 加到几注都仍是该注数下的最优):",
+        "",
+        "```",
+    ]
+    lines += [f"{name}  {_fmt_ticket(t)}" for name, t in ten["extension"].items()]
+    lines += [
+        "```",
+        "",
+        "| 注数 | 每期至少一注 10/10 | 30 期内至少一次 | 30 期成本 |",
+        "|---:|---:|---:|---:|",
+    ]
+    for q in (0, 2, 4, 6):
+        p = float(p_any(base + extra[:q]))
+        m = len(base) + q
+        lines.append(
+            f"| {m} | {_odds(p)} | {_odds(p_within(p, 30))} | {m * TICKET_PRICE * 30} 元 |"
+        )
+    lines += [
+        "",
+        f"**结算** ({first}–{last}, 已开 {ts['draws']}/{last - first + 1} 期, 只计 A/B 十注):",
+        "",
+    ]
+    if not ts["draws"]:
+        lines += ["尚无已开奖的目标期。", ""]
+        return lines
+    null_mean = null_best_of(base, n_sim=100_000)["mean"]
+    lines += [
+        "| 票·期 | ≥7 中 (随机期望) | 10/10 | 每期最佳票均值 (随机期望) | 成本 | 名义奖金 | 回收 |",
+        "|---:|---:|---:|---:|---:|---:|---:|",
+        f"| {ts['tickets'] * ts['draws']} | {ts['at_least_7']} ({ts['expected_at_least_7']:.2f}) | "
+        f"{ts['jackpots']} | {ts['best_mean']:.2f} ({null_mean:.2f}) | {ts['cost']:,} 元 | "
+        f"{ts['prize']:,} 元 | {ts['prize'] / ts['cost']:.0%} |",
+        "",
+    ]
+    return lines
+
+
+def render(
+    target_date: str,
+    net: dict,
+    summary: dict,
+    ten: dict | None = None,
+    ten_summary: dict | None = None,
+) -> str:
     first, last = net["target_issues"]
     with_jackpot, without_jackpot = nominal_return_rates()
     lines = [
@@ -370,8 +545,10 @@ def render(target_date: str, net: dict, summary: dict) -> str:
             lines.append(f"| {d['issue']} | {cells} | {max(d['best_by_layer'])} |")
         lines.append("")
 
+    if ten is not None and ten_summary is not None:
+        lines += _ten_section(net, ten, ten_summary)
     lines += [
-        "## 6. 读这页时要记住的",
+        f"## {7 if ten is not None and ten_summary is not None else 6}. 读这页时要记住的",
         "",
         "- 任何划分的头奖概率相同, 所以这张网不比别的 8 注“更准”; 它只是把加注做到不浪费。",
         f"- 选十名义返奖率 {with_jackpot:.1%}, 其中一半来自头奖; 不中头奖时长期回收约 "
@@ -399,16 +576,32 @@ def main(argv: list[str] | None = None) -> int:
     every = load_draws(Path(args.data), first, args.date)
     window = [d for d in every if d.issue <= last]
     summary = summarize(net, window, draws_after_window=len(every) - len(window))
+    # The ten are a separate frozen file: if it is missing or altered, still
+    # write the layered-net page, say so loudly and exit non-zero.
+    ten = ten_summary = None
+    status = 0
+    try:
+        ten = load_ten()
+    except (OSError, ValueError) as exc:
+        sys.stderr.write(f"[jackpot_net] ERROR: E156 ten tickets unavailable: {exc}\n")
+        status = 1
+    if ten is not None:
+        ten_first, ten_last = ten["target_issues"]
+        ten_summary = summarize_ten(
+            ten, load_draws(Path(args.data), ten_first, args.date, last_issue=ten_last)
+        )
     out_dir = Path(args.forecast_dir) / args.date
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "JACKPOT_NET.md").write_text(render(args.date, net, summary))
+    (out_dir / "JACKPOT_NET.md").write_text(
+        render(args.date, net, summary, ten, ten_summary)
+    )
     (out_dir / "jackpot_net.json").write_text(
-        json.dumps(summary, ensure_ascii=False, indent=1)
+        json.dumps({**summary, "ten": ten_summary}, ensure_ascii=False, indent=1)
     )
     sys.stdout.write(
         f"[jackpot_net] {summary['draws']} draws scored -> {out_dir / 'JACKPOT_NET.md'}\n"
     )
-    return 0
+    return status
 
 
 if __name__ == "__main__":

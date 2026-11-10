@@ -136,6 +136,10 @@ Default policy: **meaningful change → commit; significant improvement → full
   pinned in `Tools/jackpot_net.py` (`FROZEN_SHA256`) and printed daily in `JACKPOT_NET.md`. Never regenerate or edit it.
   Each layer partitions 01–80, so its eight tickets total 20 hits every draw (identity). Every partition has the same
   jackpot chance (1/1,113,964 per draw for 8 tickets); only the number of layers played changes it, in proportion.
+- E156 optimal ten (`experiments/e156_ten_tickets/tickets_frozen.json`: A1–A5, B1–B5 plus C1–C6, issues from 2026300) is
+  pinned the same way (`TEN_SHA256` in `Tools/jackpot_net.py`). For 9–16 tickets the best set is **not** a partition plus
+  extras: every number sits on one or two tickets and no two tickets share more than one number (waste
+  `C(m,2) + 60·(10m − 80)` draws; 1,245 for ten → 1/891,171 per draw). Any ten sensible tickets match it to six digits.
 - `lightning_logs/` and `logs/` grow fast; periodic `rm -rf` is fine but confirm first.
 - KL8 long-run return rate is **~57.5%**, not the ~71% previously recorded here (E139 measured it two independent ways from the `extra_*` payout columns in `Data/kl8_data.csv`; all ten "选N" games land in 56.8–58.7%). Any strategy summary implying a higher EV is wrong.
 

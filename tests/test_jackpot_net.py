@@ -254,3 +254,124 @@ def test_draws_after_the_frozen_window_are_counted_but_not_scored(tmp_path, net)
     md = (out / "2027-02-01" / "JACKPOT_NET.md").read_text()
     assert str(last + 1) not in md
     assert "窗口之后又开了 2 期" in md
+
+
+# ───────────────────────────── the optimal ten (E156) ─────────────────────────────
+
+
+@pytest.fixture(scope="module")
+def ten():
+    return jn.load_ten()
+
+
+def test_load_ten_checks_the_pinned_hash(ten, tmp_path):
+    assert ten["sha256"] == jn.TEN_SHA256
+    assert len(ten["tickets"]) == 10 and len(ten["extension"]) == 6
+    tampered = json.loads(json.dumps(ten))
+    tampered["tickets"]["A1"][0] += 1
+    bad = tmp_path / "tickets_frozen.json"
+    bad.write_text(json.dumps(tampered, ensure_ascii=False))
+    with pytest.raises(ValueError, match="frozen"):
+        jn.load_ten(bad)
+
+
+def test_exact_chance_of_any_ticket_set(net, ten):
+    base = list(ten["tickets"].values())
+    extra = list(ten["extension"].values())
+    # the ten: 1245 draws lost to overlap, the least possible
+    assert jn.p_any(base) == Fraction(10 * comb(70, 10) - 1245, comb(80, 20))
+    assert round(float(1 / jn.p_any(base))) == 891_171
+    assert jn.p_any(base + extra) == Fraction(16 * comb(70, 10) - 4920, comb(80, 20))
+    # the general count agrees with the closed form used for the layers
+    for k in (1, 2):
+        tickets = [t for layer in net["layers"][:k] for t in layer]
+        assert jn.p_any(tickets) == jn.p_draw(k)
+    # two identical tickets are one ticket
+    assert jn.p_any([base[0], base[0]]) == jn.ticket_pmf()[10]
+
+
+def test_ten_summary_scores_only_the_ten(ten):
+    ticket = ten["tickets"]["B3"]
+    others = [n for n in range(1, 81) if n not in ticket][:10]
+    draw = jn.Draw(2026300, "2026-11-10", frozenset(ticket) | frozenset(others))
+    summary = jn.summarize_ten(ten, [draw])
+    assert summary["draws"] == 1 and summary["tickets"] == 10
+    assert summary["jackpots"] == 1 and summary["prize"] >= 5_000_000
+    assert summary["cost"] == 20
+    assert summary["per_draw"][0]["hits"]["B3"] == 10
+    assert sum(summary["histogram"]) == 10
+    empty = jn.summarize_ten(ten, [])
+    assert empty["draws"] == 0 and empty["best_mean"] is None
+
+
+def test_report_shows_the_ten_with_their_exact_odds(net, ten):
+    md = jn.render(
+        "2026-11-10", net, jn.summarize(net, []), ten, jn.summarize_ten(ten, [])
+    )
+    assert "77ae2c3b" in md
+    for name, t in ten["tickets"].items():
+        assert f"{name}  " + " ".join(f"{v:02d}" for v in t) in md
+    for name, t in ten["extension"].items():
+        assert f"{name}  " + " ".join(f"{v:02d}" for v in t) in md
+    assert "1/891,171" in md and "1/29,706" in md
+    assert "1/556,982" in md  # sixteen tickets
+    assert "1,245" in md  # draws lost to overlap
+    assert "931,074" in md  # the 11-number system bet it beats
+    # says plainly that the gain over any ten tickets is negligible
+    assert "第 7 位" in md or "千万分之" in md
+    for banned in ("稳定命中", "必中", "提高命中率", "SOTA"):
+        assert banned not in md
+
+
+def test_report_without_the_ten_still_renders(net):
+    md = jn.render("2026-11-10", net, jn.summarize(net, []))
+    assert "最优 10 注" not in md and "读这页时要记住的" in md
+
+
+def test_main_writes_the_ten_into_the_json(tmp_path, ten):
+    csv = tmp_path / "kl8.csv"
+    rng = np.random.default_rng(4)
+    rows = [
+        (2026300 + i, f"2026-11-{10 + i:02d}", (rng.permutation(80)[:20] + 1).tolist())
+        for i in range(2)
+    ]
+    _write_draws(csv, rows)
+    out = tmp_path / "F"
+    assert (
+        jn.main(
+            ["--date", "2026-11-12", "--data", str(csv), "--forecast-dir", str(out)]
+        )
+        == 0
+    )
+    data = json.loads((out / "2026-11-12" / "jackpot_net.json").read_text())
+    assert data["ten"]["sha256"] == jn.TEN_SHA256
+    assert data["ten"]["draws"] == 2 and data["ten"]["tickets"] == 10
+    md = (out / "2026-11-12" / "JACKPOT_NET.md").read_text()
+    assert "最优 10 注" in md
+
+
+def test_altered_ten_file_keeps_the_layer_page_and_fails_loudly(
+    tmp_path, ten, monkeypatch
+):
+    bad = tmp_path / "tickets_frozen.json"
+    tampered = json.loads(json.dumps(ten))
+    tampered["tickets"]["B5"][-1] = 80
+    bad.write_text(json.dumps(tampered, ensure_ascii=False))
+    monkeypatch.setattr(jn, "TEN_PATH", bad)
+    monkeypatch.setattr(
+        jn,
+        "load_ten",
+        lambda path=bad: jn._load_frozen(path, jn.TEN_SHA256, "E156 ten tickets"),
+    )
+    csv = tmp_path / "kl8.csv"
+    _write_draws(csv, [(2026299, "2026-11-09", list(range(1, 21)))])
+    out = tmp_path / "F"
+    code = jn.main(
+        ["--date", "2026-11-10", "--data", str(csv), "--forecast-dir", str(out)]
+    )
+    assert code == 1
+    md = (out / "2026-11-10" / "JACKPOT_NET.md").read_text()
+    assert "选十分层网" in md and "最优 10 注" not in md
+    assert (
+        json.loads((out / "2026-11-10" / "jackpot_net.json").read_text())["ten"] is None
+    )

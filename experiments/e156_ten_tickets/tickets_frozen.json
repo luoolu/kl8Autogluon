@@ -1,0 +1,288 @@
+{
+ "experiment": "E156",
+ "scope": "not a prediction: the chance of a 10/10 depends only on how the tickets overlap, never on which numbers they hold",
+ "seed_source": "sha256('E156-ten:' + E155 layers sha256)",
+ "seed": 13034737922985813651,
+ "target_issues": [
+  2026300,
+  2026329
+ ],
+ "structure": "A1..A5 pairwise disjoint; B1..B5 pairwise disjoint; A_i and B_j share exactly one number when i != j, none when i == j; C1..C6 take one single-ticket number from each of the ten tickets",
+ "tickets": {
+  "A1": [
+   14,
+   18,
+   23,
+   34,
+   52,
+   62,
+   64,
+   68,
+   73,
+   78
+  ],
+  "A2": [
+   5,
+   7,
+   11,
+   47,
+   51,
+   59,
+   66,
+   69,
+   72,
+   75
+  ],
+  "A3": [
+   1,
+   27,
+   29,
+   32,
+   38,
+   45,
+   56,
+   60,
+   77,
+   79
+  ],
+  "A4": [
+   2,
+   8,
+   19,
+   24,
+   28,
+   33,
+   61,
+   67,
+   70,
+   74
+  ],
+  "A5": [
+   3,
+   16,
+   20,
+   31,
+   36,
+   42,
+   44,
+   53,
+   57,
+   63
+  ],
+  "B1": [
+   4,
+   13,
+   20,
+   26,
+   40,
+   43,
+   45,
+   58,
+   61,
+   69
+  ],
+  "B2": [
+   6,
+   10,
+   16,
+   21,
+   27,
+   35,
+   37,
+   50,
+   64,
+   74
+  ],
+  "B3": [
+   17,
+   23,
+   25,
+   30,
+   36,
+   39,
+   49,
+   54,
+   67,
+   75
+  ],
+  "B4": [
+   12,
+   22,
+   32,
+   34,
+   46,
+   51,
+   53,
+   55,
+   71,
+   80
+  ],
+  "B5": [
+   7,
+   9,
+   15,
+   19,
+   41,
+   48,
+   60,
+   65,
+   76,
+   78
+  ]
+ },
+ "extension": {
+  "C1": [
+   2,
+   5,
+   21,
+   43,
+   49,
+   55,
+   57,
+   62,
+   65,
+   79
+  ],
+  "C2": [
+   10,
+   13,
+   18,
+   24,
+   54,
+   56,
+   59,
+   63,
+   76,
+   80
+  ],
+  "C3": [
+   4,
+   9,
+   22,
+   25,
+   28,
+   35,
+   38,
+   42,
+   47,
+   68
+  ],
+  "C4": [
+   6,
+   11,
+   15,
+   31,
+   33,
+   39,
+   46,
+   58,
+   73,
+   77
+  ],
+  "C5": [
+   3,
+   8,
+   14,
+   17,
+   26,
+   29,
+   41,
+   50,
+   66,
+   71
+  ],
+  "C6": [
+   1,
+   12,
+   30,
+   37,
+   40,
+   44,
+   48,
+   52,
+   70,
+   72
+  ]
+ },
+ "numbers_on_two_tickets": [
+  7,
+  16,
+  19,
+  20,
+  23,
+  27,
+  32,
+  34,
+  36,
+  45,
+  51,
+  53,
+  60,
+  61,
+  64,
+  67,
+  69,
+  74,
+  75,
+  78
+ ],
+ "constraints": {
+  "every_number_on_one_or_two_tickets": true,
+  "max_shared_numbers_between_two_tickets": 1,
+  "no_consecutive_pair_in_ticket": true,
+  "max_per_slip_row_decade": 3,
+  "max_per_slip_column_last_digit": 3
+ },
+ "exact_odds": {
+  "10": {
+   "tickets": 10,
+   "excess_draws": 1245,
+   "covered_draws": 3967045240915,
+   "any_10_of_10_per_draw": 1.122118950989395e-06,
+   "any_10_of_10_in_30_draws": 3.366302080443084e-05
+  },
+  "11": {
+   "tickets": 11,
+   "excess_draws": 1855,
+   "covered_draws": 4363749764521,
+   "any_10_of_10_per_draw": 1.234330845951006e-06,
+   "any_10_of_10_in_30_draws": 3.7029262632937154e-05
+  },
+  "12": {
+   "tickets": 12,
+   "excess_draws": 2466,
+   "covered_draws": 4760454288126,
+   "any_10_of_10_per_draw": 1.346542740912334e-06,
+   "any_10_of_10_in_30_draws": 4.039549350376426e-05
+  },
+  "13": {
+   "tickets": 13,
+   "excess_draws": 3078,
+   "covered_draws": 5157158811730,
+   "any_10_of_10_per_draw": 1.4587546358733793e-06,
+   "any_10_of_10_in_30_draws": 4.376171342368451e-05
+  },
+  "14": {
+   "tickets": 14,
+   "excess_draws": 3691,
+   "covered_draws": 5553863335333,
+   "any_10_of_10_per_draw": 1.5709665308341415e-06,
+   "any_10_of_10_in_30_draws": 4.712792238947827e-05
+  },
+  "15": {
+   "tickets": 15,
+   "excess_draws": 4305,
+   "covered_draws": 5950567858935,
+   "any_10_of_10_per_draw": 1.683178425794621e-06,
+   "any_10_of_10_in_30_draws": 5.049412039781487e-05
+  },
+  "16": {
+   "tickets": 16,
+   "excess_draws": 4920,
+   "covered_draws": 6347272382536,
+   "any_10_of_10_per_draw": 1.7953903207548176e-06,
+   "any_10_of_10_in_30_draws": 5.386030745546666e-05
+  }
+ },
+ "sha256": "77ae2c3b884ae44e277efbd703169aaacb849b573f4fce4b991e65cc0a14cb64"
+}
