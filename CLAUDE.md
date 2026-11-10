@@ -34,7 +34,8 @@ imports and AutoGluon silently dropped TFT/DeepAR/Chronos2/Chronos2SmallFineTune
 (19 → 11 `AG_*` model entries) with no failed step. Avoid `uv sync` / `uv run` in this venv.
 After any dependency change: reinstall the matching torchvision from the cu130 index, run
 `python Tools/check_env_after_upgrade.py`, and confirm `ALL_METHODS_PREDICTIONS.json` still has
-19 `AG_*` model entries (incl. `_qmean`). `statsforecast` is **not** dormant: AutoGluon's `AutoETS` / `DynamicOptimizedTheta` (high_quality preset)
+21 `AG_*` model entries (11 models + 10 `_qmean`; `SeasonalNaive`'s mean row repeats the last draw and is dropped —
+it was 19 while AutoETS/Theta were SeasonalNaive copies, and is 20 on days `RecursiveTabular`'s mean row is dropped too). `statsforecast` is **not** dormant: AutoGluon's `AutoETS` / `DynamicOptimizedTheta` (high_quality preset)
 and the E90 sparse Theta/ETS import it. After the numpy 2.4 upgrade (2026-08-09) numba 0.63.1 refused to load, so from
 2026-08-10 to 2026-11-06 every `AG_AutoETS_*` / `AG_DynamicOptimizedTheta_*` pool is byte-identical to `AG_SeasonalNaive_*`
 (E152; `Tools/fallback_aliases.py` drops them from history). Earlier runs also logged validation-window fallbacks, but
@@ -71,8 +72,8 @@ CC-BY-NC-4.0 and it is research-only (it echoes the previous draw on 0/1 data). 
 | `kl8Forecasting/kl8_forecasting.py` | AutoGluon TimeSeries training (vectorized `pd.melt`) |
 | `Tools/accuracy_first_engine.py` | Production engine that assembles the daily report |
 | `Tools/run_daily.py` | Daily runner: fetch → train → report → health → day-comparison |
-| `Tools/*.py` | 64 predictor / pool / SOTA scripts (LSTM, xLSTM, sparse, NF, TimesFM 3.0, hybrid, etc.) |
-| `tests/` | pytest suite (42 files); run before commits |
+| `Tools/*.py` | ~90 predictor / pool / report scripts (LSTM, xLSTM, sparse, NF, TimesFM 3.0, Timestral, trackers, etc.) |
+| `tests/` | pytest suite (~90 files); run before commits |
 | `experiments/` | Research artifacts (mostly gitignored); E# series tracked in MEMORY |
 | `Forecasted/` | Per-lottery daily snapshots (gitignored under date dirs) |
 | `Data/` | Source draw data |
@@ -87,6 +88,7 @@ CC-BY-NC-4.0 and it is research-only (it echoes the previous draw on 0/1 data). 
 - **Tests must stay green.** The `tests/` suite is the contract for refactors. Run `.venv/bin/pytest tests/ -q` before declaring work done.
 - **Experiments are append-only.** Each E## research push lives under `experiments/` and is summarized in `memory/MEMORY.md` (auto-memory, outside repo). Do not edit prior E## entries; add a new one.
 - **Strategy promotion**: a new SOTA pool only replaces an existing one when it Pareto-dominates on `mean`, `P(≥7)`, `P(≥8)`, `P(≥10)` — see E66/E70/E76 entries for the bar.
+- **Report text carries no hard-coded results.** Hit rates, p-values and words like 显著 / 已验证 / SOTA must be computed on the day from forward data: score a strategy only on draws after the day it was chosen, test against the exact hypergeometric null (pool of S numbers: mean 0.25·S), and correct for the number of strategies compared. E155 removed ~40 literals from March–May that forward data contradicted.
 - **Date handling**: use `issue` (draw number) as time axis, not `date` — there are 11+ market-closed gaps (Spring Festival, National Day). See E95.
 - **Use the issue *ordinal*, never the raw issue number, as the AutoGluon timestamp.** Raw issue numbers jump at year boundaries (`2025xxx → 2026001`, up to +936); combined with `freq='ns'` AutoGluon resamples the gap into hundreds of NaN rows (2031 draws → 6210 steps, 67.3% NaN). See E140 and the regression test `test_year_boundary_does_not_inflate_axis_with_nans`.
 - **`eval_metric='SQL'` + `eval_metric_seasonal_period=1`** for all order-statistic pipelines. Not WQL (weights position 11 ~2.8× position 1), not MQL (mathematically identical to WQL), and never MAEB/WAPEB (blind to the quantile fan, and they rank the E103 degenerate ladder first). See E140.
@@ -130,6 +132,10 @@ Default policy: **meaningful change → commit; significant improvement → full
   publication. The hash is pinned in `Tools/fixed_tickets.py` (`FROZEN_SHA256`). Never regenerate, re-freeze or edit
   them — `Tools/fixed_ticket_tracker.py` and the tests fail on any change by design.
   The four tickets partition 01–80, so their hits always total 20: the 4-ticket average of 5.0 is an identity, not a result.
+- E155 layered pick-10 net (`experiments/e155_ceiling_net/layers_frozen.json`: 8 layers × 8 tickets, issues from 2026300) is
+  pinned in `Tools/jackpot_net.py` (`FROZEN_SHA256`) and printed daily in `JACKPOT_NET.md`. Never regenerate or edit it.
+  Each layer partitions 01–80, so its eight tickets total 20 hits every draw (identity). Every partition has the same
+  jackpot chance (1/1,113,964 per draw for 8 tickets); only the number of layers played changes it, in proportion.
 - `lightning_logs/` and `logs/` grow fast; periodic `rm -rf` is fine but confirm first.
 - KL8 long-run return rate is **~57.5%**, not the ~71% previously recorded here (E139 measured it two independent ways from the `extra_*` payout columns in `Data/kl8_data.csv`; all ten "选N" games land in 56.8–58.7%). Any strategy summary implying a higher EV is wrong.
 

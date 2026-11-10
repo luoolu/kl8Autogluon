@@ -23,6 +23,7 @@ from pathlib import Path
 import numpy as np
 
 from ceiling import (
+    LAST_ISSUE,
     N_TICKETS,
     P_NUM,
     TICKET,
@@ -88,7 +89,7 @@ def carry_over(train: np.ndarray, test: np.ndarray, rng: np.random.Generator) ->
 
 
 def main() -> None:
-    x = draw_matrix()
+    x = draw_matrix(last_issue=LAST_ISSUE)
     h = len(x) // 2
     rng = np.random.default_rng(15501)
     out = {

@@ -44,15 +44,18 @@ P_NUM = DRAWN / UNIVERSE  # 0.25
 Q_PAIR = DRAWN * (DRAWN - 1) / (UNIVERSE * (UNIVERSE - 1))
 P_JACKPOT = math.comb(UNIVERSE - TICKET, DRAWN - TICKET) / math.comb(UNIVERSE, DRAWN)
 IU = np.triu_indices(UNIVERSE, 1)
+LAST_ISSUE = 2026299  # the recorded results use the 2120 draws up to this issue
 
 
 # ───────────────────────────── data ─────────────────────────────
 
 
-def draw_matrix(path: Path | None = None) -> np.ndarray:
-    """(N, 80) 0/1 occupancy of every draw, ordered by issue."""
+def draw_matrix(path: Path | None = None, last_issue: int | None = None) -> np.ndarray:
+    """(N, 80) 0/1 occupancy of every draw up to ``last_issue``, ordered by issue."""
     df = pd.read_csv(path or ROOT / "Data" / "kl8_data.csv")
     df = df.sort_values("issue").drop_duplicates("issue", keep="last")
+    if last_issue is not None:
+        df = df[df["issue"] <= last_issue]
     nums = df[[f"num_{i}" for i in range(1, DRAWN + 1)]].to_numpy()
     x = np.zeros((len(nums), UNIVERSE), dtype=np.int8)
     x[np.arange(len(nums))[:, None], nums - 1] = 1
@@ -477,7 +480,7 @@ ETA_PER_COUPLING = 1 - 36 / 78 + (18 * 17) / (78 * 77)
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    x = draw_matrix()
+    x = draw_matrix(last_issue=LAST_ISSUE)
     n = x.shape[0]
     null = calibrate_null(n, reps=2000, seed=155)
 
