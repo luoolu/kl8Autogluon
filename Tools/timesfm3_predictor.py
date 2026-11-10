@@ -416,13 +416,11 @@ def write_foundation_markdown(
             )
     lines.append("")
     lines.append(
-        "\n> **Tracked signal stream — not wired into SOTA pool selection.** "
-        "E112/E115/E135-E136/E141 have confirmed 29 times that KL8 per-number draws "
-        "are indistinguishable from i.i.d. Bernoulli(0.25); a bigger or newer "
-        "foundation model cannot extract signal that is not in a fair draw. "
-        "Promotion requires the pre-registered E142 verdict "
-        "(`experiments/e142_timesfm3/`) to clear a bootstrap 95% CI lower bound "
-        "above 0.25 — nothing less.\n"
+        "\n> **Tracked for the record — no evidence of signal.** "
+        "The pre-registered E142 verdict (`experiments/e142_timesfm3/`) is NEGATIVE "
+        "and the later walk-forward replays (E152/E153) likewise found no information "
+        "beyond chance; these pools still enter the downstream cross-method "
+        "tracking and rankings, and appearing there is not evidence of signal.\n"
     )
     md_path = out_dir / "FOUNDATION_PREDICTIONS.md"
     md_path.write_text("\n".join(lines), encoding="utf-8")

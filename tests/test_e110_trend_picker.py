@@ -257,6 +257,25 @@ def test_count_chaser_beats_tight_on_count_not_rate(rec):
         assert big["expected_hits"] / big["size"] == pytest.approx(0.25, abs=1e-9)
 
 
+def test_honesty_figures_are_computed_from_the_panel(rec, panel):
+    """The banner used to quote E110's "141天 / 0.2488 / 485 个方法" forever."""
+    dates, per_day, _draws = panel
+    history = [d for d in dates if d < rec["date"]]
+    cells = [cell for d in history for cell in per_day[d].values()]
+    pooled = sum(h for _p, h, _s in cells) / sum(s for _p, _h, s in cells)
+    assert rec["honesty"]["pooled_rate"] == pytest.approx(pooled, abs=5e-5)
+    assert 0.24 < rec["honesty"]["pooled_rate"] < 0.26  # i.i.d. baseline 0.25
+    md = T.render_md(rec)
+    assert f"诚实声明 ({len(history)}天全panel" in md
+    assert f"池化命中率 {rec['honesty']['pooled_rate']:.4f}" in md
+    assert f"{rec['n_methods_today']} 个方法里" in md
+    for stale in ("141天", "141 天", "485 个方法", "~30% (6/20)"):
+        assert stale not in md
+    # a recommendation built without history still renders
+    md_empty = T.render_md({**rec, "honesty": {**rec["honesty"], "pooled_rate": None}})
+    assert "池化命中率" not in md_empty
+
+
 def test_render_md_smoke(rec):
     md = T.render_md(rec)
     assert "命中趋势推荐" in md

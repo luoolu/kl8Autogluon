@@ -30,6 +30,9 @@ DRAWS_PATH = ROOT / "Data" / "kl8_data.csv"
 
 CONFIG_RE = re.compile(r"h(\d+)_w(\d+)")
 NUMBER_UNIVERSE = 80
+# A hidden/window family with fewer days than this is not ranked in the rollup
+# tables: with a single day of history "P(day max>=8)" can only be 0% or 100%.
+MIN_DAYS_FOR_RANKING = 30
 
 
 class Cfg(NamedTuple):
@@ -3669,6 +3672,7 @@ def daily_ge8_winners(day_summary: dict, *, key: str, limit: int = 20) -> list[d
     rows: list[dict] = []
     for date in sorted(day_summary)[-limit:]:
         items = day_summary[date].get(key, [])
+        all_hits = [int(item.get("hits", 0)) for item in items]
         winners = [
             (str(item.get("config")), int(item.get("hits", 0)))
             for item in items
@@ -3678,7 +3682,9 @@ def daily_ge8_winners(day_summary: dict, *, key: str, limit: int = 20) -> list[d
         rows.append(
             {
                 "date": date,
-                "max": winners[0][1] if winners else 0,
+                # Maximum over every config of the day, not over `winners`, which
+                # is empty on any day without a >=8 hit. None = no config that day.
+                "max": max(all_hits) if all_hits else None,
                 "count_ge8": len(winners),
                 "top": winners[:5],
             }
@@ -3694,7 +3700,7 @@ def _render_rollup_table(title: str, rows: list[FamilyRollup]) -> list[str]:
         "|---:|---:|---:|---:|---:|---:|---:|",
     ]
     ranked = sorted(
-        rows,
+        (row for row in rows if row.n_days >= MIN_DAYS_FOR_RANKING),
         key=lambda row: (-row.ge8_rate, -row.mean_max, -row.max_hit, row.family_value),
     )
     for row in ranked:
@@ -3703,6 +3709,16 @@ def _render_rollup_table(title: str, rows: list[FamilyRollup]) -> list[str]:
             f"{row.ge8_rate:.1%} | {row.ge10_days} | {row.max_hit} |"
         )
     out.append("")
+    unranked = [row for row in rows if row.n_days < MIN_DAYS_FOR_RANKING]
+    if unranked:
+        out.append(
+            f"> 历史不足 {MIN_DAYS_FOR_RANKING} 天, 不参与排名: "
+            + ", ".join(
+                f"`{row.family_value}` ({row.n_days} 天)"
+                for row in sorted(unranked, key=lambda row: row.family_value)
+            )
+        )
+        out.append("")
     return out
 
 
@@ -8075,9 +8091,6 @@ def build_analysis(date: str) -> tuple[str, dict]:
     lines.append(
         f"- xLSTM 历史日: {len(xlstm_history)} 天 ({min(xlstm_history) if xlstm_history else '-'} ~ {max(xlstm_history) if xlstm_history else '-'})"
     )
-    lines.append(
-        "- xLSTM 样本仍很小, 下面只把它作为近期补充信号; 主结论以 LSTM 29 天为准。"
-    )
     lines.append("")
 
     lines.extend(
@@ -8125,11 +8138,13 @@ def build_analysis(date: str) -> tuple[str, dict]:
     }
     for date_key in sorted(lstm_daily):
         lrow = lstm_daily[date_key]
-        xrow = xlstm_daily.get(date_key, {"max": 0, "top": []})
+        xrow = xlstm_daily.get(date_key, {"max": None, "top": []})
         ltop = "; ".join(f"`{lab}`={hit}" for lab, hit in lrow["top"]) or "-"
         xtop = "; ".join(f"`{lab}`={hit}" for lab, hit in xrow["top"]) or "-"
+        lmax = "-" if lrow["max"] is None else lrow["max"]
+        xmax = "-" if xrow["max"] is None else xrow["max"]
         lines.append(
-            f"| {date_key} | {lrow['max']} | {lrow['count_ge8']} | {ltop} | {xrow['max']} | {xtop} |"
+            f"| {date_key} | {lmax} | {lrow['count_ge8']} | {ltop} | {xmax} | {xtop} |"
         )
     lines.append("")
 
@@ -8173,7 +8188,7 @@ def build_analysis(date: str) -> tuple[str, dict]:
     )
     lines.append(f"| `lstm_vote22` (E68) | 22 | `{fmt_nums(today_vote22_pool)}` |")
     lines.append(
-        f"| `lstm_core17_cold5_22` (E68 SOTA 22号) | 22 | `{fmt_nums(today_core17_cold5_pool)}` |"
+        f"| `lstm_core17_cold5_22` (E68 22号) | 22 | `{fmt_nums(today_core17_cold5_pool)}` |"
     )
     lines.append(
         f"| `lstm_core17_overdue5_22` (E70) | 22 | `{fmt_nums(today_core17_overdue5_22_pool)}` |"
@@ -8186,7 +8201,7 @@ def build_analysis(date: str) -> tuple[str, dict]:
     )
     lines.append(f"| `lstm_vote25` (E68) | 25 | `{fmt_nums(today_vote25_pool)}` |")
     lines.append(
-        f"| `lstm_core20_cold5_25` (E68 SOTA 25号) | 25 | `{fmt_nums(today_core20_cold5_pool)}` |"
+        f"| `lstm_core20_cold5_25` (E68 25号) | 25 | `{fmt_nums(today_core20_cold5_pool)}` |"
     )
     lines.append(
         f"| `lstm_core20_overdue5_25` (E70) | 25 | `{fmt_nums(today_core20_overdue5_25_pool)}` |"
@@ -8213,16 +8228,16 @@ def build_analysis(date: str) -> tuple[str, dict]:
         f"| `lstm_core20_cold5_cw60_25` (E70) | 25 | `{fmt_nums(today_core20_cold5_cw60_25_pool)}` |"
     )
     lines.append(
-        f"| `lstm_vote25_replace3_cold` (E70★ max=11) | 25 | `{fmt_nums(today_vote25_replace3_cold_pool)}` |"
+        f"| `lstm_vote25_replace3_cold` (E70) | 25 | `{fmt_nums(today_vote25_replace3_cold_pool)}` |"
     )
     lines.append(
         f"| `lstm_vote25_replace5_cold` (E70 ≡ E68) | 25 | `{fmt_nums(today_vote25_replace5_cold_pool)}` |"
     )
     lines.append(
-        f"| `lstm_vote25_replace3_overdue` (E70★ mean=7.04) | 25 | `{fmt_nums(today_vote25_replace3_overdue_pool)}` |"
+        f"| `lstm_vote25_replace3_overdue` (E70) | 25 | `{fmt_nums(today_vote25_replace3_overdue_pool)}` |"
     )
     lines.append(
-        f"| `lstm_vote22_replace3_cold` (E70 P≥10=4%) | 22 | `{fmt_nums(today_vote22_replace3_cold_pool)}` |"
+        f"| `lstm_vote22_replace3_cold` (E70) | 22 | `{fmt_nums(today_vote22_replace3_cold_pool)}` |"
     )
     lines.append(
         f"| `lstm_prec_weighted_25` (E71 precision-weighted) | 25 | `{fmt_nums(today_prec_weighted_25_pool)}` |"
@@ -8243,7 +8258,7 @@ def build_analysis(date: str) -> tuple[str, dict]:
         f"| `lstm_prec_filter20_22` (E71 22号 filter) | 22 | `{fmt_nums(today_prec_filter20_22_pool)}` |"
     )
     lines.append(
-        f"| `lstm_sel20_cold5_25` (E72★ selectivity) | 25 | `{fmt_nums(today_sel20_cold5_25_pool)}` |"
+        f"| `lstm_sel20_cold5_25` (E72 selectivity) | 25 | `{fmt_nums(today_sel20_cold5_25_pool)}` |"
     )
     lines.append(
         f"| `lstm_sel22_cold3_25` (E72 selectivity) | 25 | `{fmt_nums(today_sel22_cold3_25_pool)}` |"
@@ -8252,13 +8267,13 @@ def build_analysis(date: str) -> tuple[str, dict]:
         f"| `lstm_sel25_25` (E72 pure selectivity) | 25 | `{fmt_nums(today_sel25_25_pool)}` |"
     )
     lines.append(
-        f"| `lstm_sel17_cold5_22` (E72★ 22号 selectivity) | 22 | `{fmt_nums(today_sel17_cold5_22_pool)}` |"
+        f"| `lstm_sel17_cold5_22` (E72 22号 selectivity) | 22 | `{fmt_nums(today_sel17_cold5_22_pool)}` |"
     )
     lines.append(
         f"| `lstm_sel20_cold2_22` (E72 22号 selectivity) | 22 | `{fmt_nums(today_sel20_cold2_22_pool)}` |"
     )
     lines.append(
-        f"| `lstm_h256sel25_25` (E73★ h256-focused) | 25 | `{fmt_nums(today_h256sel25_25_pool)}` |"
+        f"| `lstm_h256sel25_25` (E73 h256-focused) | 25 | `{fmt_nums(today_h256sel25_25_pool)}` |"
     )
     lines.append(
         f"| `lstm_h256sel20_cold5_25` (E73 h256+cold) | 25 | `{fmt_nums(today_h256sel20_cold5_25_pool)}` |"
@@ -8295,30 +8310,30 @@ def build_analysis(date: str) -> tuple[str, dict]:
     )
     if _n_xlstm_all > 0:
         lines.append(
-            f"| `lstm_sel_xl25` (E75★ xLSTM差异selectivity, 无回测) | 25 | `{fmt_nums(today_sel_xl25_pool)}` |"
+            f"| `lstm_sel_xl25` (E75 xLSTM差异selectivity, 无回测) | 25 | `{fmt_nums(today_sel_xl25_pool)}` |"
         )
         lines.append(
             f"| `lstm_sel_xl22_cold3` (E75 xLSTM差异+3冷) | 25 | `{fmt_nums(today_sel_xl22_cold3_pool)}` |"
         )
     # E76: size=28/30
     lines.append(
-        f"| `lstm_sel25_overdue3_28` (E76★ mean=7.88 P≥8=48.5%) | 28 | `{fmt_nums(today_sel25_overdue3_28_pool)}` |"
+        f"| `lstm_sel25_overdue3_28` (E76 size=28) | 28 | `{fmt_nums(today_sel25_overdue3_28_pool)}` |"
     )
     lines.append(
-        f"| `lstm_sel23_overdue5_28` (E76 P≥8=54.5%) | 28 | `{fmt_nums(today_sel23_overdue5_28_pool)}` |"
+        f"| `lstm_sel23_overdue5_28` (E76 size=28) | 28 | `{fmt_nums(today_sel23_overdue5_28_pool)}` |"
     )
     lines.append(
-        f"| `lstm_sel27_overdue3_30` (E76★★ mean=8.33 P≥8=63.6%) | 30 | `{fmt_nums(today_sel27_overdue3_30_pool)}` |"
+        f"| `lstm_sel27_overdue3_30` (E76 size=30) | 30 | `{fmt_nums(today_sel27_overdue3_30_pool)}` |"
     )
     lines.append(
-        f"| `lstm_sel25_overdue5_30` (E76★★ mean=8.33 P≥8=60.6%) | 30 | `{fmt_nums(today_sel25_overdue5_30_pool)}` |"
+        f"| `lstm_sel25_overdue5_30` (E76 size=30) | 30 | `{fmt_nums(today_sel25_overdue5_30_pool)}` |"
     )
     # E77: size=32/35
     lines.append(
         f"| `lstm_sel29_overdue3_32` (E77 size=32) | 32 | `{fmt_nums(today_sel29_overdue3_32_pool)}` |"
     )
     lines.append(
-        f"| `lstm_sel27_overdue5_32` (E77★ mean=8.85 P≥8=78.8%) | 32 | `{fmt_nums(today_sel27_overdue5_32_pool)}` |"
+        f"| `lstm_sel27_overdue5_32` (E77 size=32) | 32 | `{fmt_nums(today_sel27_overdue5_32_pool)}` |"
     )
     lines.append(
         f"| `lstm_sel30_overdue2_32` (E77 size=32) | 32 | `{fmt_nums(today_sel30_overdue2_32_pool)}` |"
@@ -8346,7 +8361,7 @@ def build_analysis(date: str) -> tuple[str, dict]:
         f"| `lstm_staple_b075_sel25_overdue7_32` (E79 staple penalty size=32) | 32 | `{fmt_nums(today_staple_b075_sel25_overdue7_32_pool)}` |"
     )
     lines.append(
-        f"| `lstm_staple_b025_sel28_overdue7_35` (E79★★★ density size=35) | 35 | `{fmt_nums(today_staple_b025_sel28_overdue7_35_pool)}` |"
+        f"| `lstm_staple_b025_sel28_overdue7_35` (E79 density size=35) | 35 | `{fmt_nums(today_staple_b025_sel28_overdue7_35_pool)}` |"
     )
     lines.append(
         f"| `lstm_staple_b1_sel28_overdue7_35` (E79 jackpot size=35) | 35 | `{fmt_nums(today_staple_b1_sel28_overdue7_35_pool)}` |"
@@ -8418,56 +8433,17 @@ def build_analysis(date: str) -> tuple[str, dict]:
 
     lines.append("## 12. 落地结论")
     lines.append("")
+    # Do not add per-experiment backtest numbers here: section 9 recomputes every
+    # strategy over the full history each day, so a literal copied from one short
+    # window goes stale and ends up contradicting the tables above.
     lines.append(
-        "1. hidden size 维度优先看 `256 / 512 / 1024`, 其中 `256` 和 `512` 的 >=8 日级覆盖更稳; `1024` 有 13-hit 尾部, 但更偏偶发。"
+        "1. 不建议为追 >=8 默认扩到 30 号; 本报告主推 exact-20 的 `h256_or_w50_vote20` / `top3_vote20` / `top5_vote20`。30 号池只作为命中概率上限参考。"
     )
     lines.append(
-        "2. window 维度优先看 `50 / 15 / 10 / 40`, 其中 `w50` 和 `w15` 是当前最值得保留的 20号池载体。"
+        "2. **E67**: `lstm_core15_cold5` = h256/512/w15/50 家族前15高共识号 + 5个近30期最冷号。"
     )
     lines.append(
-        "3. 不建议为追 >=8 默认扩到 30 号; 本报告主推 exact-20 的 `h256_or_w50_vote20` / `top3_vote20` / `top5_vote20`。30 号池只作为命中概率上限参考。"
-    )
-    lines.append(
-        "4. **E67**: `lstm_core15_cold5` = h256/512/w15/50 家族前15高共识号 + 5个近30期最冷号。"
-    )
-    lines.append(
-        "5. **E68**: 22号 `lstm_core17_cold5_vote22` P(≥8)=33.3% (2.67×); 25号 `lstm_core20_cold5_vote25` P(≥8)=45.8% (1.91×)."
-    )
-    lines.append(
-        "6. **E70 新增 (12策略扫描)**: overdue supplement / mixed cold+overdue / recent-10 scoring / joint LSTM+xLSTM / h256-all / h256/512/1024 / core22+cold3 / cold-window60 — 见 9b/9c 回测表选新 SOTA。"
-    )
-    lines.append(
-        "7. **E71 精度校准 (反直觉发现)**: per-number 经验命中率重加权正确移除 22/43/47, 引入 69/34/31。但 P(≥8) 不升反降 (30% vs E70 48%): cold supplement 是 ≥8 密度关键而非精度重权。`prec_filter22_25` 创 max=12 (新纪录)。**E70 SOTA 不变**。"
-    )
-    lines.append(
-        "8. **E72 selectivity pool**: 每个号码 sel = (SOTA预测率) × (1 - 全体预测率); 压制万年常客 (sel<0.05), 提升选择性信号 (sel>0.25)。`sel25_25`: mean=7.07, P(≥10)=22.6% (对比 E70 22.6%→12%, jackpot 频率 2×)。"
-    )
-    lines.append(
-        "9. **E73 负发现**: h256-only selectivity (4 configs) 比 E72 (12 configs) 更差 — 样本过小导致选择性估计不稳定; w50-focused P(≥10)仅 6.9%, max=12 待验证。**E72 sel25_25 仍是 mean/P(≥10) 最优**。"
-    )
-    lines.append(
-        "10. **三轨 SOTA (size=25)**: P(≥8)密度 → `lstm_core20_cold5_vote25` (46.2%, E70); 极端jackpot/P(≥10) → `lstm_sel25_25` (P(≥10)=22.6%, E72); **mean最优 → `lstm_sel22_overdue3_25` (mean=7.42★新SOTA, E75)**."
-    )
-    lines.append(
-        "11. **E74 负发现 — freq×sel 互斥**: `combined_score = sel × freq_lift^alpha` 回测: alpha=0.5 → P(≥10)=16.1% (-6.5pp vs E72); alpha=1.0 → P(≥10)=12.9% (-9.7pp). **E74 不上线**。"
-    )
-    lines.append(
-        "12. **E75 selectivity+overdue 新SOTA**: `sel22_overdue3_25` mean=7.42★ (新最高均值). 机制: overdue号真正处于空白区, cold号可能被全体LSTM共识过滤. xLSTM差异sel待≥20天回测."
-    )
-    lines.append(
-        "13. **E76 扩大池 size=28/30**: `sel25_overdue3_28` Pareto-dominate 所有 size=25 策略; `sel27_overdue3_30` mean=8.33 P(≥8)=63.6%; `sel25_overdue5_30` mean=8.33 P(≥8)=60.6%. 机制: selectivity排名23-30位仍有正得分, overdue补充提供正交多样性。"
-    )
-    lines.append(
-        "14. **E77 继续扩大至 size=32/35 — 新SOTA**: E152 复核: `sel30_overdue5_35` 实测 mean 8.75 P(≥8) 75.5%, 与随机 size-35 的 8.75 / 74.1% 一致; 当年的 9.49 / 84.9% 是窗口选择. 规律: size每增加5, mean+1.25 (E105 定理, 与选号无关). **五轨 SOTA**: size=32 → `sel27_overdue5_32`; size=35 → `sel30_overdue5_35`."
-    )
-    lines.append(
-        "15. **E78 产品评分 + 更小池**: 新策略 `walk_forward_sel_product_pool` 和更小池. 关键结果: `sel15_overdue5_20` mean=5.90 P(≥8)=19.4% (2.04×) **Pareto-dominate 所有 size=20 先前策略** (E67 h256w50: mean=5.58, P≥8=19.2%); `sel17_overdue3_20` 首破 30% 密度 (mean=6.00). size=22: `sel_prod_b5_22` mean=6.45 > sel20_cold2_22 (6.36) 于同 P≥8=25.8%. **反直觉: product scoring 在 size=20 下 P≥8 跌至 6.5% (低于随机 9.5%!) — overdue 权重过大压制精确 sel 信号; size=22/25 product 有边际收益**."
-    )
-    lines.append(
-        "16. **选 SOTA 规则**: 同池大小内 Pareto-dominate (mean + P≥8 + P≥10 全面不劣) 且 lift > 随机基线 (size=N → random_mean=N/4)."
-    )
-    lines.append(
-        "17. **E79 跨日常客惩罚**: 在 E72 当日 selectivity 外, 对历史预测率高于 25% 随机基线的万年常客加中性/向下惩罚, 不奖励低频号. 结果: size=35 `staple_b025_sel28_overdue7` mean=9.77 P(≥8)=87.1% P(≥10)=64.5%; `staple_b1_sel28_overdue7` P(≥10)=67.7% max=15. 这是对 04-30 观察到的 4/7/11/15/19/23/27/31/50/54/58/73/77 跨日高频现象的直接修正; xLSTM 同样显示常客问题, 但历史仅 6 天, 暂只作为观察不进回测权重."
+        "3. **E77 继续扩大至 size=32/35**: E152 复核: `sel30_overdue5_35` 实测 mean 8.75 P(≥8) 75.5%, 与随机 size-35 的 8.75 / 74.1% 一致; 当年的 9.49 / 84.9% 是窗口选择. 规律: size每增加5, mean+1.25 (E105 定理, 与选号无关). 对应候选: size=32 → `sel27_overdue5_32`; size=35 → `sel30_overdue5_35`."
     )
     lines.append("")
 

@@ -53,6 +53,7 @@ Usage:
     python Tools/elite_strategy_headline.py --date 2026-05-13 --legacy-v23 --no-anti-overfit
     python Tools/elite_strategy_headline.py --date 2026-05-13 --legacy-v21       # v2.1
 """
+
 from __future__ import annotations
 
 import argparse
@@ -78,9 +79,9 @@ DRAWN_PER_DRAW = 20
 
 # Weight tiers by the strategy's historical max hit rate
 WEIGHT_TIERS = [
-    (55.0, 3.0),   # 55%+
-    (52.0, 2.5),   # 52-54%
-    (50.0, 2.0),   # 50-51%
+    (55.0, 3.0),  # 55%+
+    (52.0, 2.5),  # 52-54%
+    (50.0, 2.0),  # 50-51%
 ]
 
 # ── v2.4 参数 (LSTM 多池硬投票, 默认) ─────────────────────────────
@@ -111,8 +112,8 @@ V24_EVAL_WARMUP_DAYS = 7
 #   5. lstm_sel_prod_b3_20         : 28.1% (差异化最高)
 #
 # A/B 对选择原则: 命中率优先 + 足够互补 (A∩B ≤ 17, 避免假对冲)
-V22_POOL_A_KEY = "lstm_core15_npts5_20"         # 冠军 29.4%, A
-V22_POOL_B_KEY = "h256_512_or_w15_50_vote20"    # 亚军 28.7%, 与 A 交集=15 (适度互补)
+V22_POOL_A_KEY = "lstm_core15_npts5_20"  # 冠军 29.4%, A
+V22_POOL_B_KEY = "h256_512_or_w15_50_vote20"  # 亚军 28.7%, 与 A 交集=15 (适度互补)
 V22_POOL_A_FALLBACKS = [
     "lstm_core17_npts3_20",
     "lstm_core17_npts5_22",  # 22 号, 降级时允许
@@ -125,17 +126,17 @@ V22_POOL_B_FALLBACKS = [
     "joint_lstm_xlstm_all_vote20",
     "lstm_sel_prod_b3_20",
 ]
-V22_MAX_POOL_SIZE = 20                          # 硬约束: 池 size 不超过 20
+V22_MAX_POOL_SIZE = 20  # 硬约束: 池 size 不超过 20
 
 # ── v2.3 参数 (anti-overfit filter) ─────────────────────────────
 # 5-day walk-forward grid search (max_swap, thresh):
 #   原 A 池 均 6.00  |  max=3,th=0.9 → 6.60  |  max=5,th=0.8 → **6.80** (最优)
 # 仅对 A 池启用; B 池不过滤 (实证过滤 B 降低命中率).
 V23_ANTI_OVERFIT_ENABLE = True
-V23_LOOKBACK_DAYS = 7                           # 回溯过去 N 天统计推荐频率/中奖频率
-V23_MAX_SWAP = 5                                # 最多替换 N 个常客死号
-V23_OVERFIT_THRESHOLD = 0.8                     # r ≥ 0.8 (N=7 时 = 6/7 天以上) 才进候选
-V23_MIN_HIST_DAYS = 3                           # 至少 3 天历史才启用过滤
+V23_LOOKBACK_DAYS = 7  # 回溯过去 N 天统计推荐频率/中奖频率
+V23_MAX_SWAP = 5  # 最多替换 N 个常客死号
+V23_OVERFIT_THRESHOLD = 0.8  # r ≥ 0.8 (N=7 时 = 6/7 天以上) 才进候选
+V23_MIN_HIST_DAYS = 3  # 至少 3 天历史才启用过滤
 # 识别过拟合号需要的池 key (回溯历史时参考的池)
 V23_REFERENCE_POOL_KEY = V22_POOL_A_KEY
 
@@ -186,7 +187,12 @@ def parse_yesterday_hits(forecast_root: Path) -> Dict[str, List[dict]]:
             if len(parts) < 17:
                 continue
             method = parts[1]
-            if not method or method.startswith("---") or method == "方法" or ":--" in method:
+            if (
+                not method
+                or method.startswith("---")
+                or method == "方法"
+                or ":--" in method
+            ):
                 continue
             try:
                 groups = int(parts[2])
@@ -195,13 +201,15 @@ def parse_yesterday_hits(forecast_root: Path) -> Dict[str, List[dict]]:
                 rate = float(parts[7].replace("%", ""))
             except (ValueError, IndexError):
                 continue
-            per_strategy[method].append({
-                "yday": yday,
-                "groups": groups,
-                "size": size,
-                "maxhit": maxhit,
-                "rate": rate,
-            })
+            per_strategy[method].append(
+                {
+                    "yday": yday,
+                    "groups": groups,
+                    "size": size,
+                    "maxhit": maxhit,
+                    "rate": rate,
+                }
+            )
     return per_strategy
 
 
@@ -279,7 +287,9 @@ def load_e54_pools(target_date: str) -> Tuple[List[int], List[int], List[int]]:
         return []
 
     # Try multiple possible key names used in different versions
-    bonferroni = _get_pool(["bonferroni_pool", "pool_bonferroni", "pool_strict_bonferroni"])
+    bonferroni = _get_pool(
+        ["bonferroni_pool", "pool_bonferroni", "pool_strict_bonferroni"]
+    )
     strict = _get_pool(["strict_pool", "pool_strict", "pool_strict_p01"])
     top20 = _get_pool(["top20_fallback", "fallback_top20", "top_20", "pool_top20"])
 
@@ -310,7 +320,8 @@ def _parse_e54_md(target_date: str) -> Tuple[List[int], List[int], List[int]]:
         return sorted(set(nums))
 
     bonferroni = _extract(r"Bonferroni.*?严格")
-    strict = _extract(r"严格高置信")
+    # high_prob_picker 把该层标题从 "严格高置信池" 改成了 "高票集中池"; 新旧报告都要能解析。
+    strict = _extract(r"(?:高票集中池|严格高置信)")
     top20 = _extract(r"Top-20 兜底")
     return bonferroni, strict, top20
 
@@ -319,7 +330,10 @@ def _parse_e54_md(target_date: str) -> Tuple[List[int], List[int], List[int]]:
 # v2.0 异构源加载: LSTM / xLSTM / AG high-quantile
 # ---------------------------------------------------------------------------
 
-def _vote_from_prediction_csv(csv_path: Path, header_has_window: bool = True) -> Counter:
+
+def _vote_from_prediction_csv(
+    csv_path: Path, header_has_window: bool = True
+) -> Counter:
     """Count number votes across config rows from lstm/xlstm_predictions.csv.
 
     Format: window,num_1,...,num_20 (header row exists).
@@ -397,6 +411,7 @@ def load_ag_high_quantile_top(target_date: str, k: int = TOP_POOL_SIZE) -> List[
 # v2.0 池构造: A/B/C 真分层
 # ---------------------------------------------------------------------------
 
+
 def _pad_to_size(pool: List[int], size: int, filler_order: List[int]) -> List[int]:
     """Pad pool up to `size` using filler_order (dedup, preserve filler order)."""
     seen = set(pool)
@@ -430,7 +445,6 @@ def build_layered_pools(
 
     # LSTM family anchor = LSTM ∩ xLSTM (preserve LSTM rank order)
     family_anchor = [n for n in lstm_top if n in xlstm_set]
-    family_anchor_set = set(family_anchor)
 
     # ── Pool A: family anchor first (up to 20), then Bonferroni, then LSTM rank, then legacy
     pool_a_ordered: List[int] = list(family_anchor[:POOL_SIZE])
@@ -443,12 +457,16 @@ def build_layered_pools(
     lstm_core_for_b = family_anchor[:POOL_B_LSTM_CORE]
     if len(lstm_core_for_b) < POOL_B_LSTM_CORE:
         extra = [n for n in lstm_top if n not in lstm_core_for_b]
-        lstm_core_for_b = lstm_core_for_b + extra[:POOL_B_LSTM_CORE - len(lstm_core_for_b)]
+        lstm_core_for_b = (
+            lstm_core_for_b + extra[: POOL_B_LSTM_CORE - len(lstm_core_for_b)]
+        )
     lstm_core_set = set(lstm_core_for_b)
 
     # AG blind-spot = AG-hi numbers NOT in LSTM top-20 (true heterogeneous signal)
     lstm_top20_set = set(lstm_top[:20])
-    ag_blind = [n for n in ag_hi_top if n not in lstm_top20_set and n not in lstm_core_set]
+    ag_blind = [
+        n for n in ag_hi_top if n not in lstm_top20_set and n not in lstm_core_set
+    ]
     ag_add = ag_blind[:POOL_B_AG_BLIND]
 
     # Fallback: if AG blind too few, fill remaining with AG-hi in LSTM top (still AG confident)
@@ -501,6 +519,7 @@ def _parse_e54_md_legacy(target_date: str) -> Tuple[List[int], List[int], List[i
 # v2.1 SOTA single-pool + dual-core consensus
 # ---------------------------------------------------------------------------
 
+
 def load_sota_pool(target_date: str, key: str) -> Optional[List[int]]:
     """Load a specific pool from lstm_density_optimizer.json `today_candidates`.
 
@@ -527,8 +546,9 @@ def load_sota_pool(target_date: str, key: str) -> Optional[List[int]]:
     return None
 
 
-def load_sota_with_fallback(target_date: str, primary_key: str,
-                            fallback_keys: List[str]) -> Tuple[Optional[List[int]], str]:
+def load_sota_with_fallback(
+    target_date: str, primary_key: str, fallback_keys: List[str]
+) -> Tuple[Optional[List[int]], str]:
     """Try primary_key first; if missing, walk fallback_keys.
     Returns (pool, key_used). Returns (None, '') if all fail."""
     pool = load_sota_pool(target_date, primary_key)
@@ -553,10 +573,11 @@ def build_sota_pools(target_date: str) -> Optional[dict]:
     Using another sel_prod variant as B gives 0/7 diversification days.
     """
     pool_a, key_a = load_sota_with_fallback(
-        target_date, V21_POOL_A_KEY, V21_POOL_A_FALLBACKS)
+        target_date, V21_POOL_A_KEY, V21_POOL_A_FALLBACKS
+    )
     pool_b, key_b = load_sota_with_fallback(
-        target_date, V21_POOL_B_KEY,
-        [k for k in V21_POOL_B_FALLBACKS if k != key_a])
+        target_date, V21_POOL_B_KEY, [k for k in V21_POOL_B_FALLBACKS if k != key_a]
+    )
 
     if not pool_a:
         return None
@@ -602,10 +623,11 @@ def build_v22_pools(target_date: str) -> Optional[dict]:
     (this should not happen with the default keys but guards against data drift).
     """
     pool_a, key_a = load_sota_with_fallback(
-        target_date, V22_POOL_A_KEY, V22_POOL_A_FALLBACKS)
+        target_date, V22_POOL_A_KEY, V22_POOL_A_FALLBACKS
+    )
     pool_b, key_b = load_sota_with_fallback(
-        target_date, V22_POOL_B_KEY,
-        [k for k in V22_POOL_B_FALLBACKS if k != key_a])
+        target_date, V22_POOL_B_KEY, [k for k in V22_POOL_B_FALLBACKS if k != key_a]
+    )
 
     if not pool_a:
         return None
@@ -655,8 +677,10 @@ def build_v22_pools(target_date: str) -> Optional[dict]:
 # v2.3 Anti-overfit filter
 # ---------------------------------------------------------------------------
 
-def _load_past_pool_freq(target_date: str, reference_key: str,
-                          lookback: int = V23_LOOKBACK_DAYS) -> Tuple[Counter, Counter, int]:
+
+def _load_past_pool_freq(
+    target_date: str, reference_key: str, lookback: int = V23_LOOKBACK_DAYS
+) -> Tuple[Counter, Counter, int]:
     """Walk-forward statistics: for each number, count
       (a) how many past days the reference pool contained it
       (b) how many past days it was actually drawn
@@ -753,7 +777,9 @@ def apply_anti_overfit_filter(
     diagnostics_dict: {'r': {n: recommend_rate}, 'h': {n: hit_rate}, 'n_hist_days': N}.
     If history < V23_MIN_HIST_DAYS, no-op (returns original).
     """
-    pool_freq, hit_freq, n_days = _load_past_pool_freq(target_date, reference_key, lookback)
+    pool_freq, hit_freq, n_days = _load_past_pool_freq(
+        target_date, reference_key, lookback
+    )
     diagnostics = {
         "n_hist_days": n_days,
         "pool_freq": dict(pool_freq),
@@ -802,7 +828,7 @@ def apply_anti_overfit_filter(
                 break
 
     # Trim remove list to match actual additions (avoid shrinking pool)
-    actual_remove = to_remove[:len(added)]
+    actual_remove = to_remove[: len(added)]
     filtered = sorted([n for n in today_pool if n not in actual_remove] + added)
 
     diagnostics["candidates"] = [
@@ -812,7 +838,9 @@ def apply_anti_overfit_filter(
     return filtered, actual_remove, added, diagnostics
 
 
-def build_v23_pools(target_date: str, enable_anti_overfit: bool = True) -> Optional[dict]:
+def build_v23_pools(
+    target_date: str, enable_anti_overfit: bool = True
+) -> Optional[dict]:
     """Build v2.3 pools: v2.2 foundation + anti-overfit filter on pool A.
 
     Pool A is filtered to remove up to V23_MAX_SWAP "common suspects dead numbers"
@@ -829,7 +857,9 @@ def build_v23_pools(target_date: str, enable_anti_overfit: bool = True) -> Optio
 
     if enable_anti_overfit:
         filtered_a, removed, added, diag = apply_anti_overfit_filter(
-            orig_a, target_date, reference_key,
+            orig_a,
+            target_date,
+            reference_key,
         )
     else:
         filtered_a, removed, added, diag = orig_a, [], [], {}
@@ -913,8 +943,10 @@ def build_v24_lstm_consensus(
     if tie_break == "counter":
         ranked = [n for n, _ in votes.most_common(k)]
     else:
-        ranked = sorted((n for n in range(1, NUMBER_UNIVERSE + 1) if votes[n] > 0),
-                        key=lambda n: (-votes[n], n))
+        ranked = sorted(
+            (n for n in range(1, NUMBER_UNIVERSE + 1) if votes[n] > 0),
+            key=lambda n: (-votes[n], n),
+        )
     return sorted(ranked[:k]), votes, breakdown
 
 
@@ -956,7 +988,9 @@ def _v24_eval_dates(target_date: str, actuals: Dict[str, set[int]]) -> List[str]
     return dates[V24_EVAL_WARMUP_DAYS:]
 
 
-def evaluate_pool_strategy(fn, dates: List[str], actuals: Dict[str, set[int]]) -> Optional[dict]:
+def evaluate_pool_strategy(
+    fn, dates: List[str], actuals: Dict[str, set[int]]
+) -> Optional[dict]:
     """Evaluate a pool-producing function on fixed historical dates."""
     hits: List[int] = []
     sizes: List[int] = []
@@ -1110,14 +1144,20 @@ def build_recommendation(
         inter55 = set()
 
     legacy_main_set = set(inter55)
-    for n in (bonf or []):
-        if len(legacy_main_set) >= 20: break
+    for n in bonf or []:
+        if len(legacy_main_set) >= 20:
+            break
         legacy_main_set.add(n)
     if len(legacy_main_set) < 20:
         for n, _ in ranked:
-            if len(legacy_main_set) >= 20: break
+            if len(legacy_main_set) >= 20:
+                break
             legacy_main_set.add(n)
-    legacy_main_top20 = sorted(legacy_main_set)[:20] if len(legacy_main_set) >= 20 else sorted(legacy_main_set)
+    legacy_main_top20 = (
+        sorted(legacy_main_set)[:20]
+        if len(legacy_main_set) >= 20
+        else sorted(legacy_main_set)
+    )
     legacy_hedge_top20 = top20_weighted
     legacy_core = sorted(set(legacy_main_top20) & set(legacy_hedge_top20))
 
@@ -1131,8 +1171,11 @@ def build_recommendation(
     v20_layered = None
     if lstm_top and xlstm_top and ag_hi_top:
         v20_layered = build_layered_pools(
-            lstm_top=lstm_top, xlstm_top=xlstm_top, ag_hi_top=ag_hi_top,
-            bonferroni=bonf or [], legacy_ranked_numbers=legacy_ranked_numbers,
+            lstm_top=lstm_top,
+            xlstm_top=xlstm_top,
+            ag_hi_top=ag_hi_top,
+            bonferroni=bonf or [],
+            legacy_ranked_numbers=legacy_ranked_numbers,
         )
 
     # v2.1 SOTA
@@ -1166,7 +1209,11 @@ def build_recommendation(
         hedge_top20 = v22["pool_b_hedge"]
         core = v22["pool_c_consensus"]
         active_layered = v22
-    elif mode in ("v2.1", "v2.2", "v2.3", "v2.4") and v21_sota and v21_sota.get("pool_a_main"):
+    elif (
+        mode in ("v2.1", "v2.2", "v2.3", "v2.4")
+        and v21_sota
+        and v21_sota.get("pool_a_main")
+    ):
         version = "2.1"
         main_top20 = v21_sota["pool_a_main"]
         hedge_top20 = v21_sota["pool_b_hedge"]
@@ -1250,10 +1297,16 @@ def _binom_tail_ge(p: float, threshold: int, n: int = 20) -> float:
 
     if abs(p - 0.25) < 1e-12:
         total = comb(80, 20)
-        return sum(
-            comb(n, k) * comb(80 - n, 20 - k) for k in range(threshold, min(n, 20) + 1)
-        ) / total
-    return sum(comb(n, k) * (p ** k) * ((1 - p) ** (n - k)) for k in range(threshold, n + 1))
+        return (
+            sum(
+                comb(n, k) * comb(80 - n, 20 - k)
+                for k in range(threshold, min(n, 20) + 1)
+            )
+            / total
+        )
+    return sum(
+        comb(n, k) * (p**k) * ((1 - p) ** (n - k)) for k in range(threshold, n + 1)
+    )
 
 
 def _random_baseline_row(n_days: int, size: int = 20) -> str:
@@ -1263,7 +1316,11 @@ def _random_baseline_row(n_days: int, size: int = 20) -> str:
     """
     cells = [f"{n_days * _binom_tail_ge(0.25, t, size):.2f}" for t in (8, 9, 10, 11)]
     cells.append(f"{n_days * _binom_tail_ge(0.25, 12, size):.3f}")
-    return f"| 随机基线 (n={n_days} 天期望) | {size} | 5.00 | " + " | ".join(cells) + " | — |"
+    return (
+        f"| 随机基线 (n={n_days} 天期望) | {size} | 5.00 | "
+        + " | ".join(cells)
+        + " | — |"
+    )
 
 
 def render_headline_md(rec: dict) -> str:
@@ -1283,7 +1340,6 @@ def render_headline_md(rec: dict) -> str:
     is_v22 = version == "2.2"
     is_v21 = version == "2.1"
     is_v20 = version == "2.0"
-    is_layered = (is_v24 or is_v23 or is_v22 or is_v21 or is_v20) and rec.get("layered") is not None
 
     lines.append(HEADLINE_MARKER_BEGIN)
     if is_v24:
@@ -1301,16 +1357,15 @@ def render_headline_md(rec: dict) -> str:
         eval_range = lay.get("eval_range") or []
         eval_desc = (
             f"{lay.get('n_eval_days', 0)} 天 walk-forward ({eval_range[0]} ~ {eval_range[-1]})"
-            if len(eval_range) == 2 else "暂无足够 walk-forward 样本"
+            if len(eval_range) == 2
+            else "暂无足够 walk-forward 样本"
         )
         v23_desc = (
             f"已落盘样本 n={res_v23['n']}, mean {_fmt_mean(res_v23)}, ≥10={res_v23.get('ge10', 0)}"
-            if res_v23 else "短窗参数不再作为默认"
+            if res_v23
+            else "短窗参数不再作为默认"
         )
-        lift_desc = (
-            f"mean **{res_a['mean']:.2f}/20**"
-            if res_a else "今日可生成"
-        )
+        lift_desc = f"mean **{res_a['mean']:.2f}/20**" if res_a else "今日可生成"
         lines.append("**方法**: LSTM 7-池 consensus + top5_vote20 + 多池实证回测  ")
         lines.append(f"**回测**: {eval_desc}  ")
         lines.append(f"**核心发现**: v2.3 anti-overfit 不再作为默认 ({v23_desc})  ")
@@ -1321,7 +1376,7 @@ def render_headline_md(rec: dict) -> str:
         removed = lay.get("anti_overfit_removed", [])
         added = lay.get("anti_overfit_added", [])
         n_hist = lay.get("anti_overfit_n_hist_days", 0)
-        lines.append(f"**方法**: Elite Strategy Consensus (v2.3 anti-overfit 过滤)  ")
+        lines.append("**方法**: Elite Strategy Consensus (v2.3 anti-overfit 过滤)  ")
         lines.append(
             f"**数据**: v2.2 最强池 (`{lay.get('pool_a_key', V22_POOL_A_KEY)}` + "
             f"`{lay.get('pool_b_key', V22_POOL_B_KEY)}`) + 过去 {n_hist} 天 **anti-overfit filter**"
@@ -1337,24 +1392,30 @@ def render_headline_md(rec: dict) -> str:
         )
         lines.append("")
         if removed:
-            lines.append(f"> 🔥 **本次过滤**: 移除常客死号 `{format_list(removed)}` → 换入 `{format_list(added)}`")
+            lines.append(
+                f"> 🔥 **本次过滤**: 移除常客死号 `{format_list(removed)}` → 换入 `{format_list(added)}`"
+            )
             lines.append("")
     elif is_v22:
         lay = rec.get("layered") or {}
-        lines.append(f"**方法**: Elite Strategy Consensus (v2.2 命中率优先 + size≤20)  ")
+        lines.append("**方法**: Elite Strategy Consensus (v2.2 命中率优先 + size≤20)  ")
         lines.append(
             "**数据**: 8 天实证回测驱动, size≤20 硬约束 — "
             f"A = `{lay.get('pool_a_key', V22_POOL_A_KEY)}` (8天 29.4%) + "
             f"B = `{lay.get('pool_b_key', V22_POOL_B_KEY)}` (8天 28.7%)"
         )
         lines.append("")
-        lines.append("> ⚠️ v2.2 未解决 common suspect 过拟合问题 (号 73 每日在池但中奖 0/8), 已被 v2.3 取代。")
+        lines.append(
+            "> ⚠️ v2.2 未解决 common suspect 过拟合问题 (号 73 每日在池但中奖 0/8), 已被 v2.3 取代。"
+        )
         lines.append("")
     elif is_v21:
-        lines.append(f"**方法**: Elite Strategy Consensus (v2.1) [deprecated, size>20]  ")
+        lines.append(
+            "**方法**: Elite Strategy Consensus (v2.1) [deprecated, size>20]  "
+        )
         lines.append("")
     elif is_v20:
-        lines.append(f"**方法**: Elite Strategy Consensus (v2.0) [deprecated]  ")
+        lines.append("**方法**: Elite Strategy Consensus (v2.0) [deprecated]  ")
         lines.append("")
     else:
         lines.append("**方法**: Elite Strategy Consensus (v1.0 legacy)  ")
@@ -1374,7 +1435,8 @@ def render_headline_md(rec: dict) -> str:
         eval_range = lay.get("eval_range") or []
         eval_title = (
             f"{lay.get('n_eval_days', 0)} 天 walk-forward 回测 ({eval_range[0]} ~ {eval_range[-1]})"
-            if len(eval_range) == 2 else "walk-forward 回测"
+            if len(eval_range) == 2
+            else "walk-forward 回测"
         )
 
         lines.append("## ⭐ 池 A — 主推 (LSTM 7-池 consensus, 20 号)")
@@ -1462,14 +1524,18 @@ def render_headline_md(rec: dict) -> str:
 
         lines.append("## 🎯 命中 ≥12 的统计上限分析")
         lines.append("")
-        lines.append("| 单号命中率 q | E[X] | P(X≥10) | P(X≥11) | P(X≥12) | 平均 N 天 1 次 |")
+        lines.append(
+            "| 单号命中率 q | E[X] | P(X≥10) | P(X≥11) | P(X≥12) | 平均 N 天 1 次 |"
+        )
         lines.append("|:---:|:---:|:---:|:---:|:---:|:---:|")
         for q in [0.25, 0.275, 0.30, 0.35, 0.40, 0.50, 0.60]:
             p10 = _binom_tail_ge(q, 10)
             p11 = _binom_tail_ge(q, 11)
             p12 = _binom_tail_ge(q, 12)
             n_per = round(1 / p12) if p12 > 0 else "∞"
-            lines.append(f"| {q:.3f} | {20 * q:.1f} | {p10:.4f} | {p11:.4f} | **{p12:.4f}** | **{n_per}** |")
+            lines.append(
+                f"| {q:.3f} | {20 * q:.1f} | {p10:.4f} | {p11:.4f} | **{p12:.4f}** | **{n_per}** |"
+            )
         lines.append("")
 
     # ── Render v2.3 pools ───────────────────────────────────────────────
@@ -1483,9 +1549,13 @@ def render_headline_md(rec: dict) -> str:
         lines.append(f"## ⭐ 池 A — 主推 (最高命中率 {size_a} 号)")
         lines.append("")
         if is_v23:
-            lines.append(f"> SOTA 池: `{key_a}` (v2.2 的 8 天 29.4%) **+ v2.3 anti-overfit 过滤**")
+            lines.append(
+                f"> SOTA 池: `{key_a}` (v2.2 的 8 天 29.4%) **+ v2.3 anti-overfit 过滤**"
+            )
         else:
-            lines.append(f"> SOTA 池: `{key_a}` — 8 天实证 **29.4%** 命中率 (size=20 级冠军)")
+            lines.append(
+                f"> SOTA 池: `{key_a}` — 8 天实证 **29.4%** 命中率 (size=20 级冠军)"
+            )
         lines.append("")
         lines.append("```")
         lines.append(format_list(rec["main_top20"]))
@@ -1499,29 +1569,37 @@ def render_headline_md(rec: dict) -> str:
             added = lay.get("anti_overfit_added", [])
             lines.append(f"> **过滤前 (v2.2 原池)**: `{format_list(orig_a)}`")
             lines.append("")
-            lines.append(f"> **移除常客死号 ({len(removed)})**: `{format_list(removed)}`")
-            lines.append(f"> **补充 LSTM rank 池外号 ({len(added)})**: `{format_list(added)}`")
+            lines.append(
+                f"> **移除常客死号 ({len(removed)})**: `{format_list(removed)}`"
+            )
+            lines.append(
+                f"> **补充 LSTM rank 池外号 ({len(added)})**: `{format_list(added)}`"
+            )
             lines.append("")
             # Show each removed number's overfit profile
             cands = lay.get("anti_overfit_candidates", [])
             n_hist = lay.get("anti_overfit_n_hist_days", 0)
             cand_by_n = {c["number"]: c for c in cands}
             if removed:
-                lines.append("| 移除号 | 推荐频率 r (过去7天) | 中奖频率 h | 过拟合强度 (r-h) |")
+                lines.append(
+                    "| 移除号 | 推荐频率 r (过去7天) | 中奖频率 h | 过拟合强度 (r-h) |"
+                )
                 lines.append("|---:|:---:|:---:|:---:|")
                 for n in removed:
                     c = cand_by_n.get(n)
                     if c:
                         lines.append(
-                            f"| **{n:02d}** | {c['r']:.2f} ({int(c['r']*n_hist)}/{n_hist} 天) "
-                            f"| {c['h']:.2f} ({int(c['h']*n_hist)}/{n_hist} 天) | **{c['overfit']:.2f}** |"
+                            f"| **{n:02d}** | {c['r']:.2f} ({int(c['r'] * n_hist)}/{n_hist} 天) "
+                            f"| {c['h']:.2f} ({int(c['h'] * n_hist)}/{n_hist} 天) | **{c['overfit']:.2f}** |"
                         )
                 lines.append("")
 
         if rec["hedge_top20"]:
             lines.append(f"## 🛡️ 池 B — 对冲 (互补 {size_b} 号)")
             lines.append("")
-            lines.append(f"> SOTA 池: `{key_b}` — 8 天实证 28.7%, 不应用过滤 (过滤 B 实证降低命中)")
+            lines.append(
+                f"> SOTA 池: `{key_b}` — 8 天实证 28.7%, 不应用过滤 (过滤 B 实证降低命中)"
+            )
             lines.append("")
             lines.append("```")
             lines.append(format_list(rec["hedge_top20"]))
@@ -1560,7 +1638,9 @@ def render_headline_md(rec: dict) -> str:
         elif consensus_n < 8:
             lines.append(f"> ⚠️ **警告**: A ∩ B 仅 {consensus_n} 号偏少, 两池差异过大。")
         else:
-            lines.append(f"> ✅ **健康**: A 独推 {len(a_only)}, B 独推 {len(b_only)}, 共识 {consensus_n} — 良好互补。")
+            lines.append(
+                f"> ✅ **健康**: A 独推 {len(a_only)}, B 独推 {len(b_only)}, 共识 {consensus_n} — 良好互补。"
+            )
         lines.append("")
 
         # v2.3 evidence section
@@ -1570,8 +1650,12 @@ def render_headline_md(rec: dict) -> str:
             lines.append("| 配置 | A 池均值 | 提升 | 每日命中 |")
             lines.append("|---|:---:|:---:|---|")
             lines.append("| v2.2 原池 (无过滤) | 6.00/20 | — | [6, 8, 3, 5, 8] |")
-            lines.append("| v2.3 保守 (max=3, th=0.9) | 6.60/20 | +0.60 | [7, 9, 4, 5, 8] |")
-            lines.append("| **v2.3 最优 (max=5, th=0.8)** | **6.80/20** | **+0.80 = +4pp** | [8, 9, 4, 6, 7] |")
+            lines.append(
+                "| v2.3 保守 (max=3, th=0.9) | 6.60/20 | +0.60 | [7, 9, 4, 5, 8] |"
+            )
+            lines.append(
+                "| **v2.3 最优 (max=5, th=0.8)** | **6.80/20** | **+0.80 = +4pp** | [8, 9, 4, 6, 7] |"
+            )
             lines.append("")
             lines.append("| 号码 | 过去 8 天在 A∪B 池次数 | 实际中奖次数 | 状态 |")
             lines.append("|:---:|:---:|:---:|---|")
@@ -1620,8 +1704,8 @@ def render_headline_md(rec: dict) -> str:
             lines.append("```")
             lines.append("")
 
-    # Elite strategy table (supporting layer)
-    lines.append("## 📜 支撑信号层 — Elite 策略 (历史曾 ≥50%)")
+    # 入选只看历史上任意单日的最高命中率 (事后筛选), 不是稳定性或可靠性的证据。
+    lines.append("## 📜 历史单日曾 ≥50% 的策略 (事后筛选, 不代表稳定性)")
     lines.append("")
     lines.append("| 策略 | 历史最大命中 | 权重 |")
     lines.append("|---|---:|---:|")
@@ -1639,22 +1723,27 @@ def render_headline_md(rec: dict) -> str:
     lines.append(f"| xLSTM vote | `{format_list(rec['xlstm_top25'][:15])}` |")
     lines.append(f"| AG q0.5-0.8+mean | `{format_list(rec['ag_hi_top25'][:15])}` |")
     if rec.get("e54_bonferroni"):
-        lines.append(f"| E54 Bonferroni | `{format_list(rec['e54_bonferroni'][:15])}` |")
+        lines.append(
+            f"| E54 Bonferroni | `{format_list(rec['e54_bonferroni'][:15])}` |"
+        )
     lines.append("")
 
     lines.append("## 💡 说明")
     lines.append("")
     if is_v24:
-        bt = (rec.get("layered") or {}).get("backtest", {})
-        res_a = bt.get("A_consensus")
-        q = (res_a["mean"] / 20) if res_a else 0.276
-        p12 = _binom_tail_ge(q, 12)
-        n_per = round(1 / p12) if p12 > 0 else "∞"
-        lines.append("- **v2.4 结论**: 默认禁用 v2.3 短窗 anti-overfit, 改用 LSTM 多池硬投票 consensus。")
+        # P(≥12) 用 80 选 20 的超几何精确值 (_binom_tail_ge 在 p=0.25 时走超几何分支),
+        # 与选号方式和回测均值无关; 回测均值不是已证实的单号命中率, 不能代入二项分布。
+        p12 = _binom_tail_ge(0.25, 12)
         lines.append(
-            f"- **当前实证单号命中率约 {q:.1%}**: P(≥12) 仍只有约 {p12:.3%}, 平均约 {n_per} 天 1 次。"
+            "- **v2.4 结论**: 默认禁用 v2.3 短窗 anti-overfit, 改用 LSTM 多池硬投票 consensus。"
         )
-        lines.append("- **执行建议**: 稳健单注用池 A 或池 B; 追尾部覆盖用 A∪B; 池 C 是高共识骨架但 size 较小。")
+        lines.append(
+            f"- **P(≥12) 精确值**: 任意 20 号池在 80 选 20 的均匀开奖下 P(≥12) = {p12:.4%} (超几何), "
+            f"平均约 {round(1 / p12)} 期 1 次, 与选号方式无关。"
+        )
+        lines.append(
+            "- **执行建议**: 稳健单注用池 A 或池 B; 追尾部覆盖用 A∪B; 池 C 是高共识骨架但 size 较小。"
+        )
         lines.append("- **不做的事**: 不再把 5-7 天短窗口过滤参数作为默认头版策略。")
     elif is_v23:
         lines.append(
@@ -1677,7 +1766,9 @@ def render_headline_md(rec: dict) -> str:
             "(c) 9/10 球小注: 池 C (过滤后的双池共识)"
         )
     elif is_v22:
-        lines.append("- **v2.2** (deprecated by v2.3): size≤20 但未解决 common suspect 过拟合。")
+        lines.append(
+            "- **v2.2** (deprecated by v2.3): size≤20 但未解决 common suspect 过拟合。"
+        )
     elif is_v21:
         lines.append("- **v2.1** (deprecated): size 25/22 超约束。")
     elif is_v20:
@@ -1751,7 +1842,10 @@ def prepend_to_report(report_path: Path, headline: str) -> bool:
     # Remove any existing headline section first (idempotent)
     if HEADLINE_MARKER_BEGIN in original and HEADLINE_MARKER_END in original:
         original = re.sub(
-            re.escape(HEADLINE_MARKER_BEGIN) + r".*?" + re.escape(HEADLINE_MARKER_END) + r"\n*",
+            re.escape(HEADLINE_MARKER_BEGIN)
+            + r".*?"
+            + re.escape(HEADLINE_MARKER_END)
+            + r"\n*",
             "",
             original,
             flags=re.DOTALL,
@@ -1765,21 +1859,43 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--date", required=True, help="Target date (YYYY-MM-DD)")
     ap.add_argument("--dry-run", action="store_true", help="Print only, no write")
-    ap.add_argument("--no-prepend", action="store_true", help="Don't prepend to PRECISION_REPORT.md")
-    ap.add_argument("--threshold", type=float, default=50.0,
-                    help="Min historical max hit rate to qualify as elite (default 50.0)")
-    ap.add_argument("--no-anti-overfit", action="store_true",
-                    help="Disable v2.3 anti-overfit filter; only applies with --legacy-v23")
-    ap.add_argument("--legacy-v23", action="store_true",
-                    help="Use v2.3 (v2.2 hi-rate pools + anti-overfit filter)")
-    ap.add_argument("--legacy-v22", action="store_true",
-                    help="Use v2.2 (size≤20 hi-rate, no anti-overfit filter)")
-    ap.add_argument("--legacy-v21", action="store_true",
-                    help="Use v2.1 (sel_prod 25 + vote 22, size > 20)")
-    ap.add_argument("--legacy-v2", action="store_true",
-                    help="Use v2.0 (LSTM∩xLSTM + AG-hi blind-spot)")
-    ap.add_argument("--legacy-v1", action="store_true",
-                    help="Use v1.0 (Elite weighted-vote only)")
+    ap.add_argument(
+        "--no-prepend", action="store_true", help="Don't prepend to PRECISION_REPORT.md"
+    )
+    ap.add_argument(
+        "--threshold",
+        type=float,
+        default=50.0,
+        help="Min historical max hit rate to qualify as elite (default 50.0)",
+    )
+    ap.add_argument(
+        "--no-anti-overfit",
+        action="store_true",
+        help="Disable v2.3 anti-overfit filter; only applies with --legacy-v23",
+    )
+    ap.add_argument(
+        "--legacy-v23",
+        action="store_true",
+        help="Use v2.3 (v2.2 hi-rate pools + anti-overfit filter)",
+    )
+    ap.add_argument(
+        "--legacy-v22",
+        action="store_true",
+        help="Use v2.2 (size≤20 hi-rate, no anti-overfit filter)",
+    )
+    ap.add_argument(
+        "--legacy-v21",
+        action="store_true",
+        help="Use v2.1 (sel_prod 25 + vote 22, size > 20)",
+    )
+    ap.add_argument(
+        "--legacy-v2",
+        action="store_true",
+        help="Use v2.0 (LSTM∩xLSTM + AG-hi blind-spot)",
+    )
+    ap.add_argument(
+        "--legacy-v1", action="store_true", help="Use v1.0 (Elite weighted-vote only)"
+    )
     args = ap.parse_args()
 
     global ELITE_HIT_RATE_THRESHOLD  # noqa
@@ -1790,10 +1906,12 @@ def main():
         print(f"ERROR: target dir missing: {out_dir}", file=sys.stderr)
         sys.exit(1)
 
-    print(f"[elite-headline] scanning YESTERDAY_HITS history ...")
+    print("[elite-headline] scanning YESTERDAY_HITS history ...")
     history = parse_yesterday_hits(FORECAST_ROOT)
     elite = identify_elite(history)
-    print(f"[elite-headline] found {len(elite)} elite strategies (max rate ≥ {ELITE_HIT_RATE_THRESHOLD}%)")
+    print(
+        f"[elite-headline] found {len(elite)} elite strategies (max rate ≥ {ELITE_HIT_RATE_THRESHOLD}%)"
+    )
     if not elite:
         print("[elite-headline] no elite strategies found; skipping.", file=sys.stderr)
         sys.exit(0)
@@ -1822,21 +1940,35 @@ def main():
     anti_overfit = not args.no_anti_overfit
 
     rec = build_recommendation(
-        args.date, elite, today_pools,
+        args.date,
+        elite,
+        today_pools,
         layered=not args.legacy_v1,
         mode=mode,
         anti_overfit=anti_overfit,
     )
     active_version = rec.get("version", "1.0")
-    print(f"[elite-headline] requested mode: {mode} | active version: {active_version} | anti_overfit: {anti_overfit}")
-    print(f"[elite-headline] {rec['n_elite_strategies']} elite strategies present today")
+    print(
+        f"[elite-headline] requested mode: {mode} | active version: {active_version} | anti_overfit: {anti_overfit}"
+    )
+    print(
+        f"[elite-headline] {rec['n_elite_strategies']} elite strategies present today"
+    )
     lay = rec.get("layered") or {}
     if active_version == "2.4":
         bt = lay.get("backtest", {})
-        print(f"[elite-headline] POOL A (v2.4 LSTM 7-pool consensus): {format_list(rec['main_top20'])}")
-        print(f"[elite-headline] POOL B (v2.4 {lay.get('pool_b_key', '')}): {format_list(rec['hedge_top20'])}")
-        print(f"[elite-headline] POOL C (A∩B {lay.get('consensus_size', '?')}): {format_list(rec['core'])}")
-        print(f"[elite-headline]    A∪B = {lay.get('union_size', 0)} 号; 仅A={len(lay.get('a_only', []))}; 仅B={len(lay.get('b_only', []))}")
+        print(
+            f"[elite-headline] POOL A (v2.4 LSTM 7-pool consensus): {format_list(rec['main_top20'])}"
+        )
+        print(
+            f"[elite-headline] POOL B (v2.4 {lay.get('pool_b_key', '')}): {format_list(rec['hedge_top20'])}"
+        )
+        print(
+            f"[elite-headline] POOL C (A∩B {lay.get('consensus_size', '?')}): {format_list(rec['core'])}"
+        )
+        print(
+            f"[elite-headline]    A∪B = {lay.get('union_size', 0)} 号; 仅A={len(lay.get('a_only', []))}; 仅B={len(lay.get('b_only', []))}"
+        )
         res_a = bt.get("A_consensus")
         res_b = bt.get("B_top5")
         res_u = bt.get("AuB_union")
@@ -1846,28 +1978,54 @@ def main():
                 f"B mean={res_b['mean']:.2f}, A∪B mean={res_u['mean']:.2f}"
             )
     elif active_version == "2.3":
-        print(f"[elite-headline] POOL A (主推 {lay.get('pool_a_size', '?')}, 过滤后) [{lay.get('pool_a_key', '')}]: {format_list(rec['main_top20'])}")
+        print(
+            f"[elite-headline] POOL A (主推 {lay.get('pool_a_size', '?')}, 过滤后) [{lay.get('pool_a_key', '')}]: {format_list(rec['main_top20'])}"
+        )
         removed = lay.get("anti_overfit_removed", [])
         added = lay.get("anti_overfit_added", [])
         if removed:
-            print(f"[elite-headline]    🔥 anti-overfit: 移除 {format_list(removed)} → 换入 {format_list(added)} (过去 {lay.get('anti_overfit_n_hist_days', 0)} 天统计)")
+            print(
+                f"[elite-headline]    🔥 anti-overfit: 移除 {format_list(removed)} → 换入 {format_list(added)} (过去 {lay.get('anti_overfit_n_hist_days', 0)} 天统计)"
+            )
         else:
-            print(f"[elite-headline]    (anti-overfit: 无需过滤; 过去 {lay.get('anti_overfit_n_hist_days', 0)} 天统计内无符合阈值的过拟合号)")
-        print(f"[elite-headline] POOL B (对冲 {lay.get('pool_b_size', '?')}, 不过滤) [{lay.get('pool_b_key', '')}]: {format_list(rec['hedge_top20'])}")
-        print(f"[elite-headline] POOL C (双池共识 {lay.get('consensus_size', '?')}): {format_list(rec['core'])}")
-        print(f"[elite-headline]    A∪B = {lay.get('union_size', 0)} 号; 仅A={len(lay.get('a_only', []))}; 仅B={len(lay.get('b_only', []))}")
+            print(
+                f"[elite-headline]    (anti-overfit: 无需过滤; 过去 {lay.get('anti_overfit_n_hist_days', 0)} 天统计内无符合阈值的过拟合号)"
+            )
+        print(
+            f"[elite-headline] POOL B (对冲 {lay.get('pool_b_size', '?')}, 不过滤) [{lay.get('pool_b_key', '')}]: {format_list(rec['hedge_top20'])}"
+        )
+        print(
+            f"[elite-headline] POOL C (双池共识 {lay.get('consensus_size', '?')}): {format_list(rec['core'])}"
+        )
+        print(
+            f"[elite-headline]    A∪B = {lay.get('union_size', 0)} 号; 仅A={len(lay.get('a_only', []))}; 仅B={len(lay.get('b_only', []))}"
+        )
     elif active_version == "2.2":
-        print(f"[elite-headline] POOL A (主推 {lay.get('pool_a_size', '?')}, size≤20) [{lay.get('pool_a_key', '')}]: {format_list(rec['main_top20'])}")
-        print(f"[elite-headline] POOL B (对冲 {lay.get('pool_b_size', '?')}, size≤20) [{lay.get('pool_b_key', '')}]: {format_list(rec['hedge_top20'])}")
-        print(f"[elite-headline] POOL C (双池共识 {lay.get('consensus_size', '?')}): {format_list(rec['core'])}")
+        print(
+            f"[elite-headline] POOL A (主推 {lay.get('pool_a_size', '?')}, size≤20) [{lay.get('pool_a_key', '')}]: {format_list(rec['main_top20'])}"
+        )
+        print(
+            f"[elite-headline] POOL B (对冲 {lay.get('pool_b_size', '?')}, size≤20) [{lay.get('pool_b_key', '')}]: {format_list(rec['hedge_top20'])}"
+        )
+        print(
+            f"[elite-headline] POOL C (双池共识 {lay.get('consensus_size', '?')}): {format_list(rec['core'])}"
+        )
     elif active_version == "2.1":
-        print(f"[elite-headline] POOL A (主推 {lay.get('pool_a_size', '?')}) [{lay.get('pool_a_key', '')}]: {format_list(rec['main_top20'])}")
-        print(f"[elite-headline] POOL B (对冲 {lay.get('pool_b_size', '?')}) [{lay.get('pool_b_key', '')}]: {format_list(rec['hedge_top20'])}")
-        print(f"[elite-headline] POOL C (双核 {lay.get('consensus_size', '?')}): {format_list(rec['core'])}")
+        print(
+            f"[elite-headline] POOL A (主推 {lay.get('pool_a_size', '?')}) [{lay.get('pool_a_key', '')}]: {format_list(rec['main_top20'])}"
+        )
+        print(
+            f"[elite-headline] POOL B (对冲 {lay.get('pool_b_size', '?')}) [{lay.get('pool_b_key', '')}]: {format_list(rec['hedge_top20'])}"
+        )
+        print(
+            f"[elite-headline] POOL C (双核 {lay.get('consensus_size', '?')}): {format_list(rec['core'])}"
+        )
     else:
         print(f"[elite-headline] main_top20: {format_list(rec['main_top20'])}")
         print(f"[elite-headline] hedge_top20: {format_list(rec['hedge_top20'])}")
-        print(f"[elite-headline] core ({len(rec['core'])}号): {format_list(rec['core'])}")
+        print(
+            f"[elite-headline] core ({len(rec['core'])}号): {format_list(rec['core'])}"
+        )
 
     md = render_headline_md(rec)
 
@@ -1894,7 +2052,7 @@ def main():
         if prepend_to_report(report, md):
             print(f"[elite-headline] prepended headline to: {report}")
         else:
-            print(f"[elite-headline] PRECISION_REPORT.md missing, skipped prepend")
+            print("[elite-headline] PRECISION_REPORT.md missing, skipped prepend")
 
 
 if __name__ == "__main__":

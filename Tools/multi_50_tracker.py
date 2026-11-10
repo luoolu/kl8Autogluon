@@ -54,7 +54,9 @@ from method_trend_picker import (
 # 1-week / 2-week / 3-week / 1-month, as trailing draw counts (issue axis, E95).
 WINDOWS_50 = (("一周内", 7), ("两周内", 14), ("三周内", 21), ("一个月内", 30))
 MIN_50 = 2  # "多次" = cleared 50% at least this many times historically
-CYCLE_DUE_RATIO = 0.5  # only recommend after at least half the average 50+ gap
+# "周期到位" label = at least half the average 50+ gap has elapsed. Descriptive
+# only: waiting times are memoryless, so it no longer gates the watch list.
+CYCLE_DUE_RATIO = 0.5
 MIN_RELIABLE_DAYS = 60  # below this, the 50+ frequency estimate is noise-dominated
 CONSENSUS_MIN_COUNT = 2  # a number is "consensus" when >=2 cycle-due pools carry it
 RADAR_MAX_GAP = 20  # E119 radar: avg 50+ gap ≤ this many draws = "short cycle"
@@ -90,7 +92,11 @@ def _fifty_frequency(hits_seq: list[tuple]) -> dict:
 
 
 def _cycle_readiness(freq: dict, min_due_ratio: float = CYCLE_DUE_RATIO) -> dict:
-    """Cycle gate for recommendations, derived from the method's own 50+ cadence."""
+    """Elapsed-time label derived from the method's own 50+ cadence.
+
+    Descriptive only: P(≥10/20) is 0.47% for every pool on every draw and the
+    wait for the next 50+ is memoryless, so "due" carries no forward
+    information and is not used to filter the watch list."""
     since = freq.get("draws_since_last")
     avg_gap = freq.get("avg_gap_days")
     if since is None or not avg_gap:
@@ -424,24 +430,33 @@ def build_multi_50_tracking(
             e["method"],
         )
     )
+
     # Reliable history first (>=MIN_RELIABLE_DAYS): a 2×50+ streak over 3 weeks
     # is far noisier than the same count over 5 months, so short-history
     # methods must not crowd out well-measured ones (E109 multiple-comparison
     # lesson: with ~100 tracked pools, a few short samples always look hot).
-    cycle_due_current_entries = _dedupe_by_current_pool(
-        sorted(
-            (e for e in methods if e["has_today"] and e["is_cycle_due"]),
-            key=lambda e: (
-                not e["is_reliable"],
-                -e["cycle_due_score"],
-                -e["base_rate_50"],
-                -e["n50"],
-                e["avg_gap_days"] if e["avg_gap_days"] is not None else 1e9,
-                e["method"],
-            ),
+    def _current_entries(entries) -> list[dict]:
+        return _dedupe_by_current_pool(
+            sorted(
+                entries,
+                key=lambda e: (
+                    not e["is_reliable"],
+                    -e["cycle_due_score"],
+                    -e["base_rate_50"],
+                    -e["n50"],
+                    e["avg_gap_days"] if e["avg_gap_days"] is not None else 1e9,
+                    e["method"],
+                ),
+            )
         )
+
+    cycle_due_current_entries = _current_entries(
+        e for e in methods if e["has_today"] and e["is_cycle_due"]
     )
-    recommended = cycle_due_current_entries[:5]
+    # Watch list: every tracked method with a pool today, in the same order as
+    # before. No "周期到位" gate — the per-draw probability is 0.47% regardless
+    # of how long ago the last 50+ was.
+    recommended = _current_entries(e for e in methods if e["has_today"])[:5]
     visible_methods = methods if max_methods is None else methods[:max_methods]
     return {
         "radar_max_gap": RADAR_MAX_GAP,
@@ -588,7 +603,7 @@ def _tldr_lines(block: dict) -> list[str]:
 
     1. 雷达预警灯汇总 (🎯/⚡ 方法名, 盯哪几个);
     2. 共识号速览 (周期到位多池重叠最高的号, 缩小票用);
-    3. 首推方法一行。
+    3. 观察名单第一行。
     全为描述性导航, 不改变任何概率。"""
     out: list[str] = ["## 📌 今日速读\n"]
     radar = block.get("short_cycle_radar") or []
@@ -607,7 +622,7 @@ def _tldr_lines(block: dict) -> list[str]:
     if rec:
         e = rec[0]
         out.append(
-            f"- **首推**: {e['method'][:40]} — {_since_str(e)}, 周期 {_cycle_str(e)}, "
+            f"- **列表第一**: {e['method'][:40]} — {_since_str(e)}, 周期 {_cycle_str(e)}, "
             f"近况 {_trend_cell(e['trend'])}。"
         )
     out.append("- 提醒: 以上均为描述性导航, 逐号/每池前瞻概率不变 (25% / 0.47%)。\n")
@@ -627,8 +642,9 @@ def render_md(block: dict) -> str:
         "# 多次 50%+ 命中方法追踪 (E114) — 全方法\n",
         f"> 跟踪**所有方法**中历史上 **≥{min_50} 次** 清过 **50%+ (≥10/20)** 的方法, "
         "给出近 **1周/2周/3周/1月** 的 50+/45+ 命中次数、频率(平均多久一次 50+)、"
-        "近况趋势, 以及**下期 50%+ 概率**。今日推荐只取**周期到位**的方法: "
-        f"距上次 50+ 至少达到其历史平均 50+ 间隔的 {cycle_due_ratio:.0%}。\n",
+        "近况趋势, 以及**下期 50%+ 概率**。‘周期到位’只是标签 "
+        f"(距上次 50+ 已达其历史平均 50+ 间隔的 {cycle_due_ratio:.0%}): "
+        "等待时间无记忆, 到位与否都不改变下期概率, 观察名单不按它筛选。\n",
         f"> ⚠️ **诚实声明**: KL8 每号≈i.i.d. Bernoulli(0.25)。任意 size-20 池**下期**"
         f"清 50% 的概率 = **{p50:.2%}** (超几何 P(≥10/20)), 清 45% = "
         f"**{block.get('next_period_45_prob', 0):.2%}** — 这是**常数**, 对所有方法相同, "
@@ -641,8 +657,9 @@ def render_md(block: dict) -> str:
 
     rec = block.get("recommended", [])
     md.append(
-        f"## 🎯 今日推荐 (周期到位、今日有号码池, 可靠历史(≥{MIN_RELIABLE_DAYS}天)优先, "
-        f"再按周期进度+历史频率排序, 共 {len(rec)} 个)\n"
+        f"## 👀 观察名单 (描述性, 每期概率恒为 {p50:.2%}; 今日有号码池, "
+        f"可靠历史(≥{MIN_RELIABLE_DAYS}天)优先, 再按距上次50+的间隔比+历史频率排序, "
+        f"共 {len(rec)} 个)\n"
     )
     if rec:
         for i, e in enumerate(rec, 1):
@@ -663,7 +680,7 @@ def render_md(block: dict) -> str:
             md.append(f"- 池(20号): `{pool_str}`")
         md.append("")
     else:
-        md.append("(今日无多次-50+ 方法同时满足“今日有号码池 + 周期到位”)\n")
+        md.append("(今日无多次-50+ 方法有号码池)\n")
 
     radar = block.get("short_cycle_radar") or []
     radar_gap = block.get("radar_max_gap", RADAR_MAX_GAP)
@@ -672,10 +689,10 @@ def render_md(block: dict) -> str:
         f"共 {len(radar)} 个)\n"
     )
     md.append(
-        "> **及时捕捉 10+ 命中日**: 这些方法历史上每 ≤"
-        f"{radar_gap} 期就清一次 50%+, 是短观察窗内最可能再次出现 10+ 的方法。"
-        "🎯=已明显超过平均周期(每期都值得盯) · ⚡=周期临界(即将/刚到位) · "
-        "❄️=刚中过或周期尚早。节奏为**描述性**统计, 单期前瞻概率仍恒 0.47%。\n"
+        f"> 这些方法历史上平均每 ≤{radar_gap} 期清一次 50%+ (事后统计)。"
+        "🎯=距上次 50+ 已明显超过其历史平均间隔 · ⚡=接近平均间隔 · "
+        "❄️=刚中过或间隔尚短。等待时间无记忆: 标记只描述距上次的间隔, "
+        f"不表示更可能再中; 节奏为**描述性**统计, 单期前瞻概率仍恒 {p50:.2%}。\n"
     )
     if radar:
         md.append(
@@ -829,7 +846,7 @@ def render_md(block: dict) -> str:
 
     md.append("## 🧭 选号参考导航 (配套报表)\n")
     md.append(
-        "> 本表按**历史 50+ 频率**给出周期到位的方法池 (描述性排序)。若要**主动提高观测到"
+        "> 本表按**历史 50+ 频率**列出多次 50+ 的方法池 (描述性排序)。若要**主动提高观测到"
         "高命中率的机会**, 请配合看:\n"
         "> - **HIGH_DENSITY_POOLS.md** — 缩小池 (size 8-20) 的‘选择指南’表: 直接告诉你"
         "每种池大小/注数下 P(至少一池≥50%/60%) 与需买号数, 按偏好挑一行照做。\n"

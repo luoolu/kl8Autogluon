@@ -382,7 +382,8 @@ def write_sparse_markdown(
     )
     lines.append(f"Training rows used: {n_draws_used} draws\n\n")
     lines.append(
-        "Time index: original KL8 issue number (`issue`) with AutoGluon `freq=ns`\n"
+        "Time index: KL8 issue ordinal (期号序位 — the rank of `issue`, not the raw "
+        "issue number) with AutoGluon `freq=ns`\n"
     )
     lines.append(
         f"EWM spans: {EWM_SPANS} (exponential smoothing of 0/1 binary occurrence)\n\n"
@@ -435,8 +436,9 @@ def write_sparse_markdown(
         "> the Croston-family degeneration of repeating the last draw.\n> "
         "Theta_sN is in effect the EWM(span N) ranking (Spearman >= .996, E153); "
         "NPTS averages 5000 samples of the smoothed history.\n> "
-        "These signals are **uncorrelated by construction with LSTM/xLSTM** — "
-        "useful for fusion & diversity testing.\n"
+        "The Theta_sN rows are recency-weighted frequency rankings, and the NPTS "
+        "pools overlap the LSTM pools well above chance (independent 20-number pools "
+        "share 5 numbers on average), so none of these rows is an independent vote.\n"
     )
 
     md_path = out_dir / "SPARSE_PREDICTIONS.md"

@@ -389,3 +389,19 @@ def test_markdown_flags_scores_that_are_not_probabilities(tmp_path, tfm_module):
     }
     assert tfm_module.score_mass_ok(scores["ok"])
     assert not tfm_module.score_mass_ok(scores["median_like"])
+
+
+def test_markdown_states_the_e142_verdict_instead_of_a_pending_promotion(
+    tmp_path, tfm_module
+):
+    """E142 is decided (NEGATIVE) and its zero-information control cleared the
+    same CI gate, so the page must not describe that gate as a promotion path."""
+    scores = _fake_scores(["TimesFM3_zeroshot", "TimesFM3_ft"])
+    path = tfm_module.write_foundation_markdown(
+        tmp_path, "2026-11-10", scores, n_draws_used=2000
+    )
+    text = path.read_text(encoding="utf-8")
+    assert "Tracked for the record" in text
+    assert "E142 verdict (`experiments/e142_timesfm3/`) is NEGATIVE" in text
+    assert "Promotion requires" not in text
+    assert "nothing less" not in text

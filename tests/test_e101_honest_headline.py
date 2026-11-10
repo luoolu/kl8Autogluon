@@ -58,11 +58,65 @@ def test_backtest_verdicts():
     assert below.verdict == "at/below random"
     assert below.beats_random is False
 
-    # clearly above random and tight (identical high days) -> CI clear
+    # 10/20 on six draws in a row: far beyond the hypergeometric null
     above = backtest_pool("a", [list(range(1, 21))] * 6, [set(range(1, 11))] * 6)
     assert above.hit_rate == pytest.approx(0.5)
+    assert above.p_value < 1e-9
     assert above.beats_random is True
-    assert above.verdict == "above-random (CI-clear)"
+    assert above.verdict == "above-random (forward, corrected p<0.05)"
+
+
+def _days(hit_counts: list[int]) -> tuple[list[list[int]], list[set[int]]]:
+    pool = list(range(1, 21))
+    return [pool] * len(hit_counts), [set(range(1, h + 1)) for h in hit_counts]
+
+
+def test_p_value_is_the_exact_null_z_test():
+    # exactly the null mean (5/20 every day) -> z = 0 -> one-sided p = 0.5
+    st = backtest_pool("flat", *_days([5] * 40))
+    assert st.p_value == pytest.approx(0.5)
+    # 156 days averaging 5.301: z = 0.301 / sqrt(2.848/156) = 2.23
+    st = backtest_pool("lift", *_days([5] * 109 + [6] * 47))
+    var_day = 20 * 0.25 * 0.75 * 60 / 79
+    z = (827 / 156 - 5) / (var_day / 156) ** 0.5
+    assert z == pytest.approx(2.23, abs=0.01)
+    assert st.p_value == pytest.approx(0.0129, abs=0.0005)
+
+
+def test_verdict_is_corrected_for_the_strategies_shown_together():
+    pools, actuals = _days([5] * 109 + [6] * 47)  # uncorrected p = 0.013
+    alone = backtest_pool("x", pools, actuals, n_compared=1)
+    assert alone.beats_random is True
+    among_four = backtest_pool("x", pools, actuals, n_compared=4)
+    assert among_four.p_value * 4 > 0.05
+    assert among_four.beats_random is False
+    assert among_four.verdict == "best-available (point>0.25, 未通过多重校正)"
+
+
+def test_empty_history_is_not_called_below_random():
+    st = backtest_pool("none", [], [])
+    assert st.n == 0 and st.beats_random is False
+    assert st.verdict == "no forward sample"
+
+
+def test_collect_daily_only_scores_draws_after_the_selection_date(tmp_path):
+    import json
+
+    from e101_honest_headline import SELECTION_CUTOFF, collect_daily
+
+    assert SELECTION_CUTOFF == "2026-05-30"
+    actuals = {}
+    for date in ("2026-05-28", "2026-05-29", "2026-05-30", "2026-06-01"):
+        d = tmp_path / date
+        d.mkdir()
+        (d / "lstm_density_optimizer.json").write_text(
+            json.dumps({"today_candidates": {"s": {"pool": [1, 2, 3]}}})
+        )
+        actuals[date] = {1, 2}
+    pools, acts = collect_daily(str(tmp_path), "s", actuals)
+    assert len(pools) == len(acts) == 2  # 05-30 and 06-01 only
+    everything, _ = collect_daily(str(tmp_path), "s", actuals, since=None)
+    assert len(everything) == 4
 
 
 def test_decorrelated_max_of_3_picks_disjoint_and_dedups_union():
@@ -130,3 +184,53 @@ def test_build_headline_md_contains_key_sections():
     assert "lstm_core15_cold5" in md
     assert "max-of-3" in md
     assert "57.5%" in md and "71%" not in md  # EV cap honesty note (E139 measured)
+
+
+def _headline(primary: BacktestStat, others: list[BacktestStat]) -> str:
+    mt = decorrelated_max_of_3({"AG": [1, 2, 3], "NF": [10, 11, 12]}, k=3)
+    return build_headline_md("2026-11-10", primary, [1, 2, 3], others, mt)
+
+
+def test_headline_summary_matches_its_own_table():
+    # 156 forward draws averaging 5.25/20: z = 1.85, p = 0.032, x2 = 0.064
+    pools, actuals = _days([5] * 117 + [6] * 39)
+    weak = backtest_pool("weak", pools, actuals, n_compared=2)
+    assert weak.p_value == pytest.approx(0.032, abs=0.002)
+    flat = backtest_pool("flat", *_days([5] * 156), n_compared=2)
+    md = _headline(weak, [flat])
+    assert "2 个构造中 **0 个**" in md
+    assert "CI-clear" not in md and "above-random" not in md
+    assert "2026-05-30" in md  # selection date is stated
+    assert "全部历史" not in md
+
+    strong = backtest_pool("strong", *_days([10] * 30), n_compared=2)
+    md = _headline(strong, [flat])
+    assert "2 个构造中 **1 个**" in md
+    assert "above-random (forward, corrected p<0.05)" in md
+
+
+def test_empty_forward_sample_renders_dashes_not_nan():
+    md = _headline(backtest_pool("none", [], [], n_compared=2), [])
+    assert "nan" not in md and "0.00/0" not in md
+    assert "尚无前向样本" in md
+
+
+def test_pool_size_ignores_duplicates_and_follows_each_day():
+    # day 1: 20 distinct numbers written with a duplicate; day 2: a 22-number pool
+    pools = [list(range(1, 21)) + [20], list(range(1, 23))]
+    actuals = [set(range(1, 6)), set(range(1, 7))]
+    st = backtest_pool("mixed", pools, actuals)
+    assert st.hits == (5, 6)
+    assert st.hit_rate == pytest.approx(11 / 42)  # total hits / total distinct numbers
+    assert st.size == 20  # most common daily size, for display
+
+
+def test_headline_says_the_verdict_is_recomputed_every_day():
+    md = _headline(backtest_pool("a", *_days([5] * 40)), [])
+    assert "每天" in md and "序贯" in md
+    assert "约 200 个" not in md  # no unverifiable counts
+
+
+def test_headline_has_no_stale_literal_rates():
+    md = _headline(backtest_pool("a", *_days([5] * 40)), [])
+    assert "23.5%" not in md

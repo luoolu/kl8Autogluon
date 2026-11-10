@@ -28,7 +28,7 @@ import pandas as pd
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from Tools.accuracy_first_engine import load_data, get_actual
+from Tools.accuracy_first_engine import load_data, get_actual  # noqa: E402
 
 PRED_BASE = PROJECT_ROOT / "Forecasted" / "kl8"
 TEMPLATE_PATH = PROJECT_ROOT / "Tools" / "we_table_viewer_template.html"
@@ -37,20 +37,19 @@ NUM_COLS = [f"number_{i}" for i in range(1, 21)]
 Q_ORDER = ["0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9"]
 TARGET_QS = ["0.4", "0.6", "0.7", "0.8"]
 
-# Backtest hit rates for reference
-PAIR_RATES = {
-    ("0.4", "0.6"): 28.59, ("0.4", "0.7"): 25.38, ("0.4", "0.8"): 26.36,
-    ("0.6", "0.7"): 23.24, ("0.6", "0.8"): 26.03, ("0.7", "0.8"): 26.98,
-}
+# 日报 12.4 节列出的分位对: 只列交集号码。旧的样本内回测命中率、p 值和"信号类型"
+# 标签是未做多重校正的事后比较, 不是优势证据, 已移除。
 KEY_PAIRS = [
-    ("0.4", "0.8", 26.36, "同时≥7冠军"),
-    ("0.6", "0.9", 25.39, "同时≥7冠军"),
-    ("0.2", "0.5", 20.17, "反向信号"),
-    ("0.4", "0.5", 21.73, "反向信号"),
-    ("0.5", "0.6", 27.76, "正向"),
-    ("0.1", "0.8", 27.19, "正向"),
-    ("0.4", "0.6", 28.59, "最强信号"),
+    ("0.4", "0.8"),
+    ("0.6", "0.9"),
+    ("0.2", "0.5"),
+    ("0.4", "0.5"),
+    ("0.5", "0.6"),
+    ("0.1", "0.8"),
+    ("0.4", "0.6"),
 ]
+V2_SECTION_MARKER = "选号公式 V2"  # 也匹配旧标题 "最优选号公式 V2"
+V2_NOTE = "描述性分组; 每号命中概率恒为 25% (均匀开奖)"
 
 
 def load_we_quantiles(date_str: str) -> dict[str, set[int]] | None:
@@ -115,7 +114,9 @@ def generate_html() -> None:
             row = [int(round(we.loc[q, col])) for col in NUM_COLS]
             row = [v if 1 <= v <= 80 else 0 for v in row]
             grid.append(row)
-        actual = get_actual(df, target_cols, date_str) if date_str in actual_dates else None
+        actual = (
+            get_actual(df, target_cols, date_str) if date_str in actual_dates else None
+        )
         a = sorted(actual) if actual else None
         # Load engine signals from daily_report.json
         sig = {}
@@ -124,15 +125,17 @@ def generate_html() -> None:
             try:
                 rpt = json.loads(rpt_path.read_text())
                 # Extract key signal numbers
-                for key in ['top5', 'top10', 'top20', 'tier_A', 'tier_B', 'tier_S']:
+                for key in ["top5", "top10", "top20", "tier_A", "tier_B", "tier_S"]:
                     if key in rpt and isinstance(rpt[key], list):
                         sig[key] = [int(x) for x in rpt[key]]
                 # Extract allhit groups
-                ah = rpt.get('allhit', rpt.get('grid_picks', {}).get('allhit_groups', {}))
+                ah = rpt.get(
+                    "allhit", rpt.get("grid_picks", {}).get("allhit_groups", {})
+                )
                 if isinstance(ah, dict):
-                    for grp in ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']:
+                    for grp in ["A", "B", "C", "D", "E", "F", "G", "H"]:
                         if grp in ah and isinstance(ah[grp], list):
-                            sig[f'ah_{grp}'] = [int(x) for x in ah[grp]]
+                            sig[f"ah_{grp}"] = [int(x) for x in ah[grp]]
             except Exception:
                 pass
         frames.append({"d": date_str, "a": a, "g": grid, "s": sig if sig else None})
@@ -143,7 +146,9 @@ def generate_html() -> None:
     html = template.replace("%%DATA_PLACEHOLDER%%", data_json)
     OUTPUT_HTML.write_text(html)
 
-    print(f"  {OUTPUT_HTML} ({len(html)} bytes, {len(frames)}帧, 最新: {frames[-1]['d']})")
+    print(
+        f"  {OUTPUT_HTML} ({len(html)} bytes, {len(frames)}帧, 最新: {frames[-1]['d']})"
+    )
 
 
 # ── V2 Formula Daily Report ──
@@ -244,13 +249,13 @@ def generate_v2_report(target_date: str) -> None:
 
     # Key pairs
     key_pairs_data = {}
-    for qi, qj, _, _ in KEY_PAIRS:
+    for qi, qj in KEY_PAIRS:
         key = f"q{qi}_q{qj}"
         key_pairs_data[key] = sorted(q_nums.get(qi, set()) & q_nums.get(qj, set()))
 
     report["formula_v2"] = {
         "formula": "(q0.4∪q0.6∪q0.7∪q0.8) − (q0.2∩q0.5) − (q0.4∩q0.5) − (≥3分位共识)",
-        "backtest": "208天 26.01% p=0.034",
+        "backtest": V2_NOTE,
         "excluded": {
             "q02_q05": sorted(bad_25),
             "q04_q05": sorted(bad_45),
@@ -281,7 +286,7 @@ def generate_v2_report(target_date: str) -> None:
         return
 
     md = md_path.read_text()
-    if "最优选号公式 V2" in md:
+    if V2_SECTION_MARKER in md:
         print("  PRECISION_REPORT.md 已含V2节, 跳过")
         return
 
@@ -289,18 +294,25 @@ def generate_v2_report(target_date: str) -> None:
 
     lines = []
     lines.append("\n---\n")
-    lines.append("## 12. 最优选号公式 V2 (208天回测: 26.01%, p=0.034)\n")
-    lines.append("**公式**: `(q0.4 ∪ q0.6 ∪ q0.7 ∪ q0.8) − (q0.2∩q0.5) − (q0.4∩q0.5) − (≥3分位共识)`\n")
+    lines.append(f"## 12. {V2_SECTION_MARKER} (描述性分组)\n")
+    lines.append(
+        "**公式**: `(q0.4 ∪ q0.6 ∪ q0.7 ∪ q0.8) − (q0.2∩q0.5) − (q0.4∩q0.5) − (≥3分位共识)`\n"
+    )
+    lines.append(
+        "> 每号命中概率恒为 25% (均匀开奖); 以下号码池只是按 WE 分位表做的描述性分组, 不代表任何优势。"
+    )
 
     lines.append("\n### 排除集")
-    lines.append("| 排除原因 | 号码 | 个数 |")
+    lines.append("| 排除规则 | 号码 | 个数 |")
     lines.append("|----------|------|------|")
-    lines.append(f"| q0.2∩q0.5 反向共识(20.17%) | {sorted(bad_25)} | {len(bad_25)} |")
-    lines.append(f"| q0.4∩q0.5 反向共识(21.73%) | {sorted(bad_45) or '—'} | {len(bad_45)} |")
-    lines.append(f"| ≥3分位共识(24.65%无效) | {sorted(ge3)} | {len(ge3)} |")
+    lines.append(f"| q0.2∩q0.5 共识 | {sorted(bad_25)} | {len(bad_25)} |")
+    lines.append(f"| q0.4∩q0.5 共识 | {sorted(bad_45) or '—'} | {len(bad_45)} |")
+    lines.append(f"| ≥3分位共识 | {sorted(ge3)} | {len(ge3)} |")
     lines.append(f"| **总排除** | | **{len(exclude)}** |")
 
-    lines.append(f"\n### 保留号码 ({len(kept_union)}个, 原{len(full_pool)}个的{len(kept_union)*100//len(full_pool)}%)\n")
+    lines.append(
+        f"\n### 保留号码 ({len(kept_union)}个, 原{len(full_pool)}个的{len(kept_union) * 100 // len(full_pool)}%)\n"
+    )
     lines.append("| 分位 | 保留号码 | 个数 |")
     lines.append("|------|---------|------|")
     for q in TARGET_QS:
@@ -345,13 +357,11 @@ def generate_v2_report(target_date: str) -> None:
 
     # Pairwise
     lines.append("\n### 12.2 今日q4678两两交集号码\n")
-    lines.append("| 分位对 | 交集号码 | 个数 | 回测命中率 |")
-    lines.append("|--------|---------|------|-----------|")
+    lines.append("| 分位对 | 交集号码 | 个数 |")
+    lines.append("|--------|---------|------|")
     for qi, qj in combinations(TARGET_QS, 2):
         common = sorted(q_nums.get(qi, set()) & q_nums.get(qj, set()))
-        rate = PAIR_RATES.get((qi, qj), "?")
-        tag = " **强**" if isinstance(rate, float) and rate > 27 else ""
-        lines.append(f"| q{qi}∩q{qj} | {common} | {len(common)} | {rate}%{tag} |")
+        lines.append(f"| q{qi}∩q{qj} | {common} | {len(common)} |")
 
     # Multi-q consensus
     q4678_cnt: Counter = Counter()
@@ -367,24 +377,17 @@ def generate_v2_report(target_date: str) -> None:
         nums = sorted(n for n, c in q4678_cnt.items() if c >= k)
         in_k = [n for n in nums if n in set(kept_union)]
         ex_k = [n for n in nums if n not in set(kept_union)]
-        lines.append(f"| ≥{k}分位 | {nums} | {len(nums)} | 保留{len(in_k)}/排除{len(ex_k)} |")
+        lines.append(
+            f"| ≥{k}分位 | {nums} | {len(nums)} | 保留{len(in_k)}/排除{len(ex_k)} |"
+        )
 
     # Key pairs
-    lines.append("\n### 12.4 关键分位对共识号码\n")
-    lines.append("| 分位对 | 共识号码 | 个数 | 回测命中率 | 信号类型 |")
-    lines.append("|--------|---------|------|-----------|---------|")
-    for qi, qj, rate, sig_type in KEY_PAIRS:
+    lines.append("\n### 12.4 分位对共识号码\n")
+    lines.append("| 分位对 | 共识号码 | 个数 |")
+    lines.append("|--------|---------|------|")
+    for qi, qj in KEY_PAIRS:
         common = sorted(q_nums.get(qi, set()) & q_nums.get(qj, set()))
-        tag = "🔴" if rate < 23 else "🟢" if rate > 27 else ""
-        lines.append(f"| q{qi}∩q{qj} | {common} | {len(common)} | {rate}% | {tag} {sig_type} |")
-
-    lines.append("\n### 回测性能")
-    lines.append("| 指标 | 值 |")
-    lines.append("|------|-----|")
-    lines.append("| 命中率 | 26.01% (p=0.034 显著) |")
-    lines.append("| 日均号码 | 30.2 |")
-    lines.append("| ≥9命中 | 每2.5天 |")
-    lines.append("| ≥10命中 | 每5天 |")
+        lines.append(f"| q{qi}∩q{qj} | {common} | {len(common)} |")
 
     md_path.write_text(md + "\n".join(lines) + "\n")
     print(f"  MD: {md_path}")
@@ -393,7 +396,9 @@ def generate_v2_report(target_date: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="WE Table Viewer + V2日报更新")
     parser.add_argument("--html-only", action="store_true", help="只更新HTML")
-    parser.add_argument("--date", type=str, default=None, help="指定日期 (默认: 最新预测日)")
+    parser.add_argument(
+        "--date", type=str, default=None, help="指定日期 (默认: 最新预测日)"
+    )
     args = parser.parse_args()
 
     generate_html()

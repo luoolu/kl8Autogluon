@@ -7,11 +7,13 @@ Data/kl8_data.csv 的冷号/热号/遗漏规律, 给出『今日 + 未来 N 期�
 
 本模块在**已有单日交集号体系**之上补三块:
   1. **全方法趋势总表**: 复用 method_high_hit_trend 汇总每方法历史 45+/50+ 频率与
-     近 7/30 期趋势箭头 (📈/📉/→), 预判『下期高命中方法集合』作为交集候选源。
+     近 7/30 期趋势箭头 (📈/📉/→); 历史 45%+ 频次最高的方法 (事后统计, 非预判)
+     只用作交集候选源。
   2. **冷热/遗漏融合**: 复用 hot_cold_overdue.compute_features 把 hot/mid/cold 与
      current_gap (遗漏) 显式标注并温和加权进高密度号排序。
-  3. **多日前瞻**: 以『下期高命中方法预判集 ∪ 今日 Top-K 池』为源, 同池去重后逐号
-     投票得 ≥2 票交集号, 叠加冷热/遗漏综合分排序, 对未来 N 期输出滚动候选。
+  3. **多日前瞻**: 以『历史 45%+ 频次最高的方法 ∪ 今日 Top-K 池』为源, 同池去重后
+     逐号投票得 ≥2 票交集号, 叠加冷热/遗漏综合分排序; 未来 N 期没有新开奖可用,
+     沿用同一组候选 (报表只打印一次)。
 
 诚实数学 (E104-E130, 20+ 次独立确认 i.i.d. Bernoulli(0.25)):
 - 逐号事前下期命中概率恒 25%, 与趋势/冷热/遗漏无关 (桶级 gap 无独立预测力);
@@ -37,6 +39,7 @@ from method_high_hit_trend import (
     VERY_HIGH_HITS,
     high_hit_frequency,
     method_hit_history,
+    next_period_high_prob,
     recent_trend,
 )
 from method_trend_picker import (
@@ -52,7 +55,9 @@ from pick_k_planner import load_draws
 # --------------------------------------------------------------------------- #
 DEFAULT_HORIZON = 5  # 今日 + 未来 4 期 (offset 0..4)
 TOP_METHODS = 12  # 趋势总表展示前 N 个方法
-TREND_TOP_K = 8  # 『下期高命中方法预判集』取历史 45+ 频率最高的 K 个方法
+TREND_TOP_K = 8  # 交集候选源: 历史 45+ 频率最高的 K 个方法 (事后统计, 非预判)
+# 频率排名的最少历史期数: 1/3 = 33% 这种三期样本会直接排到榜首, 纯属噪声。
+MIN_HISTORY_DAYS = 60
 CORE_MIN_VOTES = 2  # 一个号被 ≥2 个去重池选中 → 交集号
 HIGH_DENSITY_TOP = 20  # 高密度号展示前 N 个
 POOL_SIZE = 20
@@ -97,20 +102,25 @@ def build_method_trend_table(
     dates: list[str],
     today_methods: set[str] | None = None,
     top_k: int = TREND_TOP_K,
+    min_days: int = 0,
 ) -> dict:
     """Full-method 45+/50+ historical frequency + recent trend arrows.
 
     For every method with a size-20 history, compute overall 45+ frequency,
     50+ count and the recent-form arrow (📈/📉/→). Rank by 45+ base-rate to
-    surface the *next-period high-hit prediction set* — the candidate source
-    methods whose today pools feed the intersection. DESCRIPTIVE only: recent
-    heat carries no forward edge (per-number stays 25%)."""
+    list the historical 45+ frequency leaders — the candidate source methods
+    whose today pools feed the intersection (key ``predicted_methods`` kept for
+    compatibility). An EX-POST statistic, not a prediction: the top row is the
+    maximum over a few hundred methods and every size-20 pool clears 45% with
+    the same 2.10% probability next draw (per-number stays 25%). Methods with
+    fewer than ``min_days`` scored draws are left out of the ranking: a new
+    name with one 45+ day in three would otherwise top it at 33%."""
     hist = method_hit_history(per_day, dates)
     rows: list[dict] = []
     for method, seq in hist.items():
         if today_methods is not None and method not in today_methods:
             continue
-        if not seq:
+        if not seq or len(seq) < min_days:
             continue
         freq = high_hit_frequency(seq)
         n50 = sum(1 for _, h in seq if h >= VERY_HIGH_HITS)
@@ -139,7 +149,7 @@ def build_method_trend_table(
             r["method"],
         )
     )
-    # next-period high-hit prediction set = methods that ALSO have a today pool
+    # historical 45+ frequency leaders that ALSO have a today pool (not a prediction)
     predicted: list[str] = []
     if today_methods is not None:
         predicted = [r["method"] for r in rows if r["method"] in today_methods][:top_k]
@@ -259,8 +269,8 @@ def forecast_horizon(
             note = "今日 (offset=0): 与 daily_top_intersection 同源, 可无泄漏回测。"
         else:
             note = (
-                f"未来第 {offset} 期: 覆盖性外推 (无真实开奖), 逐号仍恒 25%, "
-                "非概率增益。"
+                f"未来第 {offset} 期: 沿用今日候选 (没有新开奖可用于更新), "
+                "覆盖性外推, 逐号仍恒 25%, 非概率增益。"
             )
         per_period.append(
             {
@@ -288,7 +298,9 @@ def build(
     today_methods = set(today_pools)
     # E152: strictly before the target, or a re-run after the draw leaks it.
     prior_dates = [d for d in ctx["dates"] if d < target_date]
-    trend = build_method_trend_table(ctx["per_day"], prior_dates, today_methods)
+    trend = build_method_trend_table(
+        ctx["per_day"], prior_dates, today_methods, min_days=MIN_HISTORY_DAYS
+    )
     features = fuse_cold_hot_overdue(ctx["draw_seq"])
     per_period = forecast_horizon(
         today_pools, trend["predicted_methods"], features, n=horizon
@@ -311,6 +323,9 @@ def build(
             for r in trend["rows"][:TOP_METHODS]
         ],
         "predicted_methods": trend["predicted_methods"],
+        "n_methods_ranked": len(trend["rows"]),
+        "min_history_days": MIN_HISTORY_DAYS,
+        "null_freq_45": next_period_high_prob(),
         "per_period": per_period,
         "honesty": (
             "逐号事前恒 25% (i.i.d. Bernoulli(0.25)); 交集为覆盖重叠非概率边 "
@@ -322,6 +337,20 @@ def build(
 # --------------------------------------------------------------------------- #
 # rendering                                                                    #
 # --------------------------------------------------------------------------- #
+def _repeat_note(offsets: list[int]) -> list[str]:
+    """One line for the offsets whose block equals the block printed just above."""
+    if not offsets:
+        return []
+    span = f"{offsets[0]}–{offsets[-1]}" if len(offsets) > 1 else f"{offsets[0]}"
+    return [
+        f"### 未来第 {span} 期",
+        "",
+        "_与上面的候选完全相同: 未来期没有新的开奖可用于更新, 只是把同一组号沿用下去 "
+        "(覆盖性外推, 逐号仍恒 25%, 非概率增益)。_",
+        "",
+    ]
+
+
 def render_md(block: dict) -> str:
     d = block["date"]
     lines = [
@@ -336,31 +365,68 @@ def render_md(block: dict) -> str:
         "",
         "---",
         "",
-        "## 全方法历史 45+/50+ 命中趋势总表 + 下期高命中方法预判",
+        "## 全方法历史 45%+ 频次 (事后统计, 非预判)",
         "",
-        "| # | 方法 | 类别 | 天数 | 45+ | 50+ | 45+频率 | 平均间隔 | 趋势 |",
-        "|---|------|------|-----:|----:|----:|--------:|--------:|:----:|",
+        "| # | 方法 | 类别 | 天数 | 45+ | 随机期望45+ | 50+ | 45+频率 | 平均间隔 | 趋势 |",
+        "|---|------|------|-----:|----:|----------:|----:|--------:|--------:|:----:|",
     ]
+    p45 = block.get("null_freq_45", next_period_high_prob())
     for i, r in enumerate(block["method_trend_top"]):
         gap = r["avg_gap_days"] if r["avg_gap_days"] is not None else "—"
         lines.append(
             f"| {i + 1} | {r['method'][:38]} | {r['category']} | {r['n_days']} "
-            f"| {r['n45']} | {r['n50']} | {r['freq_45']:.1%} | {gap} | {r['trend']} |"
+            f"| {r['n45']} | {r['n_days'] * p45:.1f} | {r['n50']} "
+            f"| {r['freq_45']:.1%} | {gap} | {r['trend']} |"
         )
+    n_ranked = block.get("n_methods_ranked")
+    min_days = block.get("min_history_days")
+    if not n_ranked:
+        picked_from = "从全部方法里"
+    elif min_days:
+        picked_from = f"从历史≥{min_days}期的 {n_ranked} 个方法里"
+    else:
+        picked_from = f"从 {n_ranked} 个方法里"
+    n_rows = len(block["method_trend_top"])
+    selection_note = (
+        f"上表是{picked_from}按历史 45%+ 频率挑出的前 {n_rows} 名 — "
+        "纯随机下挑出来的最大值也会高于基线, 未做多重校正, 不是预判。"
+        if n_rows
+        else "当前没有历史足够长且今日有池的方法可排名。"
+    )
     lines += [
         "",
-        "**下期高命中方法预判集** (历史 45+ 频率最高且今日有池, 作为交集候选源):",
+        f"> 基线: 固定 20 号池每期命中 45%+ (≥9/20) 的随机概率恒为 **{p45:.2%}** "
+        f"(超几何), ‘随机期望45+’ = 天数 × 该概率。{selection_note}",
         "",
-        "- " + ", ".join(m[:40] for m in block["predicted_methods"]),
+        "**历史 45%+ 频次最高的方法** (事后统计, 今日有池; 只用作下方交集的候选源):",
         "",
-        "> ⚠️ 预判集是**历史高频**方法, 非下期必高命中; 逐号仍恒 25%。",
+        "- "
+        + (
+            ", ".join(m[:40] for m in block["predicted_methods"])
+            or "(无历史足够长的方法; 交集改用今日全部方法池)"
+        ),
+        "",
+        f"> ⚠️ 历史高频不预示下期: 每个 20 号池下期 45%+ 的概率都是 {p45:.2%}, "
+        "逐号仍恒 25%。",
         "",
         "---",
         "",
-        f"## 今日 + 未来 {block['horizon'] - 1} 期滚动预测",
+        f"## 今日候选 + 未来 {block['horizon'] - 1} 期 (沿用同一组候选, 非滚动更新)",
         "",
     ]
+    shown: dict | None = None
+    repeated: list[int] = []
     for pp in block["per_period"]:
+        if (
+            shown is not None
+            and pp["intersection"] == shown["intersection"]
+            and pp["high_density"] == shown["high_density"]
+        ):
+            repeated.append(pp["offset"])  # identical block: print it only once
+            continue
+        lines += _repeat_note(repeated)  # closes the run that followed ``shown``
+        repeated = []
+        shown = pp
         title = "今日 (offset=0)" if pp["offset"] == 0 else f"未来第 {pp['offset']} 期"
         lines += [
             f"### {title}",
@@ -385,6 +451,7 @@ def render_md(block: dict) -> str:
                 f"| {hd['score']} |"
             )
         lines.append("")
+    lines += _repeat_note(repeated)
     lines += [
         "---",
         f"*generated by multiday_forecast.py (E131) — {date.today().isoformat()}*",

@@ -27,6 +27,14 @@ penalty bound). What hyper-consensus delivers:
   current density-optimizer SOTA, with a structurally different
   selection logic (less overfitting risk).
 
+Math (corrected)
+----------------
+The "40-75%" figures above came from a 6-day sample. Under a uniform draw every
+pool hits at 25% per number whatever its size; a small pool only has a larger
+variance. Three disjoint 20-number tickets have at least one >=50% on about
+1.4% of draws (``p_any_of_three_disjoint_ge10``). ``render_md`` states these
+facts instead of the old figures.
+
 See: experiments/e97_validation.md for 30-day backtest.
 """
 
@@ -291,6 +299,21 @@ def compute_pool_hits(pool: set[int], draw: set[int]) -> int:
     return len(pool & draw)
 
 
+def p_any_of_three_disjoint_ge10() -> float:
+    """P(三张互不重号的 20 号票里至少一张命中 ≥10): 80 选 20 均匀开奖的精确值 (≈1.42%).
+
+    容斥: 3·P(单张 ≥10) − 3·P(两张同时 ≥10)。一期只开 20 个号, 两张同时 ≥10
+    只能各中 10 个, 三张同时 ≥10 不可能。
+    """
+    total = math.comb(POOL_SIZE, 20)
+    single = (
+        sum(math.comb(20, k) * math.comb(POOL_SIZE - 20, 20 - k) for k in range(10, 21))
+        / total
+    )
+    both = math.comb(20, 10) ** 2 / total
+    return 3 * single - 3 * both
+
+
 # ---------------------------------------------------------------------------
 # Historical draw loader
 # ---------------------------------------------------------------------------
@@ -361,6 +384,10 @@ def build_hyper_consensus(
     ranked = rank_candidates(
         cands, min_hit_rate=min_hit_rate, target_size=20, backtests=backtests
     )
+    # 恰为 20 号且带历史回测的候选数 (不设命中率门槛): 区分"无人过线"与"没有候选"。
+    n_size20 = len(
+        rank_candidates(cands, min_hit_rate=-1.0, target_size=20, backtests=backtests)
+    )
 
     intersections: dict[str, list[int]] = {}
     unions: dict[str, list[int]] = {}
@@ -390,6 +417,7 @@ def build_hyper_consensus(
 
     diagnostic = {
         "n_ranked": len(ranked),
+        "n_size20_candidates": n_size20,
         "top3_intersection_size": len(intersections.get("top_3", [])),
         "top5_intersection_size": len(intersections.get("top_5", [])),
         "top3_union_size": len(unions.get("top_3", [])),
@@ -419,44 +447,68 @@ def render_md(out: HyperConsensusOutput) -> str:
         "高密度锚池, 用统计特征 (cold + overdue + cycle + tail/zone-balance) 补足到目标 size."
     )
     lines.append("")
-    lines.append(
-        "**真实预期**: 锚池 size 4-16, 历史 6 天回测中 3 天命中率 ≥40%, 2 天 ≥50%, 1 天 75%."
-    )
+    lines.append("**期望**: 任何大小的池每号命中率都是 25%; 小池只是方差更大.")
     lines.append("")
     lines.append(
         f"**top-30 SOTA 种子** (mean hit-rate > 30%): {len(out.ranked_seeds)} 个"
     )
     lines.append("")
 
-    # Intersection / union
-    lines.append("## 🎯 高密度锚池 (交集 — 全部 SOTA 同意的号码)")
-    lines.append("")
-    lines.append("| K | 交集 size | 号码 |")
-    lines.append("|---:|---:|---|")
-    for k_label, nums in out.intersections.items():
-        k = k_label.replace("top_", "")
-        nums_str = ", ".join(f"{n:02d}" for n in nums) if nums else "_(空)_"
-        lines.append(f"| {k} | {len(nums)} | {nums_str} |")
-    lines.append("")
+    if out.diagnostic.get("error"):
+        lines.append(
+            f"> 今日无种子: 输入缺失 ({out.diagnostic['error']}), 未生成任何池."
+        )
+        lines.append("")
+    elif not out.ranked_seeds:
+        # 诚实回测下各策略的历史命中率都在 25% 附近, 过不了 30% 门槛是常态:
+        # 说明原因, 不打印空表。
+        n_cand = out.diagnostic.get("n_size20_candidates")
+        if n_cand == 0:
+            # 不是"无人过线": 连候选都没有, 多半是上游密度优化器出了问题。
+            lines.append(
+                "> 今日无种子: 没有恰为 20 号且带历史回测的候选策略 "
+                "(请检查 `lstm_density_optimizer.json`), 未生成任何池."
+            )
+        else:
+            scope = f"今日 {n_cand} 个候选里" if n_cand else "今日候选里"
+            lines.append(
+                "> 今日无种子入选: 种子只从恰为 20 号、历史平均命中率 >30% 的策略中选, "
+                f"{scope}没有一个过线 —— 诚实回测的种子都在 25% 左右 (i.i.d. 下的预期), "
+                "所以交集锚池、并集覆盖池和补足池今天都是空的."
+            )
+        lines.append("")
+    else:
+        # Intersection / union
+        lines.append("## 🎯 高密度锚池 (交集 — 全部 SOTA 同意的号码)")
+        lines.append("")
+        lines.append("| K | 交集 size | 号码 |")
+        lines.append("|---:|---:|---|")
+        for k_label, nums in out.intersections.items():
+            k = k_label.replace("top_", "")
+            nums_str = ", ".join(f"{n:02d}" for n in nums) if nums else "_(空)_"
+            lines.append(f"| {k} | {len(nums)} | {nums_str} |")
+        lines.append("")
 
-    lines.append("## 🌐 覆盖池 (并集 — 任一 SOTA 推荐的号码)")
-    lines.append("")
-    lines.append("| K | 并集 size | 号码 |")
-    lines.append("|---:|---:|---|")
-    for k_label, nums in out.unions.items():
-        k = k_label.replace("top_", "")
-        nums_str = ", ".join(f"{n:02d}" for n in nums) if nums else "_(空)_"
-        lines.append(f"| {k} | {len(nums)} | {nums_str} |")
-    lines.append("")
+        lines.append("## 🌐 覆盖池 (并集 — 任一 SOTA 推荐的号码)")
+        lines.append("")
+        lines.append("| K | 并集 size | 号码 |")
+        lines.append("|---:|---:|---|")
+        for k_label, nums in out.unions.items():
+            k = k_label.replace("top_", "")
+            nums_str = ", ".join(f"{n:02d}" for n in nums) if nums else "_(空)_"
+            lines.append(f"| {k} | {len(nums)} | {nums_str} |")
+        lines.append("")
 
-    lines.append("## 🧩 锚 + 统计补足池 (cold + overdue + cycle + tail/zone balance)")
-    lines.append("")
-    lines.append("| 池名 | size | 号码 |")
-    lines.append("|---|---:|---|")
-    for name, nums in sorted(out.supplement_pools.items()):
-        nums_str = ", ".join(f"{n:02d}" for n in nums) if nums else "_(空)_"
-        lines.append(f"| `{name}` | {len(nums)} | {nums_str} |")
-    lines.append("")
+        lines.append(
+            "## 🧩 锚 + 统计补足池 (cold + overdue + cycle + tail/zone balance)"
+        )
+        lines.append("")
+        lines.append("| 池名 | size | 号码 |")
+        lines.append("|---|---:|---|")
+        for name, nums in sorted(out.supplement_pools.items()):
+            nums_str = ", ".join(f"{n:02d}" for n in nums) if nums else "_(空)_"
+            lines.append(f"| `{name}` | {len(nums)} | {nums_str} |")
+        lines.append("")
 
     lines.append("## 📊 诊断")
     lines.append("")
@@ -469,10 +521,14 @@ def render_md(out: HyperConsensusOutput) -> str:
     lines.append("")
     lines.append("- KL8 单池 size=20 稳定 >50% **不可达** (信息论上界 + E89 实证).")
     lines.append(
-        "- E97 hyper-consensus 提供**两种使用方式**: (a) 小锚池高密度博 (4-16 号, 期望 40-75%); "
-        "(b) 标准 size=20/25 与现有 SOTA 同级互为对照."
+        "- E97 hyper-consensus 提供**两种使用方式**: (a) 小锚池 (4-16 号): 每号命中率的期望仍是 25%, "
+        "池越小单期命中率波动越大; (b) 标准 size=20/25 与现有 SOTA 同级互为对照."
     )
-    lines.append("- 真正稳定的 50%+ 路径在 `E97_MULTITICKET.md` (3 注 max-of-3).")
+    lines.append(
+        "- 多注 (`E97_MULTITICKET.md`) 也到不了稳定的高命中: 三张互不重号的 20 号票, "
+        f"至少一张 ≥50% (≥10 中) 的概率约 {p_any_of_three_disjoint_ge10():.1%} "
+        "(均匀开奖的精确值); 每张票的期望命中不变."
+    )
     return "\n".join(lines) + "\n"
 
 

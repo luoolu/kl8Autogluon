@@ -122,8 +122,10 @@ def test_top_intersection_section_ranks_numbers_by_votes() -> None:
     assert "高命中方法交集号码" in md
     assert "×3" in md  # 1..15 carried by all three top pools
     assert "LOW" not in md
-    # intersection validation: all 15 consensus numbers actually hit
+    # ex-post count (the pools were picked by these very hits): 15 of 15 hit
     assert "15/15" in md
+    assert "事后统计" in md and "不是验证" in md
+    assert "交集命中验证" not in md and "理想的" not in md
     # honesty note: intersection is descriptive, forward per-number prob 25%
     assert "25%" in md
 
@@ -195,6 +197,54 @@ def test_low_hit_day_skips_multi_group_methods_in_fallback() -> None:
     assert "meta_K20_decay03_20" in md
     # Multi-config raw rows should be filtered out from fallback
     assert "lstm_predictions" not in md or "meta_K20_decay03_20" in md
+
+
+def test_density_labels_are_strategy_names_without_backtest_figures() -> None:
+    import re
+
+    mod = _load()
+    assert len(mod.DENSITY_SOTA_KEYS) == 35
+    for label, key in mod.DENSITY_SOTA_KEYS:
+        assert label == key
+        assert not re.search(r"[(★%≥=]", label), label
+
+
+def test_strategy_summary_is_selected_by_name_and_not_called_validation() -> None:
+    mod = _load()
+
+    def one_pool(name: str, hits: int, size: int) -> object:
+        return mod.MethodStats(
+            name=name,
+            n_groups=1,
+            pool_per_group=size,
+            max_hit=hits,
+            mean_hit=float(hits),
+            hit_rate=hits / size,
+            dist={k: 1 if hits >= k else 0 for k in mod.DIST_THRESHOLDS},
+            best_group_id="g1",
+            best_group_hits=list(range(1, hits + 1)),
+        )
+
+    stats = [one_pool("lstm_sel25_25", 8, 25), one_pool("blend_x (auto, ≥35%)", 8, 22)]
+    md = mod.render_markdown("2026-11-09", set(range(1, 21)), stats)
+    assert "## 策略池昨日命中摘要" in md
+    assert "验证摘要" not in md
+    summary = md.split("## 策略池昨日命中摘要", 1)[1].split("**说明**", 1)[0]
+    assert "| `lstm_sel25_25` | 25 | **8**" in summary
+    assert "blend_x" not in summary  # not one of the listed strategies
+    assert "P≥10" not in md and "mean=" not in md and "★" not in md
+
+
+def test_density_collection_reports_bare_strategy_names(tmp_path) -> None:
+    mod = _load()
+    pool = list(range(1, 9)) + list(range(21, 38))  # 8 hits of 25
+    (tmp_path / "lstm_density_optimizer.json").write_text(
+        json.dumps({"today_candidates": {"lstm_sel25_25": {"pool": pool}}}),
+        encoding="utf-8",
+    )
+    stats = mod.collect_density_sota_stats(tmp_path, set(range(1, 21)))
+    assert [s.name for s in stats] == ["lstm_sel25_25"]
+    assert stats[0].max_hit == 8 and stats[0].pool_per_group == 25
 
 
 def test_high_hit_summary_counts_real_pools_and_combines_aliases(tmp_path) -> None:

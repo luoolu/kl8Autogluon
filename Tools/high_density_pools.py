@@ -426,8 +426,8 @@ def render_md(block: dict, target_date: str) -> str:
         f"> **{n} 个两两不相交的 size-{size} 小池** — 提升 50%+ 观测频率的唯一诚实杠杆:",
         f"> 单池 P(≥50%) = **{_pct(block['p_single_50'])}** (size-20 仅 "
         f"{_pct(block['p_single_50_size20'])}), 单池 P(≥60%) = {_pct(block['p_single_60'])};",
-        f"> **当日至少一池 ≥50% 的概率 ≈ {_pct(block['p_any_50'])}**, "
-        f"至少一池 ≥60% ≈ {_pct(block['p_any_60'])} (不相交 → 乘法下界)。",
+        f"> **当日至少一池 ≥50% 的概率 = {_pct(block['p_any_50'])}**, "
+        f"至少一池 ≥60% = {_pct(block['p_any_60'])} (两两不相交池的精确值)。",
         ">",
         "> 号码按当日全方法投票热度 round-robin 分发 (i.i.d. 下成分无 edge, "
         "热度仅作可复现排序; 概率与成分无关, 全部为精确超几何)。",
@@ -441,11 +441,13 @@ def render_md(block: dict, target_date: str) -> str:
             f"| **{e['name']}** | `{nums}` | {_pct(e['p_50'])} | {_pct(e['p_60'])} "
             f"| {0.25 * size:.1f} |"
         )
+    independent_50 = p_any([block["p_single_50"]] * n)
     lines += [
         "",
-        f"- 数学: P(至少一池≥50%) = 1 - (1-{_pct(block['p_single_50'])})^{n} "
-        f"= {_pct(block['p_any_50'])} — 是单个 size-20 池 "
-        f"({_pct(block['p_single_50_size20'])}) 的 "
+        f"- 数学: 独立近似 1 - (1-{_pct(block['p_single_50'])})^{n} "
+        f"= {_pct(independent_50)}; {n} 个不相交池的精确值 "
+        f"P(至少一池≥50%) = {_pct(block['p_any_50'])} (不相交池是负相关的, 精确值更高) — "
+        f"是单个 size-20 池 ({_pct(block['p_single_50_size20'])}) 的 "
         f"~{block['p_any_50'] / max(block['p_single_50_size20'], 1e-12):.0f} 倍。",
         "- 诚实声明: 期望命中率恒为 25%, 这里提升的是 **观测到 50+/60+ 的频率** "
         "(方差杠杆), 不是期望值; KL8 长期返奖率 ~57.5%, 任何 EV>57.5% 的暗示都是错的。",

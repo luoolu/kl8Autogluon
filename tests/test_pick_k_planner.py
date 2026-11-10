@@ -39,6 +39,115 @@ class TestHonestMath:
         assert abs(pk.p_pool_at_least(5, 80) - 1.0) < 1e-9
 
 
+class TestBacktestZ:
+    """Every backtest row carries its z against the exact hypergeometric null."""
+
+    def test_formula_on_the_audited_row(self) -> None:
+        # pick-8 over 293 days: mean 2.181 against 2.0 "理论" was shown bare
+        var = 8 * 0.25 * 0.75 * (80 - 8) / 79
+        z = pk.null_mean_hits_z(8, 2.1809, 293)
+        assert z == pytest.approx((2.1809 - 2.0) / (var / 293) ** 0.5)
+        assert 2.6 < z < 2.7
+        assert pk.null_mean_hits_z(10, 2.5, 293) == 0.0
+        assert pk.null_mean_hits_z(5, 1.25, 0) == 0.0
+
+    def test_variance_is_the_exact_hypergeometric_one(self) -> None:
+        for k in pk.K_RANGE:
+            mean = sum(x * pk.hypergeom_pmf(x, k) for x in range(k + 1))
+            var = sum((x - mean) ** 2 * pk.hypergeom_pmf(x, k) for x in range(k + 1))
+            assert mean == pytest.approx(0.25 * k)
+            # one sd above the mean on a single draw is z = 1
+            assert pk.null_mean_hits_z(k, mean + var**0.5, 1) == pytest.approx(1.0)
+
+    def test_backtest_rows_and_report_state_one_nested_test(
+        self, tmp_path: Path
+    ) -> None:
+        days = ["2026-01-01", "2026-01-02", "2026-01-03"]
+        draws = {day: frozenset(range(1, 21)) for day in days}
+        for day in days:
+            (tmp_path / day).mkdir()
+            (tmp_path / day / "ALL_METHODS_PREDICTIONS.json").write_text(
+                json.dumps(
+                    {"predictions": [{"method": "a", "numbers": list(range(1, 21))}]}
+                )
+            )
+        bt = pk.backtest(draws, tmp_path, since=None)
+        for k in pk.K_RANGE:
+            # day 1 picks 1..k (all hit); later days drop yesterday's 1..20 (0 hits)
+            assert bt[k]["hist"][str(k)] == 1 and bt[k]["hist"]["0"] == 2
+            assert bt[k]["z_vs_null"] == pytest.approx(
+                pk.null_mean_hits_z(k, k / 3, 3), abs=0.005
+            )
+        block = {
+            "date": "2026-01-04",
+            "plans": {
+                k: {
+                    "single": list(range(1, k + 1)),
+                    "p_single_full": pk.p_single_all_k(k),
+                    "prize_full": pk.PRIZE[k],
+                    "pools": [],
+                    "backtest": bt[k],
+                }
+                for k in pk.K_RANGE
+            },
+        }
+        md = pk.render_md(block)
+        assert "无泄漏" not in md
+        assert md.count("快照回放") == len(pk.K_RANGE)
+        assert "同一次检验" in md and "嵌套" in md
+        for k in pk.K_RANGE:
+            assert f"(z={bt[k]['z_vs_null']:+.2f})" in md
+        # blocks written before the z column existed still render
+        legacy = {key: value for key, value in bt[5].items() if key != "z_vs_null"}
+        assert pk._backtest_z(5, legacy) == pytest.approx(bt[5]["z_vs_null"], abs=0.01)
+
+
+class TestForwardOnlyReplay:
+    """The rule was chosen on the history up to 2026-07-07; only later draws count."""
+
+    def _snapshots(self, tmp_path: Path, days: list[str]) -> dict[str, frozenset[int]]:
+        for day in days:
+            (tmp_path / day).mkdir()
+            (tmp_path / day / "ALL_METHODS_PREDICTIONS.json").write_text(
+                json.dumps(
+                    {"predictions": [{"method": "a", "numbers": list(range(1, 21))}]}
+                )
+            )
+        return {day: frozenset(range(41, 61)) for day in days}
+
+    def test_default_replay_skips_the_days_the_rule_was_chosen_on(
+        self, tmp_path: Path
+    ) -> None:
+        assert pk.RULE_CHOSEN == "2026-07-07"
+        days = ["2026-07-06", "2026-07-07", "2026-07-08", "2026-07-09"]
+        draws = self._snapshots(tmp_path, days)
+        forward = pk.backtest(draws, tmp_path)
+        everything = pk.backtest(draws, tmp_path, since=None)
+        for k in pk.K_RANGE:
+            assert forward[k]["n_days"] == 2 and everything[k]["n_days"] == 4
+            assert forward[k]["since"] == "2026-07-07"
+
+    def test_report_says_which_days_are_counted(self, tmp_path: Path) -> None:
+        days = ["2026-07-08", "2026-07-09"]
+        bt = pk.backtest(self._snapshots(tmp_path, days), tmp_path)
+        block = {
+            "date": "2026-07-10",
+            "plans": {
+                k: {
+                    "single": list(range(1, k + 1)),
+                    "p_single_full": pk.p_single_all_k(k),
+                    "prize_full": pk.PRIZE[k],
+                    "pools": [],
+                    "backtest": bt[k],
+                }
+                for k in pk.K_RANGE
+            },
+        }
+        md = pk.render_md(block)
+        assert md.count("规则选定于 2026-07-07 之后") == len(pk.K_RANGE)
+        assert "历史回测" not in md
+
+
 class TestTopK:
     def test_top_k_excludes_yesterday(self) -> None:
         votes = Counter({n: 100 - n for n in range(1, 81)})

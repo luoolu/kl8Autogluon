@@ -166,6 +166,13 @@ def test_render_md_includes_e130_section():
     assert "命中数量" in md
     assert "命中频率" in md
     assert "日均命中率" not in md
+    # the usage line points at the computed table instead of quoting old rates
+    usage = next(
+        line for line in md.splitlines() if line.startswith("- 用法: 想要一张极小票")
+    )
+    assert "以上表实算为准" in usage
+    for stale in ("30-34%", "27%±", "稳定"):
+        assert stale not in usage
 
 
 def test_render_md_e130_absent_block_safe():

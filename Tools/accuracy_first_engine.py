@@ -229,12 +229,35 @@ from kl8Forecasting.backtest_window import (
     DEFAULT_BACKTEST_PERIODS,
     describe_backtest_window,
     resolve_backtest_dates,
-    resolve_backtest_start_date,
+    resolve_backtest_start_date,  # noqa: F401  # re-export: tests/test_accuracy_first_engine.py 读取
 )
 
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 PRED_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
-PRIMES = {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79}
+PRIMES = {
+    2,
+    3,
+    5,
+    7,
+    11,
+    13,
+    17,
+    19,
+    23,
+    29,
+    31,
+    37,
+    41,
+    43,
+    47,
+    53,
+    59,
+    61,
+    67,
+    71,
+    73,
+    79,
+}
 ENGINE_VERSION = "v6.15.0"
 ENGINE_NAME = "Occam Accuracy-First (Pure Calibrated)"
 ENGINE_ID = "accuracy_first_v5_0_1_hybrid"
@@ -247,19 +270,19 @@ BEST_CONSENSUS_QUANTILES = ["0.8", "mean", "0.5"]
 TIER_RULES = {
     # v6.6.0: S级cal>=6(审查: cal>=8精度42.9%, 放宽至6扩大覆盖, 精度不变)
     "S": {
-        "label": "极高确信",
-        "min_calibrated": 6,   # v6.6.0: 8→6 (CM=10, WC+CQ=2+2.8=4.8→不够; CM+any=12→S级)
+        "label": "模型一致度最高",
+        "min_calibrated": 6,  # v6.6.0: 8→6 (CM=10, WC+CQ=2+2.8=4.8→不够; CM+any=12→S级)
         "min_confirmations": 2,
         "top_limit": None,
     },
     "A": {
-        "label": "高确信",
-        "min_calibrated": 2,   # v5.0: 6→2 (CQ_RT_ge9=2.8)
+        "label": "模型一致度较高",
+        "min_calibrated": 2,  # v5.0: 6→2 (CQ_RT_ge9=2.8)
         "min_confirmations": 2,
         "top_limit": 10,
     },
     "B": {
-        "label": "中确信",
+        "label": "模型一致度一般",
         "min_calibrated": None,
         "min_confirmations": 1,
         "top_limit": 15,
@@ -277,15 +300,15 @@ TIER_RULES = {
 # ============================================================
 MODEL_QUALITY = {
     # v5.0.0: 基于nvw=2+fix leaderboard重新推导 (WQL排序)
-    'WeightedEnsemble': 1.3,
-    'TemporalFusionTransformer': 1.21,
-    'DeepAR': 1.12,
-    'Chronos2SmallFineTuned': 1.04,
-    'Chronos2': 0.95,
-    'DirectTabular': 0.86,
-    'ChronosWithRegressor': 0.78,
-    'RecursiveTabular': 0.69,
-    'SeasonalNaive': 0.6,
+    "WeightedEnsemble": 1.3,
+    "TemporalFusionTransformer": 1.21,
+    "DeepAR": 1.12,
+    "Chronos2SmallFineTuned": 1.04,
+    "Chronos2": 0.95,
+    "DirectTabular": 0.86,
+    "ChronosWithRegressor": 0.78,
+    "RecursiveTabular": 0.69,
+    "SeasonalNaive": 0.6,
 }
 
 # ============================================================
@@ -294,12 +317,12 @@ MODEL_QUALITY = {
 CALIBRATED_SIGNALS = {
     # v5.7.0: E1重校准 (201天同质数据, 3-fold CV + A/B测试验证)
     # Top-5: 29.5%(p=0.001***) vs v5.0.0的27.5%(p=0.036*), +2.0pp提升
-    'CM_q0.6_ge8': +10.0,   # 45.3% p=0.001*** 后半56.0% — 稀有高精度(43天触发,avg1.2个)
-    'WC_q0.6_ge7': +2.0,    # v6.4.0: 32.7% p=0.048* WF=35.0% — 加权共识(E16a验证)
-    'CQ_RecursiveTabular_ge9': +2.8,   # 31.4% p=0.010* 3-fold稳定 — RT跨9分位
-    'CQ_RecursiveTabular_ge8': +1.5,   # 30.7% p=0.007** 167天活跃 — RT跨8分位(新增)
+    "CM_q0.6_ge8": +10.0,  # 45.3% p=0.001*** 后半56.0% — 稀有高精度(43天触发,avg1.2个)
+    "WC_q0.6_ge7": +2.0,  # v6.4.0: 32.7% p=0.048* WF=35.0% — 加权共识(E16a验证)
+    "CQ_RecursiveTabular_ge9": +2.8,  # 31.4% p=0.010* 3-fold稳定 — RT跨9分位
+    "CQ_RecursiveTabular_ge8": +1.5,  # 30.7% p=0.007** 167天活跃 — RT跨8分位(新增)
     # v5.7.0移除: CM_q0.8_ge3 (p=0.111退化), HOT_ge4 (24.3%<基线,有害)
-    'OVERDUE_ge8': +0.5,     # 26.4% p=0.098 边缘 — 降权(1.1→0.5)
+    "OVERDUE_ge8": +0.5,  # 26.4% p=0.098 边缘 — 降权(1.1→0.5)
 }
 
 
@@ -324,7 +347,9 @@ def find_signal_match(signal_key, all_signals):
                 continue
             key_suffix = key.split("_")[-1]
             key_model = "_".join(key.split("_")[1:-1])
-            if sig_suffix == key_suffix and (sig_model in key_model or key_model in sig_model):
+            if sig_suffix == key_suffix and (
+                sig_model in key_model or key_model in sig_model
+            ):
                 return key
     return None
 
@@ -340,6 +365,17 @@ def describe_tier_rule(tier_name):
     return " 且 ".join(parts) if parts else "综合排序"
 
 
+def describe_vs_baseline(hits: int, pool_size: int) -> str:
+    """单日命中数与随机基线(25%)的中性对比, 不作"出色/符合预期"之类的优劣评价."""
+    baseline = f"{BACKTEST_BASELINE_HIT_RATE:.0%}基线"
+    diff = hits - BACKTEST_BASELINE_HIT_RATE * pool_size
+    if diff > 0:
+        return f"高于{baseline}"
+    if diff < 0:
+        return f"低于{baseline}"
+    return f"等于{baseline}"
+
+
 def normalize_rank_scores(score_map, tiebreaker=None):
     """Rank-based normalization with tiebreaker for unseen numbers.
 
@@ -353,14 +389,16 @@ def normalize_rank_scores(score_map, tiebreaker=None):
     all scored numbers (whose rank range is [0, 1]). This preserves calibration
     signal priority while breaking ties among unseen numbers.
     """
+
     # Tiebreaker scaling: maps to [lo, hi] range
     def _scale_tiebreaker(tb, lo, hi):
         tb_vals = sorted(tb.values())
         tb_min = tb_vals[0] if tb_vals else 0
         tb_max = tb_vals[-1] if tb_vals else 1
         tb_range = tb_max - tb_min if tb_max > tb_min else 1
-        return {n: lo + (hi - lo) * (tb.get(n, 0) - tb_min) / tb_range
-                for n in range(1, 81)}
+        return {
+            n: lo + (hi - lo) * (tb.get(n, 0) - tb_min) / tb_range for n in range(1, 81)
+        }
 
     if not score_map:
         if tiebreaker:
@@ -391,7 +429,9 @@ def normalize_rank_scores(score_map, tiebreaker=None):
             tb_max = max(tb_vals)
             tb_range = tb_max - tb_min if tb_max > tb_min else 1
             for n in unseen:
-                rank_scores[n] = -0.5 + 0.49 * (tiebreaker.get(n, 0) - tb_min) / tb_range
+                rank_scores[n] = (
+                    -0.5 + 0.49 * (tiebreaker.get(n, 0) - tb_min) / tb_range
+                )
             return {n: rank_scores.get(n, -0.25) for n in range(1, 81)}
 
     return {n: rank_scores.get(n, 0.5) for n in range(1, 81)}
@@ -417,7 +457,7 @@ def compute_exact_hit_p_value(records):
         pmf = pmf / pmf.sum()  # normalize to avoid floating-point drift
         distribution = np.convolve(distribution, pmf)
 
-    return float(np.clip(distribution[int(total_hits):].sum(), 0.0, 1.0))
+    return float(np.clip(distribution[int(total_hits) :].sum(), 0.0, 1.0))
 
 
 def summarize_strategy_results(records, eligible_days):
@@ -434,8 +474,11 @@ def summarize_strategy_results(records, eligible_days):
     avg_daily_precision = float(np.mean(daily_precs)) if daily_precs else 0.0
     expected_hits = total_pool * BACKTEST_BASELINE_HIT_RATE
     lift = (
-        (selection_precision - BACKTEST_BASELINE_HIT_RATE) / BACKTEST_BASELINE_HIT_RATE * 100
-        if total_pool else 0.0
+        (selection_precision - BACKTEST_BASELINE_HIT_RATE)
+        / BACKTEST_BASELINE_HIT_RATE
+        * 100
+        if total_pool
+        else 0.0
     )
 
     return {
@@ -457,18 +500,18 @@ def summarize_strategy_results(records, eligible_days):
 def load_data():
     """Load KL8 history. Time-axis = ``issue`` (gap-free across 春节/国庆 holidays)."""
     df = pd.read_csv(DATA_FILE)
-    df['date'] = pd.to_datetime(df['date'])
+    df["date"] = pd.to_datetime(df["date"])
     df = (
-        df.sort_values('issue')
-          .drop_duplicates(subset='issue', keep='last')
-          .reset_index(drop=True)
+        df.sort_values("issue")
+        .drop_duplicates(subset="issue", keep="last")
+        .reset_index(drop=True)
     )
-    target_cols = [f'num_{i}' for i in range(1, 21)]
+    target_cols = [f"num_{i}" for i in range(1, 21)]
     return df, target_cols
 
 
 def get_actual(df, target_cols, date_str):
-    row = df[df['date'] == date_str]
+    row = df[df["date"] == date_str]
     if len(row) == 0:
         return None
     return set(int(row.iloc[0][c]) for c in target_cols)
@@ -482,11 +525,11 @@ def load_predictions_raw(date_str):
     preds = pd.read_csv(pf)
     result = {}
     for _, row in preds.iterrows():
-        model = row['model']
-        q = str(row['quantile'])
+        model = row["model"]
+        q = str(row["quantile"])
         positions = []
         for i in range(1, 21):
-            v = row[f'number_{i}']
+            v = row[f"number_{i}"]
             if pd.notna(v):
                 positions.append(int(round(max(1, min(80, v)))))
             else:
@@ -494,13 +537,14 @@ def load_predictions_raw(date_str):
         nums = set(v for v in positions if v is not None and 1 <= v <= 80)
         if model not in result:
             result[model] = {}
-        result[model][q] = {'positions': positions, 'set': nums}
+        result[model][q] = {"positions": positions, "set": nums}
     return result
 
 
 # ============================================================
 # 信号计算层
 # ============================================================
+
 
 def compute_cross_model_signals(pred_raw):
     """
@@ -520,7 +564,7 @@ def compute_cross_model_signals(pred_raw):
         for m in pred_raw:
             if q in pred_raw[m]:
                 weight = get_model_weight(m)
-                for n in pred_raw[m][q]['set']:
+                for n in pred_raw[m][q]["set"]:
                     num_counter[n] += 1
                     weighted_counter[n] += weight
                 n_models += 1
@@ -542,7 +586,7 @@ def compute_cross_quantile_signals(pred_raw):
         num_counter = Counter()
         n_q = len(pred_raw[model])
         for q, data in pred_raw[model].items():
-            for n in data['set']:
+            for n in data["set"]:
                 num_counter[n] += 1
 
         for threshold in range(5, n_q + 1):
@@ -569,10 +613,10 @@ def compute_convergence_signals(pred_raw):
 
         numeric_qs = {}
         for q_str, data in q_data.items():
-            if q_str == 'mean':
+            if q_str == "mean":
                 continue
             try:
-                numeric_qs[float(q_str)] = data['positions']
+                numeric_qs[float(q_str)] = data["positions"]
             except ValueError:
                 continue
 
@@ -636,15 +680,15 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
         # 但消融实验-0.37%表明通过分区均衡间接生效, 保留原权重
         if gap >= 12:
             scores[n] += 4.0
-            details[n].append(f'OD{gap}')
+            details[n].append(f"OD{gap}")
         elif gap >= 8:
             scores[n] += 2.5
-            details[n].append(f'OD{gap}')
+            details[n].append(f"OD{gap}")
         elif gap >= 5:
             scores[n] += 1.0
         elif gap <= 1:
             scores[n] -= 0.5  # gap=1=基线25.10%, 惩罚保留因消融结果
-    raw['overdue'] = overdue
+    raw["overdue"] = overdue
 
     # ---- 2. 多周期频率偏差分析 ----
     recent_windows = [5, 10, 30, 100]
@@ -668,17 +712,17 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
         # 短期过热(5期>=3次) → 均值回归，减分
         if rate_5 >= 0.6:
             scores[n] -= 2.0
-            details[n].append('HOT5')
+            details[n].append("HOT5")
         # 短期极冷(10期未出) → 回补可能
         if freq_analysis[10].get(n, 0) == 0:
             scores[n] += 1.5
-            details[n].append('COLD10')
+            details[n].append("COLD10")
         # 中长期偏差：30期显著低于100期均值
         if rate_100 > base_rate * 0.8:  # 长期正常
             if rate_30 < rate_100 * 0.7:
                 scores[n] += 1.0
-                details[n].append('MR30')  # 均值回归
-    raw['freq'] = freq_analysis
+                details[n].append("MR30")  # 均值回归
+    raw["freq"] = freq_analysis
 
     # ---- 3. 分区均衡约束（强化） ----
     recent_30 = train_df.tail(30)
@@ -711,15 +755,15 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
         # deficit > 1σ: 强补涨信号
         if z_score > 1.0:
             scores[n] += z_score * 2.0
-            details[n].append(f'Z{z+1}+{z_score:.1f}σ')
+            details[n].append(f"Z{z + 1}+{z_score:.1f}σ")
         elif z_score < -1.0:
             scores[n] += z_score * 1.5  # 过剩减分（z_score是负数）
-            details[n].append(f'Z{z+1}{z_score:.1f}σ')
+            details[n].append(f"Z{z + 1}{z_score:.1f}σ")
         elif abs(deficit) >= 0.5:
             scores[n] += deficit * 1.5
-    raw['zone_means'] = zone_means
-    raw['zone_last'] = zone_last
-    raw['last_draw'] = last_draw
+    raw["zone_means"] = zone_means
+    raw["zone_last"] = zone_last
+    raw["last_draw"] = last_draw
 
     # ---- 4. 奇偶/质合均值回归 ----
     # v4.4.0: 消融实验证明odd_even信号有害(移除后精度+0.23%), 仅保留raw数据用于报告
@@ -730,8 +774,8 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
     mean_odd = np.mean(odd_counts)
     last_odd = sum(1 for x in last_draw if x % 2 == 1)
     # 不再影响scores, 仅保留raw用于统计画像
-    raw['mean_odd'] = mean_odd
-    raw['last_odd'] = last_odd
+    raw["mean_odd"] = mean_odd
+    raw["last_odd"] = last_odd
 
     # ---- 5. 和值约束 ----
     recent_sums = []
@@ -750,9 +794,9 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
         elif sum_z < -1.0:  # 偏低→大号加分
             bonus = max(0, (n - 30) / 80) * abs(sum_z) * 1.5
             scores[n] += bonus
-    raw['sum_mean'] = sum_mean
-    raw['last_sum'] = last_sum
-    raw['sum_z'] = sum_z
+    raw["sum_mean"] = sum_mean
+    raw["last_sum"] = last_sum
+    raw["sum_z"] = sum_z
 
     # ---- 6. 尾号均衡 ----
     tail_means = {t: 0 for t in range(10)}
@@ -768,18 +812,18 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
         if abs(deficit) >= 0.5:
             scores[n] += deficit * 1.2
             if deficit > 0.5:
-                details[n].append(f't{t}+')
-    raw['tail_means'] = tail_means
+                details[n].append(f"t{t}+")
+    raw["tail_means"] = tail_means
 
     # ---- 7. 星期几条件概率 ----
     # v4.4.0: 消融实验证明DOW信号零贡献(+0.03%), 移除评分影响, 仅保留raw
     dow = pd.Timestamp(target_date).dayofweek
-    same_dow = train_df[train_df['date'].dt.dayofweek == dow]
+    same_dow = train_df[train_df["date"].dt.dayofweek == dow]
     dow_freq = Counter()
     for _, row in same_dow.iterrows():
         for c in target_cols:
             dow_freq[int(row[c])] += 1
-    raw['dow_freq'] = dow_freq
+    raw["dow_freq"] = dow_freq
 
     # ---- 8. 连号对趋势 ----
     pair_counter = Counter()
@@ -792,10 +836,10 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
     for (a, b), cnt in pair_counter.items():
         if cnt >= 5:
             scores[a] += 1.5
-            details[a].append(f'CP{a}-{b}')
+            details[a].append(f"CP{a}-{b}")
             scores[b] += 1.5
-            details[b].append(f'CP{a}-{b}')
-    raw['consec_pairs'] = pair_counter
+            details[b].append(f"CP{a}-{b}")
+    raw["consec_pairs"] = pair_counter
 
     # ---- 9. 跨期跟随分析 ----
     # [BUG FIX v4.1] 修复数据泄露: range上限-2避免使用最后一行的下一期
@@ -810,14 +854,17 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
 
         for n in range(1, 81):
             if n in set(last_draw):
-                follow_rate = follow_probs.get(n, 0) / max(1, freq_analysis[100].get(n, 1))
+                follow_rate = follow_probs.get(n, 0) / max(
+                    1, freq_analysis[100].get(n, 1)
+                )
                 if follow_rate > 0.35:
                     scores[n] += 1.0
-                    details[n].append('FLW')
-    raw['last_draw_set'] = set(last_draw)
+                    details[n].append("FLW")
+    raw["last_draw_set"] = set(last_draw)
 
     # ---- 10. AC值/跨距趋势约束 ----
     from itertools import combinations
+
     ac_vals = []
     span_vals = []
     for _, row in recent_30.iterrows():
@@ -838,8 +885,8 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
         for n in range(1, 81):
             if 25 <= n <= 55:
                 scores[n] += 0.8
-    raw['ac_mean'] = ac_mean
-    raw['ac_last'] = ac_last
+    raw["ac_mean"] = ac_mean
+    raw["ac_last"] = ac_last
 
     return dict(scores), dict(details), raw
 
@@ -847,6 +894,7 @@ def compute_enhanced_stat_signals(df, target_cols, target_date):
 # ============================================================
 # 综合评分引擎
 # ============================================================
+
 
 def compute_cal_trend(target_date, df, target_cols, lookback=2):
     """
@@ -858,12 +906,13 @@ def compute_cal_trend(target_date, df, target_cols, lookback=2):
     返回: {number: trend_score} 正=上升, 负=下降
     """
     from datetime import datetime as dt_cls, timedelta as td_cls
-    target_dt = dt_cls.strptime(target_date, '%Y-%m-%d')
+
+    target_dt = dt_cls.strptime(target_date, "%Y-%m-%d")
 
     # 收集前N天的校准分
     prev_cal_scores = []
     for days_back in range(1, lookback * 3 + 1):  # 搜索范围扩大以跳过无数据天
-        candidate = (target_dt - td_cls(days=days_back)).strftime('%Y-%m-%d')
+        candidate = (target_dt - td_cls(days=days_back)).strftime("%Y-%m-%d")
         prev_pred = load_predictions_raw(candidate)
         if prev_pred is None:
             continue
@@ -876,15 +925,17 @@ def compute_cal_trend(target_date, df, target_cols, lookback=2):
         prev_all.update(prev_cq)
 
         # 提取overdue信号
-        prev_train = df[df['date'] < candidate]
+        prev_train = df[df["date"] < candidate]
         if len(prev_train) >= 50:
             last_seen = {}
             for idx, (_, row) in enumerate(prev_train.iterrows()):
                 for c in target_cols:
                     last_seen[int(row[c])] = idx
             total_rows = len(prev_train)
-            prev_overdue = {n: total_rows - 1 - last_seen.get(n, -1) for n in range(1, 81)}
-            prev_all['OVERDUE_ge8'] = {n for n, gap in prev_overdue.items() if gap >= 8}
+            prev_overdue = {
+                n: total_rows - 1 - last_seen.get(n, -1) for n in range(1, 81)
+            }
+            prev_all["OVERDUE_ge8"] = {n for n, gap in prev_overdue.items() if gap >= 8}
 
         prev_cal = defaultdict(float)
         for signal_key, weight in CALIBRATED_SIGNALS.items():
@@ -941,13 +992,13 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
             all_signals[key] = {n for n, w in wc.items() if w >= thresh}
 
     # 从stat_raw提取overdue/hot信号, 不再重复计算
-    overdue = stat_raw.get('overdue', {})
+    overdue = stat_raw.get("overdue", {})
     overdue_set = {n for n, gap in overdue.items() if gap >= 8}
-    all_signals['OVERDUE_ge8'] = overdue_set
+    all_signals["OVERDUE_ge8"] = overdue_set
 
-    freq = stat_raw.get('freq', {})
+    freq = stat_raw.get("freq", {})
     hot_10 = freq.get(10, Counter())
-    all_signals['HOT_ge4'] = {n for n, c in hot_10.items() if c >= 4}
+    all_signals["HOT_ge4"] = {n for n, c in hot_10.items() if c >= 4}
 
     # v6.1.0: CQ_RT_ge9自适应降权 — 60天p>0.10时降权到0.5
     # v6.7.0 (2026-04-17): 扩展到 CQ_RT_ge8 (审计显示 H1 34.8% → H2 26.3%, 同样退化中)
@@ -956,25 +1007,35 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     _cq_rt8_downweighted = False
     try:
         from Tools.signal_health_monitor import compute_signal_rolling_p as _cq_check
+
         _tracker_p = PRED_DIR / "_signal_health_tracker.json"
         if _tracker_p.exists():
-            _cq_status = _cq_check('CQ_RecursiveTabular_ge9', _tracker_p, window=60)
-            if _cq_status.get('p_value', 0) > 0.10:
-                active_signals['CQ_RecursiveTabular_ge9'] = +0.5
+            _cq_status = _cq_check("CQ_RecursiveTabular_ge9", _tracker_p, window=60)
+            if _cq_status.get("p_value", 0) > 0.10:
+                active_signals["CQ_RecursiveTabular_ge9"] = +0.5
                 _cq_rt_downweighted = True
-                print(f"  [CQ_RT_ge9] 60天p值={_cq_status['p_value']:.4f}>0.10, 降权 2.8→0.5")
+                print(
+                    f"  [CQ_RT_ge9] 60天p值={_cq_status['p_value']:.4f}>0.10, 降权 2.8→0.5"
+                )
 
-            _cq8_status = _cq_check('CQ_RecursiveTabular_ge8', _tracker_p, window=60)
-            if _cq8_status.get('p_value', 0) > 0.10:
-                active_signals['CQ_RecursiveTabular_ge8'] = +0.3
+            _cq8_status = _cq_check("CQ_RecursiveTabular_ge8", _tracker_p, window=60)
+            if _cq8_status.get("p_value", 0) > 0.10:
+                active_signals["CQ_RecursiveTabular_ge8"] = +0.3
                 _cq_rt8_downweighted = True
-                print(f"  [CQ_RT_ge8] 60天p值={_cq8_status['p_value']:.4f}>0.10, 降权 1.5→0.3")
+                print(
+                    f"  [CQ_RT_ge8] 60天p值={_cq8_status['p_value']:.4f}>0.10, 降权 1.5→0.3"
+                )
 
             # v6.7.0: WC_q0.6_ge7 同样加入 60 天 p>0.10 自适应降权
-            _wc_status = _cq_check('WC_q0.6_ge7', _tracker_p, window=60)
-            if _wc_status.get('active_days', 0) >= 10 and _wc_status.get('p_value', 0) > 0.10:
-                active_signals['WC_q0.6_ge7'] = +0.5
-                print(f"  [WC_q0.6_ge7] 60天p值={_wc_status['p_value']:.4f}>0.10, 降权 2.0→0.5")
+            _wc_status = _cq_check("WC_q0.6_ge7", _tracker_p, window=60)
+            if (
+                _wc_status.get("active_days", 0) >= 10
+                and _wc_status.get("p_value", 0) > 0.10
+            ):
+                active_signals["WC_q0.6_ge7"] = +0.5
+                print(
+                    f"  [WC_q0.6_ge7] 60天p值={_wc_status['p_value']:.4f}>0.10, 降权 2.0→0.5"
+                )
     except Exception:
         pass  # 首次运行无缓存, 使用原始权重
 
@@ -985,7 +1046,11 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
             if isinstance(nums, set):
                 for n in nums:
                     calibrated_scores[n] += weight
-                    label = signal_key.replace('CM_', '').replace('CQ_', '').replace('WC_', '')
+                    label = (
+                        signal_key.replace("CM_", "")
+                        .replace("CQ_", "")
+                        .replace("WC_", "")
+                    )
                     signal_hits[n].append((label, weight))
 
     # ---- 层2: 加权模型共识 ----
@@ -1018,7 +1083,7 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
 
     today_cal_pool = set(n for n, s in calibrated_scores.items() if s > 0)
     first_day_nums = today_cal_pool - prev_cal_pool  # 今日新进入信号池
-    consec_nums = today_cal_pool & prev_cal_pool     # 连续出现
+    consec_nums = today_cal_pool & prev_cal_pool  # 连续出现
 
     for n in first_day_nums:
         calibrated_scores[n] *= 1.3  # +30% bonus for first-day entry
@@ -1071,10 +1136,16 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     # 保留其余top20计算仅用于报告兼容
     sorted_wt = sorted(weighted_scores.items(), key=lambda x: -x[1])
     top20_wt = set(n for n, _ in sorted_wt[:20])
-    top20_conv = set(n for n, _ in sorted(convergence.items(), key=lambda x: -x[1])[:20])
+    top20_conv = set(
+        n for n, _ in sorted(convergence.items(), key=lambda x: -x[1])[:20]
+    )
     sorted_stat = sorted(stat_scores.items(), key=lambda x: -x[1])
     top20_stat = set(n for n, _ in sorted_stat[:20])
-    top20_delta = set(n for n, _ in sorted(delta_map.items(), key=lambda x: -x[1])[:20]) if delta_map else set()
+    top20_delta = (
+        set(n for n, _ in sorted(delta_map.items(), key=lambda x: -x[1])[:20])
+        if delta_map
+        else set()
+    )
 
     for n in range(1, 81):
         confirmations[n] = 1 if n in top20_cal else 0
@@ -1087,15 +1158,15 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     we_freq_delta = {}
     if delta_prev_date:
         prev_pred = load_predictions_raw(delta_prev_date)
-        if prev_pred and 'WeightedEnsemble' in pred_raw:
+        if prev_pred and "WeightedEnsemble" in pred_raw:
             we_freq_today = Counter()
             we_freq_prev = Counter()
-            for q in ['0.1','0.2','0.3','0.4','0.5','0.6','0.7','0.8','0.9']:
-                if q in pred_raw.get('WeightedEnsemble', {}):
-                    for n in pred_raw['WeightedEnsemble'][q]['set']:
+            for q in ["0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9"]:
+                if q in pred_raw.get("WeightedEnsemble", {}):
+                    for n in pred_raw["WeightedEnsemble"][q]["set"]:
                         we_freq_today[n] += 1
-                if prev_pred and q in prev_pred.get('WeightedEnsemble', {}):
-                    for n in prev_pred['WeightedEnsemble'][q]['set']:
+                if prev_pred and q in prev_pred.get("WeightedEnsemble", {}):
+                    for n in prev_pred["WeightedEnsemble"][q]["set"]:
                         we_freq_prev[n] += 1
             for n in range(1, 81):
                 d = we_freq_today.get(n, 0) - we_freq_prev.get(n, 0)
@@ -1110,46 +1181,46 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
     # v5.0.1: WE高分位独有信号 (26.5%, p=0.034*, WF:25→28%)
     # 仅在q0.7-0.9出现但不在q0.1-0.3出现的号码
     we_high_only = set()
-    if 'WeightedEnsemble' in pred_raw:
-        we_data = pred_raw['WeightedEnsemble']
+    if "WeightedEnsemble" in pred_raw:
+        we_data = pred_raw["WeightedEnsemble"]
         low_union = set()
         high_union = set()
-        for q in ['0.1', '0.2', '0.3']:
+        for q in ["0.1", "0.2", "0.3"]:
             if q in we_data:
-                low_union |= we_data[q]['set']
-        for q in ['0.7', '0.8', '0.9']:
+                low_union |= we_data[q]["set"]
+        for q in ["0.7", "0.8", "0.9"]:
             if q in we_data:
-                high_union |= we_data[q]['set']
+                high_union |= we_data[q]["set"]
         we_high_only = high_union - low_union
 
     return {
-        'final': final_scores,
-        'calibrated': calibrated_scores,
-        'weighted': weighted_scores,
-        'convergence': convergence,
-        'stat': stat_scores,
-        'stat_details': stat_details,
-        'stat_raw': stat_raw,
-        'delta': delta_map,
-        'delta_prev_date': delta_prev_date,
-        'q_slopes': q_slopes,
-        'pred_stability': pred_stability,
-        'we_freq_delta': we_freq_delta,
-        'cross_family': cross_family,
-        'we_high_only': we_high_only,
-        'trend_scores': trend_scores,  # v6.1.0: 3日校准分趋势
-        'confirmations': confirmations,
-        'signal_hits': signal_hits,
-        'first_day_nums': first_day_nums,  # v6.5.0: E17 首日新鲜号码
-        'consec_nums': consec_nums,        # v6.5.0: 连续出现号码
-        'neg_nums': neg_nums,
-        'cm_signals': cm_signals,
-        'dim_sets': {
-            'cal_top20': top20_cal,
-            'wt_top20': top20_wt,
-            'conv_top20': top20_conv,
-            'stat_top20': top20_stat,
-            'delta_top20': top20_delta,
+        "final": final_scores,
+        "calibrated": calibrated_scores,
+        "weighted": weighted_scores,
+        "convergence": convergence,
+        "stat": stat_scores,
+        "stat_details": stat_details,
+        "stat_raw": stat_raw,
+        "delta": delta_map,
+        "delta_prev_date": delta_prev_date,
+        "q_slopes": q_slopes,
+        "pred_stability": pred_stability,
+        "we_freq_delta": we_freq_delta,
+        "cross_family": cross_family,
+        "we_high_only": we_high_only,
+        "trend_scores": trend_scores,  # v6.1.0: 3日校准分趋势
+        "confirmations": confirmations,
+        "signal_hits": signal_hits,
+        "first_day_nums": first_day_nums,  # v6.5.0: E17 首日新鲜号码
+        "consec_nums": consec_nums,  # v6.5.0: 连续出现号码
+        "neg_nums": neg_nums,
+        "cm_signals": cm_signals,
+        "dim_sets": {
+            "cal_top20": top20_cal,
+            "wt_top20": top20_wt,
+            "conv_top20": top20_conv,
+            "stat_top20": top20_stat,
+            "delta_top20": top20_delta,
         },
     }
 
@@ -1157,6 +1228,7 @@ def hybrid_scoring(pred_raw, df, target_cols, target_date):
 # ============================================================
 # 准确率优先选号
 # ============================================================
+
 
 def compute_triple_filter(scoring_result):
     """
@@ -1166,9 +1238,14 @@ def compute_triple_filter(scoring_result):
     与引擎S级互补: 引擎S级高精度但窄池, 三层过滤器提供独立信号源
     """
     import numpy as np
-    cal_arr = np.array([scoring_result['calibrated'].get(n, 0) for n in range(1, 81)])
-    conv_arr = np.array([scoring_result.get('convergence', {}).get(n, 0) for n in range(1, 81)])
-    delta_arr = np.array([scoring_result.get('delta', {}).get(n, 0) for n in range(1, 81)])
+
+    cal_arr = np.array([scoring_result["calibrated"].get(n, 0) for n in range(1, 81)])
+    conv_arr = np.array(
+        [scoring_result.get("convergence", {}).get(n, 0) for n in range(1, 81)]
+    )
+    delta_arr = np.array(
+        [scoring_result.get("delta", {}).get(n, 0) for n in range(1, 81)]
+    )
 
     cal_thr = np.percentile(cal_arr, 75)
     conv_thr = np.percentile(conv_arr, 40)
@@ -1176,7 +1253,11 @@ def compute_triple_filter(scoring_result):
 
     filtered = set()
     for idx, n in enumerate(range(1, 81)):
-        if cal_arr[idx] >= cal_thr and conv_arr[idx] <= conv_thr and delta_arr[idx] >= delta_thr:
+        if (
+            cal_arr[idx] >= cal_thr
+            and conv_arr[idx] <= conv_thr
+            and delta_arr[idx] >= delta_thr
+        ):
             filtered.add(n)
     return filtered
 
@@ -1191,7 +1272,7 @@ def compute_prediction_stability(pred_raw):
         count = 0
         for model in pred_raw:
             for q_str in pred_raw[model]:
-                if n in pred_raw[model][q_str]['set']:
+                if n in pred_raw[model][q_str]["set"]:
                     count += 1
         stability[n] = count
     return stability
@@ -1208,9 +1289,9 @@ def compute_cross_family_consensus(pred_raw):
     高分 = 所有模型族都认为该号码会出现
     """
     families = {
-        'chronos': ['Chronos2', 'Chronos2SmallFineTuned', 'ChronosWithRegressor'],
-        'tabular': ['DirectTabular', 'RecursiveTabular'],
-        'dl': ['TemporalFusionTransformer', 'DeepAR'],
+        "chronos": ["Chronos2", "Chronos2SmallFineTuned", "ChronosWithRegressor"],
+        "tabular": ["DirectTabular", "RecursiveTabular"],
+        "dl": ["TemporalFusionTransformer", "DeepAR"],
     }
     family_rates = {}
     for fname, members in families.items():
@@ -1223,7 +1304,7 @@ def compute_cross_family_consensus(pred_raw):
                     continue
                 for q_str, data in pred_raw[model].items():
                     total += 1
-                    if n in data['set']:
+                    if n in data["set"]:
                         votes += 1
             scores[n] = votes / max(total, 1)
         family_rates[fname] = scores
@@ -1241,11 +1322,10 @@ def select_accuracy_first(scoring_result):
     S★/S★+/triple filter/sweet/HV等复杂子策略已移除。
     AVOID: 已禁用 (v6.3.0, P10=0→排除71/80, p=0.17不显著)
     """
-    import numpy as np
-    final = scoring_result['final']
-    cal = scoring_result['calibrated']
-    confirms = scoring_result['confirmations']
-    neg = scoring_result['neg_nums']
+    final = scoring_result["final"]
+    cal = scoring_result["calibrated"]
+    confirms = scoring_result["confirmations"]
+    neg = scoring_result["neg_nums"]
     s_rule = TIER_RULES["S"]
     a_rule = TIER_RULES["A"]
     b_rule = TIER_RULES["B"]
@@ -1254,10 +1334,11 @@ def select_accuracy_first(scoring_result):
     sorted_final = sorted(final.items(), key=lambda x: -x[1])
 
     # S级: 校准分>=阈值
-    tier_s = [(n, final[n], cal.get(n, 0), confirms[n])
-              for n, _ in sorted_final
-              if cal.get(n, 0) >= s_rule["min_calibrated"]
-              and n not in neg]
+    tier_s = [
+        (n, final[n], cal.get(n, 0), confirms[n])
+        for n, _ in sorted_final
+        if cal.get(n, 0) >= s_rule["min_calibrated"] and n not in neg
+    ]
 
     # v6.0.0: S★ = S (无额外过滤), S★+ = S (无triple filter补充)
     tier_s_star = list(tier_s)
@@ -1267,25 +1348,29 @@ def select_accuracy_first(scoring_result):
     s_set = set(x[0] for x in tier_s)
 
     # A级: 校准分>=阈值, 不在S中
-    tier_a = [(n, final[n], cal.get(n, 0), confirms[n])
-              for n, _ in sorted_final
-              if cal.get(n, 0) >= a_rule["min_calibrated"]
-              and n not in neg
-              and n not in s_set]
+    tier_a = [
+        (n, final[n], cal.get(n, 0), confirms[n])
+        for n, _ in sorted_final
+        if cal.get(n, 0) >= a_rule["min_calibrated"] and n not in neg and n not in s_set
+    ]
     if a_rule["top_limit"]:
-        tier_a = tier_a[:a_rule["top_limit"]]
+        tier_a = tier_a[: a_rule["top_limit"]]
 
     # B级: Top-15中非S/A
     seen = s_set | set(x[0] for x in tier_a)
-    tier_b = [(n, final[n], cal.get(n, 0), confirms[n])
-              for n, _ in sorted_final[:b_rule["top_limit"]]
-              if n not in neg and n not in seen]
+    tier_b = [
+        (n, final[n], cal.get(n, 0), confirms[n])
+        for n, _ in sorted_final[: b_rule["top_limit"]]
+        if n not in neg and n not in seen
+    ]
 
     # C级: Top-20中非S/A/B
     seen.update(x[0] for x in tier_b)
-    tier_c = [(n, final[n], cal.get(n, 0), confirms[n])
-              for n, _ in sorted_final[:c_rule["top_limit"]]
-              if n not in seen]
+    tier_c = [
+        (n, final[n], cal.get(n, 0), confirms[n])
+        for n, _ in sorted_final[: c_rule["top_limit"]]
+        if n not in seen
+    ]
 
     # AVOID: 已禁用 (v6.3.0)
     # 100天回测: P10=0(100%天), AVOID排除~71/80号码, 命中率24.5%(p=0.17不显著)
@@ -1294,53 +1379,53 @@ def select_accuracy_first(scoring_result):
     avoid = []
 
     # 跨族共识 (保留, 独立信号源)
-    cross_family = scoring_result.get('cross_family', {})
+    cross_family = scoring_result.get("cross_family", {})
     cfm_sorted = sorted(cross_family.items(), key=lambda x: -x[1])
     cfm_top5 = sorted(n for n, s in cfm_sorted[:5] if s >= 0.20)
     cfm_top10 = sorted(n for n, s in cfm_sorted[:10] if s >= 0.15)
 
     # 稳定度和注解 (保留用于报告)
-    pred_stab = scoring_result.get('pred_stability', {})
+    pred_stab = scoring_result.get("pred_stability", {})
     s_star_plus_set = set(x[0] for x in tier_s_star)
     s_star_sweet = sorted(n for n in s_star_plus_set if 20 <= pred_stab.get(n, 0) <= 29)
     s_star_hv = sorted(n for n in s_star_plus_set if pred_stab.get(n, 0) >= 25)
 
-    delta_map = scoring_result.get('delta', {})
-    we_freq_delta = scoring_result.get('we_freq_delta', {})
+    delta_map = scoring_result.get("delta", {})
+    we_freq_delta = scoring_result.get("we_freq_delta", {})
     vote_annotations = {}
     for n in s_star_plus_set:
         votes = pred_stab.get(n, 0)
         delta_val = delta_map.get(n, 0)
         we_d = we_freq_delta.get(n, 0)
         vote_annotations[n] = {
-            'votes': votes,
-            'delta': delta_val,
-            'high_vote': votes >= 25,
-            'falling': delta_val <= -3,
-            'rising': delta_val >= 3,
-            'contrarian': delta_val <= -3,
-            'we_delta': we_d,
-            'we_surge': we_d >= 3,
+            "votes": votes,
+            "delta": delta_val,
+            "high_vote": votes >= 25,
+            "falling": delta_val <= -3,
+            "rising": delta_val >= 3,
+            "contrarian": delta_val <= -3,
+            "we_delta": we_d,
+            "we_surge": we_d >= 3,
         }
 
     return {
-        'S': tier_s,
-        'S_star': tier_s_star,
-        'S_star_supplement': triple_top5_supplement,
-        'S_star_sweet': s_star_sweet,
-        'S_star_hv': s_star_hv,
-        'cfm_top5': cfm_top5,
-        'cfm_top10': cfm_top10,
-        'S_regular': tier_s_regular,
-        'S_filter': [],  # v6.0.0: 三层过滤已移除
-        'A': tier_a,
-        'B': tier_b,
-        'C': tier_c,
-        'avoid': avoid,
-        'avoid_cal': sorted(avoid_cal),
-        'avoid_hv_falling': [],  # v6.0.0: 简化AVOID
-        'all_sorted': sorted_final,
-        'vote_annotations': vote_annotations,
+        "S": tier_s,
+        "S_star": tier_s_star,
+        "S_star_supplement": triple_top5_supplement,
+        "S_star_sweet": s_star_sweet,
+        "S_star_hv": s_star_hv,
+        "cfm_top5": cfm_top5,
+        "cfm_top10": cfm_top10,
+        "S_regular": tier_s_regular,
+        "S_filter": [],  # v6.0.0: 三层过滤已移除
+        "A": tier_a,
+        "B": tier_b,
+        "C": tier_c,
+        "avoid": avoid,
+        "avoid_cal": sorted(avoid_cal),
+        "avoid_hv_falling": [],  # v6.0.0: 简化AVOID
+        "all_sorted": sorted_final,
+        "vote_annotations": vote_annotations,
     }
 
 
@@ -1348,9 +1433,14 @@ def select_accuracy_first(scoring_result):
 # 回测引擎
 # ============================================================
 
-def backtest(df, target_cols, start_date=None, periods=BACKTEST_WINDOW_PERIODS, verbose=False):
+
+def backtest(
+    df, target_cols, start_date=None, periods=BACKTEST_WINDOW_PERIODS, verbose=False
+):
     """全量回测"""
-    test_dates = resolve_backtest_dates(df[['date']], start_date=start_date, periods=periods)
+    test_dates = resolve_backtest_dates(
+        df[["date"]], start_date=start_date, periods=periods
+    )
     results = defaultdict(list)
     eligible_days = 0
 
@@ -1361,7 +1451,7 @@ def backtest(df, target_cols, start_date=None, periods=BACKTEST_WINDOW_PERIODS, 
         pred_raw = load_predictions_raw(date_str)
         if pred_raw is None:
             continue
-        train_df = df[df['date'] < pd.Timestamp(date_str)]
+        train_df = df[df["date"] < pd.Timestamp(date_str)]
         if len(train_df) < 100:
             continue
         eligible_days += 1
@@ -1371,182 +1461,312 @@ def backtest(df, target_cols, start_date=None, periods=BACKTEST_WINDOW_PERIODS, 
         sel = select_accuracy_first(sr)
 
         # S+A级
-        sa_nums = set(n for n, _, _, _ in sel['S'] + sel['A'])
+        sa_nums = set(n for n, _, _, _ in sel["S"] + sel["A"])
         if sa_nums:
             hits = len(actual & sa_nums)
-            results['S+A'].append({
-                'date': date_str, 'pool': len(sa_nums), 'hits': hits,
-                'prec': hits / len(sa_nums), 'nums': sorted(sa_nums),
-                'hit_nums': sorted(actual & sa_nums)})
+            results["S+A"].append(
+                {
+                    "date": date_str,
+                    "pool": len(sa_nums),
+                    "hits": hits,
+                    "prec": hits / len(sa_nums),
+                    "nums": sorted(sa_nums),
+                    "hit_nums": sorted(actual & sa_nums),
+                }
+            )
 
         # S级(原始)
-        s_nums = set(n for n, _, _, _ in sel['S'])
+        s_nums = set(n for n, _, _, _ in sel["S"])
         if s_nums:
             hits = len(actual & s_nums)
-            results['S'].append({
-                'date': date_str, 'pool': len(s_nums), 'hits': hits,
-                'prec': hits / len(s_nums), 'nums': sorted(s_nums),
-                'hit_nums': sorted(actual & s_nums)})
+            results["S"].append(
+                {
+                    "date": date_str,
+                    "pool": len(s_nums),
+                    "hits": hits,
+                    "prec": hits / len(s_nums),
+                    "nums": sorted(s_nums),
+                    "hit_nums": sorted(actual & s_nums),
+                }
+            )
 
         # S★级(v4.6.1 Ultra-S): S ∩ (conv_low ∪ slope_neg) ∩ overdue<8
-        s_star_nums = set(n for n, _, _, _ in sel.get('S_star', []))
+        s_star_nums = set(n for n, _, _, _ in sel.get("S_star", []))
         if s_star_nums:
             hits = len(actual & s_star_nums)
-            results['S*'].append({
-                'date': date_str, 'pool': len(s_star_nums), 'hits': hits,
-                'prec': hits / len(s_star_nums), 'nums': sorted(s_star_nums),
-                'hit_nums': sorted(actual & s_star_nums)})
+            results["S*"].append(
+                {
+                    "date": date_str,
+                    "pool": len(s_star_nums),
+                    "hits": hits,
+                    "prec": hits / len(s_star_nums),
+                    "nums": sorted(s_star_nums),
+                    "hit_nums": sorted(actual & s_star_nums),
+                }
+            )
 
         # S★+级(v4.6.1): S★ ∪ (triple∩Top-5)
-        s_star_plus_nums = s_star_nums | set(n for n, _, _, _ in sel.get('S_star_supplement', []))
+        s_star_plus_nums = s_star_nums | set(
+            n for n, _, _, _ in sel.get("S_star_supplement", [])
+        )
         if s_star_plus_nums:
             hits = len(actual & s_star_plus_nums)
-            results['S*+'].append({
-                'date': date_str, 'pool': len(s_star_plus_nums), 'hits': hits,
-                'prec': hits / len(s_star_plus_nums), 'nums': sorted(s_star_plus_nums),
-                'hit_nums': sorted(actual & s_star_plus_nums)})
+            results["S*+"].append(
+                {
+                    "date": date_str,
+                    "pool": len(s_star_plus_nums),
+                    "hits": hits,
+                    "prec": hits / len(s_star_plus_nums),
+                    "nums": sorted(s_star_plus_nums),
+                    "hit_nums": sorted(actual & s_star_plus_nums),
+                }
+            )
 
         # v4.9.2: S★+p2 — S★+ Pool≥2 (排除Pool=1天, 回测+8pp)
         if len(s_star_plus_nums) >= 2:
             hits = len(actual & s_star_plus_nums)
-            results['S*+p2'].append({
-                'date': date_str, 'pool': len(s_star_plus_nums), 'hits': hits,
-                'prec': hits / len(s_star_plus_nums), 'nums': sorted(s_star_plus_nums),
-                'hit_nums': sorted(actual & s_star_plus_nums)})
+            results["S*+p2"].append(
+                {
+                    "date": date_str,
+                    "pool": len(s_star_plus_nums),
+                    "hits": hits,
+                    "prec": hits / len(s_star_plus_nums),
+                    "nums": sorted(s_star_plus_nums),
+                    "hit_nums": sorted(actual & s_star_plus_nums),
+                }
+            )
 
         # v4.6.3: S★+sweet — S★+ ∩ Stab[20-29]
-        s_star_sweet_nums = set(sel.get('S_star_sweet', []))
+        s_star_sweet_nums = set(sel.get("S_star_sweet", []))
         if s_star_sweet_nums:
             hits = len(actual & s_star_sweet_nums)
-            results['S*+sweet'].append({
-                'date': date_str, 'pool': len(s_star_sweet_nums), 'hits': hits,
-                'prec': hits / len(s_star_sweet_nums), 'nums': sorted(s_star_sweet_nums),
-                'hit_nums': sorted(actual & s_star_sweet_nums)})
+            results["S*+sweet"].append(
+                {
+                    "date": date_str,
+                    "pool": len(s_star_sweet_nums),
+                    "hits": hits,
+                    "prec": hits / len(s_star_sweet_nums),
+                    "nums": sorted(s_star_sweet_nums),
+                    "hit_nums": sorted(actual & s_star_sweet_nums),
+                }
+            )
 
         # v4.7.0: S★++highVote — S★+ AND votes≥25 (研究: 46.4%)
-        vote_ann = sel.get('vote_annotations', {})
-        s_star_hv_nums = set(n for n in s_star_plus_nums if vote_ann.get(n, {}).get('high_vote', False))
+        vote_ann = sel.get("vote_annotations", {})
+        s_star_hv_nums = set(
+            n for n in s_star_plus_nums if vote_ann.get(n, {}).get("high_vote", False)
+        )
         if s_star_hv_nums:
             hits = len(actual & s_star_hv_nums)
-            results['S*+HV'].append({
-                'date': date_str, 'pool': len(s_star_hv_nums), 'hits': hits,
-                'prec': hits / len(s_star_hv_nums), 'nums': sorted(s_star_hv_nums),
-                'hit_nums': sorted(actual & s_star_hv_nums)})
+            results["S*+HV"].append(
+                {
+                    "date": date_str,
+                    "pool": len(s_star_hv_nums),
+                    "hits": hits,
+                    "prec": hits / len(s_star_hv_nums),
+                    "nums": sorted(s_star_hv_nums),
+                    "hit_nums": sorted(actual & s_star_hv_nums),
+                }
+            )
 
         # v4.7.0: S★++falling — S★+ AND delta≤-3 (研究: 60.0%, n=30)
-        s_star_fall_nums = set(n for n in s_star_plus_nums if vote_ann.get(n, {}).get('falling', False))
+        s_star_fall_nums = set(
+            n for n in s_star_plus_nums if vote_ann.get(n, {}).get("falling", False)
+        )
         if s_star_fall_nums:
             hits = len(actual & s_star_fall_nums)
-            results['S*+fall'].append({
-                'date': date_str, 'pool': len(s_star_fall_nums), 'hits': hits,
-                'prec': hits / len(s_star_fall_nums), 'nums': sorted(s_star_fall_nums),
-                'hit_nums': sorted(actual & s_star_fall_nums)})
+            results["S*+fall"].append(
+                {
+                    "date": date_str,
+                    "pool": len(s_star_fall_nums),
+                    "hits": hits,
+                    "prec": hits / len(s_star_fall_nums),
+                    "nums": sorted(s_star_fall_nums),
+                    "hit_nums": sorted(actual & s_star_fall_nums),
+                }
+            )
 
         # v4.9.1: 跨族共识Top-5 (实验: 30.7%, p=0.0015**, 独立信号源)
-        cfm_top5_nums = set(sel.get('cfm_top5', []))
+        cfm_top5_nums = set(sel.get("cfm_top5", []))
         if cfm_top5_nums:
             hits = len(actual & cfm_top5_nums)
-            results['CFM_top5'].append({
-                'date': date_str, 'pool': len(cfm_top5_nums), 'hits': hits,
-                'prec': hits / len(cfm_top5_nums), 'nums': sorted(cfm_top5_nums),
-                'hit_nums': sorted(actual & cfm_top5_nums)})
+            results["CFM_top5"].append(
+                {
+                    "date": date_str,
+                    "pool": len(cfm_top5_nums),
+                    "hits": hits,
+                    "prec": hits / len(cfm_top5_nums),
+                    "nums": sorted(cfm_top5_nums),
+                    "hit_nums": sorted(actual & cfm_top5_nums),
+                }
+            )
 
         # v5.0.1: WE高分位独有 (26.5%, p=0.034*)
-        we_high_only_nums = sr.get('we_high_only', set())
+        we_high_only_nums = sr.get("we_high_only", set())
         if we_high_only_nums:
             hits = len(actual & we_high_only_nums)
-            results['WE_high'].append({
-                'date': date_str, 'pool': len(we_high_only_nums), 'hits': hits,
-                'prec': hits / len(we_high_only_nums), 'nums': sorted(we_high_only_nums),
-                'hit_nums': sorted(actual & we_high_only_nums)})
+            results["WE_high"].append(
+                {
+                    "date": date_str,
+                    "pool": len(we_high_only_nums),
+                    "hits": hits,
+                    "prec": hits / len(we_high_only_nums),
+                    "nums": sorted(we_high_only_nums),
+                    "hit_nums": sorted(actual & we_high_only_nums),
+                }
+            )
 
         # v4.7.0: AVOID拆分跟踪
-        avoid_nums = set(sel.get('avoid', []))
+        avoid_nums = set(sel.get("avoid", []))
         if avoid_nums:
             hits = len(actual & avoid_nums)
-            results['AVOID'].append({
-                'date': date_str, 'pool': len(avoid_nums), 'hits': hits,
-                'prec': hits / len(avoid_nums), 'nums': sorted(avoid_nums),
-                'hit_nums': sorted(actual & avoid_nums)})
+            results["AVOID"].append(
+                {
+                    "date": date_str,
+                    "pool": len(avoid_nums),
+                    "hits": hits,
+                    "prec": hits / len(avoid_nums),
+                    "nums": sorted(avoid_nums),
+                    "hit_nums": sorted(actual & avoid_nums),
+                }
+            )
 
         # S+级(v4.5.0): S级 ∪ 三层过滤补充
-        s_plus_nums = s_nums | set(n for n, _, _, _ in sel.get('S_filter', []))
+        s_plus_nums = s_nums | set(n for n, _, _, _ in sel.get("S_filter", []))
         if s_plus_nums:
             hits = len(actual & s_plus_nums)
-            results['S+'].append({
-                'date': date_str, 'pool': len(s_plus_nums), 'hits': hits,
-                'prec': hits / len(s_plus_nums), 'nums': sorted(s_plus_nums),
-                'hit_nums': sorted(actual & s_plus_nums)})
+            results["S+"].append(
+                {
+                    "date": date_str,
+                    "pool": len(s_plus_nums),
+                    "hits": hits,
+                    "prec": hits / len(s_plus_nums),
+                    "nums": sorted(s_plus_nums),
+                    "hit_nums": sorted(actual & s_plus_nums),
+                }
+            )
 
         # 固定池
-        sorted_final = sel['all_sorted']
+        sorted_final = sel["all_sorted"]
         for k in [5, 8, 10, 15, 20]:
             nums = set(n for n, _ in sorted_final[:k])
             hits = len(actual & nums)
-            results[f'top{k}'].append({
-                'date': date_str, 'pool': k, 'hits': hits,
-                'prec': hits / k, 'nums': sorted(nums),
-                'hit_nums': sorted(actual & nums)})
+            results[f"top{k}"].append(
+                {
+                    "date": date_str,
+                    "pool": k,
+                    "hits": hits,
+                    "prec": hits / k,
+                    "nums": sorted(nums),
+                    "hit_nums": sorted(actual & nums),
+                }
+            )
 
         # 确认>=2 的号码
-        conf2_nums = set(n for n in range(1, 81) if sr['confirmations'][n] >= 2)
+        conf2_nums = set(n for n in range(1, 81) if sr["confirmations"][n] >= 2)
         # 限制在top25
         top25 = set(n for n, _ in sorted_final[:25])
         conf2_nums &= top25
         if conf2_nums:
             hits = len(actual & conf2_nums)
-            results['conf>=2'].append({
-                'date': date_str, 'pool': len(conf2_nums), 'hits': hits,
-                'prec': hits / len(conf2_nums), 'nums': sorted(conf2_nums),
-                'hit_nums': sorted(actual & conf2_nums)})
+            results["conf>=2"].append(
+                {
+                    "date": date_str,
+                    "pool": len(conf2_nums),
+                    "hits": hits,
+                    "prec": hits / len(conf2_nums),
+                    "nums": sorted(conf2_nums),
+                    "hit_nums": sorted(actual & conf2_nums),
+                }
+            )
 
         if verbose:
             ss_h = len(actual & s_star_nums) if s_star_nums else 0
             ss_str = f"S*[{len(s_star_nums)}]→{ss_h}" if s_star_nums else "S*=[]"
             ssp_h = len(actual & s_star_plus_nums) if s_star_plus_nums else 0
-            ssp_str = f"S*+[{len(s_star_plus_nums)}]→{ssp_h}" if s_star_plus_nums else "S*+=[]"
+            ssp_str = (
+                f"S*+[{len(s_star_plus_nums)}]→{ssp_h}"
+                if s_star_plus_nums
+                else "S*+=[]"
+            )
             s_str = f"S[{len(s_nums)}]→{len(actual & s_nums)}" if s_nums else "S=[]"
             top5_hits = len(actual & set(n for n, _ in sorted_final[:5]))
             print(f"  {date_str}: {ss_str} {ssp_str} {s_str} top5→{top5_hits}")
 
-    resolved_window = describe_backtest_window(df[['date']], start_date=start_date, periods=periods)
-    results['_meta'] = {
-        'eligible_days': eligible_days,
-        'start_date': resolved_window['start_date'],
-        'end_date': resolved_window['end_date'],
-        'periods': resolved_window['periods'],
+    resolved_window = describe_backtest_window(
+        df[["date"]], start_date=start_date, periods=periods
+    )
+    results["_meta"] = {
+        "eligible_days": eligible_days,
+        "start_date": resolved_window["start_date"],
+        "end_date": resolved_window["end_date"],
+        "periods": resolved_window["periods"],
     }
     return results
 
 
 def print_backtest_results(results):
     """打印回测结果"""
-    meta = results.get('_meta', {})
-    eligible_days = meta.get('eligible_days', 0)
-    print(f"\n{'Strategy':<12} {'Active':<6} {'Elig':<6} {'Cover':<8} {'AvgPool':<8} "
-          f"{'SelPrec':<9} {'Lift':<8} {'p-exact':<10} {'Sig'}")
+    meta = results.get("_meta", {})
+    eligible_days = meta.get("eligible_days", 0)
+    print(
+        f"\n{'Strategy':<12} {'Active':<6} {'Elig':<6} {'Cover':<8} {'AvgPool':<8} "
+        f"{'SelPrec':<9} {'Lift':<8} {'p-exact':<10} {'Sig'}"
+    )
     print("-" * 92)
 
-    for key in ['S*', 'S*+', 'S*+p2', 'S*+sweet', 'S*+HV', 'S*+fall', 'CFM_top5', 'WE_high', 'S', 'S+', 'S+A', 'conf>=2', 'top5', 'top8', 'top10', 'top15', 'top20', 'AVOID']:
+    for key in [
+        "S*",
+        "S*+",
+        "S*+p2",
+        "S*+sweet",
+        "S*+HV",
+        "S*+fall",
+        "CFM_top5",
+        "WE_high",
+        "S",
+        "S+",
+        "S+A",
+        "conf>=2",
+        "top5",
+        "top8",
+        "top10",
+        "top15",
+        "top20",
+        "AVOID",
+    ]:
         data = results.get(key, [])
         if not data:
-            print(f"  {key:<12} {0:<6} {eligible_days:<6} {0:<8.1%} {0:<8.1f} "
-                  f"{0:<9.1%} {0:+6.1f}% {1.0:<10.4f} ")
+            print(
+                f"  {key:<12} {0:<6} {eligible_days:<6} {0:<8.1%} {0:<8.1f} "
+                f"{0:<9.1%} {0:+6.1f}% {1.0:<10.4f} "
+            )
             continue
 
         summary = summarize_strategy_results(data, eligible_days=eligible_days)
-        p_value = summary['p_value_exact']
-        sig = '***' if p_value < 0.001 else '**' if p_value < 0.01 else '*' if p_value < 0.05 else ''
+        p_value = summary["p_value_exact"]
+        sig = (
+            "***"
+            if p_value < 0.001
+            else "**"
+            if p_value < 0.01
+            else "*"
+            if p_value < 0.05
+            else ""
+        )
 
-        print(f"  {key:<12} {summary['days']:<6} {summary['eligible_days']:<6} "
-              f"{summary['coverage']:<8.1%} {summary['avg_pool']:<8.1f} "
-              f"{summary['selection_precision']:<9.1%} {summary['lift']:+6.1f}% "
-              f"{p_value:<10.4f} {sig}")
+        print(
+            f"  {key:<12} {summary['days']:<6} {summary['eligible_days']:<6} "
+            f"{summary['coverage']:<8.1%} {summary['avg_pool']:<8.1f} "
+            f"{summary['selection_precision']:<9.1%} {summary['lift']:+6.1f}% "
+            f"{p_value:<10.4f} {sig}"
+        )
 
 
 # ============================================================
 # 日间变动信号 (Day-Delta)
 # ============================================================
+
 
 def compute_day_delta_signals(target_date):
     """
@@ -1555,12 +1775,12 @@ def compute_day_delta_signals(target_date):
     """
     from datetime import datetime as dt_cls, timedelta as td_cls
 
-    target_dt = dt_cls.strptime(target_date, '%Y-%m-%d')
+    target_dt = dt_cls.strptime(target_date, "%Y-%m-%d")
     # Try previous dates (skip gaps)
     prev_date = None
     for days_back in range(1, 5):
-        candidate = (target_dt - td_cls(days=days_back)).strftime('%Y-%m-%d')
-        if (PRED_DIR / candidate / 'predictions.csv').exists():
+        candidate = (target_dt - td_cls(days=days_back)).strftime("%Y-%m-%d")
+        if (PRED_DIR / candidate / "predictions.csv").exists():
             prev_date = candidate
             break
 
@@ -1573,7 +1793,7 @@ def compute_day_delta_signals(target_date):
         return None, None
 
     # v4.7.0: 保持核心4分位, q0.3/q0.6测试后发现引入噪声降低Top-5精度
-    q_weights = {'0.8': 2.5, 'mean': 2.0, '0.5': 1.5, '0.2': 1.0}
+    q_weights = {"0.8": 2.5, "mean": 2.0, "0.5": 1.5, "0.2": 1.0}
     scores = defaultdict(float)
 
     for q_str, w in q_weights.items():
@@ -1581,11 +1801,11 @@ def compute_day_delta_signals(target_date):
         y_counter = Counter()
         for m in today_preds:
             if q_str in today_preds[m]:
-                for n in today_preds[m][q_str]['set']:
+                for n in today_preds[m][q_str]["set"]:
                     t_counter[n] += 1
         for m in yest_preds:
             if q_str in yest_preds[m]:
-                for n in yest_preds[m][q_str]['set']:
+                for n in yest_preds[m][q_str]["set"]:
                     y_counter[n] += 1
 
         for n in range(1, 81):
@@ -1600,6 +1820,7 @@ def compute_day_delta_signals(target_date):
 # 分位画像分析 (来自 KL8_QUANTILE_SYSTEM_INSIGHTS.md Section 2)
 # ============================================================
 
+
 def compute_quantile_slope(pred_raw):
     """
     v4.4.0新增: 分位斜率信号
@@ -1612,12 +1833,12 @@ def compute_quantile_slope(pred_raw):
         q_votes = defaultdict(int)
         for m in pred_raw:
             for q_str, data in pred_raw[m].items():
-                if q_str == 'mean':
+                if q_str == "mean":
                     continue
-                if n in data['set']:
+                if n in data["set"]:
                     q_votes[q_str] += 1
-        v_q01 = q_votes.get('0.1', 0)
-        v_q08 = q_votes.get('0.8', 0)
+        v_q01 = q_votes.get("0.1", 0)
+        v_q08 = q_votes.get("0.8", 0)
         slopes[n] = v_q08 - v_q01
     return slopes
 
@@ -1636,27 +1857,35 @@ def compute_quantile_profile(pred_raw, numbers):
         q_votes = defaultdict(int)
         for m in pred_raw:
             for q_str, data in pred_raw[m].items():
-                if n in data['set']:
+                if n in data["set"]:
                     total_votes += 1
                     q_votes[q_str] += 1
 
         # Peak quantile: 最多模型预测该号码的分位数
-        peak_q = max(q_votes, key=q_votes.get) if q_votes else 'N/A'
+        peak_q = max(q_votes, key=q_votes.get) if q_votes else "N/A"
         # Spread: 至少3个模型预测的分位数个数
         spread = sum(1 for q, cnt in q_votes.items() if cnt >= 3)
 
         # 评价
-        vote_tag = '甜蜜区' if 25 <= total_votes <= 29 else '过度共识' if total_votes >= 30 else '偏低' if total_votes <= 10 else ''
-        peak_tag = '最优' if peak_q in ('0.3', '0.8') else ''
-        spread_tag = '强' if spread >= 6 else '中' if spread >= 4 else ''
+        vote_tag = (
+            "甜蜜区"
+            if 25 <= total_votes <= 29
+            else "过度共识"
+            if total_votes >= 30
+            else "偏低"
+            if total_votes <= 10
+            else ""
+        )
+        peak_tag = "最优" if peak_q in ("0.3", "0.8") else ""
+        spread_tag = "强" if spread >= 6 else "中" if spread >= 4 else ""
 
         profiles[n] = {
-            'total_votes': total_votes,
-            'peak_q': peak_q,
-            'spread': spread,
-            'vote_tag': vote_tag,
-            'peak_tag': peak_tag,
-            'spread_tag': spread_tag,
+            "total_votes": total_votes,
+            "peak_q": peak_q,
+            "spread": spread,
+            "vote_tag": vote_tag,
+            "peak_tag": peak_tag,
+            "spread_tag": spread_tag,
         }
     return profiles
 
@@ -1665,7 +1894,7 @@ def compute_hit_streak(
     target_date: str,
     df: pd.DataFrame,
     target_cols: list[str],
-    strategy: str = 'top5',
+    strategy: str = "top5",
     threshold: float = BACKTEST_BASELINE_HIT_RATE,
 ) -> int:
     """计算连续命中天数 (回溯, 不含target_date).
@@ -1673,11 +1902,11 @@ def compute_hit_streak(
     从target_date前一天开始, 回溯检查每天的预测报告JSON,
     连续命中率>threshold的天数即为streak.
     """
-    target_dt = datetime.strptime(target_date, '%Y-%m-%d')
+    target_dt = datetime.strptime(target_date, "%Y-%m-%d")
     streak = 0
 
     for days_back in range(1, 30):
-        candidate = (target_dt - timedelta(days=days_back)).strftime('%Y-%m-%d')
+        candidate = (target_dt - timedelta(days=days_back)).strftime("%Y-%m-%d")
         json_path = PRED_DIR / candidate / "daily_report.json"
         if not json_path.exists():
             continue
@@ -1710,11 +1939,12 @@ def verify_yesterday(df, target_cols, target_date):
     验证昨日预测结果 (来自 findings.md Section 6 的方法论)
     """
     from datetime import datetime as dt_cls, timedelta as td_cls
-    target_dt = dt_cls.strptime(target_date, '%Y-%m-%d')
+
+    target_dt = dt_cls.strptime(target_date, "%Y-%m-%d")
 
     # 寻找有预测且有实际开奖的最近日期
     for days_back in range(1, 5):
-        candidate = (target_dt - td_cls(days=days_back)).strftime('%Y-%m-%d')
+        candidate = (target_dt - td_cls(days=days_back)).strftime("%Y-%m-%d")
         pred_raw = load_predictions_raw(candidate)
         actual = get_actual(df, target_cols, candidate)
         if pred_raw is not None and actual is not None:
@@ -1731,6 +1961,7 @@ def verify_yesterday(df, target_cols, target_date):
 # v6.2.0: 固定格子详情 + 公式V2/V3选号池
 # ============================================================
 
+
 def _show_fixed_cells_and_formulas(p, target_date: str) -> None:
     """在日报中显示WE固定18格子号码 + 公式V2/V3选号池."""
     from Tools.we_grid_picker import _load_we_matrix, QUANTILES, WE_FIXED_10_CELLS
@@ -1742,20 +1973,19 @@ def _show_fixed_cells_and_formulas(p, target_date: str) -> None:
     # --- 固定18格子号码明细 ---
     p("### WE固定18格子号码 (E13 v2.3)")
     p()
-    p("| # | 格子 | 号码 | WF% |")
-    p("|----|------|------|-----|")
-    wf_rates = [38.1, 35.7, 34.5, 34.5, 33.3, 33.3, 33.3, 33.3,
-                32.1, 32.1, 32.1, 32.1, 32.1, 32.1, 32.1, 30.9, 30.9, 30.9]
+    p("| # | 格子 | 号码 |")
+    p("|----|------|------|")
     fixed_nums = []
     for idx, (qi, ci) in enumerate(WE_FIXED_10_CELLS):
         val = we[QUANTILES[qi]][ci]
         val = int(round(max(1, min(80, val))))
         fixed_nums.append(val)
-        wf = wf_rates[idx] if idx < len(wf_rates) else 30.0
-        p(f"| {idx+1} | q{QUANTILES[qi]}×#{ci+1} | **{val:02d}** | {wf:.1f}% |")
+        p(f"| {idx + 1} | q{QUANTILES[qi]}×#{ci + 1} | **{val:02d}** |")
     unique_fixed = sorted(set(fixed_nums))
     p()
-    p(f"**18格子去重**: {', '.join(f'{n:02d}' for n in unique_fixed)} ({len(unique_fixed)}个不同号码)")
+    p(
+        f"**18格子去重**: {', '.join(f'{n:02d}' for n in unique_fixed)} ({len(unique_fixed)}个不同号码)"
+    )
     p()
 
     # --- 公式V2/V3选号池 ---
@@ -1770,6 +2000,7 @@ def _show_fixed_cells_and_formulas(p, target_date: str) -> None:
     def _ge3_consensus() -> set:
         """≥3分位共识号码."""
         from collections import Counter
+
         counts = Counter()
         for qi in range(9):
             for v in grid.get(qi, []):
@@ -1779,7 +2010,12 @@ def _show_fixed_cells_and_formulas(p, target_date: str) -> None:
     ge3 = _ge3_consensus()
 
     # V2: (q0.4∪q0.6∪q0.7∪q0.8) - (q0.2∩q0.5) - (q0.4∩q0.5) - ge3
-    v2_union = _quantile_row_nums(3) | _quantile_row_nums(5) | _quantile_row_nums(6) | _quantile_row_nums(7)
+    v2_union = (
+        _quantile_row_nums(3)
+        | _quantile_row_nums(5)
+        | _quantile_row_nums(6)
+        | _quantile_row_nums(7)
+    )
     v2_excl_q02q05 = _quantile_row_nums(1) & _quantile_row_nums(4)
     v2_excl_q04q05 = _quantile_row_nums(3) & _quantile_row_nums(4)
     v2_pool = v2_union - v2_excl_q02q05 - v2_excl_q04q05 - ge3
@@ -1794,7 +2030,9 @@ def _show_fixed_cells_and_formulas(p, target_date: str) -> None:
     p(f"**V2入选 ({len(v2_sorted)}个)**: {', '.join(f'{n:02d}' for n in v2_sorted)}")
     v2_excluded = sorted(v2_union - v2_pool)
     if v2_excluded:
-        p(f"V2排除 ({len(v2_excluded)}个): ~~{', '.join(f'{n:02d}' for n in v2_excluded)}~~")
+        p(
+            f"V2排除 ({len(v2_excluded)}个): ~~{', '.join(f'{n:02d}' for n in v2_excluded)}~~"
+        )
         excl_by_ge3 = sorted(v2_union & ge3)
         excl_by_pair = sorted((v2_excl_q02q05 | v2_excl_q04q05) & v2_union - ge3)
         if excl_by_ge3:
@@ -1809,14 +2047,18 @@ def _show_fixed_cells_and_formulas(p, target_date: str) -> None:
     p(f"**V3入选 ({len(v3_sorted)}个)**: {', '.join(f'{n:02d}' for n in v3_sorted)}")
     v3_excluded = sorted(v3_union - v3_pool)
     if v3_excluded:
-        p(f"V3排除 ({len(v3_excluded)}个): ~~{', '.join(f'{n:02d}' for n in v3_excluded)}~~")
+        p(
+            f"V3排除 ({len(v3_excluded)}个): ~~{', '.join(f'{n:02d}' for n in v3_excluded)}~~"
+        )
     p()
 
     # 交集分析
     v2v3_common = sorted(v2_pool & v3_pool)
     v2_only = sorted(v2_pool - v3_pool)
     v3_only = sorted(v3_pool - v2_pool)
-    p(f"V2∩V3共同 ({len(v2v3_common)}个): **{', '.join(f'{n:02d}' for n in v2v3_common)}**")
+    p(
+        f"V2∩V3共同 ({len(v2v3_common)}个): **{', '.join(f'{n:02d}' for n in v2v3_common)}**"
+    )
     if v2_only:
         p(f"V2独有 ({len(v2_only)}个): {', '.join(f'{n:02d}' for n in v2_only)}")
     if v3_only:
@@ -1859,13 +2101,13 @@ def _show_comprehensive_top20(p, target_date: str, df, target_cols, sr):
                 continue
             if v not in seen:
                 seen.add(v)
-                num_info[v] = {'row': r, 'col': c, 'row_count': 1, 'first': True}
+                num_info[v] = {"row": r, "col": c, "row_count": 1, "first": True}
             else:
-                num_info[v]['row_count'] += 1
+                num_info[v]["row_count"] += 1
 
     # Yesterday actual
-    train_df = df[df['date'] < target_date]
-    prev_dates = sorted(train_df['date'].dt.strftime('%Y-%m-%d').unique())
+    train_df = df[df["date"] < target_date]
+    prev_dates = sorted(train_df["date"].dt.strftime("%Y-%m-%d").unique())
     yest_actual = set()
     if prev_dates:
         ya = get_actual(df, target_cols, prev_dates[-1])
@@ -1893,6 +2135,7 @@ def _show_comprehensive_top20(p, target_date: str, df, target_cols, sr):
 
     # Hot: ≥3 in last 5 draws
     from collections import Counter as _Counter
+
     hot_count = _Counter()
     for pd_ in prev_dates[-5:]:
         a = get_actual(df, target_cols, pd_)
@@ -1914,7 +2157,7 @@ def _show_comprehensive_top20(p, target_date: str, df, target_cols, sr):
                             yest_grid_nums.add(v)
 
     # Calibrated scores from engine
-    cal_scores = sr.get('calibrated', {})
+    cal_scores = sr.get("calibrated", {})
 
     # ═══ Compute comprehensive score ═══
     scores = {}
@@ -1926,56 +2169,56 @@ def _show_comprehensive_top20(p, target_date: str, df, target_cols, sr):
         cal = cal_scores.get(n, 0)
         if cal > 0:
             s += cal * 5
-            reasons.append(f'校准{cal:.1f}')
+            reasons.append(f"校准{cal:.1f}")
 
         # 2. D-1 freshness (hard exclude)
         if n in yest_actual:
             s -= 100  # Exclude
-            reasons.append('昨开排除')
+            reasons.append("昨开排除")
             scores[n] = (s, reasons)
             continue
 
         # 3. Cold bonus (≥4期未出, E24: 26.0% p=0.04)
         if n not in recent_4:
             s += 3.0
-            reasons.append('冷号+3')
+            reasons.append("冷号+3")
 
         # 4. Hot penalty (E24: 23.5%, negative)
         if n in hot_nums:
             s -= 4.0
-            reasons.append('⚠热号-4')
+            reasons.append("⚠热号-4")
 
         # 5. D-3 echo penalty (E25: 23.2%, strongest negative)
         if n in d3_actual:
             s -= 5.0
-            reasons.append('⚠D3回-5')
+            reasons.append("⚠D3回-5")
 
         # 6. D-2 echo penalty (E25: 24.0%)
         if n in d2_actual:
             s -= 3.0
-            reasons.append('⚠D2回-3')
+            reasons.append("⚠D2回-3")
 
         # 7. ≥4行 penalty (E25: 24.1%)
-        if num_info[n]['row_count'] >= 4:
+        if num_info[n]["row_count"] >= 4:
             s -= 2.0
-            reasons.append(f'⚠{num_info[n]["row_count"]}行-2')
+            reasons.append(f"⚠{num_info[n]['row_count']}行-2")
 
         # 8. First-day entry bonus (E17: +4pp)
         if n not in yest_grid_nums:
             s += 2.0
-            reasons.append('新进+2')
+            reasons.append("新进+2")
 
         # 9. Position bonus (E23: top rows/cols)
-        row = num_info[n]['row']
-        col = num_info[n]['col']
+        row = num_info[n]["row"]
+        col = num_info[n]["col"]
         # q0.1, q0.4, q0.5 are strong rows (E23)
         if row in [0, 3, 4]:
             s += 1.0
-            reasons.append(f'强行+1')
+            reasons.append("强行+1")
         # Col #6(idx5), #3(idx2), #4(idx3) are strong (E23)
         if col in [5, 2, 3]:
             s += 1.0
-            reasons.append(f'强列+1')
+            reasons.append("强列+1")
 
         scores[n] = (s, reasons)
 
@@ -1996,9 +2239,9 @@ def _show_comprehensive_top20(p, target_date: str, df, target_cols, sr):
     p("| 排名 | 号码 | 综合分 | 评分依据 |")
     p("|------|------|--------|---------|")
     for i, (n, score, reasons) in enumerate(top20):
-        reason_str = ', '.join(reasons) if reasons else '基础分'
-        star = '★' if score >= 20 else '●' if score >= 5 else ''
-        p(f"| {i+1} | **{n:02d}** {star} | {score:.1f} | {reason_str} |")
+        reason_str = ", ".join(reasons) if reasons else "基础分"
+        star = "★" if score >= 20 else "●" if score >= 5 else ""
+        p(f"| {i + 1} | **{n:02d}** {star} | {score:.1f} | {reason_str} |")
     p()
 
     # Number list for easy copy
@@ -2011,19 +2254,14 @@ def _show_comprehensive_top20(p, target_date: str, df, target_cols, sr):
     p(f"**Top-30号码**: {', '.join(f'{n:02d}' for n in top30_nums)}")
     p()
 
-    # Density predictions
-    p("**预期密度 (基于回测):**")
+    # 期望命中: 均匀开奖下恒为 0.25×号码数, 与综合分无关 (原表按 avg分 推算"预期密度", 并无回测依据)
+    p("**期望命中 (均匀开奖: 0.25×号码数):**")
     p()
-    p("| 池大小 | 预期命中 | 预期密度 | 说明 |")
-    p("|--------|---------|---------|------|")
-    for pool_size, label in [(20, 'Top-20'), (25, 'Top-25'), (30, 'Top-30')]:
-        # Estimate: base 25% + avg lift from included signals
-        pool = ranked[:pool_size]
-        avg_score = sum(s for _, s, _ in pool) / len(pool) if pool else 0
-        # Higher scores → slightly higher hit rate (bounded by ~27%)
-        est_rate = min(0.28, 0.25 + min(avg_score * 0.001, 0.03))
-        est_hits = est_rate * pool_size
-        p(f"| {label}({pool_size}) | ~{est_hits:.0f}个 | ~{est_rate*100:.0f}% | avg分={avg_score:.1f} |")
+    p("| 池大小 | 期望命中 |")
+    p("|--------|---------|")
+    for pool_size, label in [(20, "Top-20"), (25, "Top-25"), (30, "Top-30")]:
+        n_pool = len(ranked[:pool_size])
+        p(f"| {label}({n_pool}) | {BACKTEST_BASELINE_HIT_RATE * n_pool:.2f}个 |")
     p()
 
     # High-density sub-pools
@@ -2033,15 +2271,21 @@ def _show_comprehensive_top20(p, target_date: str, df, target_cols, sr):
     strong = [(n, s) for n, s, _ in ranked if s >= 10]
     if strong:
         strong_nums = sorted(n for n, _ in strong)
-        p(f"- **极强信号 (分≥10)**: {', '.join(f'{n:02d}' for n in strong_nums)} ({len(strong)}个)")
+        p(
+            f"- **极强信号 (分≥10)**: {', '.join(f'{n:02d}' for n in strong_nums)} ({len(strong)}个)"
+        )
     medium = [(n, s) for n, s, _ in ranked if 5 <= s < 10]
     if medium:
         med_nums = sorted(n for n, _ in medium)
-        p(f"- **强信号 (分5-9)**: {', '.join(f'{n:02d}' for n in med_nums)} ({len(medium)}个)")
+        p(
+            f"- **强信号 (分5-9)**: {', '.join(f'{n:02d}' for n in med_nums)} ({len(medium)}个)"
+        )
     mild = [(n, s) for n, s, _ in ranked if 2 <= s < 5]
     if mild:
         mild_nums = sorted(n for n, _ in mild)
-        p(f"- **中信号 (分2-4)**: {', '.join(f'{n:02d}' for n in mild_nums)} ({len(mild)}个)")
+        p(
+            f"- **中信号 (分2-4)**: {', '.join(f'{n:02d}' for n in mild_nums)} ({len(mild)}个)"
+        )
     p()
 
 
@@ -2064,9 +2308,9 @@ def _show_dedup_d1_stats(p, target_date: str, df, target_cols):
     row_stats = [{} for _ in range(9)]  # {h, t}
     col_stats = [{} for _ in range(20)]
     for r in range(9):
-        row_stats[r] = {'h': 0, 't': 0}
+        row_stats[r] = {"h": 0, "t": 0}
     for c in range(20):
-        col_stats[c] = {'h': 0, 't': 0}
+        col_stats[c] = {"h": 0, "t": 0}
 
     n_days = 0
     for i, date_str in enumerate(dates):
@@ -2099,11 +2343,11 @@ def _show_dedup_d1_stats(p, target_date: str, df, target_cols):
                 seen.add(v)
                 if v in yest_actual:
                     continue  # D-1 exclusion
-                row_stats[r]['t'] += 1
-                col_stats[c]['t'] += 1
+                row_stats[r]["t"] += 1
+                col_stats[c]["t"] += 1
                 if v in actual_set:
-                    row_stats[r]['h'] += 1
-                    col_stats[c]['h'] += 1
+                    row_stats[r]["h"] += 1
+                    col_stats[c]["h"] += 1
 
     if n_days < 10:
         return
@@ -2118,28 +2362,30 @@ def _show_dedup_d1_stats(p, target_date: str, df, target_cols):
     p("|------|--------|--------|-------|")
     for r in range(9):
         s = row_stats[r]
-        if s['t'] < 10:
+        if s["t"] < 10:
             continue
-        rate = s['h'] / s['t']
+        rate = s["h"] / s["t"]
         lift = rate - 0.25
-        sig = '★' if lift > 0.015 else ''
-        p(f"| q{Q_LABELS[r]} | {s['h']}/{s['t']} | {rate*100:.1f}% | {lift*100:+.1f}pp {sig} |")
+        sig = "★" if lift > 0.015 else ""
+        p(
+            f"| q{Q_LABELS[r]} | {s['h']}/{s['t']} | {rate * 100:.1f}% | {lift * 100:+.1f}pp {sig} |"
+        )
     p()
 
     # Col stats sorted by rate
     col_ranked = []
     for c in range(20):
         s = col_stats[c]
-        if s['t'] > 0:
-            col_ranked.append((c, s['h'] / s['t'], s['h'], s['t']))
+        if s["t"] > 0:
+            col_ranked.append((c, s["h"] / s["t"], s["h"], s["t"]))
     col_ranked.sort(key=lambda x: -x[1])
 
     p("| 列 | 命中/总 | 命中率 | vs25% |")
     p("|----|--------|--------|-------|")
     for c, rate, h, t in col_ranked[:10]:
         lift = rate - 0.25
-        sig = '★' if lift > 0.02 else ''
-        p(f"| #{c+1} | {h}/{t} | {rate*100:.1f}% | {lift*100:+.1f}pp {sig} |")
+        sig = "★" if lift > 0.02 else ""
+        p(f"| #{c + 1} | {h}/{t} | {rate * 100:.1f}% | {lift * 100:+.1f}pp {sig} |")
     p()
 
     # Best 2-col and 3-col combos (from top12)
@@ -2183,8 +2429,8 @@ def _show_dedup_d1_stats(p, target_date: str, df, target_cols):
     p("|------|--------|--------|-------|")
     for cols, rate, h, t in best_2[:5]:
         lift = rate - 0.25
-        names = '+'.join(f'#{c+1}' for c in sorted(cols))
-        p(f"| {names} | {h}/{t} | {rate*100:.1f}% | {lift*100:+.1f}pp |")
+        names = "+".join(f"#{c + 1}" for c in sorted(cols))
+        p(f"| {names} | {h}/{t} | {rate * 100:.1f}% | {lift * 100:+.1f}pp |")
     p()
 
     # Today's dedup+D-1 pool
@@ -2211,7 +2457,9 @@ def _show_dedup_d1_stats(p, target_date: str, df, target_cols):
                     seen.add(v)
                     dedup_fresh.append(v)
         dedup_fresh.sort()
-        p(f"**今日去重+D-1号码池 ({len(dedup_fresh)}个)**: {', '.join(f'{n:02d}' for n in dedup_fresh)}")
+        p(
+            f"**今日去重+D-1号码池 ({len(dedup_fresh)}个)**: {', '.join(f'{n:02d}' for n in dedup_fresh)}"
+        )
         p()
 
 
@@ -2228,9 +2476,12 @@ def _show_density_strategy_s5(p, target_date: str, df, target_cols) -> list[int]
 
     # 需要前3天数据
     pred_dates = sorted(
-        d.name for d in PRED_DIR.iterdir()
-        if d.is_dir() and d.name.startswith('2') and d.name < target_date
-        and (d / 'predictions.csv').exists()
+        d.name
+        for d in PRED_DIR.iterdir()
+        if d.is_dir()
+        and d.name.startswith("2")
+        and d.name < target_date
+        and (d / "predictions.csv").exists()
     )
 
     # 前1天actual (D-1 freshness, v6.4.0: D-2→D-1, E16c=27.95% p=0.002)
@@ -2281,18 +2532,20 @@ def _show_density_strategy_s5(p, target_date: str, df, target_cols) -> list[int]
 
     p("### E14密度策略S5c (Fixed18 + Hot2排除 + D-1新鲜度)")
     p()
-    p("> v6.4.0: D-1新鲜度 | E16c: 27.95% p=0.002 | avg 8.7 pool")
-    p()
     if sel_nums:
         p(f"**S5入选 ({len(sel_nums)}个)**: {', '.join(f'{n:02d}' for n in sel_nums)}")
     else:
         p("**S5入选**: (无 — 全部被过滤)")
     if excluded_hot:
         hot_vals = sorted(set(v for _, _, v in excluded_hot))
-        p(f"Hot2排除 ({len(excluded_hot)}格子): ~~{', '.join(f'{v:02d}' for v in hot_vals)}~~ (连热2天, 下一天=21.6%)")
+        p(
+            f"Hot2排除 ({len(excluded_hot)}格子): ~~{', '.join(f'{v:02d}' for v in hot_vals)}~~ (连热2天)"
+        )
     if excluded_stale:
         stale_vals = sorted(set(v for _, _, v in excluded_stale))
-        p(f"D-1排除 ({len(excluded_stale)}格子): ~~{', '.join(f'{v:02d}' for v in stale_vals)}~~ (前1天已开出)")
+        p(
+            f"D-1排除 ({len(excluded_stale)}格子): ~~{', '.join(f'{v:02d}' for v in stale_vals)}~~ (前1天已开出)"
+        )
     if not excluded_hot and not excluded_stale:
         p("(今日无排除 — 全部保留)")
     p()
@@ -2304,10 +2557,11 @@ def _show_density_strategy_s5(p, target_date: str, df, target_cols) -> list[int]
 # 报告生成
 # ============================================================
 
+
 def generate_report(target_date, save=True):
     """生成准确率优先日报"""
     df, target_cols = load_data()
-    train_df = df[df['date'] < target_date]
+    train_df = df[df["date"] < target_date]
 
     pred_raw = load_predictions_raw(target_date)
     if pred_raw is None:
@@ -2317,11 +2571,11 @@ def generate_report(target_date, save=True):
     # v4.3.0: 传train_df确保不可能泄露未来数据(鲁棒性)
     sr = hybrid_scoring(pred_raw, train_df, target_cols, target_date)
     sel = select_accuracy_first(sr)
-    stat_raw = sr['stat_raw']
+    stat_raw = sr["stat_raw"]
 
     report_lines = []
 
-    def p(line=''):
+    def p(line=""):
         report_lines.append(line)
         print(line)
 
@@ -2329,24 +2583,27 @@ def generate_report(target_date, save=True):
     p()
     p(f"**Engine**: {ENGINE_NAME} {ENGINE_VERSION} (纯校准信号100%, Occam's Razor)")
     p(f"**Data**: {len(train_df)} 期 | **Models**: {len(pred_raw)} 个")
-    p(f"**核心**: 准确率优先，能找几个是几个，不强求凑数")
+    p("**核心**: 准确率优先，能找几个是几个，不强求凑数")
     p()
 
-    # v6.6.0: 今日置信等级
-    _cm_today = sr['cm_signals'].get('CM_q0.6_ge8', set())
+    # v6.6.0: 今日置信等级 — _conf_label 只写入 daily_report.json 的 today_confidence (字段不变);
+    # 日报正文不再打印推荐星级与回测精度字面量, 只陈述今日触发了哪些信号
+    _cm_today = sr["cm_signals"].get("CM_q0.6_ge8", set())
     _has_cm = bool(_cm_today)
-    _has_wc = any('q0.6_ge7' in label for n_hits in sr['signal_hits'].values()
-                   for label, _ in n_hits)
+    _has_wc = any(
+        "q0.6_ge7" in label
+        for n_hits in sr["signal_hits"].values()
+        for label, _ in n_hits
+    )
     if _has_cm:
         _conf_label = "★★ 强推荐日"
-        _conf_desc = "CM_q0.6_ge8触发 (旧回测35.5%未复现, 跟踪实测25.1%)"
     elif _has_wc:
         _conf_label = "★ 中推荐日"
-        _conf_desc = "WC_q0.6_ge7触发 (回测30%精度)"
     else:
         _conf_label = "○ 常规日"
-        _conf_desc = "无强信号触发 (回测29%精度)"
-    p(f"**今日置信**: {_conf_label} — {_conf_desc}")
+    _signal_flags = (("CM_q0.6_ge8", _has_cm), ("WC_q0.6_ge7", _has_wc))
+    _triggered = [name for name, fired in _signal_flags if fired]
+    p(f"**今日触发信号**: {', '.join(_triggered) if _triggered else '无'}")
     p()
     p("---")
     p()
@@ -2354,47 +2611,51 @@ def generate_report(target_date, save=True):
     # Section 1: 统计画像
     p("## 1. 下期统计画像")
     p()
-    last_draw = stat_raw.get('last_draw', [])
+    last_draw = stat_raw.get("last_draw", [])
     p(f"上期开奖: {last_draw}")
-    p(f"上期和值: {stat_raw.get('last_sum', 0):.0f} (30期均值: {stat_raw.get('sum_mean', 0):.0f}, Z={stat_raw.get('sum_z', 0):.1f}σ)")
-    zm = stat_raw.get('zone_means', [5, 5, 5, 5])
-    zl = stat_raw.get('zone_last', [5, 5, 5, 5])
+    p(
+        f"上期和值: {stat_raw.get('last_sum', 0):.0f} (30期均值: {stat_raw.get('sum_mean', 0):.0f}, Z={stat_raw.get('sum_z', 0):.1f}σ)"
+    )
+    zm = stat_raw.get("zone_means", [5, 5, 5, 5])
+    zl = stat_raw.get("zone_last", [5, 5, 5, 5])
     p(f"分区均值: [{zm[0]:.1f}, {zm[1]:.1f}, {zm[2]:.1f}, {zm[3]:.1f}]")
     p(f"上期分区: [{zl[0]}, {zl[1]}, {zl[2]}, {zl[3]}]")
     for z in range(4):
         deficit = zm[z] - zl[z]
         lo, hi = z * 20 + 1, (z + 1) * 20
-        tag = '**DEFICIT**' if deficit > 1.0 else 'EXCESS' if deficit < -1.0 else 'NORMAL'
-        p(f"  Z{z+1}({lo}-{hi}): {tag} (deficit={deficit:+.1f})")
-    p(f"奇偶: 上期{stat_raw.get('last_odd', 10)}奇 (均值{stat_raw.get('mean_odd', 10):.1f})")
+        tag = (
+            "**DEFICIT**" if deficit > 1.0 else "EXCESS" if deficit < -1.0 else "NORMAL"
+        )
+        p(f"  Z{z + 1}({lo}-{hi}): {tag} (deficit={deficit:+.1f})")
+    p(
+        f"奇偶: 上期{stat_raw.get('last_odd', 10)}奇 (均值{stat_raw.get('mean_odd', 10):.1f})"
+    )
     p()
 
     # Section 2: 校准信号
     p("## 2. 核心校准信号")
     p()
-    cm = sr['cm_signals']
-    top_sigs = [
-        ('CM_q0.8_ge7', 34.7), ('CM_q0.8_ge6', 32.4),
-        ('CM_qmean_ge7', 32.7), ('CM_q0.5_ge7', 31.7),
-    ]
-    p("| 信号 | 校准命中率 | 今日号码 |")
-    p("|------|-----------|---------|")
-    for sig, cal in top_sigs:
+    cm = sr["cm_signals"]
+    # 只列信号名与今日号码: 原"校准命中率"列是 2026-03 样本内扫描的字面量, 前向实测回到 25% 附近
+    top_sigs = ["CM_q0.8_ge7", "CM_q0.8_ge6", "CM_qmean_ge7", "CM_q0.5_ge7"]
+    p("| 信号 | 今日号码 |")
+    p("|------|---------|")
+    for sig in top_sigs:
         nums = cm.get(sig, set())
-        p(f"| {sig} | **{cal:.1f}%** | {sorted(nums) if nums else '(空)'} |")
+        p(f"| {sig} | {sorted(nums) if nums else '(空)'} |")
 
-    # 负信号
+    # 原"负信号": 同样只列今日号码, 不再附历史命中率与回避建议
     p()
-    p("**负信号 (应回避):**")
-    neg_sigs = [('CM_q0.7_ge7', 17.8), ('CM_q0.1_ge7', 20.9)]
-    for sig, cal in neg_sigs:
+    p("**负信号 (历史标注, 仅列今日号码):**")
+    neg_sigs = ["CM_q0.7_ge7", "CM_q0.1_ge7"]
+    for sig in neg_sigs:
         nums = cm.get(sig, set())
         if nums:
-            p(f"- {sig} [{cal:.1f}%] AVOID: {sorted(nums)}")
+            p(f"- {sig}: {sorted(nums)}")
 
     # 遗漏
     p()
-    overdue = stat_raw.get('overdue', {})
+    overdue = stat_raw.get("overdue", {})
     overdue_top = sorted(overdue.items(), key=lambda x: -x[1])[:10]
     overdue_top = [(n, g) for n, g in overdue_top if g >= 5]
     if overdue_top:
@@ -2408,127 +2669,121 @@ def generate_report(target_date, save=True):
     p()
 
     # v4.6.0: S★级(Ultra-S) — 最高置信
-    s_star = sel.get('S_star', [])
-    s_regular = sel.get('S_regular', [])
-    conv_map = sr.get('convergence', {})
-    q_slopes_map = sr.get('q_slopes', {})
-    _fd = sr.get('first_day_nums', set())  # v6.5.0: 首日新进号码
+    s_star = sel.get("S_star", [])
+    s_regular = sel.get("S_regular", [])
+    conv_map = sr.get("convergence", {})
+    q_slopes_map = sr.get("q_slopes", {})
+    _fd = sr.get("first_day_nums", set())  # v6.5.0: 首日新进号码
 
     import numpy as np
+
     all_conv_vals = [conv_map.get(i, 0) for i in range(1, 81)]
     conv_q40_val = np.percentile(all_conv_vals, 40) if all_conv_vals else 0
-    overdue_map = sr.get('stat_raw', {}).get('overdue', {})
+    overdue_map = sr.get("stat_raw", {}).get("overdue", {})
 
     # S★级 + S★+级
-    s_star_supp = sel.get('S_star_supplement', [])
+    s_star_supp = sel.get("S_star_supplement", [])
     s_star_plus_nums = sorted(
-        set(n for n, _, _, _ in s_star) | set(n for n, _, _, _ in s_star_supp))
+        set(n for n, _, _, _ in s_star) | set(n for n, _, _, _ in s_star_supp)
+    )
 
-    pred_stab = sr.get('pred_stability', {})
+    pred_stab = sr.get("pred_stability", {})
     sweet_count = sum(1 for n in s_star_plus_nums if 20 <= pred_stab.get(n, 0) <= 29)
 
     if s_star or s_star_supp:
-        p(f"### S★级 (Ultra-S): 最高确信 — {len(s_star)}个号码")
-        p(f"> S★ = S级 ∩ (低收敛 OR 负斜率) ∩ 非遗漏 → 回测**42.2%**, p<0.00001***")
+        p(f"### S★级 (Ultra-S) — {len(s_star)}个号码")
+        p("> S★ = S级 ∩ (低收敛 OR 负斜率) ∩ 非遗漏")
         p()
         # v4.7.0: 获取投票/动量注解
-        vote_ann = sel.get('vote_annotations', {})
+        vote_ann = sel.get("vote_annotations", {})
         if s_star:
-            p("| 号码 | 综合分 | 校准分 | 确认维度 | 收敛度 | 斜率 | 稳定度 | 投票 | 动量 | 触发条件 |")
-            p("|------|--------|--------|---------|--------|------|--------|------|------|---------|")
+            p(
+                "| 号码 | 综合分 | 校准分 | 确认维度 | 收敛度 | 斜率 | 稳定度 | 投票 | 动量 | 触发条件 |"
+            )
+            p(
+                "|------|--------|--------|---------|--------|------|--------|------|------|---------|"
+            )
             for n, f_score, c_score, conf in s_star:
                 cv = conv_map.get(n, 0)
                 sl = q_slopes_map.get(n, 0)
                 stab = pred_stab.get(n, 0)
                 reason = []
                 if cv <= conv_q40_val:
-                    reason.append('低收敛')
+                    reason.append("低收敛")
                 if sl < 0:
-                    reason.append('负斜率')
-                sweet_tag = '**甜蜜区**' if 20 <= stab <= 29 else ''
+                    reason.append("负斜率")
+                sweet_tag = "**甜蜜区**" if 20 <= stab <= 29 else ""
                 # v4.7.0: 投票和动量标记
                 ann = vote_ann.get(n, {})
-                votes = ann.get('votes', stab)
-                delta_val = ann.get('delta', 0)
-                hv_tag = '**HV**' if ann.get('high_vote') else ''
-                momentum_tag = '**逆势**' if ann.get('contrarian') else '上升' if ann.get('rising') else ''
-                p(f"| **{n}** | {f_score:.1f} | {c_score:.1f} | {conf}/4 | {cv:.1f} | {sl:+d} | {stab} {sweet_tag} | {votes} {hv_tag} | {delta_val:+.0f} {momentum_tag} | {', '.join(reason)} |")
+                votes = ann.get("votes", stab)
+                delta_val = ann.get("delta", 0)
+                hv_tag = "**HV**" if ann.get("high_vote") else ""
+                momentum_tag = (
+                    "**逆势**"
+                    if ann.get("contrarian")
+                    else "上升"
+                    if ann.get("rising")
+                    else ""
+                )
+                p(
+                    f"| **{n}** | {f_score:.1f} | {c_score:.1f} | {conf}/4 | {cv:.1f} | {sl:+d} | {stab} {sweet_tag} | {votes} {hv_tag} | {delta_val:+.0f} {momentum_tag} | {', '.join(reason)} |"
+                )
             p()
 
         if s_star_supp:
             p(f"### S★补充 (triple∩Top-5, 非S★) — {len(s_star_supp)}个号码")
             for n, f_score, c_score, conf in s_star_supp:
                 stab = pred_stab.get(n, 0)
-                sweet_tag = ' **甜蜜区**' if 20 <= stab <= 29 else ''
+                sweet_tag = " **甜蜜区**" if 20 <= stab <= 29 else ""
                 ann = vote_ann.get(n, {})
-                hv_tag = ' **HV**' if ann.get('high_vote') else ''
-                mom_tag = ' **逆势**' if ann.get('contrarian') else ''
-                p(f"- **#{n}** 综合={f_score:.1f} 校准={c_score:.1f} [{conf}维] 稳定度={stab}{sweet_tag}{hv_tag}{mom_tag}")
+                hv_tag = " **HV**" if ann.get("high_vote") else ""
+                mom_tag = " **逆势**" if ann.get("contrarian") else ""
+                p(
+                    f"- **#{n}** 综合={f_score:.1f} 校准={c_score:.1f} [{conf}维] 稳定度={stab}{sweet_tag}{hv_tag}{mom_tag}"
+                )
             p()
 
         p(f"**S★+级 [{len(s_star_plus_nums)}个]**: {s_star_plus_nums}")
-        p(f"> S★+ = S★ ∪ (triple∩Top-5) → 回测**42.0%**, 覆盖89%")
+        p("> S★+ = S★ ∪ (triple∩Top-5)")
         p()
 
-        # v4.6.2: 日信心指标 — 池大小 + 稳定度甜蜜区
-        # v4.8.0: 增强Pool信心标注
-        pool_sz = len(s_star_plus_nums)
-        if pool_sz >= 2 and sweet_count > 0:
-            p(f"**今日信心: ★极高 (池={pool_sz}≥2, 甜蜜区={sweet_count}个)** — Pool≥2∩Stab[20-29]: **50.5%**, WF: 51.9%→49.1%")
-        elif pool_sz >= 3:
-            p(f"**今日信心: ★高 (Pool≥3→45.9%)** — 回测池≥3: **45.9%**, WF: 47.7%→44.1%, p<0.000001***")
-        elif pool_sz >= 2:
-            p(f"**今日信心: 中 (池={pool_sz})** — 回测池=2: 38.1%, WF稳定")
-        elif pool_sz == 1:
-            p(f"**今日信心: 低置信日 (仍然部署, Pool=1命中率25.0%=随机基线)**")
-            p(f"> v4.9.2验证: Pool=1排除后S★+精度44.2%→52.3%(+8pp)")
-            p(f"> 低置信日预测仅供参考, 不纳入精度评估")
-        p()
-
-        # v4.9.0: 全miss风险评估 (基于Tier 1C logistic模型, AUC=0.859)
-        # 关键因子: pool_size(+), sweet_count(+) → miss↓; weekend(+) → miss↑
-        miss_risk_factors = []
-        if pool_sz <= 1:
-            miss_risk_factors.append('Pool≤1')
-        if sweet_count == 0:
-            miss_risk_factors.append('无甜蜜区号码')
-        dt_report = datetime.strptime(target_date, '%Y-%m-%d')
-        if dt_report.weekday() >= 5:
-            miss_risk_factors.append('周末')
-        if miss_risk_factors:
-            p(f"**⚠️ 全miss风险因子**: {', '.join(miss_risk_factors)} "
-              f"*(回测: 高风险天miss率58% vs 低风险天21%, AUC=0.859)*")
-            p()
+        # 日信心星级 (v4.6.2/v4.8.0) 与全miss风险因子 (v4.9.0) 的正文输出已移除: 所附精度/AUC 均为
+        # 2026-03~05 样本内字面量, 与本报告 §5 实算结果矛盾. daily_report.json 的对应字段不变.
 
         # v4.7.0→v4.8.0: S★+ HighVote/逆势坚挺/WE激增标记 (HV升级为排序)
-        hv_nums = sel.get('S_star_hv', [])  # v4.8.0: 使用select返回的HV集合
-        fall_nums = [n for n in s_star_plus_nums if vote_ann.get(n, {}).get('contrarian')]
-        we_surge_nums = [n for n in s_star_plus_nums if vote_ann.get(n, {}).get('we_surge')]
+        hv_nums = sel.get("S_star_hv", [])  # v4.8.0: 使用select返回的HV集合
+        fall_nums = [
+            n for n in s_star_plus_nums if vote_ann.get(n, {}).get("contrarian")
+        ]
+        we_surge_nums = [
+            n for n in s_star_plus_nums if vote_ann.get(n, {}).get("we_surge")
+        ]
         if hv_nums:
-            p(f"**S★+HV(≥25票) [{len(hv_nums)}个]**: {sorted(hv_nums)} *(回测46.4%, +4.4pp vs S★+)*")
+            p(f"**S★+HV(≥25票) [{len(hv_nums)}个]**: {sorted(hv_nums)}")
         if fall_nums:
-            p(f"**逆势坚挺(falling) [{len(fall_nums)}个]**: {sorted(fall_nums)} *(S★++fall回测60.0%, n=30, 跟踪中)*")
+            p(f"**逆势坚挺(falling) [{len(fall_nums)}个]**: {sorted(fall_nums)}")
         if we_surge_nums:
-            p(f"**WE分位激增(Δ≥+3) [{len(we_surge_nums)}个]**: {sorted(we_surge_nums)} *(独有信号46.2%, p=0.003, 跟踪中)*")
+            p(f"**WE分位激增(Δ≥+3) [{len(we_surge_nums)}个]**: {sorted(we_surge_nums)}")
         # v6.9.0: 跨族共识Top-5 (cfm_top5) 已退役 — 40天前向 22.7% < 25% 基线
         if hv_nums or fall_nums or we_surge_nums:
             p()
 
         # v4.6.3: S★+sweet — 甜蜜区精选
-        s_star_sweet = sel.get('S_star_sweet', [])
+        s_star_sweet = sel.get("S_star_sweet", [])
         if s_star_sweet:
             p(f"### S★+甜蜜区精选 [{len(s_star_sweet)}个]: {s_star_sweet}")
-            p(f"> S★+ ∩ 稳定度[20-29] → 回测**46.6%**, Pool≥2时**50.5%** — 最高精度策略")
+            p("> S★+ ∩ 稳定度[20-29]")
             p()
 
     if s_regular:
         p(f"### S级 (常规): {TIER_RULES['S']['label']} — {len(s_regular)}个号码")
-        p(f"> S常规回测: 29.1% (接近基线, 谨慎使用)")
         p()
         for n, f_score, c_score, conf in s_regular:
-            stat_d = sr['stat_details'].get(n, [])
+            stat_d = sr["stat_details"].get(n, [])
             fd_tag = " **NEW**" if n in _fd else ""
-            p(f"- #{n} 综合={f_score:.1f} 校准={c_score:.1f} [{conf}维] {' '.join(stat_d)}{fd_tag}")
+            p(
+                f"- #{n} 综合={f_score:.1f} 校准={c_score:.1f} [{conf}维] {' '.join(stat_d)}{fd_tag}"
+            )
         p()
 
     if not s_star and not s_regular:
@@ -2537,32 +2792,44 @@ def generate_report(target_date, save=True):
         p()
 
     # v4.5.0: 三层过滤补充
-    s_filter = sel.get('S_filter', [])
+    s_filter = sel.get("S_filter", [])
     if s_filter:
-        p(f"### 三层过滤补充 (cal≥Q75+conv≤Q40+delta≥Q70 ∩ Top-20) — {len(s_filter)}个号码")
+        p(
+            f"### 三层过滤补充 (cal≥Q75+conv≤Q40+delta≥Q70 ∩ Top-20) — {len(s_filter)}个号码"
+        )
         for n, f_score, c_score, conf in s_filter:
-            stat_d = sr['stat_details'].get(n, [])
-            p(f"- **#{n}** 综合={f_score:.1f} 校准={c_score:.1f} [{conf}维] {' '.join(stat_d)}")
+            stat_d = sr["stat_details"].get(n, [])
+            p(
+                f"- **#{n}** 综合={f_score:.1f} 校准={c_score:.1f} [{conf}维] {' '.join(stat_d)}"
+            )
         p()
-        s_plus = sorted(set(n for n, _, _, _ in sel['S']) | set(n for n, _, _, _ in s_filter))
+        s_plus = sorted(
+            set(n for n, _, _, _ in sel["S"]) | set(n for n, _, _, _ in s_filter)
+        )
         p(f"**S+级 (S∪过滤) [{len(s_plus)}个]**: {s_plus}")
         p()
 
-    p(f"### A级: {TIER_RULES['A']['label']} ({describe_tier_rule('A')}) — {len(sel['A'])}个号码")
-    if sel['A']:
-        for n, f_score, c_score, conf in sel['A']:
-            stat_d = sr['stat_details'].get(n, [])
+    p(
+        f"### A级: {TIER_RULES['A']['label']} ({describe_tier_rule('A')}) — {len(sel['A'])}个号码"
+    )
+    if sel["A"]:
+        for n, f_score, c_score, conf in sel["A"]:
+            stat_d = sr["stat_details"].get(n, [])
             fd_tag = " **NEW**" if n in _fd else ""
-            p(f"- **#{n}** 综合={f_score:.1f} 校准={c_score:.1f} [{conf}维] {' '.join(stat_d)}{fd_tag}")
+            p(
+                f"- **#{n}** 综合={f_score:.1f} 校准={c_score:.1f} [{conf}维] {' '.join(stat_d)}{fd_tag}"
+            )
     else:
         p("(今日无A级号码)")
     p()
 
     # Quantile profile + slope for S/S_filter/A numbers
-    sa_nums_profile = [n for n, _, _, _ in sel['S'] + sel.get('S_filter', []) + sel['A']]
+    sa_nums_profile = [
+        n for n, _, _, _ in sel["S"] + sel.get("S_filter", []) + sel["A"]
+    ]
     if sa_nums_profile:
         profiles = compute_quantile_profile(pred_raw, sa_nums_profile)
-        q_slopes = sr.get('q_slopes', {})
+        q_slopes = sr.get("q_slopes", {})
         p("### S/A级号码分位画像 (含分位斜率)")
         p()
         p("| 号码 | 总票数 | 峰值分位 | Spread | 斜率 | 画像评价 |")
@@ -2570,17 +2837,33 @@ def generate_report(target_date, save=True):
         for n in sa_nums_profile:
             pf = profiles[n]
             slope = q_slopes.get(n, 0)
-            slope_tag = '强正' if slope >= 3 else '正' if slope > 0 else '平' if slope == 0 else '负'
-            tags = [t for t in [pf['vote_tag'], pf['peak_tag'], pf['spread_tag'], slope_tag] if t]
-            tag_str = ', '.join(tags) if tags else '中性'
-            p(f"| {n} | {pf['total_votes']} | {pf['peak_q']} | {pf['spread']} | {slope:+d} | {tag_str} |")
+            slope_tag = (
+                "强正"
+                if slope >= 3
+                else "正"
+                if slope > 0
+                else "平"
+                if slope == 0
+                else "负"
+            )
+            tags = [
+                t
+                for t in [pf["vote_tag"], pf["peak_tag"], pf["spread_tag"], slope_tag]
+                if t
+            ]
+            tag_str = ", ".join(tags) if tags else "中性"
+            p(
+                f"| {n} | {pf['total_votes']} | {pf['peak_q']} | {pf['spread']} | {slope:+d} | {tag_str} |"
+            )
         p()
-        p("> 甜蜜区=25-29票(27.1%), 峰值q0.3/q0.8最优, Spread≥6=28.9%, 斜率≥3=27.2%(+2.2pp)")
+        p(
+            "> 标签仅描述票数形态: 甜蜜区=总票数25-29, 最优=峰值分位q0.3/q0.8, 强=Spread≥6, 强正=斜率≥3"
+        )
         p()
 
-    p(f"### B级: 中确信 — {len(sel['B'])}个号码")
-    if sel['B']:
-        b_nums = sorted(n for n, _, _, _ in sel['B'])
+    p(f"### B级: {TIER_RULES['B']['label']} — {len(sel['B'])}个号码")
+    if sel["B"]:
+        b_nums = sorted(n for n, _, _, _ in sel["B"])
         p(f"**{b_nums}**")
     p()
 
@@ -2590,7 +2873,7 @@ def generate_report(target_date, save=True):
     p(f"- **Top-10**: {sorted(n for n, _ in sel['all_sorted'][:10])}")
     p(f"- **Top-15**: {sorted(n for n, _ in sel['all_sorted'][:15])}")
     p(f"- **Top-20**: {sorted(n for n, _ in sel['all_sorted'][:20])}")
-    p(f"- **AVOID**: 已禁用 (v6.3.0, 原Cal≤P10排除~71/80号码, p=0.17不显著)")
+    p("- **AVOID**: 已禁用 (v6.3.0, 原Cal≤P10排除~71/80号码, p=0.17不显著)")
     p()
 
     # Section 4: 单模型分解
@@ -2602,9 +2885,11 @@ def generate_report(target_date, save=True):
         # 在加权共识中查看此模型的贡献
         weight = get_model_weight(model)
         # 从predictions中提取mean/q0.8的预测
-        mean_nums = pred_raw[model].get('mean', {}).get('set', set())
-        q8_nums = pred_raw[model].get('0.8', {}).get('set', set())
-        p(f"- **{model[:30]}** [w={weight:.2f}] mean={sorted(mean_nums)[:5]}... q0.8={sorted(q8_nums)[:5]}...")
+        mean_nums = pred_raw[model].get("mean", {}).get("set", set())
+        q8_nums = pred_raw[model].get("0.8", {}).get("set", set())
+        p(
+            f"- **{model[:30]}** [w={weight:.2f}] mean={sorted(mean_nums)[:5]}... q0.8={sorted(q8_nums)[:5]}..."
+        )
     p()
 
     # Section 5: 回测
@@ -2612,7 +2897,9 @@ def generate_report(target_date, save=True):
     p()
     p("## 5. 历史回测验证")
     p()
-    backtest_window = describe_backtest_window(df[['date']], periods=BACKTEST_WINDOW_PERIODS)
+    backtest_window = describe_backtest_window(
+        df[["date"]], periods=BACKTEST_WINDOW_PERIODS
+    )
     p(
         f"回测窗口: 最近{backtest_window['periods']}期 "
         f"({backtest_window['start_date']} ~ {backtest_window['end_date']})"
@@ -2622,6 +2909,7 @@ def generate_report(target_date, save=True):
     bt = backtest(df, target_cols, periods=BACKTEST_WINDOW_PERIODS)
     # Capture the summary to string
     import io
+
     old_stdout = sys.stdout
     sys.stdout = buffer = io.StringIO()
     print_backtest_results(bt)
@@ -2641,6 +2929,7 @@ def generate_report(target_date, save=True):
         format_health_json as _shm_json,
         backfill_tracker as _shm_backfill,
     )
+
     _tracker_path = PRED_DIR / "_signal_health_tracker.json"
 
     # 增量更新缓存 (首次运行时回填90天)
@@ -2659,13 +2948,15 @@ def generate_report(target_date, save=True):
     p()
 
     # CQ_RT_ge9 监控
-    _cq_rt_status = _shm_signal_p('CQ_RecursiveTabular_ge9', _tracker_path, window=60)
-    _cq_rt_p = _cq_rt_status.get('p_value', 1.0)
+    _cq_rt_status = _shm_signal_p("CQ_RecursiveTabular_ge9", _tracker_path, window=60)
+    _cq_rt_p = _cq_rt_status.get("p_value", 1.0)
     _cq_rt_downweighted = _cq_rt_p > 0.10
     if _cq_rt_downweighted:
         p(f"**⚠️ CQ_RT_ge9 60天p值={_cq_rt_p:.4f}>0.10, 已自动降权 2.8→0.5**")
     else:
-        p(f"CQ_RT_ge9 60天p值={_cq_rt_p:.4f}, 状态={_cq_rt_status.get('status', '?')} — 权重维持+2.8")
+        p(
+            f"CQ_RT_ge9 60天p值={_cq_rt_p:.4f}, 状态={_cq_rt_status.get('status', '?')} — 权重维持+2.8"
+        )
     p()
 
     # ---- v6.8.0: 历史声称 vs 前向实测 漂移表 ----
@@ -2675,48 +2966,52 @@ def generate_report(target_date, save=True):
     p("|------|---------|----------|---|------|")
     # signal drifts (from _signal_health dict)
     _claim = {
-        'CM_q0.6_ge8': 45.3,
-        'CQ_RecursiveTabular_ge9': 31.4,
-        'CQ_RecursiveTabular_ge8': 30.7,
-        'WC_q0.6_ge7': 32.7,
-        'OVERDUE_ge8': 26.4,
+        "CM_q0.6_ge8": 45.3,
+        "CQ_RecursiveTabular_ge9": 31.4,
+        "CQ_RecursiveTabular_ge8": 30.7,
+        "WC_q0.6_ge7": 32.7,
+        "OVERDUE_ge8": 26.4,
     }
     for _k, _c in _claim.items():
         _s = _shm_signal_p(_k, _tracker_path, window=30)
-        _prec = _s.get('precision', 0.0) * 100
-        _n = _s.get('active_days', 0)
+        _prec = _s.get("prec", 0.0) * 100  # compute_signal_rolling_p 返回的键是 'prec'
+        _n = _s.get("active_days", 0)
         if _n == 0:
             _row = f"| {_k} | {_c:.1f}% | n=0 未活跃 | — | idle |"
         else:
             _d = _prec - _c
-            _mark = '✓' if abs(_d) < 5 else ('⚠' if _d < -5 else '↑')
+            _mark = "✓" if abs(_d) < 5 else ("⚠" if _d < -5 else "↑")
             _row = f"| {_k} | {_c:.1f}% | {_prec:.1f}% (n={_n}, 30天) | {_d:+.1f}pp | {_mark} |"
         p(_row)
     # retired signals (manual note since cfm no longer in tracker)
-    p("| cfm_top5/top10 [RETIRED v6.8.0] | 30.7% | 22.7%/22.3% (40天实测) | -8.0pp | ✗ 已退役 |")
-    p("| E18 3中3 A~H union [RETIRED v6.9.0] | 45.3% | 13.0% (3/23前向) | -32.3pp | ✗ 已从日报删除 |")
+    p(
+        "| cfm_top5/top10 [RETIRED v6.8.0] | 30.7% | 22.7%/22.3% (40天实测) | -8.0pp | ✗ 已退役 |"
+    )
+    p(
+        "| E18 3中3 A~H union [RETIRED v6.9.0] | 45.3% | 13.0% (3/23前向) | -32.3pp | ✗ 已从日报删除 |"
+    )
     p("| tier_B | ~27% | 24.0% (40天) | -3.0pp | ⚠ 跌破基线 |")
     p()
-    p("> **解读**: Δ ≥ -5pp = 稳定 (✓). -5 ~ -10pp = 观察 (⚠). < -10pp = 失效 (✗, 考虑退役).")
-    p("> 本表自动从 `_signal_health_tracker.json` 近30天窗口计算, 历史声称锁定为 201/212 天回测结果.")
+    p(
+        "> **解读**: Δ ≥ -5pp = 稳定 (✓). -5 ~ -10pp = 观察 (⚠). < -10pp = 失效 (✗, 考虑退役)."
+    )
+    p(
+        "> 本表自动从 `_signal_health_tracker.json` 近30天窗口计算, 历史声称锁定为 201/212 天回测结果."
+    )
     p()
 
-
     # 连续命中streak (Phase 2)
-    _hit_streak = compute_hit_streak(target_date, df, target_cols, strategy='top5')
-    if _hit_streak >= 3:
-        p(f"## 🔥 高置信日 — 连续命中 {_hit_streak} 天")
-        p()
-        p(f"> Top-5连续{_hit_streak}天超过25%基线, 用户可自行决定加仓")
-        p()
-    elif _hit_streak > 0:
-        p(f"连续命中: {_hit_streak}天 (≥3天标记为高置信日)")
+    _hit_streak = compute_hit_streak(target_date, df, target_cols, strategy="top5")
+    if _hit_streak > 0:
+        p(f"连续命中: Top-5已连续{_hit_streak}天超过25%基线")
         p()
 
     # Section 6: 前日预测验证
     p("---")
     p()
-    verify_date, verify_data, verify_actual = verify_yesterday(df, target_cols, target_date)
+    verify_date, verify_data, verify_actual = verify_yesterday(
+        df, target_cols, target_date
+    )
     if verify_date and verify_data and verify_actual:
         p(f"## 6. 前日预测验证 ({verify_date})")
         p()
@@ -2724,42 +3019,64 @@ def generate_report(target_date, save=True):
         p()
         p("| 策略 | 预测 | 命中 | 精度 | 评价 |")
         p("|------|------|------|------|------|")
-        for strategy, key in [('S级', 'tier_S'), ('A级', 'tier_A'), ('Top-5', 'top5'), ('Top-10', 'top10'), ('Top-20', 'top20')]:
+        for strategy, key in [
+            ("S级", "tier_S"),
+            ("A级", "tier_A"),
+            ("Top-5", "top5"),
+            ("Top-10", "top10"),
+            ("Top-20", "top20"),
+        ]:
             nums = verify_data.get(key, [])
             if not nums:
                 continue
             num_set = set(nums)
             hits = verify_actual & num_set
             prec = len(hits) / len(num_set) * 100 if num_set else 0
-            eval_str = '出色' if prec >= 35 else '符合预期' if prec >= 28 else '基线' if prec >= 24 else '偏低'
-            p(f"| {strategy} | {len(nums)}个 | {len(hits)}({sorted(hits) if hits else '-'}) | {prec:.1f}% | {eval_str} |")
+            eval_str = describe_vs_baseline(len(hits), len(num_set))
+            p(
+                f"| {strategy} | {len(nums)}个 | {len(hits)}({sorted(hits) if hits else '-'}) | {prec:.1f}% | {eval_str} |"
+            )
         # AVOID verification
-        avoid_nums = verify_data.get('avoid', [])
+        avoid_nums = verify_data.get("avoid", [])
         if avoid_nums:
             avoid_set = set(avoid_nums)
             avoid_hits = verify_actual & avoid_set
-            p(f"| AVOID | {len(avoid_nums)}个 | {len(avoid_hits)}个误判 | {len(avoid_hits)/len(avoid_set)*100:.0f}%失败 | {'需保守' if len(avoid_hits) >= 4 else '可接受'} |")
+            p(
+                f"| AVOID | {len(avoid_nums)}个 | {len(avoid_hits)}个误判 | {len(avoid_hits) / len(avoid_set) * 100:.0f}%失败 | {'需保守' if len(avoid_hits) >= 4 else '可接受'} |"
+            )
         # v6.9.0: A~H 八组 + 4A/4B / 选5 / 选6 验证 已移除 (E18 退役, 前向 13% ≈ 随机)
-        from Tools.we_grid_picker import pick_pool_topN as _pptn, pick_we_fixed10 as _pwf
+        from Tools.we_grid_picker import (
+            pick_pool_topN as _pptn,
+            pick_we_fixed10 as _pwf,
+        )
+
         we10v = _pwf(verify_date)
         if we10v:
-            we10v_nums = set(a['number'] for a in we10v)
+            we10v_nums = set(a["number"] for a in we10v)
             we10v_hits = we10v_nums & verify_actual
-            p(f"| WE固定10 | 10个 | {len(we10v_hits)}/10 | {len(we10v_hits)/10*100:.0f}% | 10中{len(we10v_hits)} |")
+            p(
+                f"| WE固定10 | 10个 | {len(we10v_hits)}/10 | {len(we10v_hits) / 10 * 100:.0f}% | 10中{len(we10v_hits)} |"
+            )
         p10v = _pptn(verify_date, N=10)
         if p10v:
-            p10v_nums = set(a['number'] for a in p10v)
+            p10v_nums = set(a["number"] for a in p10v)
             p10v_hits = p10v_nums & verify_actual
-            p(f"| Pool-20→10 | 10个 | {len(p10v_hits)}/10 | {len(p10v_hits)/10*100:.0f}% | 10中{len(p10v_hits)} |")
+            p(
+                f"| Pool-20→10 | 10个 | {len(p10v_hits)}/10 | {len(p10v_hits) / 10 * 100:.0f}% | 10中{len(p10v_hits)} |"
+            )
         # v6.10.0+ calibrated_combo 前日验证 (E49/E51) — v4.12.0: 位置模板已退役
-        for _label, _key, _N in [('Calibrated_combo P=25 选10', 'calibrated_combo', 10),
-                                  ('Calibrated_combo P=25 选9 ★★★', 'calibrated_combo_n9', 9)]:
+        for _label, _key, _N in [
+            ("Calibrated_combo P=25 选10", "calibrated_combo", 10),
+            ("Calibrated_combo P=25 选9", "calibrated_combo_n9", 9),
+        ]:
             _prev_t = verify_data.get(_key, [])
             if not _prev_t:
                 continue
-            _max_h = 0; _n_full = 0; _hd = {}
+            _max_h = 0
+            _n_full = 0
+            _hd = {}
             for g in _prev_t:
-                nums = set(g.get('numbers', []))
+                nums = set(g.get("numbers", []))
                 if not nums:
                     continue
                 h = len(nums & verify_actual)
@@ -2767,24 +3084,35 @@ def generate_report(target_date, save=True):
                 _hd[h] = _hd.get(h, 0) + 1
                 if h == len(nums):
                     _n_full += 1
-            _dist = ', '.join(f"{k}:{v}" for k, v in sorted(_hd.items(), reverse=True) if v > 0)
-            p(f"| {_label} | {len(_prev_t)} 组×{_N} | max={_max_h} | {_dist} | "
-              f"{'全中!' if _n_full > 0 else f'≥{_max_h}/{_N}'} |")
+            _dist = ", ".join(
+                f"{k}:{v}" for k, v in sorted(_hd.items(), reverse=True) if v > 0
+            )
+            p(
+                f"| {_label} | {len(_prev_t)} 组×{_N} | max={_max_h} | {_dist} | "
+                f"{'全中!' if _n_full > 0 else f'≥{_max_h}/{_N}'} |"
+            )
         # Grid Picks 验证
-        verify_grid = verify_data.get('grid_picks', {})
-        vg10 = verify_grid.get('grid_10', [])
-        vg20 = verify_grid.get('grid_20', [])
+        verify_grid = verify_data.get("grid_picks", {})
+        vg10 = verify_grid.get("grid_10", [])
+        vg20 = verify_grid.get("grid_20", [])
         if vg10:
             g10_hits = set(vg10) & verify_actual
             g20_hits = set(vg20) & verify_actual if vg20 else set()
-            p(f"| Grid-10 | {len(vg10)}个 | {len(g10_hits)}({sorted(g10_hits) if g10_hits else '-'}) | {len(g10_hits)/len(vg10)*100:.1f}% | {'出色' if len(g10_hits)/len(vg10)>=0.35 else '符合预期' if len(g10_hits)/len(vg10)>=0.28 else '基线'} |")
+            p(
+                f"| Grid-10 | {len(vg10)}个 | {len(g10_hits)}({sorted(g10_hits) if g10_hits else '-'}) | {len(g10_hits) / len(vg10) * 100:.1f}% | {describe_vs_baseline(len(g10_hits), len(vg10))} |"
+            )
             if vg20:
-                p(f"| Grid-20 | {len(vg20)}个 | {len(g20_hits)}({sorted(g20_hits) if g20_hits else '-'}) | {len(g20_hits)/len(vg20)*100:.1f}% | {'出色' if len(g20_hits)/len(vg20)>=0.35 else '符合预期' if len(g20_hits)/len(vg20)>=0.28 else '基线'} |")
+                p(
+                    f"| Grid-20 | {len(vg20)}个 | {len(g20_hits)}({sorted(g20_hits) if g20_hits else '-'}) | {len(g20_hits) / len(vg20) * 100:.1f}% | {describe_vs_baseline(len(g20_hits), len(vg20))} |"
+                )
         p()
         # Grid 矩阵验证 (前日)
         if vg20:
             from Tools.we_grid_picker import render_matrix_markdown
-            matrix_md = render_matrix_markdown(verify_date, actual_nums=verify_actual, picked_nums=set(vg20))
+
+            matrix_md = render_matrix_markdown(
+                verify_date, actual_nums=verify_actual, picked_nums=set(vg20)
+            )
             if matrix_md:
                 p("### 前日 Grid 矩阵验证")
                 p()
@@ -2797,29 +3125,27 @@ def generate_report(target_date, save=True):
         p()
 
     # Section 7: 日间变动信号 (从hybrid_scoring结果中获取, 不再重复计算)
-    delta_scores = sr.get('delta', {})
-    prev_date = sr.get('delta_prev_date')
+    delta_scores = sr.get("delta", {})
+    prev_date = sr.get("delta_prev_date")
     if delta_scores and prev_date:
         p("---")
         p()
         p(f"## 7. 日间分位变动信号 ({prev_date} → {target_date})")
         p()
-        p("回测验证: Delta Top-8精度30.0%, p=0.0004(***) — 独立有效信号")
-        p()
 
         # Cross-validate S/A numbers with delta
-        sa_nums = set(n for n, _, _, _ in sel['S'] + sel['A'])
+        sa_nums = set(n for n, _, _, _ in sel["S"] + sel["A"])
         if sa_nums:
             p("### S/A级号码日间变动交叉验证")
             p()
             p("| 号码 | 级别 | Delta分 | 信号方向 | 建议 |")
             p("|------|------|---------|---------|------|")
-            for n, f_score, c_score, conf in sel['S']:
+            for n, f_score, c_score, conf in sel["S"]:
                 d = delta_scores.get(n, 0)
                 direction = "正向" if d > 0 else "负向" if d < 0 else "中性"
                 advice = "优先" if d > 2 else "正常" if d >= 0 else "**警惕**"
                 p(f"| **{n}** | S | {d:+.1f} | {direction} | {advice} |")
-            for n, f_score, c_score, conf in sel['A']:
+            for n, f_score, c_score, conf in sel["A"]:
                 d = delta_scores.get(n, 0)
                 direction = "正向" if d > 0 else "负向" if d < 0 else "中性"
                 advice = "优先" if d > 2 else "正常" if d >= 0 else "**警惕**"
@@ -2828,26 +3154,28 @@ def generate_report(target_date, save=True):
 
         # Top delta numbers not in engine selection
         sorted_delta = sorted(delta_scores.items(), key=lambda x: -x[1])
-        top10_engine = set(n for n, _ in sel['all_sorted'][:10])
-        delta_only = [(n, s) for n, s in sorted_delta[:10] if n not in top10_engine and s > 3]
+        top10_engine = set(n for n, _ in sel["all_sorted"][:10])
+        delta_only = [
+            (n, s) for n, s in sorted_delta[:10] if n not in top10_engine and s > 3
+        ]
         if delta_only:
             p("### Delta强信号但引擎未选(补充参考)")
             p()
             # v4.8.0: 标注未选原因
-            cal_scores = sr['calibrated']
+            cal_scores = sr["calibrated"]
             all_cal_vals = sorted(cal_scores.get(n, 0) for n in range(1, 81))
             report_cal_p10 = np.percentile(all_cal_vals, 10)
-            report_confirms = sr['confirmations']
+            report_confirms = sr["confirmations"]
             for n, s in delta_only[:5]:
                 reasons = []
-                if n in set(sel.get('avoid', [])):
-                    reasons.append('在AVOID列表')
+                if n in set(sel.get("avoid", [])):
+                    reasons.append("在AVOID列表")
                 elif cal_scores.get(n, 0) <= report_cal_p10:
-                    reasons.append(f'校准分低(Cal≤P10)')
+                    reasons.append("校准分低(Cal≤P10)")
                 elif report_confirms.get(n, 0) < 2:
-                    reasons.append(f'确认维度不足({report_confirms.get(n, 0)}/4)')
+                    reasons.append(f"确认维度不足({report_confirms.get(n, 0)}/4)")
                 else:
-                    reasons.append(f'综合排名>{10}')
+                    reasons.append(f"综合排名>{10}")
                 reason_str = f" — 未选原因: {', '.join(reasons)}" if reasons else ""
                 p(f"- **#{n}** Delta={s:+.1f}{reason_str}")
             p()
@@ -2864,29 +3192,19 @@ def generate_report(target_date, save=True):
     p()
     p("## 8. 关键研究结论与风险提示")
     p()
-    p("**已验证有效** (来自100期回测):")
-    p("- q0.8是最强分位数; 跨模型高门槛共识(≥6-7模型)是最强正信号")
-    p("- 日间共识变动是独立有效信号(Delta Top-8: 30%, p=0.0004)")
-    p("- 总票数甜蜜区25-29票(27.1%); Spread≥6=28.9%")
-    p("- S级精度34.1%, 小池精选 >> 大池撒网")
-    p()
+    # "已验证有效"小节已删除: 所列精度均为样本内字面量 (前向实测: Delta 30% → 25.4%, S级 34.1% → 25.6%)
     p("**已证伪/应避免:**")
     p("- 9模型全覆盖共识=25%(等同随机)")
     p("- 热号追涨(HOT_ge4=23.7%, 负信号)")
-    p("- CM_q0.7_ge7=17.8%(强负信号)")
     p("- IQR收敛单独无效(23%); 逆向策略无效(23.4%)")
     p("- Gap/overdue无预测力(全桶24.6-25.3%, p=0.60)")
     p("- 配对共现/季节趋势/zone漂移 = 全部随机")
     p("- AVOID已禁用(v6.3.0): 原Cal≤P10排除~71/80号码, p=0.17不显著, 阻塞正信号")
     p()
     p("**风险提示:**")
-    p("- 偏差幅度仅5-10pp, 单次仍高度不确定")
     p("- S级日均3.4个号码, 约50%概率单日完全未命中")
     p("- 回测不等于实盘, 存在过拟合风险")
     p("- 仅供分析参考, 不构成投注建议")
-    dt_report = datetime.strptime(target_date, '%Y-%m-%d')
-    if dt_report.weekday() >= 5:
-        p("- **⚠️ 周末注意**: 回测显示周末S★+命中率(27.2%)低于工作日(35.6%), 请提高警惕")
     p()
 
     # Section 9: 方法论
@@ -2894,72 +3212,55 @@ def generate_report(target_date, save=True):
     p()
     p("## 9. 方法论")
     p()
-    p("1. **校准信号系统(40%)**: 9模型×10分位=90预测，提取跨模型共识(CM)和跨分位稳定性(CQ)信号，权重由历史回测校准")
+    p(
+        "1. **校准信号系统(40%)**: 9模型×10分位=90预测，提取跨模型共识(CM)和跨分位稳定性(CQ)信号，权重由历史回测校准"
+    )
     p("2. **加权模型共识(17%)**: 使用模型质量权重(DirectTabular>DeepAR)的投票加权")
-    p("3. **分位收敛度(10%)**: 分析各模型各位置的IQR，IQR窄=高确信(仅评分层,不参与确认维度)")
-    p("4. **增强统计(18%)**: 遗漏/多周期频率/分区Z-score/和值约束/尾号均衡/连号/跟随/AC值(v4.4.0移除有害odd_even和无效DOW)")
-    p("5. **日间变动信号(15%)**: 跨模型共识日间变化(回测30%, p=0.0004), v4.4.0权重5%→15%(网格搜索最优)")
-    p(f"6. **准确率优先选号**: S/A/B/C四级(4维确认:校准+共识+Delta+统计)，S级要求{describe_tier_rule('S')}，A级要求{describe_tier_rule('A')}")
-    p("7. **分位斜率信号**: q0.1→q0.8投票斜率(slope≥3=27.2%+2.2pp), 作为S/A级排序tie-breaker")
-    p("8. **负信号过滤**: CM_q0.7_ge7(-7.2pp)等强负信号排除; AVOID已禁用(v6.3.0, 原P10排除无效)")
+    p(
+        "3. **分位收敛度(10%)**: 分析各模型各位置的IQR，IQR窄=高确信(仅评分层,不参与确认维度)"
+    )
+    p(
+        "4. **增强统计(18%)**: 遗漏/多周期频率/分区Z-score/和值约束/尾号均衡/连号/跟随/AC值(v4.4.0移除有害odd_even和无效DOW)"
+    )
+    p("5. **日间变动信号(15%)**: 跨模型共识日间变化, v4.4.0权重5%→15%(网格搜索最优)")
+    p(
+        f"6. **准确率优先选号**: S/A/B/C四级(4维确认:校准+共识+Delta+统计)，S级要求{describe_tier_rule('S')}，A级要求{describe_tier_rule('A')}"
+    )
+    p("7. **分位斜率信号**: q0.1→q0.8投票斜率, 作为S/A级排序tie-breaker")
+    p("8. **负信号过滤**: AVOID已禁用(v6.3.0, 原P10排除无效)")
     p("9. **统计验证**: 回测同时报告覆盖率(Active/Eligible)与基于总命中数的精确上尾p值")
     p()
     p("> 详细研究分析见: findings.md, KL8_QUANTILE_SYSTEM_INSIGHTS.md")
     p()
 
-    # Section 10: Conformal置信分析 (arXiv方法迁移, v4.8.1)
-    p("---")
-    p()
-    p("## 10. Conformal置信分析")
-    p()
-    p("基于100天回测的Conformal Prediction统计保证 (arXiv:2602.18045启发):")
-    p()
-    p("| 策略 | 命中率 | 95% Bootstrap CI | 覆盖率 | 日均池 |")
-    p("|------|--------|-----------------|--------|--------|")
-    p("| S★+sweet | 48.1% | [36.0%, 54.4%] | 80% | 1.6 |")
-    p("| S★+HV | 46.2% | [31.1%, 53.8%] | 63% | 1.4 |")
-    p("| S★+ | 42.4% | [35.6%, 48.9%] | 89% | 2.3 |")
-    p()
-    p("**池大小vs命中率** (Conformal校准):")
-    p("- Pool=1: 22.6% (≈随机, ⚠️不可信)")
-    p("- Pool=2: **45.7%** (关键跃升点)")
-    p("- Pool=3: 42.9%")
-    p("- Pool≥4: **50.0%+**")
-    p()
-    p("**操作特性** (v4.9.0 Pool=1 defer后):")
-    p("- 承诺频率: 58% (Pool≥2天) | defer率: 42%")
-    p("- S★+精度: **45.9%** (原42.4%, +3.6pp)")
-    p("- 全miss率: **16%** (原37%, -22pp)")
-    p()
-    p("**校准质量**: MACE=0.033 (良好, <0.05阈值)")
-    p()
-    p("**信号交互分析** (shapiq 2×2, v4.9.0):")
-    p("- 最强协同: 校准×稳定度(+5.6%), 共识×统计(+5.0%), 校准×统计(+3.9%)")
-    p("- 所有15对维度均为正向协同(无冗余) → 当前多层架构合理")
-    p()
-    p(f"> LOO消融确认CM_qmean_ge7/CM_q0.5_ge7为关键信号(Gate=1.0)")
-    p(f"> 详细实验: Tools/engine_improvement_experiment.py, Tools/arxiv_methods_experiment.py")
+    # Section 10 (Conformal置信分析, v4.8.1) 已删除: 全节为样本内字面量 (S★+ 42~50%), 与本报告 §5
+    # 对同一批层级的实算结果矛盾. 节号不重排 (§12 由 update_we_viewer.py 追加).
 
     # Section 11: 稳定选号池 (v6.9.0: E18 A~H 八组已退役 — 23天前向 13.0% ≈ 随机 10.6%)
+    p("---")
     p()
     p("## 11. 稳定选号池 (WE10 + Pool-20 + S5 + Formula)")
     p()
-    from Tools.we_grid_picker import (render_matrix_markdown,
-        pick_pool_topN, pick_we_fixed10)
+    from Tools.we_grid_picker import (
+        render_matrix_markdown,
+        pick_pool_topN,
+        pick_we_fixed10,
+    )
+
     group_nums_dict = {}
 
-    p("**WE/Pool 选号 (历史声称 + 前向稳定)**")
+    p("**WE/Pool 选号**")
     p()
     we10 = pick_we_fixed10(target_date)
     if we10:
-        we10_nums = sorted(pi['number'] for pi in we10)
-        group_nums_dict['WE10'] = we10_nums
-        p(f"- **WE固定10**: {', '.join(f'{n:02d}' for n in we10_nums)} → 10中7每34天, 10中5每8天")
+        we10_nums = sorted(pi["number"] for pi in we10)
+        group_nums_dict["WE10"] = we10_nums
+        p(f"- **WE固定10**: {', '.join(f'{n:02d}' for n in we10_nums)}")
     p10 = pick_pool_topN(target_date, N=10)
     if p10:
-        p10_nums = sorted(pi['number'] for pi in p10)
-        group_nums_dict['P10'] = p10_nums
-        p(f"- **Pool-20→10**: {', '.join(f'{n:02d}' for n in p10_nums)} → 10中5每6天")
+        p10_nums = sorted(pi["number"] for pi in p10)
+        group_nums_dict["P10"] = p10_nums
+        p(f"- **Pool-20→10**: {', '.join(f'{n:02d}' for n in p10_nums)}")
     p()
     # v6.2.0: WE固定18格子详情 + 公式V2/V3选号池
     _show_fixed_cells_and_formulas(p, target_date)
@@ -2970,7 +3271,7 @@ def generate_report(target_date, save=True):
     # v6.3.0: E14密度策略S5
     s5_nums = _show_density_strategy_s5(p, target_date, df, target_cols)
     if s5_nums:
-        group_nums_dict['S5_density'] = s5_nums
+        group_nums_dict["S5_density"] = s5_nums
 
     # WE 分位矩阵
     matrix_md = render_matrix_markdown(target_date)
@@ -2980,74 +3281,99 @@ def generate_report(target_date, save=True):
         p(matrix_md)
         p()
 
-    p("### 实测稳定的 2-号/3-号组合")
-    p()
-    p("| 策略 | 精度/密度 | 来源 |")
-    p("|------|----------|------|")
-    p("| S5c密度 D-1 | 27.95% (p=0.002) pool≈8.7 | E17/E23 walk-forward |")
-    p("| q0.8∩top10列 | 26.7% pool≈7.4 | E23 dedup+D1 |")
-    p("| CM_q0.6_ge8 | 50.0% (n=43, 稀有) | 111天全量审计 |")
-    p()
-    p("> v6.9.0 退役: E18 A~H 八组选3 / 选4/5/6 已从日报删除. 23 天前向 13.0% ≈ 随机基线 10.6%, 声称 45.3% 为 in-sample 最优分组搜索偏差.")
+    # "实测稳定的 2-号/3-号组合"表已删除: 三行 (27.95% / 26.7% / 50.0%) 均为写死的样本内字面量, 非当日计算
+    p(
+        "> v6.9.0 退役: E18 A~H 八组选3 / 选4/5/6 已从日报删除. 23 天前向 13.0% ≈ 随机基线 10.6%, 声称 45.3% 为 in-sample 最优分组搜索偏差."
+    )
     p()
 
     # v4.12.0 退役: E48 位置模板池 (position_templates) — 已从日报删除
     # 原因: 150 天验证 lift 95%CI 含 1.0 不显著 + 用户决定聚焦 LSTM/xLSTM 家族
-    _tpl_export_10: list[dict] = []
-    _tpl_export_9: list[dict] = []
 
     # E49+E50+E51 calibrated_combo (N=10 + N=9 with q0.6_ge8 baseline post-diversification)
     from Tools.we_grid_picker import pick_calibrated_combo as _pcc
+
     # E51 finding: post-diversification all thresholds converged → revert to q0.6_ge8
-    _cc_groups = _pcc(target_date, budget=25, N=10, df=df, target_cols=target_cols,
-                       cm_quantile="0.6", cm_threshold=8)
-    _cc_groups_n9 = _pcc(target_date, budget=25, N=9, df=df, target_cols=target_cols,
-                          cm_quantile="0.6", cm_threshold=8)
+    _cc_groups = _pcc(
+        target_date,
+        budget=25,
+        N=10,
+        df=df,
+        target_cols=target_cols,
+        cm_quantile="0.6",
+        cm_threshold=8,
+    )
+    _cc_groups_n9 = _pcc(
+        target_date,
+        budget=25,
+        N=9,
+        df=df,
+        target_cols=target_cols,
+        cm_quantile="0.6",
+        cm_threshold=8,
+    )
     _cc_export = []
     _cc_export_n9 = []
     if _cc_groups_n9:
-        _cm_active_9 = sum(1 for g in _cc_groups_n9 if g.get('cm_count', 0) > 0)
-        p(f"#### 选9 calibrated_combo q0.6_ge8 (E51 winner, lift **2.32×** ★★★) — {len(_cc_groups_n9)} 组 × 9")
+        _cm_active_9 = sum(1 for g in _cc_groups_n9 if g.get("cm_count", 0) > 0)
+        p(f"#### 选9 calibrated_combo q0.6_ge8 — {len(_cc_groups_n9)} 组 × 9")
         p()
         p(f"今日 CM 活跃组数 {_cm_active_9}/{len(_cc_groups_n9)}")
         p()
         p("| # | 源期 | CM | 9 号码 |")
         p("|---|------|-----|--------|")
         for i, g in enumerate(_cc_groups_n9, 1):
-            cm_mark = '★' * min(g.get('cm_count', 0), 3) or '—'
-            nums_str = ', '.join(f"{n:02d}" for n in g['numbers'])
+            cm_mark = "★" * min(g.get("cm_count", 0), 3) or "—"
+            nums_str = ", ".join(f"{n:02d}" for n in g["numbers"])
             p(f"| {i:02d} | {g['source_date']} | {cm_mark} | {nums_str} |")
         p()
-        all_nums_n9 = sorted({n for g in _cc_groups_n9 for n in g['numbers']})
-        p(f"**并集池**: {len(all_nums_n9)} 个号码 | {', '.join(f'{n:02d}' for n in all_nums_n9)}")
+        all_nums_n9 = sorted({n for g in _cc_groups_n9 for n in g["numbers"]})
+        p(
+            f"**并集池**: {len(all_nums_n9)} 个号码 | {', '.join(f'{n:02d}' for n in all_nums_n9)}"
+        )
         p()
-        _cc_export_n9 = [{'source_date': g['source_date'], 'numbers': g['numbers'],
-                          'cm_count': g.get('cm_count', 0)} for g in _cc_groups_n9]
+        _cc_export_n9 = [
+            {
+                "source_date": g["source_date"],
+                "numbers": g["numbers"],
+                "cm_count": g.get("cm_count", 0),
+            }
+            for g in _cc_groups_n9
+        ]
 
     if _cc_groups:
-        cm_active = sum(1 for g in _cc_groups if g.get('cm_count', 0) > 0)
-        p(f"#### 选10 calibrated_combo q0.6_ge8 (E51 等价基线) — {len(_cc_groups)} 组 × 10 (lift 1.05×, tail 7.53×)")
+        cm_active = sum(1 for g in _cc_groups if g.get("cm_count", 0) > 0)
+        p(f"#### 选10 calibrated_combo q0.6_ge8 — {len(_cc_groups)} 组 × 10")
         p()
         p(f"模板 ∪ CM_q0.6_ge8 信号 (今日 CM 活跃组数 {cm_active}/{len(_cc_groups)})")
         p()
         p("| # | 源期 | CM | 10 号码 |")
         p("|---|------|-----|--------|")
         for i, g in enumerate(_cc_groups, 1):
-            cm_mark = '★' * min(g.get('cm_count', 0), 3) or '—'
-            nums_str = ', '.join(f"{n:02d}" for n in g['numbers'])
+            cm_mark = "★" * min(g.get("cm_count", 0), 3) or "—"
+            nums_str = ", ".join(f"{n:02d}" for n in g["numbers"])
             p(f"| {i:02d} | {g['source_date']} | {cm_mark} | {nums_str} |")
         p()
-        all_nums_cc = sorted({n for g in _cc_groups for n in g['numbers']})
-        p(f"**并集池**: {len(all_nums_cc)} 个号码 | {', '.join(f'{n:02d}' for n in all_nums_cc)}")
+        all_nums_cc = sorted({n for g in _cc_groups for n in g["numbers"]})
+        p(
+            f"**并集池**: {len(all_nums_cc)} 个号码 | {', '.join(f'{n:02d}' for n in all_nums_cc)}"
+        )
         p()
-        _cc_export = [{'source_date': g['source_date'], 'numbers': g['numbers'],
-                       'cm_count': g.get('cm_count', 0)} for g in _cc_groups]
+        _cc_export = [
+            {
+                "source_date": g["source_date"],
+                "numbers": g["numbers"],
+                "cm_count": g.get("cm_count", 0),
+            }
+            for g in _cc_groups
+        ]
 
     # v6.14.0: E53 Jackpot 组合池 (cell10 ∪ jack10)
     # 24 天回测: cell10 per-group tail lift 3.21× @≥7, jack10 3.92× @≥8;
     # 组合 150 组/天: P(≥7)=42% P(≥8)=8%. 与 LSTM 接近独立 (−0.06/+0.23).
     try:
         from Tools.jackpot_combo_tracker import render_markdown as _jc_md
+
         _jc_block = _jc_md(target_date)
         if _jc_block:
             p(_jc_block)
@@ -3072,21 +3398,8 @@ def generate_report(target_date, save=True):
         p(f"> (high_prob_picker error: {_hp_err})")
         p()
 
-    if _tpl_export_10 or _tpl_export_9 or _cc_export or _cc_export_n9:
-        p("> **E48b + E49 + E50 + E51 综合 (150 天 × 1000 bootstrap)**:")
-        p("> - **🥇 N=9 calibrated_combo q0.6_ge8: lift 2.32×, CI [0.72, 4.78] (E51 winner ★★★)**")
-        p("> - N=10 calibrated_combo (任意阈值 post-diversification): lift 1.05×, tail lift 7.53×")
-        p("> - N=10 first: lift 1.02× (CI [0.44, 1.75]); N=9 first: lift 1.70× (CI [0.62, 3.59])")
-        p("> - N=10 B=100/150 first: lift 0.70/0.63 显著负, 大预算有害")
-        p("> - **🚨 月度漂移 (E51 D)**: chunk 2 (2025-12 ~ 2026-02 50天) 显著负 lift 0.39×, 策略非平稳")
-        p("> - 信号融合 (E50 F2-F6, E51 C1-C2) 全部 < baseline; ensemble split 显著负")
-        p("> - DOW: Sunday lift 2.36× (1 jackpot 主导), Tue/Wed/Thu/Fri/Sat 均显著 < 1")
-        p("> - 多策略 (E49): freq_vote/recency/intersection lift 0.24-0.59 显著负 (摧毁多样性)")
-        p("> ⚠ **diversification fix (2026-04-18)**: 修复后 q0.6/q0.7/q0.8 阈值差异消失, 一律 lift 1.05")
-        p("> 🎯 **核心洞见**: KL8 57.5% 返奖率天花板; **N=9 calibrated_combo 是当前最强 (lift 2.32×)** 但 CI 宽")
-        p("> 📦 **建议使用**: 选10 first ¥50 + 选9 first ¥50 + N=10 cc ¥50 + **N=9 cc ¥50 = ¥200/天**")
-        p("> 📚 完整: `experiments/e48b_/e49_/e50_/e51_results/`")
-        p()
+    # "E48b+E49+E50+E51 综合"引用块已删除: lift 2.32× 等为样本内字面量 (隐含返奖率 >100%),
+    # 前向 4,150 注均值 2.207/9 低于随机 2.25; 一并删除星级与 ¥200/天 投注建议. 上方号码组仍按今日数据计算.
 
     # v4.12.0: position_templates 已退役, 旧变量名移除以避免引用错误
     # (`_tpl_groups_10` / `_tpl_groups_9` 不再生成)
@@ -3097,12 +3410,14 @@ def generate_report(target_date, save=True):
         os.makedirs(out_dir, exist_ok=True)
 
         report_path = out_dir / "PRECISION_REPORT.md"
-        with open(report_path, 'w', encoding='utf-8') as f:
-            f.write('\n'.join(report_lines))
+        with open(report_path, "w", encoding="utf-8") as f:
+            f.write("\n".join(report_lines))
 
         # S+级 = S级 + 三层过滤补充
-        s_plus_nums = sorted(set(n for n, _, _, _ in sel['S']) |
-                             set(n for n, _, _, _ in sel.get('S_filter', [])))
+        s_plus_nums = sorted(
+            set(n for n, _, _, _ in sel["S"])
+            | set(n for n, _, _, _ in sel.get("S_filter", []))
+        )
 
         # v6.9.0: allhit tracker (A~H 八组) 已退役 — E18 声称 45.3% vs 前向 13%, ≈ 随机
         # 仅保留 WE10/P10/S5 作为"稳定选号池"追踪, 不再写入 A~H/4A/4B/5/6
@@ -3114,104 +3429,133 @@ def generate_report(target_date, save=True):
 
         today_groups = {}
         we10_t = pick_we_fixed10(target_date)
-        if we10_t: today_groups['WE10'] = sorted(p['number'] for p in we10_t)
+        if we10_t:
+            today_groups["WE10"] = sorted(p["number"] for p in we10_t)
         p10_t = pick_pool_topN(target_date, N=10)
-        if p10_t: today_groups['P10'] = sorted(p['number'] for p in p10_t)
-        if s5_nums: today_groups['S5'] = s5_nums
+        if p10_t:
+            today_groups["P10"] = sorted(p["number"] for p in p10_t)
+        if s5_nums:
+            today_groups["S5"] = s5_nums
 
-        ah_tracker['pending'] = {'date': target_date, 'groups': today_groups}
-        if 'start_date' not in ah_tracker:
-            ah_tracker['start_date'] = target_date
-        with open(ah_tracker_path, 'w') as f:
+        ah_tracker["pending"] = {"date": target_date, "groups": today_groups}
+        if "start_date" not in ah_tracker:
+            ah_tracker["start_date"] = target_date
+        with open(ah_tracker_path, "w") as f:
             json.dump(ah_tracker, f, indent=2, ensure_ascii=False)
 
         # 矩阵数据用于前日验证 (v6.9.0: today_groups 现仅含 WE10/P10/S5)
         from Tools.we_grid_picker import _load_we_matrix
+
         we_matrix_raw = _load_we_matrix(target_date)
         grid_picks_data = {
-            'stable_groups': today_groups,
-            'matrix': we_matrix_raw,
+            "stable_groups": today_groups,
+            "matrix": we_matrix_raw,
         }
 
         json_output = {
-            'date': target_date,
-            'engine': ENGINE_ID,
-            'version': ENGINE_VERSION,
+            "date": target_date,
+            "engine": ENGINE_ID,
+            "version": ENGINE_VERSION,
             # v4.8.0: 元数据增强
-            'data_date': train_df['date'].max().strftime('%Y-%m-%d') if len(train_df) > 0 else None,
-            'generated_at': datetime.now().strftime('%Y-%m-%dT%H:%M:%S'),
-            'pool_size': len(s_star_plus_nums),
-            'confidence_level': (
-                'very_high' if len(s_star_plus_nums) >= 2 and sweet_count > 0
-                else 'high' if len(s_star_plus_nums) >= 3
-                else 'medium' if len(s_star_plus_nums) >= 2
-                else 'low' if len(s_star_plus_nums) == 1
-                else 'none'
+            "data_date": train_df["date"].max().strftime("%Y-%m-%d")
+            if len(train_df) > 0
+            else None,
+            "generated_at": datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
+            "pool_size": len(s_star_plus_nums),
+            "confidence_level": (
+                "very_high"
+                if len(s_star_plus_nums) >= 2 and sweet_count > 0
+                else "high"
+                if len(s_star_plus_nums) >= 3
+                else "medium"
+                if len(s_star_plus_nums) >= 2
+                else "low"
+                if len(s_star_plus_nums) == 1
+                else "none"
             ),
-            'pool1_defer': False,  # v6.1.0: 无条件部署, 永不defer
-            'low_confidence_day': len(s_star_plus_nums) <= 1,  # 信息性标记
-            'deployment_mode': DEPLOYMENT_MODE,
-            'hit_streak': _hit_streak,
-            'high_confidence_day': _hit_streak >= 3,
-            'today_confidence': _conf_label,  # v6.6.0: ★★/★/○
-            'cq_rt_ge9_status': {
-                'p_60d': _cq_rt_p,
-                'downweighted': _cq_rt_downweighted,
-                'effective_weight': 0.5 if _cq_rt_downweighted else 2.8,
+            "pool1_defer": False,  # v6.1.0: 无条件部署, 永不defer
+            "low_confidence_day": len(s_star_plus_nums) <= 1,  # 信息性标记
+            "deployment_mode": DEPLOYMENT_MODE,
+            "hit_streak": _hit_streak,
+            "high_confidence_day": _hit_streak >= 3,
+            "today_confidence": _conf_label,  # v6.6.0: ★★/★/○
+            "cq_rt_ge9_status": {
+                "p_60d": _cq_rt_p,
+                "downweighted": _cq_rt_downweighted,
+                "effective_weight": 0.5 if _cq_rt_downweighted else 2.8,
             },
-            'signal_health': _shm_json(_signal_health),
-            'miss_risk_factors': (
-                [f for f in [
-                    'Pool≤1' if len(s_star_plus_nums) <= 1 else None,
-                    '无甜蜜区' if sweet_count == 0 else None,
-                    '周末' if datetime.strptime(target_date, '%Y-%m-%d').weekday() >= 5 else None,
-                ] if f is not None]
+            "signal_health": _shm_json(_signal_health),
+            "miss_risk_factors": (
+                [
+                    f
+                    for f in [
+                        "Pool≤1" if len(s_star_plus_nums) <= 1 else None,
+                        "无甜蜜区" if sweet_count == 0 else None,
+                        "周末"
+                        if datetime.strptime(target_date, "%Y-%m-%d").weekday() >= 5
+                        else None,
+                    ]
+                    if f is not None
+                ]
             ),
-            'tier_S_star': sorted(n for n, _, _, _ in sel.get('S_star', [])),
-            'tier_S_star_plus': sorted(
-                set(n for n, _, _, _ in sel.get('S_star', [])) |
-                set(n for n, _, _, _ in sel.get('S_star_supplement', []))),
-            'tier_S_star_sweet': sel.get('S_star_sweet', []),
-            'tier_S_star_hv': sel.get('S_star_hv', []),  # v4.8.0: S★+ ∩ votes≥25
+            "tier_S_star": sorted(n for n, _, _, _ in sel.get("S_star", [])),
+            "tier_S_star_plus": sorted(
+                set(n for n, _, _, _ in sel.get("S_star", []))
+                | set(n for n, _, _, _ in sel.get("S_star_supplement", []))
+            ),
+            "tier_S_star_sweet": sel.get("S_star_sweet", []),
+            "tier_S_star_hv": sel.get("S_star_hv", []),  # v4.8.0: S★+ ∩ votes≥25
             # cfm_top5/top10 已于 v6.8.0 退役 (40天前向 22.7% < 25% 基线)
-            'tier_S_star_fall': sorted(n for n in (
-                set(n for n, _, _, _ in sel.get('S_star', [])) |
-                set(n for n, _, _, _ in sel.get('S_star_supplement', [])))
-                if sel.get('vote_annotations', {}).get(n, {}).get('contrarian')),
-            'tier_S': sorted(n for n, _, _, _ in sel['S']),
-            'tier_S_plus': s_plus_nums,
-            'tier_S_filter': sorted(n for n, _, _, _ in sel.get('S_filter', [])),
-            'tier_A': sorted(n for n, _, _, _ in sel['A']),
-            'tier_B': sorted(n for n, _, _, _ in sel['B']),
-            'top5': sorted(n for n, _ in sel['all_sorted'][:5]),
-            'top10': sorted(n for n, _ in sel['all_sorted'][:10]),
-            'top20': sorted(n for n, _ in sel['all_sorted'][:20]),
-            'avoid': sel['avoid'],
-            'avoid_cal': sel.get('avoid_cal', sel['avoid']),
-            'avoid_hv_falling': sel.get('avoid_hv_falling', []),
-            'vote_annotations': {str(k): v for k, v in sel.get('vote_annotations', {}).items()},
-            'grid_picks': grid_picks_data,
+            "tier_S_star_fall": sorted(
+                n
+                for n in (
+                    set(n for n, _, _, _ in sel.get("S_star", []))
+                    | set(n for n, _, _, _ in sel.get("S_star_supplement", []))
+                )
+                if sel.get("vote_annotations", {}).get(n, {}).get("contrarian")
+            ),
+            "tier_S": sorted(n for n, _, _, _ in sel["S"]),
+            "tier_S_plus": s_plus_nums,
+            "tier_S_filter": sorted(n for n, _, _, _ in sel.get("S_filter", [])),
+            "tier_A": sorted(n for n, _, _, _ in sel["A"]),
+            "tier_B": sorted(n for n, _, _, _ in sel["B"]),
+            "top5": sorted(n for n, _ in sel["all_sorted"][:5]),
+            "top10": sorted(n for n, _ in sel["all_sorted"][:10]),
+            "top20": sorted(n for n, _ in sel["all_sorted"][:20]),
+            "avoid": sel["avoid"],
+            "avoid_cal": sel.get("avoid_cal", sel["avoid"]),
+            "avoid_hv_falling": sel.get("avoid_hv_falling", []),
+            "vote_annotations": {
+                str(k): v for k, v in sel.get("vote_annotations", {}).items()
+            },
+            "grid_picks": grid_picks_data,
             # v4.12.0: position_templates 已退役 (E48), 不再写入 daily_report.json
             # v6.11.0: E49 calibrated_combo (P=25, N=10) — tail lift 7.32× ★
-            'calibrated_combo': _cc_export,
+            "calibrated_combo": _cc_export,
             # v6.13.0: E51 N=9 calibrated_combo — lift 2.32× ★★★ winner
-            'calibrated_combo_n9': _cc_export_n9,
+            "calibrated_combo_n9": _cc_export_n9,
             # v6.9.0: allhit / cross_model_allhit_* 已退役 (E18 A~H 八组前向 13% ≈ 随机)
-            'tier_rules': {
-                'S': describe_tier_rule('S'),
-                'A': describe_tier_rule('A'),
+            "tier_rules": {
+                "S": describe_tier_rule("S"),
+                "A": describe_tier_rule("A"),
             },
-            'backtest_periods': BACKTEST_WINDOW_PERIODS,
-            'backtest_start': backtest_window['start_date'],
-            'backtest_end': backtest_window['end_date'],
+            "backtest_periods": BACKTEST_WINDOW_PERIODS,
+            "backtest_start": backtest_window["start_date"],
+            "backtest_end": backtest_window["end_date"],
         }
         # v6.14.0: E53 Jackpot 组合池 tracker (cell10 ∪ jack10, 150 组/天)
         try:
-            from Tools.jackpot_combo_tracker import today_pool_info as _jc_pool, update_tracker as _jc_update
-            json_output['jackpot_combo_pool'] = _jc_pool(target_date)
-            json_output['jackpot_combo_history'] = _jc_update(target_date).get('summary', {})
+            from Tools.jackpot_combo_tracker import (
+                today_pool_info as _jc_pool,
+                update_tracker as _jc_update,
+            )
+
+            json_output["jackpot_combo_pool"] = _jc_pool(target_date)
+            json_output["jackpot_combo_history"] = _jc_update(target_date).get(
+                "summary", {}
+            )
         except Exception as _jc_e:
-            json_output['jackpot_combo_error'] = str(_jc_e)
+            json_output["jackpot_combo_error"] = str(_jc_e)
 
         # v6.15.0: E54 变长高概率号码池 (strict/moderate/Bonferroni)
         try:
@@ -3219,22 +3563,22 @@ def generate_report(target_date, save=True):
             if hp_json_path.exists():
                 with open(hp_json_path) as _hpf:
                     _hp_report = json.load(_hpf)
-                json_output['high_prob_pool'] = {
-                    'strict': _hp_report.get('strict', []),
-                    'strict_bonferroni': _hp_report.get('strict_bonferroni', []),
-                    'moderate': _hp_report.get('moderate', []),
-                    'top20_fallback': _hp_report.get('top20_fallback', []),
-                    'confidence_tag': _hp_report.get('confidence_tag'),
-                    'num_predictors': _hp_report.get('num_predictors'),
-                    'alpha_strict': _hp_report.get('alpha_strict'),
-                    'alpha_bonferroni': _hp_report.get('alpha_bonferroni'),
-                    'lookback': _hp_report.get('lookback'),
+                json_output["high_prob_pool"] = {
+                    "strict": _hp_report.get("strict", []),
+                    "strict_bonferroni": _hp_report.get("strict_bonferroni", []),
+                    "moderate": _hp_report.get("moderate", []),
+                    "top20_fallback": _hp_report.get("top20_fallback", []),
+                    "confidence_tag": _hp_report.get("confidence_tag"),
+                    "num_predictors": _hp_report.get("num_predictors"),
+                    "alpha_strict": _hp_report.get("alpha_strict"),
+                    "alpha_bonferroni": _hp_report.get("alpha_bonferroni"),
+                    "lookback": _hp_report.get("lookback"),
                 }
         except Exception as _hp_e:
-            json_output['high_prob_error'] = str(_hp_e)
+            json_output["high_prob_error"] = str(_hp_e)
 
         json_path = out_dir / "daily_report.json"
-        with open(json_path, 'w') as f:
+        with open(json_path, "w") as f:
             json.dump(json_output, f, indent=2, ensure_ascii=False)
 
         print(f"\n  Saved: {report_path}")
@@ -3243,6 +3587,7 @@ def generate_report(target_date, save=True):
         # v5.0.2: Grid Matrix 图像
         try:
             from Tools.we_grid_picker import render_matrix_image
+
             # 今日全中号码标注
             union_nums = set()
             for nums in today_groups.values():
@@ -3251,18 +3596,23 @@ def generate_report(target_date, save=True):
             render_matrix_image(
                 target_date,
                 picked_nums=union_nums,
-                picked_10=set(today_groups.get('A', [])),
-                avoid=sel['avoid'],
-                save_path=str(grid_img_path)
+                picked_10=set(today_groups.get("A", [])),
+                avoid=sel["avoid"],
+                save_path=str(grid_img_path),
             )
             print(f"  Saved: {grid_img_path}")
 
             # 前日验证图
             if verify_date and verify_data and verify_actual:
-                prev_groups = verify_data.get('allhit_groups', verify_data.get('grid_picks', {}).get('allhit_groups', {}))
+                prev_groups = verify_data.get(
+                    "allhit_groups",
+                    verify_data.get("grid_picks", {}).get("allhit_groups", {}),
+                )
                 if prev_groups:
                     prev_union = set()
-                    for nums in (prev_groups.values() if isinstance(prev_groups, dict) else []):
+                    for nums in (
+                        prev_groups.values() if isinstance(prev_groups, dict) else []
+                    ):
                         prev_union |= set(nums) if isinstance(nums, list) else set()
                     if prev_union:
                         verify_img_dir = PRED_DIR / verify_date
@@ -3271,9 +3621,11 @@ def generate_report(target_date, save=True):
                             verify_date,
                             actual_nums=verify_actual,
                             picked_nums=prev_union,
-                            picked_10=set(prev_groups.get('A', prev_groups.get('grid_10', []))),
-                            avoid=verify_data.get('avoid', []),
-                            save_path=str(verify_img_path)
+                            picked_10=set(
+                                prev_groups.get("A", prev_groups.get("grid_10", []))
+                            ),
+                            avoid=verify_data.get("avoid", []),
+                            save_path=str(verify_img_path),
                         )
                         print(f"  Saved: {verify_img_path} (verified)")
         except Exception as e:
@@ -3284,12 +3636,15 @@ def generate_report(target_date, save=True):
 
 if __name__ == "__main__":
     import argparse
-    parser = argparse.ArgumentParser(description=f'KL8 准确率优先选号引擎 {ENGINE_VERSION}')
-    parser.add_argument('--date', type=str, default=None)
-    parser.add_argument('--backtest', action='store_true')
-    parser.add_argument('--backtest-start', type=str, default=None)
-    parser.add_argument('--backtest-periods', type=int, default=BACKTEST_WINDOW_PERIODS)
-    parser.add_argument('--verbose', '-v', action='store_true')
+
+    parser = argparse.ArgumentParser(
+        description=f"KL8 准确率优先选号引擎 {ENGINE_VERSION}"
+    )
+    parser.add_argument("--date", type=str, default=None)
+    parser.add_argument("--backtest", action="store_true")
+    parser.add_argument("--backtest-start", type=str, default=None)
+    parser.add_argument("--backtest-periods", type=int, default=BACKTEST_WINDOW_PERIODS)
+    parser.add_argument("--verbose", "-v", action="store_true")
     args = parser.parse_args()
 
     if args.backtest:
@@ -3307,6 +3662,6 @@ if __name__ == "__main__":
         target_date = args.date
         if target_date is None:
             df, _ = load_data()
-            latest = df['date'].max()
-            target_date = (latest + timedelta(days=1)).strftime('%Y-%m-%d')
+            latest = df["date"].max()
+            target_date = (latest + timedelta(days=1)).strftime("%Y-%m-%d")
         generate_report(target_date)

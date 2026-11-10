@@ -439,7 +439,7 @@ def run_predictions(
             bar = "█" * c
             f.write(f"| {n:02d} | {c}/{len(results)} {bar} |\n")
 
-        # ---------- Top-3 historical + day-level consensus diagnostic ----------
+        # ---------- Day-level consensus diagnostic ----------
         n_cfg = len(results)
 
         # Pairwise overlap across configs (symmetric, 20-number sets)
@@ -454,74 +454,12 @@ def run_predictions(
         hi_cons_thresh = max(1, int(n_cfg * 0.75))
         hi_cons = sum(1 for _, c in all_preds.items() if c >= hi_cons_thresh)
 
-        # 24天回测经验阈值 (bootstrap, grand mean ge8 rate = 9.78%):
-        # 聚集日 pairwise_mean >= 8.5 → 期望 5+ configs >= 8
-        # 标准日 pairwise_mean 7-8.5 → 期望 1-3 configs >= 8
-        # 低共识日 pairwise_mean < 7 → 期望 0-2 configs >= 8
-        if pairwise_mean >= 8.5:
-            tier = "🟢 聚集日 — 历史类似日 ≥8 命中期望 5+ configs"
-        elif pairwise_mean >= 7.0:
-            tier = "🟡 标准日 — 历史类似日 ≥8 命中期望 1-3 configs"
-        else:
-            tier = "🔴 低共识日 — 历史类似日 ≥8 命中期望 0-2 configs (运气主导)"
-
-        f.write("\n## 今日押注推荐 (基于 24 天实证 bootstrap)\n\n")
-        f.write("### 日级共识诊断\n\n")
-        f.write(f"- 40 配置**完全共识**号码: **{full_cons}** 个 (历史中位数 0)\n")
+        # Descriptive only: config agreement is a property of the models, not of
+        # the draw, so no tier or betting advice is derived from it.
+        f.write("\n### 日级共识诊断\n\n")
+        f.write(f"- {n_cfg} 配置**完全共识**号码: **{full_cons}** 个\n")
         f.write(f"- ≥{hi_cons_thresh}/{n_cfg} **高共识**号码: **{hi_cons}** 个\n")
-        f.write(f"- 配置**两两重叠均值**: **{pairwise_mean:.1f}/20** (聚集日 ≥8.5)\n")
-        f.write(f"- **今日分级**: {tier}\n\n")
-
-        # Top-3 historical (p<0.05 significant), with empirical rates
-        top3 = [
-            ("h512_w50", "27.3%", "4.5%", "p=0.014 **"),
-            ("h512_w15", "25.0%", "12.5%", "p=0.027 **"),
-            ("h256_w10", "20.8%", "0.0%", "p=0.088 *"),
-        ]
-        f.write("### Top-3 历史显著配置 (24 天实证)\n\n")
-        f.write("| 配置 | ≥8 率 | ≥9 率 | 显著性 | 今日预测 |\n")
-        f.write("|------|------|------|--------|----------|\n")
-        for cfg, r8, r9, sig in top3:
-            preds_today = results.get(cfg)
-            if preds_today:
-                nums_str = ", ".join(f"{n:02d}" for n in preds_today)
-            else:
-                nums_str = "(未生成)"
-            f.write(f"| **{cfg}** | {r8} | {r9} | {sig} | {nums_str} |\n")
-
-        f.write(
-            "\n### Top-3 组合策略 (12/24 天 = 50.0% 至少一个 ≥8, 历史 mean_max=7.38)\n\n"
-        )
-        top3_keys = [k for k, *_ in top3 if k in results]
-        if top3_keys:
-            combined = set()
-            for k in top3_keys:
-                combined |= set(results[k])
-            f.write(
-                f"**3 config 并集** ({len(combined)} 个号码): {', '.join(f'{n:02d}' for n in sorted(combined))}\n\n"
-            )
-
-        # Top-5 for tail coverage
-        top5_keys = ["h512_w50", "h512_w15", "h256_w10", "h256_w20", "h64_w40"]
-        top5_present = [k for k in top5_keys if k in results]
-        if top5_present:
-            combined5 = set()
-            for k in top5_present:
-                combined5 |= set(results[k])
-            f.write(
-                "### Top-5 组合策略 (14/24 天 = 58.3% 至少一个 ≥8, +h256_w20+h64_w40 扩 ≥9 覆盖)\n\n"
-            )
-            f.write(
-                f"**5 config 并集** ({len(combined5)} 个号码): "
-                f"{', '.join(f'{n:02d}' for n in sorted(combined5))}\n\n"
-            )
-
-        f.write("### 铁律\n\n")
-        f.write("1. **昨天最佳 ≠ 今天最佳** (21 对连续日, 0% 重复, 反预测)\n")
-        f.write(
-            "2. **≥8 命中是日级别现象** (mean_hits vs ge8_count r=+0.86), 不是配置优劣\n"
-        )
-        f.write("3. **低共识日放弃单押**, 押 top-3/top-5 组合扩覆盖\n")
+        f.write(f"- 配置**两两重叠均值**: **{pairwise_mean:.1f}/20**\n")
 
         f.write("\n> LSTM仅作参考信号, 不保证预测精度。\n")
 

@@ -6,8 +6,9 @@ trend** of every method in ALL_METHODS_PREDICTIONS, surface the day's
 high-hitting methods (40%+), and combine them to chase 10+ hits while keeping a
 40%+ rate.
 
-What the full 141-day panel actually says (verified, no leakage — see
-``experiments/e110_hit_trend_picker``):
+What the full 141-day panel said when this was written (E110, 2026-06-03;
+verified, no leakage — see ``experiments/e110_hit_trend_picker``). The report
+itself prints the current panel length and pooled rate, not these figures:
 
   1. Pooled hit-rate over 18k (method,day) cells = 0.2488 ≈ 0.25 → KL8 numbers
      are ~i.i.d. Bernoulli(0.25).  (10th confirmation; E104-E109.)
@@ -52,6 +53,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+from fallback_aliases import is_fallback_copy
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_CSV = PROJECT_ROOT / "Data" / "kl8_data.csv"
@@ -159,6 +162,8 @@ def load_panel(
     ``per_day[date][method] = (pool, hits, size)`` for every date that has BOTH
     an ALL_METHODS_PREDICTIONS.json AND an actual draw (so it is scorable).
     Dates are sorted ascending.  No leakage: an undrawn 'today' is excluded.
+    Entries flagged by ``fallback_aliases.is_fallback_copy`` are dropped, so a
+    name is never scored on days when it carried another model's output.
     """
     draws = load_draws(data_csv)
     per_day: dict[str, dict[str, tuple[set[int], int, int]]] = {}
@@ -173,6 +178,8 @@ def load_panel(
             pool = _parse_pool(p.get("numbers", []))
             if len(pool) < 3:
                 continue
+            if is_fallback_copy(p["method"], d_name):
+                continue  # not that model's own fit on this day
             day[p["method"]] = (pool, len(draw & frozenset(pool)), len(pool))
         if day:
             per_day[d_name] = day
@@ -789,6 +796,15 @@ def build_recommendation(
         for t in hot[:25]
     ]
 
+    # Pooled per-number hit-rate over every (method, day) cell of the history.
+    cells = [cell for d in history for cell in per_day[d].values()]
+    pooled_numbers = sum(size for _pool, _hits, size in cells)
+    pooled_rate = (
+        round(sum(hits for _pool, hits, _size in cells) / pooled_numbers, 4)
+        if pooled_numbers
+        else None
+    )
+
     return {
         "date": target_date,
         "history_days": len(history),
@@ -797,7 +813,7 @@ def build_recommendation(
         "trend_window_k": k,
         "iid_baseline": BASELINE,
         "honesty": {
-            "pooled_rate": 0.2488,
+            "pooled_rate": pooled_rate,
             "forward_hot_next_day": "≈0.25 (hot does not predict tomorrow)",
             "conflict": "10+ hits and 40%+ density can coincide as tail events: "
             "P(>=10/20)≈0.474%, P(>=10/25)≈3.7% under the random baseline. "
@@ -848,9 +864,12 @@ def render_md(rec: dict) -> str:
         md.extend(tldr)
         md.append("")
 
+    pooled_rate = (rec.get("honesty") or {}).get("pooled_rate")
+    pooled_txt = f"池化命中率 {pooled_rate:.4f}. " if pooled_rate is not None else ""
     md.append(
-        "> ⚠️ **诚实声明 (141天全panel验证, 无泄漏)**: KL8 每号≈i.i.d. Bernoulli(0.25), "
-        "池化命中率 0.2488. **“近期热”不预测明天** (次日≈0.25). "
+        f"> ⚠️ **诚实声明 ({rec['history_days']}天全panel, 只用目标日之前的历史)**: "
+        f"KL8 每号≈i.i.d. Bernoulli(0.25), {pooled_txt}"
+        "**“近期热”不预测明天** (次日≈0.25). "
         "**“10+命中”与“40%+命中率”可以同时发生，但属于低频尾部事件**: "
         "20号池命中≥10的随机概率约0.474%（此时密度≥50%）；25号池命中≥10约3.7%。"
         "扩大池提高期望命中个数，但随机期望密度仍为25%。组合的价值=**扩池提升命中数** (E105 size 定律), "
@@ -1015,10 +1034,14 @@ def render_md(rec: dict) -> str:
             f"{r['rate_10']:.0%} | {r['rate_20']:.0%} | {r['arrow']} | "
             f"{r['streak_40']} | {last} |"
         )
+    dashboard = rec["trend_dashboard"]
+    top_txt = (
+        f"榜首方法近10期命中率为 {dashboard[0]['rate_10']:.0%}; " if dashboard else ""
+    )
     md.append(
-        "\n> 看板是**描述性**的 (它们最近打得好), 不是预测. 注意最热方法近期命中率也只 ~30% "
-        "(6/20), 远低于 40% — 单日 40%+ 的‘头条方法’是 485 个方法里取 max 的选择假象, "
-        "次日回落到 25%.\n"
+        f"\n> 看板是**描述性**的 (它们最近打得好), 不是预测. {top_txt}"
+        f"单日 40%+ 的‘头条方法’是 {rec['n_methods_today']} 个方法里"
+        "取 max 的选择假象, 次日回落到 25%.\n"
     )
 
     # E114: 45+ windowed-frequency tracker (week/2-week/month most-frequent) and
@@ -1049,7 +1072,7 @@ def render_md(rec: dict) -> str:
         f"- **遗漏号 (最久未出)**: {', '.join(str(n) for n in h['overdue_top12'])}"
     )
     md.append(
-        "\n> 冷热/遗漏在 141 天回测里**无方向性预测力** (E104/E109), 仅供在并集内需要删减时做"
+        "\n> 冷热/遗漏在历次回测里**无方向性预测力** (E104/E109), 仅供在并集内需要删减时做"
         "口味取舍 (例如想偏热则优先保热号). 不改变期望命中.\n"
     )
     return "\n".join(md)

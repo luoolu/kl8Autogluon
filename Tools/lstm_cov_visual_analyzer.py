@@ -13,7 +13,7 @@
      天数 (streak)、今日新进 (昨日不在) 与掉出。
   3. **多日交集**: 共识号的 2 日 / 3 日交集 (今日∩昨日∩前日)。
   4. **遗漏点 × 冷热叠加**: 共识号叠加近30期冷热带 + 近7期未出 (短冷) +
-     全史遗漏期数 — 其中 **共识∩近7期未出** 是回放中最亮的组合。
+     全史遗漏期数 — 其中 **共识∩近7期未出** 单列追踪 (仅作观察)。
   5. **热力图**: 80 号 × 最近 N 天的投票比例矩阵 PNG, 叠加实际开奖标记,
      肉眼看到的"横向亮带 + 命中点"在这里一览无余。
   6. **20 条位置曲线** (用户 follow-up): 把每期开奖 20 个号排序后视为
@@ -234,6 +234,19 @@ def binom_p_ge(n: int, k: int, p: float = BASELINE) -> float:
         lg = lgamma(n + 1) - lgamma(i + 1) - lgamma(n - i + 1)
         total += exp(lg + i * lp + (n - i) * lq)
     return min(total, 1.0)
+
+
+def bh_q_values(p_values: list[float]) -> list[float]:
+    """Benjamini–Hochberg q 值 (与输入同序): q_(i) = min_{j≥i} p_(j)·m/j, 上限 1."""
+    m = len(p_values)
+    order = sorted(range(m), key=lambda i: p_values[i])
+    q = [1.0] * m
+    running = 1.0
+    for rank in range(m, 0, -1):
+        idx = order[rank - 1]
+        running = min(running, p_values[idx] * m / rank)
+        q[idx] = running
+    return q
 
 
 # --------------------------------------------------------------------------- #
@@ -519,22 +532,30 @@ def render_md(
         "",
         "## 🎯 今日信号号码 (交点 / 多日交集 / 遗漏点 / 冷热叠加)",
         "",
-        "| 信号 | 今日号码 | 历史命中率 | 样本 n | 二项 p | 基线 |",
-        "|---|---|---:|---:|---:|---:|",
+        "| 信号 | 今日号码 | 历史命中率 | 样本 n | 二项 p | BH q | 基线 |",
+        "|---|---|---:|---:|---:|---:|---:|",
     ]
+    tested = [k for k in SIGNAL_ORDER if bt[k]["p_value"] is not None]
+    q_by_key = dict(zip(tested, bh_q_values([bt[k]["p_value"] for k in tested])))
     for key in SIGNAL_ORDER:
         st = bt[key]
         nums = sig.get(key, [])
         rate = f"{st['rate']:.1%}" if st["rate"] is not None else "—"
         pv = f"{st['p_value']:.3f}" if st["p_value"] is not None else "—"
+        qv = f"{q_by_key[key]:.3f}" if key in q_by_key else "—"
         lines.append(
-            f"| {key} | `{_fmt_nums(nums)}` | {rate} | {st['n']} | {pv} | 25% |"
+            f"| {key} | `{_fmt_nums(nums)}` | {rate} | {st['n']} | {pv} | {qv} | 25% |"
         )
-    star = sig.get("共识∩冷7(近7期未出)", [])
+    cold7_today = sig.get("共识∩冷7(近7期未出)", [])
     lines += [
         "",
-        f"**★ 今日「共识∩冷7」交点**: `{_fmt_nums(star)}` — 回放中最亮的组合 "
-        "(样本小, 持续追踪中); 肉眼在热力图上即 **青框落在横向亮带上的号**。",
+        "> 注: 逐日回放无泄漏, 但这些信号规则本身是看过同一段历史后挑出来的 "
+        "(规则选择在样本内), 各行不是独立检验; 且 "
+        f"{len(tested)} 行同时比较 — 「二项 p」未做多重比较校正, 「BH q」只校正"
+        "表内这几行 (Benjamini–Hochberg), 未计入当初挑选时试过的其它组合。",
+        "",
+        f"**今日「共识∩冷7」交点**: `{_fmt_nums(cold7_today)}` — 肉眼在热力图上即 "
+        "**青框落在横向亮带上的号**; 仅作观察, 不是概率优势。",
         "",
         "## 📋 今日逐号观察板 Top-20 (票数 × 连续共识天数 × 冷热/遗漏)",
         "",
@@ -547,7 +568,7 @@ def render_md(
             f"| **{r['number']:02d}** | {r['votes']} | {r['vote_frac']:.0%} "
             f"| {r['streak']}天 | {r['temp']} | {r['recent30']} "
             f"| {f'{gap}期' if gap is not None else '从未'} "
-            f"| {' '.join(r['tags']) or '—'} |"
+            f"| {' '.join(t.lstrip('★') for t in r['tags']) or '—'} |"
         )
     med = block.get("position_median") or []
     if med:

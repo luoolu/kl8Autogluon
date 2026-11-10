@@ -274,98 +274,58 @@ def compute_method_stats(
     )
 
 
-DENSITY_SOTA_KEYS = [
-    # E83 自适应 meta-selector (v4.35.0 新 SOTA, 优先展示)
-    (
-        "meta_K20_decay03_20 (E83c★★★★★ 新SOTA mean=6.41 density=32.1% P≥10=2.9%)",
-        "meta_K20_decay03_20",
-    ),
-    ("meta_K7_mean_20 (E83 P≥8=29.4% size=20)", "meta_K7_mean_20"),
-    ("meta_K10_mean_20 (E83 Pareto-dominant size=20)", "meta_K10_mean_20"),
-    ("meta_K7_pge8_20 (E83 P≥8 双轨)", "meta_K7_pge8_20"),
-    ("meta_K14_decay03_20 (E83c size=20)", "meta_K14_decay03_20"),
-    ("meta_K10_jackpot_20 (E83e jackpot-aware)", "meta_K10_jackpot_20"),
-    ("meta_regime_ag_20 (E83d AG-concentration regime)", "meta_regime_ag_20"),
-    ("meta_K7_mean_22 (E83 size=22 P≥7=52.9%)", "meta_K7_mean_22"),
-    # E82 AG-fusion (v4.34.0)
-    (
-        "ag_lstm_beta10_sel17_ov3_20 (E82 mode-A size=20 P≥8=23.5%)",
-        "ag_lstm_beta10_sel17_ov3_20",
-    ),
-    ("ag_blk3_core17_ag3_20 (E82c P≥9=8.8%)", "ag_blk3_core17_ag3_20"),
-    ("ag_blk3_core15_ag5_ov2_22 (E82c size=22 P≥8=29.4%)", "ag_blk3_core15_ag5_ov2_22"),
-    (
-        "ag_w_blk3_a05b15_sel17_ov5_22 (E82e weighted size=22)",
-        "ag_w_blk3_a05b15_sel17_ov5_22",
-    ),
-    # E84 triple fusion (v4.34.0)
-    (
-        "triple_lstmHeavy_sel17_ov3_20 (E84 LSTM+xLSTM+AG mean=6.09)",
-        "triple_lstmHeavy_sel17_ov3_20",
-    ),
-    ("triple_blk3_sel17_ov5_22 (E84 size=22 P≥8=23.5%)", "triple_blk3_sel17_ov5_22"),
-    # size=20 — 最高密度池 (长期命中率>30%)
-    (
-        "lstm_staple_b1_sel17_overdue3_20 (E81★★ size=20 密度31.0% mean=6.21)",
-        "lstm_staple_b1_sel17_overdue3_20",
-    ),
-    (
-        "lstm_staple_b1_sel18_overdue2_20 (E81 size=20 密度30.4%)",
-        "lstm_staple_b1_sel18_overdue2_20",
-    ),
-    (
-        "lstm_staple_b1_sel16_overdue4_20 (E81 size=20 密度30.3%)",
-        "lstm_staple_b1_sel16_overdue4_20",
-    ),
-    (
-        "lstm_blk3_sel15_overdue5_20 (E80/E81 size=20 密度30.1% P≥8=23.5%)",
-        "lstm_blk3_sel15_overdue5_20",
-    ),
-    (
-        "lstm_staple_b1_sel15_overdue5_20 (E79 size=20 密度30.0% P≥8=23.5%)",
-        "lstm_staple_b1_sel15_overdue5_20",
-    ),
-    # size=22
-    (
-        "lstm_staple_b075_sel15_overdue7_22 (E79 staple size=22 P≥8=32.4%)",
-        "lstm_staple_b075_sel15_overdue7_22",
-    ),
-    ("lstm_sel_prod_b5_22 (E78 prod-score size=22 mean=6.45)", "lstm_sel_prod_b5_22"),
-    # size=25
-    ("lstm_sel25_25 (E72★ P≥10=22.6%)", "lstm_sel25_25"),
-    ("lstm_sel22_overdue3_25 (E75★ mean=7.41)", "lstm_sel22_overdue3_25"),
-    ("lstm_sel_prod_b3_25 (E78 prod-score size=25 P≥8=41.9%)", "lstm_sel_prod_b3_25"),
-    # size=28
-    ("lstm_sel25_overdue3_28 (E76★ mean=7.88 P≥8=48.5%)", "lstm_sel25_overdue3_28"),
-    ("lstm_sel23_overdue5_28 (E76 P≥8=54.5%)", "lstm_sel23_overdue5_28"),
-    (
-        "lstm_staple_b075_sel21_overdue7_28 (E79 staple size=28 P≥8=61.8%)",
-        "lstm_staple_b075_sel21_overdue7_28",
-    ),
-    # size=30
-    ("lstm_sel27_overdue3_30 (E76★★ mean=8.33 P≥8=63.6%)", "lstm_sel27_overdue3_30"),
-    ("lstm_sel25_overdue5_30 (E76★★ mean=8.33 P≥8=60.6%)", "lstm_sel25_overdue5_30"),
-    (
-        "lstm_staple_b2_sel23_overdue7_30 (E79 staple size=30 P≥8=73.5%)",
-        "lstm_staple_b2_sel23_overdue7_30",
-    ),
-    # size=32
-    ("lstm_sel27_overdue5_32 (E77★ mean=8.85 P≥8=79.4%)", "lstm_sel27_overdue5_32"),
-    (
-        "lstm_staple_b075_sel25_overdue7_32 (E79 staple size=32 P≥10=38.2%)",
-        "lstm_staple_b075_sel25_overdue7_32",
-    ),
-    # size=35
-    ("lstm_sel30_overdue5_35 (E77★★★ mean=9.47 P≥8=85.3%)", "lstm_sel30_overdue5_35"),
-    (
-        "lstm_staple_b025_sel28_overdue7_35 (E79★★★ density size=35)",
-        "lstm_staple_b025_sel28_overdue7_35",
-    ),
-    (
-        "lstm_staple_b1_sel28_overdue7_35 (E79 jackpot size=35)",
-        "lstm_staple_b1_sel28_overdue7_35",
-    ),
-]
+# Display label == strategy name. The labels used to carry in-sample figures
+# ("P≥10=22.6%", "mean=6.45", "★★★") from the E72-E84 selection windows; the
+# exact null for a 25-number pool is P(≥10)=3.72%, so those numbers were the
+# selection, not the strategy. Only today's observed hits are shown now.
+_DENSITY_SOTA_STRATEGIES = (
+    # E83 meta-selector
+    "meta_K20_decay03_20",
+    "meta_K7_mean_20",
+    "meta_K10_mean_20",
+    "meta_K7_pge8_20",
+    "meta_K14_decay03_20",
+    "meta_K10_jackpot_20",
+    "meta_regime_ag_20",
+    "meta_K7_mean_22",
+    # E82 AG-fusion
+    "ag_lstm_beta10_sel17_ov3_20",
+    "ag_blk3_core17_ag3_20",
+    "ag_blk3_core15_ag5_ov2_22",
+    "ag_w_blk3_a05b15_sel17_ov5_22",
+    # E84 triple fusion
+    "triple_lstmHeavy_sel17_ov3_20",
+    "triple_blk3_sel17_ov5_22",
+    # size=20 (E79-E81)
+    "lstm_staple_b1_sel17_overdue3_20",
+    "lstm_staple_b1_sel18_overdue2_20",
+    "lstm_staple_b1_sel16_overdue4_20",
+    "lstm_blk3_sel15_overdue5_20",
+    "lstm_staple_b1_sel15_overdue5_20",
+    # size=22 (E78-E79)
+    "lstm_staple_b075_sel15_overdue7_22",
+    "lstm_sel_prod_b5_22",
+    # size=25 (E72/E75/E78)
+    "lstm_sel25_25",
+    "lstm_sel22_overdue3_25",
+    "lstm_sel_prod_b3_25",
+    # size=28 (E76/E79)
+    "lstm_sel25_overdue3_28",
+    "lstm_sel23_overdue5_28",
+    "lstm_staple_b075_sel21_overdue7_28",
+    # size=30 (E76/E79)
+    "lstm_sel27_overdue3_30",
+    "lstm_sel25_overdue5_30",
+    "lstm_staple_b2_sel23_overdue7_30",
+    # size=32 (E77/E79)
+    "lstm_sel27_overdue5_32",
+    "lstm_staple_b075_sel25_overdue7_32",
+    # size=35 (E77/E79)
+    "lstm_sel30_overdue5_35",
+    "lstm_staple_b025_sel28_overdue7_35",
+    "lstm_staple_b1_sel28_overdue7_35",
+)
+DENSITY_SOTA_KEYS = [(key, key) for key in _DENSITY_SOTA_STRATEGIES]
 
 
 def collect_density_sota_stats(
@@ -540,31 +500,35 @@ def render_markdown(
         )
 
     lines.append("")
-    # SOTA single-pool summary table — all density optimizer strategies
+    # Single-pool summary table — the listed density optimizer strategies
+    density_labels = {label for label, _ in DENSITY_SOTA_KEYS}
     sota_stats = [
         s
         for s in tracked_stats
         if s.n_groups == 1
-        and any(
-            tag in s.name
-            for tag in (
-                "E72",
-                "E75",
-                "E76",
-                "E77",
-                "E78",
-                "E79",
-                "E80",
-                "E81",
-                "E82",
-                "E83",
-                "E84",
-                "meta_",
+        and (
+            s.name in density_labels
+            or any(
+                tag in s.name
+                for tag in (
+                    "E72",
+                    "E75",
+                    "E76",
+                    "E77",
+                    "E78",
+                    "E79",
+                    "E80",
+                    "E81",
+                    "E82",
+                    "E83",
+                    "E84",
+                    "meta_",
+                )
             )
         )
     ]
     if sota_stats:
-        title = "## ★ SOTA 昨日验证摘要" + (
+        title = "## 策略池昨日命中摘要" + (
             "" if not fallback_used else " (低命中日, 展示前5)"
         )
         lines.append(title)
@@ -599,7 +563,8 @@ def render_markdown(
         "- `命中率` 为每组 hits/size 的平均；`vs基线` 是该平均相对随机 25% 的差 (pp = 百分点)。"
     )
     lines.append(
-        "- SOTA 策略为**单池** (组数=1), 来源: `lstm_density_optimizer.json` today_candidates."
+        "- 策略池为**单池** (组数=1), 来源: `lstm_density_optimizer.json` today_candidates; "
+        "只列昨日实际命中, 不附历史回测数字。"
     )
     return "\n".join(lines) + "\n"
 
@@ -848,9 +813,10 @@ def _top_methods_intersection_section(
     Takes the ``top_n`` highest hit-rate methods (identical pools deduped to a
     single vote), votes their numbers, and shows the numbers carried by ≥2
     distinct pools — the "high-density intersection" — together with how many
-    of them actually hit. Lets the user see, in retrospect, how good the
-    intersection of high-hit methods was, and thus judge the same construction
-    published forward-looking in TODAY_TOP_INTERSECTION.md.
+    of them actually hit. This is an ex-post count, not a validation: the pools
+    are picked by their hits on the very draw they are then scored on, so the
+    hit share is inflated by construction and says nothing about the
+    forward-looking construction in TODAY_TOP_INTERSECTION.md.
     """
     scored, _, _ = _scored_distinct_pools(yesterday_dir, actual)
     top = scored[: max(top_n, 0)]
@@ -877,7 +843,7 @@ def _top_methods_intersection_section(
         f"## \U0001f91d 高命中方法交集号码 (昨日 Top-{len(top)} 不同池)",
         "",
         f"> 昨日命中率最高的 {len(top)} 个不同池 (同池合并只计一票) "
-        "中被 ≥2 个池同时选中的号码 — 即理想的高密度交集号。"
+        "中被 ≥2 个池同时选中的号码 — 即高密度交集号。"
         "✅=实际命中。前瞻同构版见今日 TODAY_TOP_INTERSECTION.md。"
         "⚠️ 交集为事后描述; 逐号下期命中概率仍恒 25% (i.i.d.)。",
         "",
@@ -888,7 +854,8 @@ def _top_methods_intersection_section(
         cells.append(f"**{n:02d}**×{c}{mark}")
     lines.append("- 交集号码 (号×池数, 票数降序): " + ", ".join(cells))
     lines.append(
-        f"- 交集命中验证: **{len(hit_consensus)}/{len(consensus)}** "
+        "- 事后统计 (这些池是按昨日命中数挑出的, 不是验证): "
+        f"**{len(hit_consensus)}/{len(consensus)}** "
         f"({len(hit_consensus) / len(consensus):.0%}) 个交集号实际开出"
     )
     top3 = [(n, c) for n, c in consensus if c >= 3]

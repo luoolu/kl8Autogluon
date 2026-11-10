@@ -10,7 +10,8 @@
   用钱换概率, EV 不变 (KL8 返奖率 ~57.5%);
 - 本工具做三件事: ① 每档 k 给出当日单式推荐 (全方法投票 top-k, drop_yesterday,
   与 CONFIDENCE_CORE 同源); ② 给出全包池成本-概率表 (m 从 k 到 k+8);
-  ③ 用全部历史预测日做无泄漏回测, 展示该策略各命中数的真实频率 vs 理论值。
+  ③ 对全部历史预测日做快照回放 (回放各日目录里现存的预测快照, 并非前瞻封存),
+  展示该策略各命中数的频率 vs 理论值, 并给出对精确超几何零假设的 z 值。
 
 输出: Forecasted/kl8/<date>/PICK_K_PLANNER.md + pick_k_planner.json
 """
@@ -21,7 +22,7 @@ import argparse
 import json
 from collections import Counter
 from datetime import date
-from math import comb
+from math import comb, sqrt
 from pathlib import Path
 
 import pandas as pd
@@ -56,6 +57,19 @@ def hypergeom_pmf(x: int, m: int) -> float:
 def p_pool_at_least(k: int, m: int) -> float:
     """P(池内命中数 ≥ k) = 全包 C(m,k) 注时至少一注全中的概率."""
     return sum(hypergeom_pmf(x, m) for x in range(k, min(m, N_DRAWN) + 1))
+
+
+def null_mean_hits_z(k: int, mean_hits: float, n_days: int) -> float:
+    """z of a k-number pick's mean hits over ``n_days`` draws vs the exact null.
+
+    Hits of any fixed k-set are Hypergeom(80, 20, k): mean 0.25·k, variance
+    k·0.25·0.75·(80-k)/79 per draw; draws are independent, so the mean over
+    ``n_days`` has that variance divided by ``n_days``."""
+    if n_days <= 0:
+        return 0.0
+    rate = N_DRAWN / N_UNIVERSE
+    var = k * rate * (1 - rate) * (N_UNIVERSE - k) / (N_UNIVERSE - 1)
+    return (mean_hits - rate * k) / sqrt(var / n_days)
 
 
 # ---------------------------------------------------------------------------
@@ -112,15 +126,26 @@ def top_k(votes: Counter, k: int, exclude: frozenset[int]) -> list[int]:
 
 
 # ---------------------------------------------------------------------------
-# 无泄漏回测: 每个历史预测日的 vote-top-k (drop_yesterday) 命中分布
+# 快照回放: 每个历史预测日的 vote-top-k (drop_yesterday) 命中分布.
+# 回放的是各日目录里现存的预测快照 (未核验是否在开奖前封存), 不是前瞻封存的记录.
 # ---------------------------------------------------------------------------
+# The rule replayed here (all-method vote top-k, minus yesterday's numbers) was
+# fixed on 2026-07-07 (E116/E118) after five "lottery law" filters were compared
+# on the history up to that day. Scoring it on that same history flatters it, so
+# the replay counts later draws only (E155).
+RULE_CHOSEN = "2026-07-07"
+
+
 def backtest(
-    draws: dict[str, frozenset[int]], forecast_dir: Path = FORECAST_DIR
+    draws: dict[str, frozenset[int]],
+    forecast_dir: Path = FORECAST_DIR,
+    since: str | None = RULE_CHOSEN,
 ) -> dict[int, dict]:
+    """Replay the rule on snapshot days after ``since`` (``None`` = every day)."""
     days = sorted(
         p.parent.name
         for p in forecast_dir.glob("*/ALL_METHODS_PREDICTIONS.json")
-        if p.parent.name in draws
+        if p.parent.name in draws and (since is None or p.parent.name > since)
     )
     out: dict[int, dict] = {}
     hists: dict[int, Counter] = {k: Counter() for k in K_RANGE}
@@ -139,9 +164,11 @@ def backtest(
         mean_hits = sum(x * c for x, c in h.items()) / n if n else 0.0
         out[k] = {
             "n_days": n,
+            "since": since,
             "hist": {str(x): h.get(x, 0) for x in range(k + 1)},
             "mean_hits": round(mean_hits, 3),
             "expected_hits": round(0.25 * k, 3),
+            "z_vs_null": round(null_mean_hits_z(k, mean_hits, n), 2),
             "full_hits": h.get(k, 0),
             "expected_full_hits": round(sum(h.values()) * p_single_all_k(k), 4),
         }
@@ -182,6 +209,20 @@ def build(target_date: str, forecast_dir: Path = FORECAST_DIR) -> dict | None:
     return {"date": target_date, "plans": plans}
 
 
+def _backtest_z(k: int, bt: dict) -> float:
+    """z from the stored value, or recomputed for blocks written before it existed."""
+    if "z_vs_null" in bt:
+        return bt["z_vs_null"]
+    return null_mean_hits_z(k, bt["mean_hits"], bt["n_days"])
+
+
+def _replay_scope(bt: dict) -> str:
+    since = bt.get("since")
+    if since:
+        return f"前向回放 (规则选定于 {since} 之后的 {bt['n_days']} 天, 快照回放)"
+    return f"全部快照日 ({bt['n_days']} 天, 快照回放)"
+
+
 def render_md(block: dict) -> str:
     d = block["date"]
     lines = [
@@ -192,6 +233,13 @@ def render_md(block: dict) -> str:
         "**唯一可操作的杠杆是组合学**: 全包一个 m 号小池, 用 C(m,k) 注把『池内命中 ≥ k』"
         "全部兑换成全中 —— 概率按下表用钱购买, EV 不变 (KL8 返奖率 ~57.5%, 任何暗示 "
         "EV>57.5% 的方案都是错的)。",
+        "",
+        "> **回放读法**: 各档单式推荐是**嵌套**的 (同一投票排序的前 k 个, 选5 ⊂ 选6 ⊂ … ⊂ "
+        "选10), 所以下面六行回放是**同一次检验**的六种切法, 不是六份独立证据。z 值对照"
+        "精确超几何零假设 (单期均值 0.25k, 方差 k·0.25·0.75·(80-k)/79, 再除以天数), "
+        "未做多重校正; 回放的是各日目录里现存的预测快照, 不是前瞻封存的记录, "
+        "不能据此声称优于随机。这条规则 (全方法投票前 k 个、去掉昨日号) 是 "
+        f"{RULE_CHOSEN} 从五条“彩票规律”过滤器里按当时的历史挑出来的, 那段历史不计入回放。",
         "",
     ]
     for k, plan in sorted(block["plans"].items(), key=lambda kv: int(kv[0])):
@@ -205,9 +253,9 @@ def render_md(block: dict) -> str:
             f"**当日单式推荐** (全方法投票 top-{k}, 去昨日号, 与置信核同源): "
             f"`{'  '.join(f'{n:02d}' for n in plan['single'])}`",
             "",
-            f"- 历史回测 ({bt['n_days']} 天, 无泄漏): 平均命中 {bt['mean_hits']} / 理论 "
-            f"{bt['expected_hits']}; 全中 {bt['full_hits']} 次 / 理论期望 "
-            f"{bt['expected_full_hits']} 次",
+            f"- {_replay_scope(bt)}: 平均命中 {bt['mean_hits']} / 理论 "
+            f"{bt['expected_hits']} (z={_backtest_z(k, bt):+.2f}); 全中 "
+            f"{bt['full_hits']} 次 / 理论期望 {bt['expected_full_hits']} 次",
             "- 命中分布: "
             + ", ".join(
                 f"{x}中={c}"

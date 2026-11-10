@@ -25,9 +25,14 @@ from ticket_overlap import any_hit_probability  # noqa: E402
 
 
 def test_fallback_copy_window_is_exact():
-    assert not fallback_aliases.is_fallback_copy("AG_AutoETS_q0.2", "2026-08-09")
+    # The window opens before the names first appear (2026-05-20): until 2026-08-09
+    # both names repeated the previous draw, then they copied SeasonalNaive.
+    assert fallback_aliases.is_fallback_copy("AG_AutoETS_q0.2", "2026-05-20")
+    assert fallback_aliases.is_fallback_copy("AG_AutoETS_q0.2", "2026-08-09")
     assert fallback_aliases.is_fallback_copy("AG_AutoETS_q0.2", "2026-08-10")
-    assert fallback_aliases.is_fallback_copy("AG_DynamicOptimizedTheta_q0.2", "2026-11-06")
+    assert fallback_aliases.is_fallback_copy(
+        "AG_DynamicOptimizedTheta_q0.2", "2026-11-06"
+    )
     assert not fallback_aliases.is_fallback_copy("AG_AutoETS_q0.2", "2026-11-07")
     assert not fallback_aliases.is_fallback_copy("AG_SeasonalNaive_q0.2", "2026-09-01")
 
@@ -78,13 +83,17 @@ def test_hypergeometric_tail_replaces_binomial_at_the_null():
 
 def test_diversity_p_any_uses_the_actual_pools():
     pools = [set(range(i * 12 + 1, i * 12 + 13)) for i in range(5)]
-    assert mda.p_any_monte_carlo(pools, 0.5, n_draws=40_000) == pytest.approx(0.1972, abs=0.006)
+    assert mda.p_any_monte_carlo(pools, 0.5, n_draws=40_000) == pytest.approx(
+        0.1972, abs=0.006
+    )
     assert mda.p_any_monte_carlo([pools[0]] * 5, 0.5, n_draws=40_000) == pytest.approx(
         mda.p_rate_ge(12, 0.5), abs=0.004
     )
 
 
-@pytest.mark.parametrize(("size", "n", "rate"), [(12, 5, 0.5), (8, 5, 0.5), (10, 8, 0.5), (12, 5, 0.6)])
+@pytest.mark.parametrize(
+    ("size", "n", "rate"), [(12, 5, 0.5), (8, 5, 0.5), (10, 8, 0.5), (12, 5, 0.6)]
+)
 def test_disjoint_any_pool_probability_is_exact(size, n, rate):
     from math import ceil
 
@@ -96,7 +105,11 @@ def test_disjoint_any_pool_probability_is_exact(size, n, rate):
 
 def test_return_rate_is_the_measured_one():
     assert gp.RETURN_RATE == pytest.approx(0.575)
-    src = "".join(p.read_text() for p in (ROOT / "Tools").glob("*.py") if p.name != "lstm_density_optimizer.py")
+    src = "".join(
+        p.read_text()
+        for p in (ROOT / "Tools").glob("*.py")
+        if p.name != "lstm_density_optimizer.py"
+    )
     assert "返奖率 ~71%" not in src
     assert "返奖率 ≈ 71%" not in src
 
@@ -118,7 +131,10 @@ def test_health_flags_a_missing_previous_draw_snapshot(tmp_path):
     csv.write_text("issue,date\n1,2026-11-04\n2,2026-11-05\n")
     (tmp_path / "2026-11-04").mkdir()
     (tmp_path / "2026-11-04" / health.SNAPSHOT_FILE).write_text("{}")
-    assert health.missing_previous_draw_snapshot(tmp_path, "2026-11-06", csv) == "2026-11-05"
+    assert (
+        health.missing_previous_draw_snapshot(tmp_path, "2026-11-06", csv)
+        == "2026-11-05"
+    )
     assert health.missing_previous_draw_snapshot(tmp_path, "2026-11-05", csv) is None
 
 

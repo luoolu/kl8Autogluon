@@ -21,6 +21,7 @@ Usage:
     python Tools/high_prob_picker.py --date 2026-04-22
     python Tools/high_prob_picker.py --date 2026-04-22 --alpha-strict 0.005 --lookback 30
 """
+
 from __future__ import annotations
 
 import argparse
@@ -155,7 +156,9 @@ def _list_historical_dates(end_date: Date, lookback: int) -> list[Date]:
     return [end_date - timedelta(days=i) for i in range(1, lookback + 1)]
 
 
-MIN_COVERAGE_FOR_CALIBRATION = 10  # need this many past observations before moving off 1.0
+MIN_COVERAGE_FOR_CALIBRATION = (
+    10  # need this many past observations before moving off 1.0
+)
 
 
 def build_predictor_weights(
@@ -293,7 +296,9 @@ class PickResult:
     calibration_summary: dict = field(default_factory=dict)
 
 
-MIN_PREDICTOR_SIZE = 3  # filter degenerate rows (e.g., SeasonalNaive q0.1 all-clip-to-1)
+MIN_PREDICTOR_SIZE = (
+    3  # filter degenerate rows (e.g., SeasonalNaive q0.1 all-clip-to-1)
+)
 
 
 def pick_high_prob_numbers(
@@ -341,24 +346,30 @@ def pick_high_prob_numbers(
             "min_weight": float(np.min(weights)),
             "max_weight": float(np.max(weights)),
             "uncalibrated_predictors": sum(
-                1 for n in predictor_names if calib.coverage[n] < MIN_COVERAGE_FOR_CALIBRATION
+                1
+                for n in predictor_names
+                if calib.coverage[n] < MIN_COVERAGE_FOR_CALIBRATION
             ),
             "dropped_degenerate_predictors": dropped,
         }
     else:
         weights = np.ones(len(all_preds))
-        calibration_summary = {"disabled": True, "dropped_degenerate_predictors": dropped}
+        calibration_summary = {
+            "disabled": True,
+            "dropped_degenerate_predictors": dropped,
+        }
 
     predictor_sizes = [len(p.numbers) for p in all_preds]
     observed = compute_weighted_scores(all_preds, weights)
     # Derive a deterministic, date-specific seed so walk-forward pulls independent null draws.
     effective_seed = _seed_for_date(date_str, seed)
-    null_scores = monte_carlo_null(predictor_sizes, weights, n_iter=n_iter, seed=effective_seed)
+    null_scores = monte_carlo_null(
+        predictor_sizes, weights, n_iter=n_iter, seed=effective_seed
+    )
     pvals = empirical_pvalues(observed, null_scores)
 
     number_scores = [
-        (n, float(observed[n]), float(pvals[n]))
-        for n in range(1, NUMBER_UNIVERSE + 1)
+        (n, float(observed[n]), float(pvals[n])) for n in range(1, NUMBER_UNIVERSE + 1)
     ]
     number_scores.sort(key=lambda x: (-x[1], x[2]))
 
@@ -415,23 +426,32 @@ def render_markdown(result: PickResult) -> str:
         f"**预测器**: {result.num_predictors} ({result.ag_predictors} AutoGluon + {result.lstm_predictors} LSTM + {result.xlstm_predictors} xLSTM)",
         f"**Monte Carlo 迭代**: {result.n_iter}",
         f"**校准**: {'历史 %d 天加权' % result.lookback if result.used_calibration else '均匀权重'}",
-        f"**置信度**: `{result.confidence_tag}`",
+        f"**票数集中度标签** (内部标识, 不是置信度): `{result.confidence_tag}`",
         "",
         "## 结果池",
         "",
+        "> 名义 p 来自把各预测器当作相互独立随机选号的 Monte Carlo 零假设; 实际预测器高度相关, "
+        "所以它只衡量票数集中度, 不是显著性, 也不改变每号 25% 的命中概率。",
+        "",
         f"### 🔒 高票集中号 (名义 p < {result.alpha_bonferroni:.5f}, 非显著性): {len(result.strict_bonferroni)} 个号码",
         "",
-        f"`{', '.join(f'{n:02d}' for n in result.strict_bonferroni)}`" if result.strict_bonferroni else "_(空 — 今日无号码通过 Bonferroni)_",
+        f"`{', '.join(f'{n:02d}' for n in result.strict_bonferroni)}`"
+        if result.strict_bonferroni
+        else "_(空 — 今日无号码达到该名义阈值)_",
         "",
-        f"### 🎯 严格高置信池 (p < {result.alpha_strict}): {len(result.strict)} 个号码",
+        f"### 🎯 高票集中池 (名义 p < {result.alpha_strict}, 非显著性): {len(result.strict)} 个号码",
         "",
-        f"`{', '.join(f'{n:02d}' for n in result.strict)}`" if result.strict else "_(空 — 今日信号弱)_",
+        f"`{', '.join(f'{n:02d}' for n in result.strict)}`"
+        if result.strict
+        else "_(空 — 今日票数不集中)_",
         "",
-        f"### 📊 中置信池 (p < {result.alpha_moderate}): {len(result.moderate)} 个号码",
+        f"### 📊 中票集中池 (名义 p < {result.alpha_moderate}, 非显著性): {len(result.moderate)} 个号码",
         "",
-        f"`{', '.join(f'{n:02d}' for n in result.moderate)}`" if result.moderate else "_(空)_",
+        f"`{', '.join(f'{n:02d}' for n in result.moderate)}`"
+        if result.moderate
+        else "_(空)_",
         "",
-        f"### 📌 Top-20 兜底（按共识 score 排序）",
+        "### 📌 Top-20 兜底（按共识 score 排序）",
         "",
         f"`{', '.join(f'{n:02d}' for n in result.top20_fallback)}`",
         "",
@@ -457,18 +477,18 @@ def render_markdown(result: PickResult) -> str:
         [
             "## 号码评分表 (Top 25)",
             "",
-            "| 排名 | 号码 | Score | p-value | 显著性 |",
+            "| 排名 | 号码 | Score | 名义 p | 票数集中度 |",
             "|---|---|---|---|---|",
         ]
     )
     for rank, row in enumerate(result.score_table[:25], 1):
         p = row["p_value"]
         if p < result.alpha_bonferroni:
-            sig = "★★★ Bonferroni"
+            sig = f"★★★ 名义 p<{result.alpha_bonferroni:.5f}"
         elif p < result.alpha_strict:
-            sig = "★★ strict"
+            sig = f"★★ 名义 p<{result.alpha_strict}"
         elif p < result.alpha_moderate:
-            sig = "★ moderate"
+            sig = f"★ 名义 p<{result.alpha_moderate}"
         else:
             sig = "—"
         header.append(
@@ -542,19 +562,31 @@ def _to_dict(result: PickResult) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="KL8 variable-size high-probability picker.")
+    ap = argparse.ArgumentParser(
+        description="KL8 variable-size high-probability picker."
+    )
     ap.add_argument("--date", required=True, help="Target date (YYYY-MM-DD).")
     ap.add_argument("--alpha-strict", type=float, default=0.01)
     ap.add_argument("--alpha-moderate", type=float, default=0.05)
-    ap.add_argument("--lookback", type=int, default=60, help="Calibration lookback in days.")
+    ap.add_argument(
+        "--lookback", type=int, default=60, help="Calibration lookback in days."
+    )
     ap.add_argument("--n-iter", type=int, default=10_000)
     ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--no-calibration", action="store_true", help="Use uniform weights.")
+    ap.add_argument(
+        "--no-calibration", action="store_true", help="Use uniform weights."
+    )
     ap.add_argument("--weight-cap", type=float, default=2.0)
-    ap.add_argument("--write-outputs", action="store_true",
-                    help="Write high_prob_report.md + high_prob_report.json into the date folder.")
-    ap.add_argument("--update-tracker", action="store_true",
-                    help="Append result to _high_prob_tracker.json.")
+    ap.add_argument(
+        "--write-outputs",
+        action="store_true",
+        help="Write high_prob_report.md + high_prob_report.json into the date folder.",
+    )
+    ap.add_argument(
+        "--update-tracker",
+        action="store_true",
+        help="Append result to _high_prob_tracker.json.",
+    )
     ap.add_argument("--json-out", type=str, default=None)
     ap.add_argument("--md-out", type=str, default=None)
     ap.add_argument("--quiet", action="store_true")
@@ -594,7 +626,9 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     if args.json_out:
-        Path(args.json_out).write_text(json.dumps(_to_dict(result), indent=2, ensure_ascii=False))
+        Path(args.json_out).write_text(
+            json.dumps(_to_dict(result), indent=2, ensure_ascii=False)
+        )
     if args.md_out:
         Path(args.md_out).write_text(md)
 

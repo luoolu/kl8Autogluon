@@ -16,7 +16,6 @@ from __future__ import annotations
 import csv
 import importlib.util
 import os
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -254,3 +253,20 @@ def test_compute_ewm_targets_produces_continuous_values(sparse_module):
     assert last_row.max() <= 1.0
     # Mean should be near 0.25 (20/80 draw rate)
     assert 0.15 < last_row.mean() < 0.35
+
+
+def test_sparse_markdown_does_not_claim_independence_from_lstm(tmp_path, sparse_module):
+    """NPTS pools share far more numbers with the LSTM pools than the 5 that two
+    independent 20-number pools share, and the model clock is the issue ordinal."""
+    scores_by_model = {
+        "Theta_s10": {n: float(n in {2, 6, 12, 13}) for n in range(1, 81)},
+        "NPTS_s20": {n: float(n in {2, 5, 24, 27}) for n in range(1, 81)},
+    }
+    md_path = sparse_module.write_sparse_markdown(
+        tmp_path, "2026-05-02", scores_by_model, n_draws_used=1500
+    )
+    text = md_path.read_text(encoding="utf-8")
+    assert "uncorrelated by construction" not in text
+    assert "none of these rows is an independent vote" in text
+    assert "issue ordinal (期号序位" in text
+    assert "original KL8 issue number" not in text

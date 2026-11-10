@@ -179,7 +179,7 @@ def test_write_nf_scores_csv_has_80_number_cols(tmp_path, nf_module):
         assert abs(recovered - (0.05 + n * 0.001)) < 1e-5
 
 
-def test_markdown_includes_consensus_and_preview_warning(tmp_path, nf_module):
+def test_markdown_includes_consensus_and_current_status(tmp_path, nf_module):
     scores = {
         "DeepAR_Bernoulli": {n: float(n in {2, 6, 12, 13}) for n in range(1, 81)},
         "NHITS_MAE": {n: float(n in {2, 6, 24, 27}) for n in range(1, 81)},
@@ -187,8 +187,22 @@ def test_markdown_includes_consensus_and_preview_warning(tmp_path, nf_module):
     md = nf_module.write_nf_markdown(tmp_path, "2026-05-02", scores, n_draws_used=1500)
     text = md.read_text(encoding="utf-8")
     assert "Cross-model consensus" in text
-    assert "Preview signal" in text  # explicit not-yet-SOTA disclaimer
     assert "DeepAR_Bernoulli" in text
+    # The record is in: the page states its outcome instead of promising a
+    # decision "after >=30 days of history".
+    assert "Tracked for the record" in text
+    assert "no information beyond chance" in text
+    assert "Preview signal" not in text
+    assert "≥30 days" not in text
+
+
+def test_markdown_labels_the_time_index_as_the_issue_ordinal(tmp_path, nf_module):
+    """The model clock is the issue ordinal, never the raw issue number (E140)."""
+    scores = {"DeepAR_Bernoulli": {n: float(n in {1, 2, 3}) for n in range(1, 81)}}
+    md = nf_module.write_nf_markdown(tmp_path, "2026-05-03", scores, n_draws_used=1500)
+    text = md.read_text(encoding="utf-8")
+    assert "issue ordinal (期号序位" in text
+    assert "original KL8 issue number" not in text
 
 
 def test_markdown_deduplicates_consensus_thresholds_for_two_models(tmp_path, nf_module):

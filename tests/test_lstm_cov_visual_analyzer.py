@@ -187,3 +187,72 @@ class TestCandidatesAndRender:
             "position_median": va.position_consensus(panel["2026-01-02"]),
         }
         json.dumps(block)  # 不应抛异常
+
+
+class TestMultipleComparisons:
+    """The signal table compares 8 rows on the history they were chosen on."""
+
+    def _block(self) -> dict:
+        days = ["2026-01-01", "2026-01-02"]
+        pool = frozenset(range(1, 21))
+        panel = {d: {"a": pool, "b": pool} for d in days}
+        # 1..20 不在最近的开奖里 → 今日每个共识号都是「共识∩冷7」交点
+        draws = {
+            "2025-12-01": frozenset(range(41, 61)),
+            "2026-01-01": frozenset(range(21, 41)),
+        }
+        idx = days.index("2026-01-02")
+        return {
+            "date": "2026-01-02",
+            "prev_date": "2026-01-01",
+            "n_configs": 2,
+            "n_days_panel": 2,
+            "config_stability": va.config_stability(
+                panel["2026-01-02"], panel["2026-01-01"]
+            ),
+            "signals_today": {
+                k: sorted(v) for k, v in va.signal_sets(days, panel, draws, idx).items()
+            },
+            "signal_backtest": va.backtest_signals(days[:idx], panel, draws),
+            "candidates": va.today_candidates(days, panel, draws, "2026-01-02"),
+            "position_bands": va.position_bands(panel["2026-01-02"]),
+            "position_hist": va.historical_position_stats(draws, "2026-01-02"),
+            "position_median": va.position_consensus(panel["2026-01-02"]),
+        }
+
+    @staticmethod
+    def _cells(md: str, signal: str) -> list[str]:
+        row = next(line for line in md.splitlines() if line.startswith(f"| {signal}"))
+        return [cell.strip() for cell in row.strip("|").split("|")]
+
+    def test_bh_q_values(self) -> None:
+        q = va.bh_q_values([0.01, 0.04, 0.03])
+        assert all(abs(a - b) < 1e-12 for a, b in zip(q, [0.03, 0.04, 0.04]))
+        assert va.bh_q_values([]) == []
+        assert va.bh_q_values([0.6, 1.0]) == [1.0, 1.0]  # 上限 1
+
+    def test_signal_table_prints_bh_q_next_to_the_raw_p(self) -> None:
+        block = self._block()
+        p_values = [0.129, 0.196, 0.161, 0.126, 0.139, 0.028, 0.318, 0.229]
+        block["signal_backtest"] = {
+            key: {"hits": 30, "n": 100, "rate": 0.3, "p_value": p}
+            for key, p in zip(va.SIGNAL_ORDER, p_values)
+        }
+        md = va.render_md(block, None)
+        assert "| 二项 p | BH q | 基线 |" in md
+        # 8 行里最小的原始 p=0.028 → q = 0.028 × 8 = 0.224, 远不到 0.05
+        assert self._cells(md, "共识∩冷7")[-3:] == ["0.028", "0.224", "25%"]
+        assert "8 行同时比较" in md
+        assert "未做多重比较校正" in md
+        assert "规则选择在样本内" in md
+
+    def test_render_md_drops_the_star_and_brightest_wording(self) -> None:
+        block = self._block()
+        # JSON 里的标签保持原样 (下游契约), 报告正文不再加星
+        assert any("★冷7交点" in r["tags"] for r in block["candidates"])
+        md = va.render_md(block, "heat.png", "curves.png")
+        assert "冷7交点" in md
+        assert "★" not in md
+        assert "最亮" not in md
+        # 首日没有「2日交集」样本: 没有 p 值, q 列同样留空
+        assert self._cells(md, "2日交集")[-3:] == ["—", "—", "25%"]

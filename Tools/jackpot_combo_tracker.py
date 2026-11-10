@@ -5,6 +5,7 @@ daily PRECISION_REPORT to show tail history (P(max≥6/7/8)) from 24+ days of
 history. Separate from signal_health_monitor since we track max-hit tail, not
 per-group hit rate.
 """
+
 from __future__ import annotations
 
 import csv
@@ -17,6 +18,42 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 PRED_BASE = PROJECT_ROOT / "Forecasted" / "kl8"
 DATA_FILE = PROJECT_ROOT / "Data" / "kl8_data.csv"
 TRACKER_PATH = PRED_BASE / "_jackpot_combo_tracker.json"
+
+N_UNIVERSE = 80
+N_DRAWN = 20
+TICKET_SIZE = 10  # cell10 / jack10 每组 10 号
+GROUPS_PER_STRATEGY = 75  # cell10、jack10 各 75 组, 组合 = 150 组
+
+
+def random_any_ge(n_tickets: int, k: int, ticket_size: int = TICKET_SIZE) -> float:
+    """随机基线 (独立近似): ``n_tickets`` 张随机票里至少一张命中 ≥ ``k`` 的概率.
+
+    单票概率取精确值 p = P(Hypergeom(80, 20, ticket_size) ≥ k); 票与票之间按相互
+    独立处理, 即 1 − (1 − p)^n, 所以只是近似 (实际的票彼此重号)。基线必须按
+    实际票数算: 150 张票不能和 75 张票的基线比。
+    """
+    p = sum(
+        math.comb(ticket_size, i) * math.comb(N_UNIVERSE - ticket_size, N_DRAWN - i)
+        for i in range(k, min(ticket_size, N_DRAWN) + 1)
+    ) / math.comb(N_UNIVERSE, N_DRAWN)
+    return 1.0 - (1.0 - p) ** n_tickets
+
+
+def _baseline_line() -> str:
+    parts = []
+    for label, n_groups in (
+        ("单策略", GROUPS_PER_STRATEGY),
+        ("组合", 2 * GROUPS_PER_STRATEGY),
+    ):
+        tails = ", ".join(
+            f"P(≥{k})={random_any_ge(n_groups, k):.1%}" for k in (6, 7, 8)
+        )
+        parts.append(f"{label} {n_groups} 组 {tails}")
+    return (
+        "> 随机基线 (独立近似 1−(1−p)^n, p 为单组 10 号的超几何精确值): "
+        + "; ".join(parts)
+        + "."
+    )
 
 
 @dataclass(frozen=True)
@@ -51,8 +88,11 @@ def _load_groups(path: Path, num_cols: int) -> list[set[int]]:
     with path.open() as f:
         for row in csv.DictReader(f):
             try:
-                s = {int(row[f"num_{i}"]) for i in range(1, num_cols + 1)
-                     if f"num_{i}" in row and row[f"num_{i}"]}
+                s = {
+                    int(row[f"num_{i}"])
+                    for i in range(1, num_cols + 1)
+                    if f"num_{i}" in row and row[f"num_{i}"]
+                }
                 if s:
                     groups.append(s)
             except (ValueError, KeyError):
@@ -60,7 +100,9 @@ def _load_groups(path: Path, num_cols: int) -> list[set[int]]:
     return groups
 
 
-def compute_day(date: str, actuals: dict[str, set[int]] | None = None) -> DayTail | None:
+def compute_day(
+    date: str, actuals: dict[str, set[int]] | None = None
+) -> DayTail | None:
     """Compute cell10/jack10/combined max for a date. Returns None if neither file exists."""
     if actuals is None:
         actuals = _load_actuals()
@@ -75,11 +117,18 @@ def compute_day(date: str, actuals: dict[str, set[int]] | None = None) -> DayTai
     if draw is None:
         # Actual unknown yet — compute placeholder maxes as 0 so we can still
         # report pool info. combined_max stays 0.
-        return DayTail(date=date, cell10_max=0, jack10_max=0, combined_max=0, actual_known=False)
+        return DayTail(
+            date=date, cell10_max=0, jack10_max=0, combined_max=0, actual_known=False
+        )
     c_max = max((len(g & draw) for g in cells), default=0)
     j_max = max((len(g & draw) for g in jacks), default=0)
-    return DayTail(date=date, cell10_max=c_max, jack10_max=j_max,
-                   combined_max=max(c_max, j_max), actual_known=True)
+    return DayTail(
+        date=date,
+        cell10_max=c_max,
+        jack10_max=j_max,
+        combined_max=max(c_max, j_max),
+        actual_known=True,
+    )
 
 
 def scan_history(start: str | None = None, end: str | None = None) -> list[DayTail]:
@@ -171,8 +220,13 @@ def update_tracker(today: str) -> dict:
         new_count += 1
 
     rows = [
-        DayTail(date=d, cell10_max=v["cell10_max"], jack10_max=v["jack10_max"],
-                combined_max=v["combined_max"], actual_known=v.get("actual_known", True))
+        DayTail(
+            date=d,
+            cell10_max=v["cell10_max"],
+            jack10_max=v["jack10_max"],
+            combined_max=v["combined_max"],
+            actual_known=v.get("actual_known", True),
+        )
         for d, v in sorted(days.items())
         if v.get("actual_known")
     ]
@@ -228,53 +282,78 @@ def render_markdown(today: str) -> str:
     lines: list[str] = []
     lines.append("### Jackpot 组合池 (cell10 ∪ jack10, 150 组 × 10 号) [E53]")
     lines.append("")
-    lines.append("**设计**: cell10 (E43 cell-pattern) + jack10 (E45 set-cover) 两种策略独立, 相关系数 +0.40 (与 LSTM 接近独立, −0.06/+0.23).")
+    lines.append(
+        "**设计**: cell10 (E43 cell-pattern) + jack10 (E45 set-cover) 两种策略独立, 相关系数 +0.40 (与 LSTM 接近独立, −0.06/+0.23)."
+    )
     lines.append("")
 
     if summary.get("n_days", 0) > 0:
         n = summary["n_days"]
         rng = summary["range"]
-        c = summary["cell10"]; j = summary["jack10"]; cb = summary["combined"]
+        c = summary["cell10"]
+        j = summary["jack10"]
+        cb = summary["combined"]
         lines.append(f"#### 历史 tail (N={n} 天, {rng})")
         lines.append("")
         lines.append("| 策略 | mean max | max | P(≥6) | P(≥7) | P(≥8) |")
         lines.append("|------|----------|-----|-------|-------|-------|")
-        lines.append(f"| cell10 (E43)   | {c['mean']:.2f} | {c['max']} | {c['pct_ge6']:.1f}% | **{c['pct_ge7']:.1f}%** | {c['pct_ge8']:.1f}% |")
-        lines.append(f"| jack10 (E45)   | {j['mean']:.2f} | {j['max']} | {j['pct_ge6']:.1f}% | {j['pct_ge7']:.1f}% | {j['pct_ge8']:.1f}% |")
-        lines.append(f"| **组合 (150 组)** | **{cb['mean']:.2f}** | **{cb['max']}** | **{cb['pct_ge6']:.1f}%** | **{cb['pct_ge7']:.1f}%** | **{cb['pct_ge8']:.1f}%** |")
+        lines.append(
+            f"| cell10 (E43)   | {c['mean']:.2f} | {c['max']} | {c['pct_ge6']:.1f}% | **{c['pct_ge7']:.1f}%** | {c['pct_ge8']:.1f}% |"
+        )
+        lines.append(
+            f"| jack10 (E45)   | {j['mean']:.2f} | {j['max']} | {j['pct_ge6']:.1f}% | {j['pct_ge7']:.1f}% | {j['pct_ge8']:.1f}% |"
+        )
+        lines.append(
+            f"| **组合 (150 组)** | **{cb['mean']:.2f}** | **{cb['max']}** | **{cb['pct_ge6']:.1f}%** | **{cb['pct_ge7']:.1f}%** | **{cb['pct_ge8']:.1f}%** |"
+        )
         lines.append("")
-        lines.append("> 随机基线 (75 组 × 10 号): P(≥6)=63%, P(≥7)=13%, P(≥8)=1%.")
-        lines.append("> **48 天 bootstrap 95%CI**: 组合 P(≥7) 95%CI [22.9%, 47.9%] (显著>随机 13%); "
-                     "cell10 per-group lift ≥6=1.82×[1.46, 2.22], ≥7=2.09×[0.96, 3.35] (边缘).")
-        lines.append("> ⚠ **月度漂移**: 2026-03 P(≥8)=0%, 2026-04 P(≥8)=11.8% — 非平稳, 需 90+ 天验证.")
+        lines.append(_baseline_line())
+        lines.append(
+            "> ⚠ **月度漂移**: 2026-03 P(≥8)=0%, 2026-04 P(≥8)=11.8% — 非平稳, 需 90+ 天验证."
+        )
         lines.append("")
 
     if pool.get("combined_n_groups", 0) > 0:
         lines.append(f"#### 今日 ({today}) 池")
         lines.append("")
-        lines.append(f"- cell10: **{pool['cell10_n_groups']} 组**, 并集 {pool.get('cell10_union_size', 0)} 号")
-        lines.append(f"- jack10: **{pool['jack10_n_groups']} 组**, 并集 {pool.get('jack10_union_size', 0)} 号")
+        lines.append(
+            f"- cell10: **{pool['cell10_n_groups']} 组**, 并集 {pool.get('cell10_union_size', 0)} 号"
+        )
+        lines.append(
+            f"- jack10: **{pool['jack10_n_groups']} 组**, 并集 {pool.get('jack10_union_size', 0)} 号"
+        )
         if "combined_union_size" in pool:
-            lines.append(f"- **组合并集**: **{pool['combined_union_size']} 号** / 80 (覆盖 {pool['combined_union_size']/80*100:.0f}%)")
-            lines.append(f"- **重叠号**: {len(pool.get('overlap_nums', []))} 个: "
-                         f"{', '.join(f'{n:02d}' for n in pool.get('overlap_nums', []))}")
+            lines.append(
+                f"- **组合并集**: **{pool['combined_union_size']} 号** / 80 (覆盖 {pool['combined_union_size'] / 80 * 100:.0f}%)"
+            )
+            lines.append(
+                f"- **重叠号**: {len(pool.get('overlap_nums', []))} 个: "
+                f"{', '.join(f'{n:02d}' for n in pool.get('overlap_nums', []))}"
+            )
         lines.append("")
         if "combined_union" in pool:
-            lines.append(f"**组合并集池** ({pool['combined_union_size']} 号): "
-                         f"{', '.join(f'{n:02d}' for n in pool['combined_union'])}")
+            lines.append(
+                f"**组合并集池** ({pool['combined_union_size']} 号): "
+                f"{', '.join(f'{n:02d}' for n in pool['combined_union'])}"
+            )
             lines.append("")
 
-    lines.append("> **用法**: 150 组全下 = ¥750/天 (¥5/组), 48 天实证 P(≥7)=35% ± 12pp, P(≥8)=4% (漂移风险). "
-                 "与 LSTM 独立 (r=−0.06/+0.23), 可作单注 LSTM/WE10 补充. 不追求 EV (KL8 57.5% 返奖率天花板).")
+    lines.append(
+        "> **用法**: 150 组全下 = ¥750/天 (¥5/组). "
+        "与 LSTM 独立 (r=−0.06/+0.23), 可作单注 LSTM/WE10 补充. 不追求 EV (KL8 57.5% 返奖率天花板)."
+    )
     lines.append("")
     return "\n".join(lines)
 
 
 if __name__ == "__main__":
     import argparse
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--date", required=True, help="YYYY-MM-DD of target date")
-    parser.add_argument("--markdown", action="store_true", help="Emit markdown block to stdout")
+    parser.add_argument(
+        "--markdown", action="store_true", help="Emit markdown block to stdout"
+    )
     args = parser.parse_args()
     if args.markdown:
         print(render_markdown(args.date))

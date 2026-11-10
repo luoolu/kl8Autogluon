@@ -68,6 +68,8 @@ def test_compute_stats_excludes_invalid_pools_and_does_not_backfill_recent_windo
         )
     monkeypatch.setattr(mht, "DATA_CSV", data)
     monkeypatch.setattr(mht, "FORECAST_DIR", forecast)
+    # this fixture has a 3-day history; lower the ranking gate so it is listed
+    monkeypatch.setattr(mht, "MIN_DAYS_FOR_RANKING", 3)
     mht.compute_stats("2026-01-18")
     report = json.loads((forecast / "2026-01-18" / "method_stats.json").read_text())
     assert report["total_methods"] == 1
@@ -80,6 +82,177 @@ def test_compute_stats_excludes_invalid_pools_and_does_not_backfill_recent_windo
     week = report["windowed_high_hit_tracking"]["tracked"][0]["windows"]["近1周"]
     assert week["n"] == 0
     assert week["missing_n"] == 7
+
+
+def _pool_with_hits(hits: int, shift: int = 0) -> list[int]:
+    """20 numbers, exactly ``hits`` of them inside the fixed draw 1..20."""
+    inside = [((i + shift) % 20) + 1 for i in range(hits)]
+    outside = [21 + ((i + shift) % 60) for i in range(20 - hits)]
+    return sorted(inside + outside)
+
+
+def _run_history(tmp_path, monkeypatch, histories: dict[str, list[int]], n_days=70):
+    """Score ``histories`` (hits per day, aligned to the last days) and return
+    (method_stats.json, METHOD_STATS.md, out_dir). Every draw is 1..20."""
+    import csv
+    import json
+    from datetime import date, timedelta
+
+    data = tmp_path / "draws.csv"
+    forecast = tmp_path / "forecast"
+    forecast.mkdir()
+    days = [(date(2026, 1, 1) + timedelta(days=i)).isoformat() for i in range(n_days)]
+    target = (date(2026, 1, 1) + timedelta(days=n_days)).isoformat()
+    with data.open("w") as f:
+        writer = csv.writer(f)
+        writer.writerow(["issue", "date", *[f"num_{i}" for i in range(1, 21)]])
+        for i, day in enumerate(days):
+            writer.writerow([2026001 + i, day, *range(1, 21)])
+    names = sorted(histories)
+    for i, day in enumerate(days):
+        rows = []
+        for j, name in enumerate(names):
+            hits = histories[name]
+            offset = i - (n_days - len(hits))
+            if offset >= 0:
+                rows.append(
+                    {
+                        "method": name,
+                        "size": 20,
+                        "numbers": _pool_with_hits(hits[offset], shift=3 * j),
+                    }
+                )
+        (forecast / day).mkdir()
+        (forecast / day / "ALL_METHODS_PREDICTIONS.json").write_text(
+            json.dumps({"predictions": rows})
+        )
+    out_dir = forecast / target
+    out_dir.mkdir()
+    today = [
+        {"method": name, "size": 20, "numbers": _pool_with_hits(5, shift=7 * j)}
+        for j, name in enumerate(names)
+    ]
+    (out_dir / "ALL_METHODS_PREDICTIONS.json").write_text(
+        json.dumps({"predictions": today})
+    )
+    monkeypatch.setattr(mht, "DATA_CSV", data)
+    monkeypatch.setattr(mht, "FORECAST_DIR", forecast)
+    mht.compute_stats(target)
+    report = json.loads((out_dir / "method_stats.json").read_text())
+    return report, (out_dir / "METHOD_STATS.md").read_text(), out_dir
+
+
+def test_ranking_and_recommendation_need_sixty_scored_days(tmp_path, monkeypatch):
+    assert mht.MIN_DAYS_FOR_RANKING == 60
+    report, md, _ = _run_history(
+        tmp_path,
+        monkeypatch,
+        {
+            "LSTM_long": [6, 7] * 35,  # 32.5% over 70 days
+            "xLSTM_long": [7, 6, 6] * 23 + [7],  # 31.6% over 70 days
+            "DensityOpt_short": [10] * 59,  # 50% but one day short of the gate
+            "LSTM_tiny": [10, 10, 10],  # 50% over 3 days: the old n>=3 admission
+        },
+    )
+    long_names = {"LSTM_long", "xLSTM_long"}
+    assert {m["method"] for m in report["top_methods"]} == long_names
+    assert report["active_methods"] == 2
+    assert {m["method"] for m in report["reliable_methods"]} <= long_names
+    recommended = {r["method"] for r in report["today_recommended_top3"]}
+    assert recommended and recommended <= long_names
+    assert {r["method"] for r in report["sharpe_top15"]} == long_names
+    assert set(report["goal_pools"]["voters"]) <= long_names
+    assert {t["method"] for t in report["multi_ticket"]["tickets"]} <= long_names
+    ranking = md.split("## 🏆 命中率 Top-30", 1)[1].split("## 🗑️", 1)[0]
+    assert "LSTM_long" in ranking
+    assert "DensityOpt_short" not in ranking and "LSTM_tiny" not in ranking
+    for section in ("## 🔗 组合建议", "## 📐 Sharpe稳定性"):
+        tail = md.split(section, 1)[1]
+        assert "DensityOpt_short" not in tail and "LSTM_tiny" not in tail
+    assert "不代表未来" in md
+    assert "适合组合使用" not in md and "越高=越稳定可靠" not in md
+
+
+def test_yesterdays_top_method_is_not_filtered_as_a_reversal(tmp_path, monkeypatch):
+    """Regression to the mean is not a signal: the best long-history method stays
+    recommendable the day after it hit 40%, and no reversal alert is emitted."""
+    report, md, _ = _run_history(
+        tmp_path,
+        monkeypatch,
+        {
+            "LSTM_hot": [6, 7] * 34 + [7, 8],  # yesterday 8/20 = 40% (>= 35%)
+            "xLSTM_flat": [5, 6] * 35,
+            "DensityOpt_cold": [6, 7] * 34 + [7, 2],  # yesterday 10% but history 32%
+        },
+    )
+    assert report["reversal_avoid"] == [] and report["reversal_prefer"] == []
+    assert not [a for a in report["alerts"] if a["type"].startswith("REVERSAL")]
+    assert report["today_recommended_top3"][0]["method"] == "LSTM_hot"
+    assert "反转" not in md and "反弹" not in md and "回避" not in md
+
+
+def test_report_text_states_null_expectations_not_literals(tmp_path, monkeypatch):
+    report, md, _ = _run_history(
+        tmp_path,
+        monkeypatch,
+        {
+            "LSTM_a": [6, 7] * 35,
+            "xLSTM_b": [7, 6, 6] * 23 + [7],
+            "DensityOpt_c": [6, 6, 7] * 23 + [6],
+        },
+    )
+    union = report["multi_ticket"]["union"]
+    assert len(report["multi_ticket"]["tickets"]) >= 2
+    expected = f"随机期望 {0.25 * len(union):.2f} 命中"
+    assert expected in report["multi_ticket"]["backtest"]
+    assert expected in md
+    assert "单池期望命中率恒为 25%" in md
+    for stale in (
+        "~32%",
+        "最优实战打法",
+        "稳定提升",
+        "~36号",
+        "回测均值≈10",
+        "回测 mean≈9.1",
+        "上限 ~10/30",
+        "最可能全中",
+        "密度最高",
+        "结构上限",
+    ):
+        assert stale not in md, stale
+    n35 = len(report["goal_pools"]["goal1_big"]["pool_35"])
+    assert f"**size-{n35}** (随机期望 {0.25 * n35:g})" in md
+    assert "最可能全中" not in report["goal_pools"]["goal2_allhit"]["note"]
+
+
+def test_daily_sota_block_carries_the_multiple_testing_qualifier(tmp_path):
+    out_dir = tmp_path
+    (out_dir / "DAILY_SOTA.md").write_text("# body\n", encoding="utf-8")
+    rec = {
+        "method": "AG_X_q0.3",
+        "reliability": "tentative+",
+        "numbers": list(range(1, 21)),
+        "hit_rate": 0.286,
+        "ci_lo": 0.263,
+        "ci_hi": 0.311,
+        "n_days": 74,
+    }
+    union = list(range(1, 42))
+    multi = {
+        "tickets": [{"method": "A", "numbers": list(range(1, 21))}],
+        "union": union,
+    }
+    mht.inject_daily_sota(out_dir, [rec], multi, {})
+    text = (out_dir / "DAILY_SOTA.md").read_text(encoding="utf-8")
+    assert "最稳" not in text and "回测均值≈10" not in text
+    assert "未通过多重校正" in text
+    assert "随机期望 10.25 命中" in text  # 0.25 x 41 numbers
+    assert text.rstrip().endswith("# body")
+
+    mht.inject_daily_sota(out_dir, [{**rec, "reliability": "reliable+"}], {}, {})
+    text = (out_dir / "DAILY_SOTA.md").read_text(encoding="utf-8")
+    assert "未通过多重校正" not in text and "通过多重校正" in text
+    assert text.count(mht._SOTA_MARK_START) == 1  # idempotent replace
 
 
 class TestBootstrapCI:

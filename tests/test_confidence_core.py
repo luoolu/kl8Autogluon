@@ -77,10 +77,19 @@ def test_p_all_k_null_matches_combinatorics():
     assert cc.p_all_k_null(10) < 2e-7
 
 
-def test_empirical_rate_ci_covers_25pct():
-    # E116 no-leakage finding: no filter's CI lower bound exceeds 25%
-    for k, (lo, _hi) in cc.EMPIRICAL_CI.items():
-        assert lo < 0.25, f"k={k} CI lower bound must cover 25% (honest)"
+def test_no_frozen_backtest_rate_is_reported():
+    # "历史实测命中率 26.3% (95% CI [24.3%, 28.5%], 覆盖 25%)" was built from constants
+    # frozen on 2026-07-07, the words "覆盖 25%" included -- not from a replay.
+    assert not hasattr(cc, "EMPIRICAL_RATE")
+    assert not hasattr(cc, "EMPIRICAL_CI")
+    for k in (5, 8, 10):
+        block = cc.build_core(make_votes(), frozenset({1, 2}), Counter(), {}, k=k)
+        # JSON keys stay for older readers, without a value
+        assert block["empirical_rate"] is None and block["empirical_ci"] is None
+        md = cc.render_md(block, "2026-11-10")
+        assert "每号命中概率恒为 25% (均匀开奖)" in md
+        for stale in ("覆盖 25%", "历史实测", "26.3%", "24.3%", "28.5%", "95% CI ["):
+            assert stale not in md
 
 
 # --------------------------------------------------------------------------- #

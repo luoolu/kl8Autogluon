@@ -150,6 +150,19 @@ def test_size_tradeoff_p_any_matches_closed_form():
     assert abs(row["p_any_50"] - 0.1972406734929405) < 1e-12
 
 
+def test_render_md_states_independent_approximation_and_exact_value_separately():
+    # 1-(1-4.04%)^5 is 18.61%; the exact value for five disjoint pools is 19.72%.
+    # The report used to print the first formula with the second number.
+    block = hdp.build_block(make_votes(), n_pools=5, pool_size=12)
+    md = hdp.render_md(block, "2026-07-06")
+    math_line = next(line for line in md.splitlines() if line.startswith("- 数学:"))
+    assert "1 - (1-4.04%)^5 = 18.61%" in math_line
+    assert "精确值 P(至少一池≥50%) = 19.72%" in math_line
+    assert "^5 = 19.72%" not in md
+    assert "乘法下界" not in md
+    assert abs(hdp.p_any([block["p_single_50"]] * 5) - 0.1861) < 5e-5
+
+
 def test_render_md_includes_selection_guide():
     votes = make_votes()
     block = hdp.build_block(votes, n_pools=5, pool_size=12)

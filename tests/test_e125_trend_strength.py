@@ -1,4 +1,4 @@
-"""E125 — tests for YESTERDAY_HITS trend digest & 1-5 ⭐ recommendation strength.
+"""E125 — tests for YESTERDAY_HITS trend digest & the descriptive 1-5 ⭐ label.
 
 User 2026-07-11 (follow-up): 总结归纳 YESTERDAY_HITS 各个方法的趋势, 使
 TODAY_TOP_INTERSECTION 具有更强的推荐力度 — 每个候选方法给出趋势画像
@@ -74,6 +74,7 @@ def test_method_strength_stacks_signals():
             "trend": {"arrow": "📈"},
             "base_rate": 0.2,
             "n45": 4,
+            "n_days": 20,
         },
     }
     stars, reasons = dti.method_strength(entry)
@@ -92,16 +93,44 @@ def test_method_strength_floor_is_one_star():
     assert reasons == []
 
 
-def test_method_strength_uses_exact_45_percent_tail_for_twenty_numbers():
-    # 3% exceeds P(Hypergeom(80, 20, 20) >= 9), not the old 7.5% cutoff.
-    entry = {"profile": {"base_rate": 0.03, "n45": 3}}
+def test_high_hit_excess_p_is_the_exact_one_sided_binomial_tail():
+    from math import comb
+
+    # exact null for a fixed 20-number pool: P(>= 9 of 20 hit)
+    p0 = sum(comb(20, h) * comb(60, 20 - h) for h in range(9, 21)) / comb(80, 20)
+    assert abs(p0 - 0.021024) < 1e-6
+
+    def tail(k: int, n: int) -> float:
+        return sum(comb(n, j) * p0**j * (1 - p0) ** (n - j) for j in range(k, n + 1))
+
+    for n45, n_days in ((5, 166), (8, 285), (12, 166), (2, 60)):
+        assert abs(dti.high_hit_excess_p(n45, n_days) - tail(n45, n_days)) < 1e-12
+    assert dti.high_hit_excess_p(0, 100) == 1.0
+    assert dti.high_hit_excess_p(3, 0) == 1.0  # no history -> no evidence
+
+
+def test_method_strength_needs_a_significant_45_plus_excess():
+    # A rate merely above the exact 2.10% tail is not evidence: the audited
+    # 5/166 (3.0%) and 8/285 (2.8%) have one-sided binomial p of 0.27 and 0.25.
+    for n45, n_days in ((5, 166), (8, 285), (3, 100)):
+        entry = {"profile": {"base_rate": n45 / n_days, "n45": n45, "n_days": n_days}}
+        assert dti.high_hit_excess_p(n45, n_days) > 0.2
+        assert dti.method_strength(entry) == (1, [])
+    # 12/166 (7.2%) has p = 0.0002: the star is awarded and shows its p-value
+    entry = {"profile": {"base_rate": 12 / 166, "n45": 12, "n_days": 166}}
     stars, reasons = dti.method_strength(entry)
     assert stars == 2
-    assert any("45+" in reason for reason in reasons)
+    assert "45+" in reasons[0] and "p=0.000" in reasons[0] and "未校正" in reasons[0]
 
 
 def test_method_strength_does_not_reward_rate_below_exact_45_percent_tail():
-    entry = {"profile": {"base_rate": 0.02, "n45": 2}}
+    entry = {"profile": {"base_rate": 0.02, "n45": 2, "n_days": 100}}
+    assert dti.method_strength(entry) == (1, [])
+
+
+def test_method_strength_needs_history_length_for_the_45_plus_star():
+    # without n_days the binomial test cannot be run, so no star is given
+    entry = {"profile": {"base_rate": 0.5, "n45": 10}}
     assert dti.method_strength(entry) == (1, [])
 
 
@@ -109,7 +138,12 @@ def test_method_strength_capped_at_max():
     entry = {
         "yesterday_rate": 0.60,
         "n50": 9,
-        "profile": {"trend": {"arrow": "📈"}, "base_rate": 0.5, "n45": 10},
+        "profile": {
+            "trend": {"arrow": "📈"},
+            "base_rate": 0.5,
+            "n45": 10,
+            "n_days": 20,
+        },
     }
     stars, _ = dti.method_strength(entry)
     assert stars == dti.STRENGTH_MAX
@@ -138,6 +172,8 @@ def test_render_md_shows_trend_summary_section():
     assert "E125" in md
     assert "⭐" in md
     assert "25%" in md  # honesty note stays
+    assert "描述标签" in md and "推荐强度" not in md
+    assert "优先参考高⭐池" not in md  # stars are a description, not advice
 
 
 def test_render_md_shows_missing_recent_observations_without_zero_rate():

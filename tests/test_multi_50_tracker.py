@@ -123,25 +123,45 @@ def test_recommended_shows_draws_since_last_50():
     assert "2期前" in md
 
 
-def test_recommendation_requires_cycle_due_and_excludes_just_hit():
+def test_watch_list_is_not_gated_by_cycle_status():
+    """Waiting times are memoryless: "周期到位" is a label, not a filter. Methods
+    that just hit 50+ or are "too early" stay on the watch list (same ordering
+    key as before), each with the same 0.47% next-draw probability."""
     per_day, dates = make_panel(
         {
-            "JUST_HIT": [10, 10],  # highest frequency, but last draw just cleared 50+
-            "DUE": [10, 10, 2, 2],  # lower frequency, but past its average 50+ gap
+            "JUST_HIT": [10, 10],  # highest frequency, last draw just cleared 50+
+            "DUE": [10, 10, 2, 2],  # lower frequency, past its average 50+ gap
             "TOO_EARLY": [10, 2, 2, 2, 2, 10, 2],
         }
     )
-    today = {m: pool_with_hits(7) for m in ("JUST_HIT", "DUE", "TOO_EARLY")}
+    today = {
+        "JUST_HIT": pool_with_hits(5),
+        "DUE": pool_with_hits(6),
+        "TOO_EARLY": pool_with_hits(7),
+    }
 
     block = m50.build_multi_50_tracking(per_day, dates, today_pools=today, min_50=2)
 
-    recommended = [e["method"] for e in block["recommended"]]
-    assert recommended == ["DUE"]
-    assert block["recommended"][0]["cycle_status"] == "周期到位"
+    watch = [e["method"] for e in block["recommended"]]
+    assert watch == ["DUE", "TOO_EARLY", "JUST_HIT"]
+    assert [e["cycle_status"] for e in block["recommended"]] == [
+        "周期到位",
+        "未到周期",
+        "刚50+冷却",
+    ]
+    assert {e["next_period_50_prob"] for e in block["recommended"]} == {
+        block["next_period_50_prob"]
+    }
+    # the descriptive cycle-due subset keeps its own definition
+    assert [e["method"] for e in block["cycle_due_current_pools"]] == ["DUE"]
 
-    entries = {e["method"]: e for e in block["methods"]}
-    assert entries["JUST_HIT"]["cycle_status"] == "刚50+冷却"
-    assert entries["TOO_EARLY"]["cycle_status"] == "未到周期"
+    md = m50.render_md(block)
+    assert "观察名单 (描述性, 每期概率恒为 0.47%" in md
+    assert "**列表第一**: DUE" in md
+    for removed in ("今日推荐", "首推", "最可能再次出现", "每期都值得盯", "及时捕捉"):
+        assert removed not in md, removed
+    watch_section = md.split("## 👀 观察名单", 1)[1].split("## 📡", 1)[0]
+    assert "JUST_HIT" in watch_section and "TOO_EARLY" in watch_section
 
 
 def test_render_md_appends_cycle_due_current_pools_only():
@@ -409,8 +429,8 @@ def test_tldr_section_present_and_top():
     block = m50.build_multi_50_tracking(per_day, dates, today_pools=today, min_50=2)
     md = m50.render_md(block)
     assert "今日速读" in md
-    # TL;DR sits above the recommendation section
-    assert 0 < md.find("今日速读") < md.find("🎯 今日推荐")
+    # TL;DR sits above the watch-list section
+    assert 0 < md.find("今日速读") < md.find("👀 观察名单")
 
 
 def test_tldr_lists_radar_watch_methods():

@@ -435,7 +435,8 @@ def write_nf_markdown(
         f"# KL8 NeuralForecast Predictions — {target_date}\n",
         "Models: NeuralForecast — DeepAR / PatchTST, Bernoulli likelihood\n",
         f"Training rows used: {n_draws_used} draws\n\n",
-        "Time index: original KL8 issue number (`issue`) with integer `freq=1`\n\n",
+        "Time index: KL8 issue ordinal (期号序位 — the rank of `issue`, not the raw "
+        "issue number) with integer `freq=1`\n\n",
         "## Top-20 by model\n",
     ]
     if skipped_echo_models:
@@ -473,10 +474,11 @@ def write_nf_markdown(
             )
     lines.append("")
     lines.append(
-        "\n> **Preview signal — not yet integrated into SOTA recommender.** "
-        "DeepAR / NHITS / PatchTST are deep models with very different inductive "
-        "biases from BiLSTM / mLSTM. We accumulate ≥30 days of history before "
-        "deciding whether they add value beyond E88 SOTA.\n"
+        "\n> **Tracked for the record — no evidence of signal.** "
+        "The scored daily record of these NeuralForecast streams and the E153 "
+        "PatchTST replay (after the E152 usage audit) found no information beyond "
+        "chance; their pools still enter the downstream cross-method tracking and "
+        "rankings, and appearing there is not evidence of signal.\n"
     )
     md_path = out_dir / "NF_PREDICTIONS.md"
     md_path.write_text("\n".join(lines), encoding="utf-8")

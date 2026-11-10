@@ -25,6 +25,7 @@ from method_prune import STALE_AFTER_DAYS, is_dead, is_retired
 from method_high_hit_profile import (
     build_high_hit_tracking,
     build_windowed_high_hit_tracking,
+    null_tail_prob,
     render_high_hit_md,
     render_windowed_high_hit_md,
     trailing_draw_history,
@@ -37,6 +38,10 @@ FORECAST_DIR = PROJECT_ROOT / "Forecasted" / "kl8"
 
 BASELINE = 0.25
 MIN_RELIABLE_DAYS = 8  # historical screening threshold; not proof of a forward edge
+# Scored days a method needs before it may enter any ranking / recommendation /
+# Sharpe list. Under the null the mean hit-rate of a 20-number pool has sd 4.9pp
+# over 3 draws and 1.1pp over 60, so a 3-day "28.3%" is noise.
+MIN_DAYS_FOR_RANKING = 60
 RECENT_WINDOW = 14  # trailing draws for the "recent form" lens (user 2026-06-05).
 # Descriptive only: E107/E110 tested K∈{3,5,7,10,14,20} and none predicts the
 # next draw (KL8 ~ i.i.d. Bernoulli 0.25).  A 14-day window just gives a steadier,
@@ -78,15 +83,14 @@ def apply_fdr_gate(stats: dict, q_max: float = 0.05) -> dict:
     tests = []
     for members in groups.values():
         s = stats[members[0]]
-        p = (
-            float(student_t.sf(s["t"], s["n_days"] - 1))
-            if s["n_days"] >= 2
-            else 1.0
-        )
+        p = float(student_t.sf(s["t"], s["n_days"] - 1)) if s["n_days"] >= 2 else 1.0
         tests.append((p, members))
     tests.sort(key=lambda x: x[0])
     m = len(tests)
-    out = {k: {kk: vv for kk, vv in v.items() if kk != "_history_key"} for k, v in stats.items()}
+    out = {
+        k: {kk: vv for kk, vv in v.items() if kk != "_history_key"}
+        for k, v in stats.items()
+    }
     q_running = 1.0
     for rank in range(m, 0, -1):
         p, members = tests[rank - 1]
@@ -185,10 +189,17 @@ def inject_daily_sota(out_dir, today_rec, multi_ticket, goal_pools):
     if today_rec:
         r = today_rec[0]
         nums = ", ".join(str(n) for n in r["numbers"])
+        # apply_fdr_gate demotes every reliable+ that fails BH-FDR, so the label
+        # is the FDR verdict (same qualifier as OPTIMAL_PICKER).
+        qualifier = (
+            "通过多重校正, 仍需前向复现"
+            if r.get("reliability") == "reliable+"
+            else "未通过多重校正, 是从几百个方法中挑出的最大值, 不能说优于随机"
+        )
         block.append(
-            f"**单注最稳 (size-{len(r['numbers'])})**: `{r['method']}` "
+            f"**单注历史 CI 下界最高 (size-{len(r['numbers'])})**: `{r['method']}` "
             f"— 命中率 {r['hit_rate']:.1%}, 95%CI[{r['ci_lo']:.1%},{r['ci_hi']:.1%}], "
-            f"历史{r['n_days']}天"
+            f"历史{r['n_days']}天 ({qualifier})"
         )
         block.append(f"- `{nums}`")
         block.append("")
@@ -200,13 +211,15 @@ def inject_daily_sota(out_dir, today_rec, multi_ticket, goal_pools):
             )
         u = multi_ticket["union"]
         block.append(
-            f"- **3注并集 ({len(u)}号, 回测均值≈10命中)**: `{', '.join(str(n) for n in u)}`"
+            f"- **3注并集 ({len(u)}号, 随机期望 {BASELINE * len(u):.2f} 命中)**: "
+            f"`{', '.join(str(n) for n in u)}`"
         )
         block.append("")
     if goal_pools.get("goal1_big"):
         g = goal_pools["goal1_big"]
+        n30 = len(g["pool_30"])
         block.append(
-            f"**大池冲命中数 (size-30, 随机期望 7.5)**: "
+            f"**大池冲命中数 (size-{n30}, 随机期望 {BASELINE * n30:g})**: "
             f"`{', '.join(str(n) for n in g['pool_30'])}`"
         )
         block.append("")
@@ -429,9 +442,14 @@ def compute_stats(target_date: str):
     stats = apply_fdr_gate(stats)
 
     # 排序 — dead 方法剔除出主排名, 单独列出 (可靠性低于随机基线);
-    # n<3 天的方法证据不足, 不进入排名 (但仍可能在 pruned 里若机制退化).
+    # 历史不足 MIN_DAYS_FOR_RANKING 天的方法证据不足, 不进入任何排名/推荐
+    # (但仍可能在 pruned 里若机制退化).
     ranked_all = sorted(stats.items(), key=lambda x: -x[1]["hit_rate"])
-    ranked = [(m, s) for m, s in ranked_all if not s["dead"] and s["n_days"] >= 3]
+    ranked = [
+        (m, s)
+        for m, s in ranked_all
+        if not s["dead"] and s["n_days"] >= MIN_DAYS_FOR_RANKING
+    ]
     pruned = [(m, s) for m, s in ranked_all if s["dead"]]
 
     # 分类统计
@@ -527,61 +545,12 @@ def compute_stats(target_date: str):
             }
         )
 
-    # --- 反转效应: 昨天Top方法今天应回避 ---
-    # 加载昨天的命中率来计算反转推荐
-    prev_day_rates = {}
-    if len(days) >= 1:
-        last_day = days[-1]
-        if last_day in draws:
-            last_actual = draws[last_day]
-            last_json = FORECAST_DIR / last_day / "ALL_METHODS_PREDICTIONS.json"
-            if last_json.exists():
-                import json as _json
-
-                with open(last_json) as _f:
-                    last_data = _json.load(_f)
-                for p in last_data.get("predictions", []):
-                    pool = valid_prediction_pool(p)
-                    if pool is not None:
-                        prev_day_rates[p["method"]] = len(pool & last_actual) / len(
-                            pool
-                        )
-
-    reversal_avoid = []
-    reversal_prefer = []
-    if prev_day_rates:
-        prev_ranked_methods = sorted(prev_day_rates.items(), key=lambda x: -x[1])
-        # 昨天Top-20 → 今天回避
-        reversal_avoid = [m for m, r in prev_ranked_methods[:20] if r >= 0.35]
-        # 昨天Bottom-20中有历史高命中率的 → 今天优先
-        prev_bottom = [m for m, r in prev_ranked_methods[-30:] if r <= 0.20]
-        reversal_prefer = [
-            m for m in prev_bottom if m in stats and stats[m]["hit_rate"] > 0.27
-        ]
-
-        if reversal_avoid:
-            alerts.append(
-                {
-                    "type": "REVERSAL_AVOID",
-                    "message": f"🔄 反转回避: 昨天Top {len(reversal_avoid)}个方法(≥35%)今天大概率回落",
-                    "methods": reversal_avoid[:8],
-                }
-            )
-        if reversal_prefer:
-            alerts.append(
-                {
-                    "type": "REVERSAL_PREFER",
-                    "message": f"🔄 反转优先: 昨天低命中但历史强的{len(reversal_prefer)}个方法今天可能反弹",
-                    "methods": reversal_prefer[:8],
-                }
-            )
-
     # --- Sharpe稳定性排名 ---
     import numpy as np
 
     sharpe_ranked = []
     for method, hist in method_history.items():
-        if len(hist) < 4:
+        if len(hist) < MIN_DAYS_FOR_RANKING:
             continue
         if method in stats and stats[method]["dead"]:
             continue  # dead 方法不进入任何推荐/排名
@@ -596,17 +565,19 @@ def compute_stats(target_date: str):
         {"method": m, "sharpe": round(sh, 4), "avg": round(a, 4), "std": round(s, 4)}
         for m, sh, a, s in sharpe_ranked[:15]
     ]
-    json_out["reversal_avoid"] = reversal_avoid[:10]
-    json_out["reversal_prefer"] = reversal_prefer[:10]
+    # "昨天 Top → 今天回避 / 昨天低 → 今天反弹" 是均值回归, 不是信号: 回放 283 对相邻期,
+    # 昨日 Top-20(≥35%) 方法次期均 25.2%, Bottom-30(≤20%) 次期均 25.0%.
+    # 不再据此筛选或提醒; 键保留为空列表以兼容读取方.
+    json_out["reversal_avoid"] = []
+    json_out["reversal_prefer"] = []
 
     # 组合建议: 找互补方法 (命中号码不重叠的高命中方法)
     json_out["alerts"] = alerts
 
-    # --- 今日推荐Top-3: 可靠性优先 (CI下界 > 基线) + 反转过滤 ---
+    # --- 今日推荐Top-3: 可靠性优先 (CI下界 > 基线) ---
     # E100: 不再单看 9 天点估计 Sharpe; 先选 bootstrap CI 下界 > 0.25 的 reliable+ 方法,
-    # 其次 tentative+, 排除 dead 与昨日反转回避.
+    # 其次 tentative+, 排除 dead 与历史不足 MIN_DAYS_FOR_RANKING 天的方法.
     today_rec = []
-    avoid_set = set(reversal_avoid)
     sharpe_map = {m: (sh, a, s) for m, sh, a, s in sharpe_ranked}
     # 加载今天的号码池
     today_json = out_dir / "ALL_METHODS_PREDICTIONS.json"
@@ -635,7 +606,7 @@ def compute_stats(target_date: str):
         for m in today_pred_map
         if m in stats
         and not stats[m]["dead"]
-        and m not in avoid_set
+        and stats[m]["n_days"] >= MIN_DAYS_FOR_RANKING
         and stats[m]["reliability"] in ("reliable+", "tentative+")
     ]
     candidates.sort(key=_rec_key)
@@ -680,8 +651,8 @@ def compute_stats(target_date: str):
             break
     json_out["today_recommended_top3"] = today_rec
 
-    # --- 多注 max-of-3 (E100d: 冲命中数的最优实战打法) ---
-    # 单池上限 ~6.4/20; 3 注去相关后 best-of-3 ≈ 6.42/20 (P≥8≈19.8%, 随机组合数学), 并集(~36) ≈10/36.
+    # --- 多注 max-of-3 (E100d: 冲命中数的实战打法) ---
+    # 随机组合数学: 3 注去相关后 best-of-3 ≈ 6.42/20 (P≥8≈19.8%); 并集期望 = 0.25×并集号数.
     # 仅用 size-20 池 (回测验证的尺寸), 跨类别+池差异去相关.
     def _pool20(m):
         p = {int(n) for n in today_pred_map.get(m, []) if 1 <= int(n) <= 80}
@@ -701,7 +672,10 @@ def compute_stats(target_date: str):
             ],
             "union": union,
             "union_size": len(union),
-            "backtest": "随机 best-of-3≈6.42/20 (P≥8≈19.8%); 3注并集~36号≈9命中 (0.25×size)",
+            "backtest": (
+                "随机 best-of-3≈6.42/20 (P≥8≈19.8%); "
+                f"3注并集 {len(union)} 号, 随机期望 {BASELINE * len(union):.2f} 命中 (0.25×size)"
+            ),
         }
     json_out["multi_ticket"] = multi_ticket
 
@@ -735,8 +709,8 @@ def compute_stats(target_date: str):
 
     # --- 目标池 (E100): 两个用户目标的最优构造 ---
     # 共识排名 = 今日所有 reliable+/tentative+ 家族(LSTM/xLSTM/DensityOpt)方法的投票计数.
-    # Goal 1 (大池冲命中数): 共识 top-30 / top-35. 随机期望 7.5/30, 8.75/35.
-    #   注意: 命中 15/30 在回测里从未出现 (结构上限 ~10/30, ~12/35).
+    # Goal 1 (大池冲命中数): 共识 top-30 / top-35. 随机期望 7.5/30, 8.75/35 (无上限,
+    #   只是尾概率小: P(≥15/30)≈0.01%).
     # Goal 2 (小池全中 选k中k): 共识 top-k 高置信核 (k=7..10). 实测从未全中 —
     #   随机 选7中7≈1/41000, 选10中10≈1/8.9M, 任何方法都改变不了, 属彩票级长尾.
     voters = [
@@ -744,6 +718,7 @@ def compute_stats(target_date: str):
         for m in today_pred_map
         if m in stats
         and not stats[m]["dead"]
+        and stats[m]["n_days"] >= MIN_DAYS_FOR_RANKING
         and stats[m]["reliability"] in ("reliable+", "tentative+")
         and stats[m]["category"] in FAM_CATS
     ]
@@ -765,10 +740,14 @@ def compute_stats(target_date: str):
 
     goal_pools = {"voters": voters[:12]}
     if consensus_rank:
+        pool_30, pool_35 = sorted(consensus_rank[:30]), sorted(consensus_rank[:35])
         goal_pools["goal1_big"] = {
-            "pool_30": sorted(consensus_rank[:30]),
-            "pool_35": sorted(consensus_rank[:35]),
-            "backtest": "随机期望 7.5/30, 8.75/35; 命中15/30 从未出现",
+            "pool_30": pool_30,
+            "pool_35": pool_35,
+            "backtest": (
+                f"随机期望 {BASELINE * len(pool_30):g}/{len(pool_30)}, "
+                f"{BASELINE * len(pool_35):g}/{len(pool_35)} (0.25×size, 与选号无关)"
+            ),
         }
         # Goal 2: 高置信核 — 共识 top-k (附 overdue top-k 备选, 回测小池均值更高)
         goal_pools["goal2_allhit"] = {
@@ -779,7 +758,7 @@ def compute_stats(target_date: str):
         }
         goal_pools["goal2_allhit"]["note"] = (
             "选k中k 全中属彩票级长尾 (随机 选7中7≈1/41000, 选10中10≈1/8.9M); "
-            "实测从未全中. 高置信核仅作'最可能全中'的押注, 非可达目标."
+            "实测从未全中. 每个 k 号组合全中概率完全相同, 高置信核只是共识排序, 非可达目标."
         )
     json_out["goal_pools"] = goal_pools
 
@@ -809,13 +788,16 @@ def compute_stats(target_date: str):
     # --- Markdown ---
     md = [
         f"# 方法命中率统计 — {target_date}\n",
-        f"**评估天数**: {len(days)} | **有效方法**: {len(ranked)} | "
+        f"**评估天数**: {len(days)} | **有效方法 (历史≥{MIN_DAYS_FOR_RANKING}天)**: {len(ranked)} | "
         f"**已剔除**: {len(pruned)} | **已退役(过时)**: {len(retired)} | **基线**: 25%\n",
         "> ⚠️ **可达性说明 (E100, {n}天回测)**: KL8 每号≈i.i.d. Bernoulli(0.25), "
         "size-20 池期望命中 5.0; 任何方法的长期均值都在 5.0 附近, 单日 max 属随机波动. "
-        "**size-20 稳定命中 10-12 不可达** (结构上限). 目标1(大池冲命中数)见下方 size-30/35 共识池 "
+        "**size-20 稳定命中 10-12 不可达** (单期 P(≥10/20)={p10}, 是尾部事件而非上限). "
+        "目标1(大池冲命中数)见下方 size-30/35 共识池 "
         "(随机期望 7.5/8.75); 目标2(选k中k全中)属彩票级长尾(实测从未全中). "
-        "推荐按 bootstrap 95%CI 下界排序, 而非单点命中率.\n".format(n=len(days)),
+        "推荐按 bootstrap 95%CI 下界排序, 而非单点命中率.\n".format(
+            n=len(days), p10=f"{null_tail_prob(20, 0.5):.2%}"
+        ),
         "---\n",
     ]
 
@@ -835,36 +817,42 @@ def compute_stats(target_date: str):
             md.append(f"- 号码({len(r['numbers'])}): `{nums_str}`\n")
         md.append(
             "> 选择逻辑: 先选 bootstrap 95%CI 下界 > 25% 的 reliable+ 方法, 其次 tentative+ "
-            "(历史均值较高), 剔除 dead 与昨日反转回避. 候选按跨类别和池差异筛选。"
+            f"(历史均值较高), 剔除 dead 与历史不足 {MIN_DAYS_FOR_RANKING} 天的方法. "
+            "候选按跨类别和池差异筛选。"
             "区间未校正多方法筛选与相关性，不能据此声称已证明预测优势。\n"
         )
 
-    # 多注 max-of-3 (实战冲命中数最优)
+    # 多注 max-of-3 (实战冲命中数)
     if multi_ticket.get("tickets"):
-        md.append("\n## 🎫 多注 max-of-3 (冲命中数最优实战打法)\n")
+        md.append("\n## 🎫 多注 max-of-3 (冲命中数的实战打法)\n")
         md.append("| 注 | 方法 | 号码(20) |")
         md.append("|---|------|----------|")
         for i, t in enumerate(multi_ticket["tickets"]):
             nums = ", ".join(str(n) for n in t["numbers"])
             md.append(f"| P{i + 1} | {t['method'][:32]} | {nums} |")
         u = multi_ticket["union"]
-        md.append(f"\n**3注并集 ({len(u)}号)** — 扫雷, 回测均值≈10命中(max 12):")
+        md.append(
+            f"\n**3注并集 ({len(u)}号)** — 扫雷, 随机期望 {BASELINE * len(u):.2f} 命中 "
+            f"(0.25×{len(u)}):"
+        )
         md.append(f"- `{', '.join(str(n) for n in u)}`\n")
         md.append(
-            f"> {multi_ticket['backtest']}. 单池命中率不变(~32%), 但多注取最好的一注/"
-            "并集能稳定提升**命中数** — 这是 size-20 上限下唯一可行的'更多命中'路径.\n"
+            f"> {multi_ticket['backtest']}. 单池期望命中率恒为 25%; 多注取最好的一注/"
+            "并集只是机械地提升**命中数** (max-over-k 与号数效应), 不提升命中率.\n"
         )
 
     # 目标池 (两个用户目标)
     if goal_pools.get("goal1_big"):
         g1 = goal_pools["goal1_big"]
         md.append("\n## 🎯 目标1 — 大池冲命中数 (共识 top-N)\n")
-        md.append("**size-30** (随机期望 7.5):")
+        n30, n35 = len(g1["pool_30"]), len(g1["pool_35"])
+        md.append(f"**size-{n30}** (随机期望 {BASELINE * n30:g}):")
         md.append(f"- `{', '.join(str(n) for n in g1['pool_30'])}`\n")
-        md.append("**size-35** (回测 mean≈9.1, max 12):")
+        md.append(f"**size-{n35}** (随机期望 {BASELINE * n35:g}):")
         md.append(f"- `{', '.join(str(n) for n in g1['pool_35'])}`\n")
         md.append(
-            "> ⚠️ 命中 15/30 在 9 天回测里**从未出现** (上限 ~10/30, ~12/35). "
+            f"> ⚠️ 30 号池命中率 ≥50% (≥15/30) 的精确随机概率仅 "
+            f"{null_tail_prob(30, 0.5):.3%}, 与选号无关. "
             "大池只提升命中**数**, 不提升命中**率**; 期望 = size×25%.\n"
         )
     if goal_pools.get("goal2_allhit"):
@@ -878,7 +866,7 @@ def compute_stats(target_date: str):
             md.append(f"| 选{k} | {cons} | {ov} |")
         md.append(
             "\n> ⚠️ **全中是彩票级长尾**: 随机 选7中7≈1/41000, 选10中10≈1/8.9M; "
-            "9 天回测 0 次全中. 此核为'最可能全中'的押注号, **非可达目标**. "
+            "每个 k 号组合的全中概率完全相同, 此核只是共识排序, **非可达目标**. "
             "理性当娱乐, 勿加注.\n"
         )
 
@@ -893,7 +881,7 @@ def compute_stats(target_date: str):
         )
         md.append(f"**并集 ({len(union)}号)** — 命中数最大化:")
         md.append(f"- `{', '.join(str(n) for n in union)}`\n")
-        md.append(f"**交集 ({len(inter)}号)** — 密度最高:")
+        md.append(f"**交集 ({len(inter)}号)**:")
         md.append(f"- `{', '.join(str(n) for n in inter)}`\n")
         if "full_union" in combo_data:
             fu = combo_data["full_union"]
@@ -914,7 +902,9 @@ def compute_stats(target_date: str):
     # 多次高命中窗口追踪 (1周/10天/半月/1月) + 本周提醒 + 每日命中趋势 (用户 2026-06-06)
     md.append(render_windowed_high_hit_md(windowed_block))
 
-    md.append("## 🏆 命中率 Top-30 (已剔除 dead 方法)\n")
+    md.append(
+        f"## 🏆 命中率 Top-30 (已剔除 dead 方法, 历史≥{MIN_DAYS_FOR_RANKING}天)\n"
+    )
     md.append(
         f"> 排名按全样本命中率 (CI 仅作历史筛选，未校正多重比较); `近{RECENT_WINDOW}期` = 最近 "
         f"{RECENT_WINDOW} 期命中率 (描述性近况, 非预测), 与全样本对比看趋势.\n"
@@ -1007,12 +997,16 @@ def compute_stats(target_date: str):
 
     # 组合建议
     md.append("\n## 🔗 组合建议\n")
-    md.append("以下方法命中率高且来自不同类别，适合组合使用:\n")
+    md.append("各类别历史命中率排序第一的方法 (描述性, 不代表未来):\n")
     # 每个类别取最佳1个
     combo = []
     seen_cats = set()
     for m, s in ranked:
-        if s["category"] not in seen_cats and s["hit_rate"] > 0.27 and s["n_days"] >= 3:
+        if (
+            s["category"] not in seen_cats
+            and s["hit_rate"] > 0.27
+            and s["n_days"] >= MIN_DAYS_FOR_RANKING
+        ):
             combo.append((m, s))
             seen_cats.add(s["category"])
         if len(combo) >= 5:
@@ -1027,23 +1021,10 @@ def compute_stats(target_date: str):
         md.append("|---|------|--------|------|--------|")
         for i, (m, sh, a, s) in enumerate(sharpe_ranked[:10]):
             md.append(f"| {i + 1} | {m[:45]} | {sh:.4f} | {a:.1%} | {s:.1%} |")
-        md.append("\n> Sharpe = 均值 - 0.5×标准差. 越高=越稳定可靠.")
-
-    # 反转信号
-    if reversal_avoid or reversal_prefer:
-        md.append("\n## 🔄 反转效应 (前一天Top→第二天平均回落20pp)\n")
-        if reversal_avoid:
-            md.append("\n**今日回避** (昨天≥35%命中, 今天大概率回落):")
-            for m in reversal_avoid[:8]:
-                r = prev_day_rates.get(m, 0)
-                md.append(f"- ~~{m}~~ (昨{r:.0%})")
-        if reversal_prefer:
-            md.append("\n**今日优先** (昨天低命中但历史强, 反弹信号):")
-            for m in reversal_prefer[:8]:
-                s = stats.get(m, {})
-                md.append(
-                    f"- **{m}** (历史{s.get('hit_rate', 0):.1%}, 昨{prev_day_rates.get(m, 0):.0%}→反弹)"
-                )
+        md.append(
+            "\n> Sharpe = 均值 - 0.5×标准差. 历史命中率排序, 描述性, 不代表未来 "
+            f"(仅含历史≥{MIN_DAYS_FOR_RANKING}天的方法)."
+        )
 
     with open(out_dir / "METHOD_STATS.md", "w") as f:
         f.write("\n".join(md))

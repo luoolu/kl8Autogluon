@@ -18,6 +18,17 @@ staple consensus, (d) surfaces the de-correlated max-of-3 multi-ticket as the
 only "more hits" lever (a mechanical max-over-k effect, not a per-ticket edge),
 and (e) caps expectations (KL8 long-run return ~57.5%; entertainment-grade).
 
+E155 (2026-11-10) — the headline contradicted itself: its first line said no
+construction had a CI lower bound above 0.25 while its table labelled the
+primary "above-random (CI-clear)". Two causes, both fixed here:
+
+* the "whole history" backtest included 2026-05-20..29, the ten draws on which
+  the four displayed strategies were *chosen*; only draws from
+  ``SELECTION_CUTOFF`` on are scored now (forward only);
+* the verdict came from an uncorrected per-strategy bootstrap CI. It now comes
+  from a one-sided z-test against the exact hypergeometric null, Bonferroni
+  corrected for the number of strategies shown together.
+
 This module keeps pure logic (scoring / de-correlation / markdown) separate from
 IO so the recommendation construction is unit-tested.
 """
@@ -27,6 +38,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 RANDOM_HIT_RATE = 0.25
+UNIVERSE = 80
+DRAWN = 20
+ALPHA = 0.05
+# The displayed strategies were picked on 2026-05-20..29; score later draws only.
+SELECTION_CUTOFF = "2026-05-30"
 
 
 # ── pure scoring / construction ─────────────────────────────────────────────
@@ -56,19 +72,50 @@ class BacktestStat:
     ci_lo: float
     ci_hi: float
     hits: tuple[int, ...]
+    # one-sided p of "mean hits > 0.25*size" under the exact hypergeometric null
+    p_value: float = float("nan")
+    # how many strategies are shown side by side (Bonferroni factor)
+    n_compared: int = 1
+
+    @property
+    def corrected_p(self) -> float:
+        return min(1.0, self.p_value * self.n_compared)
 
     @property
     def beats_random(self) -> bool:
-        """CI lower bound strictly above the 0.25 random baseline."""
-        return self.ci_lo > RANDOM_HIT_RATE
+        """Above 0.25 after correcting for the strategies shown together."""
+        return self.hit_rate > RANDOM_HIT_RATE and self.corrected_p < ALPHA
 
     @property
     def verdict(self) -> str:
-        if self.ci_lo > RANDOM_HIT_RATE:
-            return "above-random (CI-clear)"
+        if self.n == 0:
+            return "no forward sample"
+        if self.beats_random:
+            return "above-random (forward, corrected p<0.05)"
         if self.hit_rate > RANDOM_HIT_RATE:
-            return "best-available (point>0.25, CI includes random)"
+            return "best-available (point>0.25, 未通过多重校正)"
         return "at/below random"
+
+
+def null_p_value(hits: list[int], sizes: list[int]) -> float:
+    """One-sided p-value of the total hits against uniform draws.
+
+    A pool of ``s`` numbers scores Hypergeometric(80, 20, s) hits per draw,
+    independently across draws: mean ``s/4``, variance ``s*(3/16)*(80-s)/79``.
+    The total over the scored draws is compared with a normal of that mean and
+    variance (the sum of dozens of draws is close to normal).
+    """
+    import math
+
+    if not hits:
+        return float("nan")
+    p = DRAWN / UNIVERSE
+    mean = sum(s * p for s in sizes)
+    var = sum(s * p * (1 - p) * (UNIVERSE - s) / (UNIVERSE - 1) for s in sizes)
+    if var <= 0:
+        return float("nan")
+    z = (sum(hits) - mean) / math.sqrt(var)
+    return 0.5 * math.erfc(z / math.sqrt(2))
 
 
 def _bootstrap_ci(
@@ -91,6 +138,7 @@ def backtest_pool(
     pool_name: str,
     daily_pools: list[list[int]],
     daily_actuals: list[set[int]],
+    n_compared: int = 1,
 ) -> BacktestStat:
     """Day-level walk-forward stats: each ``daily_pools[i]`` was the pool
     recommended for the draw whose result is ``daily_actuals[i]``.
@@ -100,20 +148,26 @@ def backtest_pool(
     """
     if len(daily_pools) != len(daily_actuals):
         raise ValueError("daily_pools and daily_actuals length mismatch")
+    from collections import Counter
+
     hits = [score_pool(p, a) for p, a in zip(daily_pools, daily_actuals)]
-    size = len(daily_pools[0]) if daily_pools else 0
-    rates = [h / size for h in hits] if size else [0.0] * len(hits)
+    # distinct numbers per day: a pool is scored as a set, and its size may
+    # change from day to day
+    sizes = [len(set(p)) for p in daily_pools]
+    size = Counter(sizes).most_common(1)[0][0] if sizes else 0
+    rates = [h / s for h, s in zip(hits, sizes) if s]
     lo, hi = _bootstrap_ci(rates)
-    mean_hits = sum(hits) / len(hits) if hits else 0.0
     return BacktestStat(
         pool_name=pool_name,
         n=len(hits),
         size=size,
-        mean_hits=mean_hits,
-        hit_rate=(mean_hits / size) if size else 0.0,
+        mean_hits=sum(hits) / len(hits) if hits else 0.0,
+        hit_rate=sum(hits) / sum(sizes) if sum(sizes) else 0.0,
         ci_lo=lo,
         ci_hi=hi,
         hits=tuple(hits),
+        p_value=null_p_value(hits, sizes),
+        n_compared=n_compared,
     )
 
 
@@ -196,11 +250,19 @@ def build_headline_md(
     multiticket: MultiTicket,
 ) -> str:
     """Render the honest E101 headline block (idempotent markers included)."""
+    shown = [primary, *others]
+    n_pass = sum(1 for s in shown if s.beats_random)
+    summary = (
+        "下方只是点估计最高的构造, 不是已证实的 edge。"
+        if n_pass == 0
+        else "通过校正只说明这段前向样本偏高, 仍需更长样本复核。"
+    )
     lines: list[str] = [_BEGIN, f"# 🎯 KL8 E101 诚实头版 — {date}", ""]
     lines += [
         "> **E101 结论 (8 维信号挖掘 + 4 模型审计, 全部 negative)**: KL8 每号 ≈ i.i.d. "
-        "Bernoulli(0.25); 因果 walk-forward 下**无任何构造 CI 下界 > 0.25**。下方为"
-        "**最佳可得**构造 (点估计 > 随机) 而非已证实的 edge。",
+        f"Bernoulli(0.25)。下列构造选定于 {SELECTION_CUTOFF} (依据此前 10 期), 表中只统计"
+        f"其后的开奖; 对精确超几何零假设做单侧检验并按并列展示的 {len(shown)} 个构造做 "
+        f"Bonferroni 校正后, {len(shown)} 个构造中 **{n_pass} 个**显著高于 0.25。{summary}",
         "",
         "## ⭐ 主推 (size-20, 密度家族 — 非 staple 共识)",
         "",
@@ -209,10 +271,20 @@ def build_headline_md(
         "```",
         "",
         f"- 策略: `{primary.pool_name}`",
-        f"- 全部历史日级回测: 均值 **{primary.mean_hits:.2f}/{primary.size}** "
-        f"(命中率 {primary.hit_rate:.1%}), 95%CI [{primary.ci_lo:.1%}, {primary.ci_hi:.1%}] — "
-        f"**{primary.verdict}**",
-        f"- 逐日命中: {list(primary.hits)} (高方差; 单日范围 {min(primary.hits)}–{max(primary.hits)})",
+        (
+            f"- 前向日级回测 (自 {SELECTION_CUTOFF} 起 {primary.n} 期): 均值 "
+            f"**{primary.mean_hits:.2f}/{primary.size}** (命中率 {primary.hit_rate:.1%}), "
+            f"95%CI [{primary.ci_lo:.1%}, {primary.ci_hi:.1%}], 单侧 p={primary.p_value:.3f}, "
+            f"校正后 p={primary.corrected_p:.3f} — **{primary.verdict}**"
+            if primary.n
+            else f"- 前向日级回测 (自 {SELECTION_CUTOFF} 起): 尚无前向样本"
+        ),
+        (
+            f"- 逐日命中: {list(primary.hits)} (高方差; 单日范围 "
+            f"{min(primary.hits)}–{max(primary.hits)})"
+            if primary.hits
+            else "- 逐日命中: —"
+        ),
         "",
         "## 🌐 “更多命中” = 去相关 max-of-3 多注 (唯一有据的杠杆)",
         "",
@@ -226,23 +298,30 @@ def build_headline_md(
         "",
         f"- **3 注并集 ({len(multiticket.union)} 号, 尾部覆盖)**: `{format_pool(multiticket.union)}`",
         "",
-        "## 📊 其它构造 (全部历史日级回测对照)",
+        f"## 📊 并列构造 (前向日级回测, 自 {SELECTION_CUTOFF} 起)",
         "",
-        "| 策略 | size | 均值 | 命中率 | 95%CI | 判定 |",
-        "|---|---:|---:|---:|---|---|",
+        "| 策略 | size | 期数 | 均值 | 命中率 | 95%CI | 单侧 p | 校正后 p | 判定 |",
+        "|---|---:|---:|---:|---:|---|---:|---:|---|",
     ]
-    for s in [primary, *others]:
+    for s in shown:
+        if not s.n:
+            lines += [f"| `{s.pool_name}` | — | 0 | — | — | — | — | — | {s.verdict} |"]
+            continue
         lines += [
-            f"| `{s.pool_name}` | {s.size} | {s.mean_hits:.2f} | {s.hit_rate:.1%} | "
-            f"[{s.ci_lo:.1%}, {s.ci_hi:.1%}] | {s.verdict} |"
+            f"| `{s.pool_name}` | {s.size} | {s.n} | {s.mean_hits:.2f} | {s.hit_rate:.1%} | "
+            f"[{s.ci_lo:.1%}, {s.ci_hi:.1%}] | {s.p_value:.3f} | {s.corrected_p:.3f} | "
+            f"{s.verdict} |"
         ]
     lines += [
-        "| 随机基线 | 20 | 5.00 | 25.0% | — | — |",
+        "| 随机基线 | 20 | — | 5.00 | 25.0% | — | — | — | — |",
         "",
         "## 💡 诚实说明",
         "",
-        "- **不推 staple 共识**: 原 `top5_vote20` / 7-池硬投票 早期样本命中率 ≈ 23.5% **低于随机** "
-        "(E80 负 edge 常客问题) — 已从头版降级。",
+        f"- **判定口径**: 这些构造是从当时全部密度优化策略里按 {SELECTION_CUTOFF} 之前 10 期的"
+        "表现挑出的, 那 10 期不计入; 并列的几个构造号码高度重合, 实际接近同一次检验, "
+        "校正只针对并列展示的个数, 未计入当初挑选时比较过的全部策略。",
+        "- **每天重算**: 判定每天用最新样本重算一次, 不是序贯有效的检验 —— 没有任何信号时, "
+        "连续看上几百天, 某一天偶然越过 0.05 的机会也远大于 5%。单日出现“通过”不构成证据。",
         "- **小样本警告**: 报告中 n=5 的 “P(≥8)=80%” 类数字是噪声, 勿当真。",
         "- **EV 上限**: KL8 长期返奖率 ≈57.5%, 任何构造净负 EV; 这是娱乐级方差塑形, 不是投资 edge。",
         _END,
@@ -328,17 +407,23 @@ def _candidate_pool(date_dir: str, name: str) -> list[int] | None:
 
 
 def collect_daily(
-    pred_base: str, name: str, actuals: dict[str, set[int]]
+    pred_base: str,
+    name: str,
+    actuals: dict[str, set[int]],
+    since: str | None = SELECTION_CUTOFF,
 ) -> tuple[list, list]:
     """Gather (pool, actual) pairs across every past date dir that has both a
-    recommended pool for ``name`` and a known real draw."""
+    recommended pool for ``name`` and a known real draw.
+
+    Only dates from ``since`` on are used (default: the day the displayed
+    strategies were chosen); pass ``since=None`` for the whole archive."""
     import glob
     import os
 
     pools, acts = [], []
     for date_dir in sorted(glob.glob(os.path.join(pred_base, "20*-*-*"))):
         date = os.path.basename(date_dir)
-        if date not in actuals:
+        if date not in actuals or (since is not None and date < since):
             continue
         pool = _candidate_pool(date_dir, name)
         if pool:
@@ -364,13 +449,14 @@ def main(argv: list[str] | None = None) -> int:
     }
 
     primary_today = _candidate_pool(date_dir, PRIMARY_POOL) or []
-    pools, acts = collect_daily(args.pred_base, PRIMARY_POOL, actuals)
-    primary_stat = backtest_pool(PRIMARY_POOL, pools, acts)
-    others = []
-    for nm in OTHER_POOLS:
-        p, a = collect_daily(args.pred_base, nm, actuals)
-        if p:
-            others.append(backtest_pool(nm, p, a))
+    collected = {
+        nm: collect_daily(args.pred_base, nm, actuals)
+        for nm in (PRIMARY_POOL, *OTHER_POOLS)
+    }
+    shown = [nm for nm in OTHER_POOLS if collected[nm][0]]
+    n_compared = 1 + len(shown)
+    primary_stat = backtest_pool(PRIMARY_POOL, *collected[PRIMARY_POOL], n_compared)
+    others = [backtest_pool(nm, *collected[nm], n_compared) for nm in shown]
 
     sources = {"LSTM-density": primary_today}
     ag = ag_vote_top20(os.path.join(date_dir, "predictions.csv"))

@@ -37,9 +37,6 @@ N_DRAWN = 20
 BASELINE = 0.25
 DEFAULT_K = 10  # size of the confidence core
 HOTCOLD_LOOKBACK = 30  # trailing draws for hot/cold/overdue context
-# E116: no-leakage empirical hit rate of the drop_yesterday top-k core (descriptive)
-EMPIRICAL_RATE = {5: 0.2709, 8: 0.2664, 10: 0.2634}
-EMPIRICAL_CI = {5: (0.2425, 0.3013), 8: (0.2439, 0.2902), 10: (0.2433, 0.2846)}
 
 
 # ---------------------------------------------------------------------------
@@ -152,8 +149,9 @@ def build_core(
         "core": core,
         "rows": rows,
         "dropped_yesterday": sorted(yesterday),
-        "empirical_rate": EMPIRICAL_RATE.get(k),
-        "empirical_ci": EMPIRICAL_CI.get(k),
+        # 键保留以兼容旧读者; 2026-07-07 冻结的回测常数已移除, 不再填值。
+        "empirical_rate": None,
+        "empirical_ci": None,
         "per_number_prob": BASELINE,
     }
 
@@ -247,14 +245,6 @@ def regularity_checkup(
 # ---------------------------------------------------------------------------
 # Render
 # ---------------------------------------------------------------------------
-def _rate_str(block: dict) -> str:
-    r = block.get("empirical_rate")
-    ci = block.get("empirical_ci")
-    if r is None or ci is None:
-        return "历史实测 —"
-    return f"历史实测命中率 {r:.1%} (95% CI [{ci[0]:.1%}, {ci[1]:.1%}], 覆盖 25%)"
-
-
 def _render_checkup(chk: dict | None) -> list[str]:
     """彩票规律体检段 (描述性; 逐条对照用户关心的规律, 不改变 25% 期望)。"""
     if not chk:
@@ -293,7 +283,7 @@ def render_md(block: dict, target_date: str) -> str:
         f"# 最高置信号核 (E116) — {target_date}",
         "",
         f"> 当日 **全方法投票最多、且不与昨日重复** 的 **{k} 个号码** (drop_yesterday)。",
-        f"> {_rate_str(block)} — **逐号命中率恒为 25%** (i.i.d. Bernoulli(0.25))。",
+        "> **每号命中概率恒为 25% (均匀开奖)**。",
         ">",
         "> ⚠️ **诚实声明**: E116 用 175 天无泄漏回测了"
         "‘今天≠昨天 / 非全热非全冷 / 号码频率 / 成对 / 不重复历史’等彩票规律作为过滤器, "

@@ -451,7 +451,7 @@ def build_candidate_md(
 
     # xLSTM section
     if today_x:
-        lines.append("## 🔀 xLSTM 诊断 (样本 n 小, 仅 1-2 天)")
+        lines.append("## 🔀 xLSTM 诊断")
         lines.append("")
         lines.append("| config | n | 均值 | max | 号码 (20) |")
         lines.append("|---|---|---|---|---|")
@@ -466,8 +466,9 @@ def build_candidate_md(
                 f"| {lab} | {s['n']} | {s['mean']:.2f} | {s['max']} | {fmt_nums(today_x_map[lab])} |"
             )
         lines.append("")
+        x_days = max((s["n"] for s in X.values()), default=0)
         lines.append(
-            "*xLSTM 历史 <5 天, 暂不纳入主选. 若未来 30+ 天累积, 将启用互补加权.*"
+            f"*xLSTM 配置历史最长 {x_days} 天; 本页方案只用 LSTM 配置, xLSTM 仅作诊断展示.*"
         )
         lines.append("")
 
@@ -495,21 +496,31 @@ def build_tracker_md(
     def p(predicate, pool):
         return sum(1 for e in pool if predicate(e)) / len(pool) if pool else 0.0
 
-    lines.append("## 全局 ≥k/天 概率 (任意 config)")
+    random_tail = {
+        k: sum(comb(20, h) * comb(60, 20 - h) for h in range(k, 21)) / comb(80, 20)
+        for k in (8, 9, 10)
+    }
+    lines.append("## 任一配置 ≥k 的日频率 (多配置取最大, 非单池概率)")
     lines.append("")
-    lines.append("| 模型 | 样本天 | P(≥8) | P(≥9) | P(≥10) |")
+    lines.append("| 模型 | 样本天 | ≥8 | ≥9 | ≥10 |")
     lines.append("|---|---|---|---|---|")
     lines.append(
-        f"| LSTM ({len(L)} configs) | {len(days_l)} | "
+        f"| LSTM (历史累计 {len(L)} 个配置标签) | {len(days_l)} | "
         f"{p(lambda e: e['lstm_ge8_count'] > 0, days_l):.1%} | "
         f"{p(lambda e: e['lstm_ge9_count'] > 0, days_l):.1%} | "
         f"{p(lambda e: e['lstm_ge10_count'] > 0, days_l):.1%} |"
     )
     if days_x:
         lines.append(
-            f"| xLSTM ({len(X)} configs) | {len(days_x)} | "
+            f"| xLSTM (历史累计 {len(X)} 个配置标签) | {len(days_x)} | "
             f"{p(lambda e: (e['xlstm_ge8_count'] or 0) > 0, days_x):.1%} | — | — |"
         )
+    lines.append("")
+    lines.append(
+        "> 上表是当日全部配置取最大值后的频率, 配置越多越高, 不是任何单个号码池的命中概率。"
+        "单个 20 号池的精确随机基线: "
+        f"≥8={random_tail[8]:.2%}、≥9={random_tail[9]:.2%}、≥10={random_tail[10]:.2%}。"
+    )
     lines.append("")
 
     lines.append("## LSTM 配置排行 (按历史 ≥8 率)")

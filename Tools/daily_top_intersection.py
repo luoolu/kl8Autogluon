@@ -82,8 +82,9 @@ TIER_STAT_SHORT = 7
 TIER_STAT_LONG = 30
 TIER_TREND_EPS = 0.02  # |rate7 - rate30| below this → flat arrow
 
-# E125 — descriptive 1-5 ⭐ recommendation strength for yesterday's champions
+# E125 — descriptive 1-5 ⭐ label for yesterday's champions (not a recommendation)
 STRENGTH_MAX = 5
+STRENGTH_45_ALPHA = 0.05  # one-sided binomial level for the "45+ frequency" star
 
 # E126 — ex-ante forecast of the YESTERDAY_HITS "最佳命中号码" column: which
 # numbers will land in TOMORROW's champion pool AND be drawn. The lift over a
@@ -491,11 +492,26 @@ def method_trend_profile(seq: list[tuple], draw_dates: list[str] | None = None) 
     }
 
 
+def high_hit_excess_p(n45: int, n_days: int) -> float:
+    """One-sided binomial p-value for "this method's 45+ days exceed the null".
+
+    P(X ≥ ``n45``) for X ~ Binomial(``n_days``, p0), p0 = the exact size-20
+    i.i.d. tail P(≥9/20) = 2.1024%. A rate merely above p0 is not evidence:
+    5/166 (3.0%) and 8/285 (2.8%) both give p≈0.26. Unadjusted for the number
+    of methods looked at."""
+    if n45 <= 0 or n_days <= 0:
+        return 1.0
+    from scipy.stats import binom
+
+    return float(binom.sf(n45 - 1, n_days, next_period_high_prob()))
+
+
 def method_strength(entry: dict) -> tuple[int, list[str]]:
-    """E125 — descriptive 1-5 ⭐ strength for a candidate (with reasons).
+    """E125 — descriptive 1-5 ⭐ label for a candidate (with reasons).
 
     +1 base, +1 yesterday ≥45%, +1 recent form rising (📈), +1 historical 45+
-    base rate ≥ the size-20 i.i.d. tail (~2.10%),
+    count above the size-20 i.i.d. tail (2.10%) at one-sided binomial
+    p < ``STRENGTH_45_ALPHA`` (≥2 such days; unadjusted for multiple methods),
     +1 short-cycle multi-50+ radar. Counts potentially correlated
     descriptive signals, without a significance claim: every
     number in every pool still hits at 25% next draw (E106/E108/E122)."""
@@ -511,9 +527,11 @@ def method_strength(entry: dict) -> tuple[int, list[str]]:
         stars += 1
         reasons.append("近7期走强")
     base = prof.get("base_rate") or 0.0
-    if base >= next_period_high_prob() and prof.get("n45", 0) >= 2:
+    n45 = prof.get("n45", 0)
+    p45 = high_hit_excess_p(n45, prof.get("n_days", 0))
+    if n45 >= 2 and p45 < STRENGTH_45_ALPHA:
         stars += 1
-        reasons.append(f"45+频率{base:.0%}超基线")
+        reasons.append(f"45+频率{base:.0%}高于基线(单侧p={p45:.3f},未校正)")
     if entry.get("n50"):
         stars += 1
         reasons.append("多次50+短周期")
@@ -1043,19 +1061,21 @@ def render_md(block: dict) -> str:
         md.append("(昨日无可评分方法或今日无池)\n")
 
     methods_all = block.get("methods") or []
-    md.append("## 📈 YESTERDAY_HITS 候选方法趋势总结 × 推荐强度 (E125)\n")
+    md.append("## 📈 YESTERDAY_HITS 候选方法趋势总结 × 描述标签 (E125)\n")
     if methods_all:
         md.append(
-            "> 把每个候选方法的历史趋势归纳成 1-5⭐ **推荐强度** (描述指标可能相关: "
-            "昨日≥45% / 近7期走强📈 / 历史45+频率超20号池 i.i.d. 基线~2.10% / 多次50+短周期雷达), "
-            "⭐越多 = 叠加的描述性信号越多, 优先参考高⭐池。⚠️ 强度是**描述性归纳**, "
-            "不是显著性检验或概率优势 — 逐号下期随机基线仍25% (E106/E108)。\n"
+            "> 把每个候选方法的历史趋势归纳成 1-5⭐ **描述标签** (各项可能相关: "
+            "昨日≥45% / 近7期走强📈 / 历史45+次数高于20号池 i.i.d. 基线 "
+            f"{next_period_high_prob():.2%} 且单侧二项检验 p<{STRENGTH_45_ALPHA:g} "
+            "(未校正多重比较) / 多次50+短周期雷达), ⭐越多 = 叠加的描述项越多。"
+            "⚠️ 标签是**描述性归纳**, 不是概率优势, ⭐多的池并不更可能命中 — "
+            "逐号下期随机基线仍25% (E106/E108)。\n"
         )
         ranked_strength = sorted(
             methods_all, key=lambda e: (-e.get("strength", 1), e["method"])
         )
         md.append(
-            "| # | 方法 | 强度 | 近7期 | 近30期 | 趋势 | 历史45+ | 历史50+ | 信号构成 |"
+            "| # | 方法 | 标签 | 近7期 | 近30期 | 趋势 | 历史45+ | 历史50+ | 标签构成 |"
         )
         md.append("|---|------|------|-----:|-----:|:--:|------:|------:|----------|")
         for i, e in enumerate(ranked_strength, 1):
@@ -1182,9 +1202,10 @@ def render_md(block: dict) -> str:
                 f"| {i} | {r['name']} | {r['label']} | `{nums}` | {stats_cells} |"
             )
         md.append(
-            "\n- 用法: 想要一张极小票就看全交集类 (topm_all5/4, 平均 2 个号左右, "
-            "历史逐号 30-34% 但天数少、审计未过); 想要稳定小票就用 w_top5/w_top10 "
-            "(每天固定 5/10 个号, 历史 27%±)。两两交集 = top8_ge 类的 ≥2 票特例。\n"
+            "\n- 用法: 想要一张极小票就看全交集类 (topm_all5/4, 号数见上表「平均号数」, "
+            "回放天数少、审计未过); 想要号数固定的小票就用 w_top5/w_top10 "
+            "(每天固定 5/10 个号)。各筛选器的历史逐号命中率与 CI 以上表实算为准 — "
+            "CI 含 25% 即与随机无差别。两两交集 = top8_ge 类的 ≥2 票特例。\n"
         )
     else:
         md.append("(无可跟踪的筛选器号码 — 今日池或历史面板不足)\n")
@@ -1244,7 +1265,7 @@ def render_md(block: dict) -> str:
     methods = block.get("methods") or []
     md.append(f"## 📋 候选方法与今日池 (去重后 {len(methods)} 个池)\n")
     if methods:
-        md.append("| # | 方法 | 类别 | 来源 | 强度 | 昨日命中 | 历史50+ | 今日池 |")
+        md.append("| # | 方法 | 类别 | 来源 | 标签 | 昨日命中 | 历史50+ | 今日池 |")
         md.append("|---|------|------|------|------|------|------|------|")
         for i, e in enumerate(methods, 1):
             n50 = (
@@ -1268,7 +1289,7 @@ def render_md(block: dict) -> str:
 
     md.append(
         "> 配套: **MULTI_50_TRACKER.md** (多次50+周期跟踪), **YESTERDAY_HITS.md** "
-        "(昨日高命中方法交集回验), **CONFIDENCE_CORE.md** (全方法投票核)。\n"
+        "(昨日高命中方法交集事后统计), **CONFIDENCE_CORE.md** (全方法投票核)。\n"
     )
     return "\n".join(md)
 
