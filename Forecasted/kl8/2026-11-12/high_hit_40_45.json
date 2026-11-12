@@ -19134,7 +19134,274 @@
       }
     }
   },
-  "settlement": null,
+  "settlement": {
+    "draw": {
+      "issue": 2026302,
+      "date": "2026-11-12",
+      "numbers": [
+        3,
+        11,
+        16,
+        26,
+        27,
+        29,
+        35,
+        37,
+        44,
+        47,
+        48,
+        52,
+        53,
+        56,
+        58,
+        61,
+        67,
+        69,
+        70,
+        75
+      ]
+    },
+    "settled_at": "2026-11-13T05:40:30.839606+08:00",
+    "candidates": {
+      "shrink40_14": {
+        "size": 20,
+        "hits": 5,
+        "hit_numbers": [
+          11,
+          16,
+          27,
+          44,
+          53
+        ],
+        "rate": 0.25,
+        "ge40": false,
+        "ge45": false
+      },
+      "freq45_14": {
+        "size": 20,
+        "hits": 5,
+        "hit_numbers": [
+          27,
+          37,
+          44,
+          53,
+          56
+        ],
+        "rate": 0.25,
+        "ge40": false,
+        "ge45": false
+      }
+    },
+    "intersections": {
+      "primary": {
+        "size": 7,
+        "hits": 3,
+        "hit_numbers": [
+          27,
+          44,
+          53
+        ],
+        "rate": 0.42857142857142855,
+        "ge40": true,
+        "ge45": false
+      },
+      "shortlist40": {
+        "size": 1,
+        "hits": 0,
+        "hit_numbers": [],
+        "rate": 0.0,
+        "ge40": false,
+        "ge45": false
+      },
+      "shortlist45": {
+        "size": 0,
+        "hits": 0,
+        "hit_numbers": [],
+        "rate": null,
+        "ge40": null,
+        "ge45": null
+      },
+      "combined": {
+        "size": 0,
+        "hits": 0,
+        "hit_numbers": [],
+        "rate": null,
+        "ge40": null,
+        "ge45": null
+      }
+    },
+    "shortlists": {
+      "shortlist40": [
+        {
+          "method": "xLSTM_cov_h64_w10cov",
+          "size": 20,
+          "hits": 5,
+          "hit_numbers": [
+            11,
+            16,
+            27,
+            44,
+            53
+          ],
+          "rate": 0.25,
+          "ge40": false,
+          "ge45": false
+        },
+        {
+          "method": "xLSTM_h128_w7",
+          "size": 20,
+          "hits": 4,
+          "hit_numbers": [
+            47,
+            61,
+            67,
+            69
+          ],
+          "rate": 0.2,
+          "ge40": false,
+          "ge45": false
+        },
+        {
+          "method": "xLSTM_h64_w40",
+          "size": 20,
+          "hits": 8,
+          "hit_numbers": [
+            11,
+            26,
+            27,
+            35,
+            48,
+            52,
+            53,
+            56
+          ],
+          "rate": 0.4,
+          "ge40": true,
+          "ge45": false
+        }
+      ],
+      "shortlist45": [
+        {
+          "method": "xLSTM_cov_h64_w50cov",
+          "size": 20,
+          "hits": 5,
+          "hit_numbers": [
+            27,
+            37,
+            44,
+            53,
+            56
+          ],
+          "rate": 0.25,
+          "ge40": false,
+          "ge45": false
+        },
+        {
+          "method": "AG_AutoETS_q0.3",
+          "size": 20,
+          "hits": 7,
+          "hit_numbers": [
+            16,
+            27,
+            35,
+            47,
+            58,
+            67,
+            75
+          ],
+          "rate": 0.35,
+          "ge40": false,
+          "ge45": false
+        },
+        {
+          "method": "AG_TemporalFusionTransformer_q0.1",
+          "size": 20,
+          "hits": 5,
+          "hit_numbers": [
+            11,
+            26,
+            35,
+            69,
+            75
+          ],
+          "rate": 0.25,
+          "ge40": false,
+          "ge45": false
+        }
+      ]
+    },
+    "selection_comparison": {
+      "shortlist40": {
+        "k": 3,
+        "universe_size": 339,
+        "selected_density": 0.2833333333333333,
+        "random_density": 0.27477876106194676,
+        "selected_any40": true,
+        "random_any40": 0.22101269965034043,
+        "selected_any45": false,
+        "random_any45": 0.10277283442378893
+      },
+      "shortlist45": {
+        "k": 3,
+        "universe_size": 339,
+        "selected_density": 0.2833333333333333,
+        "random_density": 0.27477876106194676,
+        "selected_any40": false,
+        "random_any40": 0.22101269965034043,
+        "selected_any45": false,
+        "random_any45": 0.10277283442378893
+      }
+    },
+    "disjoint_tickets": {
+      "tickets": [
+        {
+          "size": 20,
+          "hits": 5,
+          "hit_numbers": [
+            11,
+            16,
+            27,
+            44,
+            53
+          ],
+          "rate": 0.25,
+          "ge40": false,
+          "ge45": false
+        },
+        {
+          "size": 20,
+          "hits": 5,
+          "hit_numbers": [
+            35,
+            37,
+            52,
+            56,
+            69
+          ],
+          "rate": 0.25,
+          "ge40": false,
+          "ge45": false
+        },
+        {
+          "size": 20,
+          "hits": 4,
+          "hit_numbers": [
+            47,
+            58,
+            61,
+            67
+          ],
+          "rate": 0.2,
+          "ge40": false,
+          "ge45": false
+        }
+      ],
+      "hits": 14,
+      "density": 0.23333333333333334,
+      "any40": false,
+      "any45": false
+    }
+  },
   "disjoint_tickets": {
     "recorded_at": "2026-11-12T05:39:38.596648+08:00",
     "record_kind": "local_pre_draw",
