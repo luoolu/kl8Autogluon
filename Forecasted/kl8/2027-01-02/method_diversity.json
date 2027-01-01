@@ -1,0 +1,256 @@
+{
+  "n_methods": 499,
+  "n_skipped_empty": 0,
+  "k_eff": 4.431,
+  "mean_jaccard": 0.2241,
+  "groups": {
+    "AutoGluon": {
+      "n": 108,
+      "mean_jaccard": 0.1507,
+      "k_eff": 6.306,
+      "union_size": 80
+    },
+    "DensityOptimizer": {
+      "n": 199,
+      "mean_jaccard": 0.4013,
+      "k_eff": 2.474,
+      "union_size": 76
+    },
+    "E57_MultiPool": {
+      "n": 3,
+      "mean_jaccard": 0.3442,
+      "k_eff": 1.777,
+      "union_size": 39
+    },
+    "FoundationTS": {
+      "n": 6,
+      "mean_jaccard": 0.4227,
+      "k_eff": 1.927,
+      "union_size": 40
+    },
+    "LSTM": {
+      "n": 48,
+      "mean_jaccard": 0.4552,
+      "k_eff": 2.143,
+      "union_size": 68
+    },
+    "LSTM_Cov": {
+      "n": 48,
+      "mean_jaccard": 0.43,
+      "k_eff": 2.263,
+      "union_size": 72
+    },
+    "NeuralForecast": {
+      "n": 2,
+      "mean_jaccard": 0.1765,
+      "k_eff": 1.7,
+      "union_size": 34
+    },
+    "Sparse": {
+      "n": 5,
+      "mean_jaccard": 0.3586,
+      "k_eff": 2.054,
+      "union_size": 42
+    },
+    "xLSTM": {
+      "n": 40,
+      "mean_jaccard": 0.1859,
+      "k_eff": 4.848,
+      "union_size": 80
+    },
+    "xLSTM_Cov": {
+      "n": 40,
+      "mean_jaccard": 0.2046,
+      "k_eff": 4.454,
+      "union_size": 79
+    }
+  },
+  "union": {
+    "union_size": 80,
+    "numbers_bought": 80,
+    "expected_hits": 20.0,
+    "nominal_size": 10585,
+    "coverage_efficiency": 0.007557864903164856
+  },
+  "tails": {
+    "ge50": {
+      "n_pools": 499,
+      "k_eff": 4.430625223651028,
+      "mean_jaccard": 0.22414696441231627,
+      "rate": 0.5,
+      "p_single_pool": 0.004023316553969344,
+      "p_any": 0.017703187964007716,
+      "p_any_naive": 0.8663559041786234,
+      "p_any_mc": 0.61515
+    },
+    "ge60": {
+      "n_pools": 499,
+      "k_eff": 4.430625223651028,
+      "mean_jaccard": 0.22414696441231627,
+      "rate": 0.6,
+      "p_single_pool": 8.217859358390566e-05,
+      "p_any": 0.0003640512283787922,
+      "p_any_naive": 0.04017985345917263,
+      "p_any_mc": 0.02735
+    }
+  },
+  "optimal_subset": {
+    "n_select": 5,
+    "tags": [
+      "AG_AutoETS_q0.1",
+      "AG_TemporalFusionTransformer_q0.7",
+      "AG_Chronos2SmallFineTuned_q0.6",
+      "AG_DeepAR_qmean",
+      "AG_TemporalFusionTransformer_q0.4"
+    ],
+    "tag_groups": {
+      "AG_AutoETS_q0.1": "AutoGluon",
+      "AG_TemporalFusionTransformer_q0.7": "AutoGluon",
+      "AG_Chronos2SmallFineTuned_q0.6": "AutoGluon",
+      "AG_DeepAR_qmean": "AutoGluon",
+      "AG_TemporalFusionTransformer_q0.4": "AutoGluon"
+    },
+    "groups": [
+      "AutoGluon"
+    ],
+    "k_eff": 3.833,
+    "mean_jaccard": 0.0761,
+    "union_size": 72,
+    "expected_hits": 18.0,
+    "tails": {
+      "ge50": {
+        "n_pools": 5,
+        "k_eff": 3.8327800528241536,
+        "mean_jaccard": 0.07613402876560774,
+        "rate": 0.5,
+        "p_single_pool": 0.004742645552593922,
+        "p_any": 0.018055764407729602,
+        "p_any_naive": 0.02348936511580102,
+        "p_any_mc": 0.02425
+      },
+      "ge60": {
+        "n_pools": 5,
+        "k_eff": 3.8327800528241536,
+        "mean_jaccard": 0.07613402876560774,
+        "rate": 0.6,
+        "p_single_pool": 0.00010021049503564083,
+        "p_any": 0.0003840302738953305,
+        "p_any_naive": 0.0005009520638076248,
+        "p_any_mc": 0.0004
+      }
+    },
+    "naive_tags": [
+      "DensityOpt_ag_blk3_core14_ag2_16",
+      "DensityOpt_ag_blk3_core15_ag3_18",
+      "DensityOpt_ag_blk3_core15_ag3_ov2_20",
+      "DensityOpt_ag_blk3_core15_ag5_20",
+      "DensityOpt_ag_blk3_core15_ag5_ov2_22"
+    ],
+    "naive_k_eff": 1.139,
+    "naive_union_size": 22
+  },
+  "redundant_pairs": [
+    {
+      "a": "AG_AutoETS_q0.5",
+      "b": "AG_AutoETS_qmean",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_Chronos2SmallFineTuned_q0.5",
+      "b": "AG_Chronos2SmallFineTuned_qmean",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_Chronos2_q0.5",
+      "b": "AG_Chronos2_qmean",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_DirectTabular_q0.5",
+      "b": "AG_DirectTabular_qmean",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_RecursiveTabular_q0.5",
+      "b": "AG_RecursiveTabular_qmean",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_TemporalFusionTransformer_q0.4",
+      "b": "AG_WeightedEnsemble_q0.4",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_TemporalFusionTransformer_q0.5",
+      "b": "AG_TemporalFusionTransformer_qmean",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_TemporalFusionTransformer_q0.8",
+      "b": "AG_WeightedEnsemble_q0.8",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_Toto2_q0.5",
+      "b": "AG_Toto2_qmean",
+      "jaccard": 1.0
+    },
+    {
+      "a": "AG_WeightedEnsemble_q0.5",
+      "b": "AG_WeightedEnsemble_qmean",
+      "jaccard": 1.0
+    }
+  ],
+  "most_complementary_pairs": [
+    {
+      "a": "NF_PatchTST_Bernoulli",
+      "b": "xLSTM_h256_w20",
+      "jaccard": 0.0
+    },
+    {
+      "a": "NF_DeepAR_Bernoulli",
+      "b": "Sparse_Theta_s10",
+      "jaccard": 0.0
+    },
+    {
+      "a": "LSTM_h256_w8",
+      "b": "NF_PatchTST_Bernoulli",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_zone24_meta_K20_decay03_20",
+      "b": "xLSTM_h64_w12",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_zone24_meta_K14_decay03_20",
+      "b": "xLSTM_h64_w12",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_recency_d080_pure_20",
+      "b": "NF_DeepAR_Bernoulli",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_nf_deepar_only_20",
+      "b": "Sparse_Theta_s10",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_nf_deepar_only_20",
+      "b": "DensityOpt_recency_d080_pure_20",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_nf_all_vote_20",
+      "b": "Sparse_Theta_s10",
+      "jaccard": 0.0
+    },
+    {
+      "a": "DensityOpt_nf_all_vote_20",
+      "b": "DensityOpt_recency_d080_pure_20",
+      "jaccard": 0.0
+    }
+  ]
+}
